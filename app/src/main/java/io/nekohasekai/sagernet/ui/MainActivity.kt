@@ -2,8 +2,8 @@ package io.nekohasekai.sagernet.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.lifecycle.lifecycleScope
 import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
@@ -27,8 +27,6 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.databinding.LayoutMainNobodyBinding
 import io.nekohasekai.sagernet.group.GroupInterfaceAdapter
-import android.content.Intent
-import androidx.lifecycle.lifecycleScope
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import kotlinx.coroutines.launch
 
