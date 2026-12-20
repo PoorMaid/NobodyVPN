@@ -134,6 +134,14 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_probe_settings -> {
+                    showProbeSettings()
+                    true
+                }
+                R.id.menu_dns_settings -> {
+                    showDnsSettings()
+                    true
+                }
                 R.id.menu_checkup -> {
                     showCheckup()
                     true
@@ -318,6 +326,205 @@ class ServerListActivity : ThemedActivity() {
             else -> R.id.menu_sort_ping
         }
         binding.toolbar.menu.findItem(sortItem)?.isChecked = true
+    }
+
+    private fun showProbeSettings() {
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        val density = resources.displayMetrics.density
+        fun row(label: String, value: () -> String, onClick: () -> Unit): android.widget.LinearLayout {
+            return android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((density * 20).toInt(), (density * 16).toInt(), (density * 20).toInt(), (density * 16).toInt())
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                addView(android.widget.TextView(this@ServerListActivity).apply {
+                    text = label
+                    textSize = 16f
+                })
+                addView(android.widget.TextView(this@ServerListActivity).apply {
+                    text = value()
+                    textSize = 13f
+                    gravity = android.view.Gravity.END
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                setOnClickListener { onClick() }
+            }
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_probe_settings)
+            .setView(android.widget.ScrollView(this).apply { addView(container) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        container.addView(row(
+            getString(R.string.nobody_probe_timeout),
+            { getString(R.string.nobody_probe_timeout_value, NbPrefs.probeTimeoutMs / 1000) },
+        ) {
+            val options = intArrayOf(3000, 5000, 8000, 12000, 20000)
+            val labels = options.map { getString(R.string.nobody_probe_timeout_value, it / 1000) }.toTypedArray()
+            val index = options.indexOf(NbPrefs.probeTimeoutMs).coerceAtLeast(0)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_probe_timeout)
+                .setSingleChoiceItems(labels, index) { d, which ->
+                    d.dismiss()
+                    NbPrefs.probeTimeoutMs = options[which]
+                    dialog.dismiss()
+                    showProbeSettings()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        })
+        container.addView(row(
+            getString(R.string.nobody_probe_concurrency),
+            { getString(R.string.nobody_probe_concurrency_value, NbPrefs.probeConcurrency) },
+        ) {
+            val options = intArrayOf(2, 5, 8, 12, 20)
+            val labels = options.map { getString(R.string.nobody_probe_concurrency_value, it) }.toTypedArray()
+            val index = options.indexOf(NbPrefs.probeConcurrency).coerceAtLeast(0)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_probe_concurrency)
+                .setSingleChoiceItems(labels, index) { d, which ->
+                    d.dismiss()
+                    NbPrefs.probeConcurrency = options[which]
+                    dialog.dismiss()
+                    showProbeSettings()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        })
+        container.addView(row(
+            getString(R.string.nobody_probe_url),
+            { probeUrlLabel() },
+        ) {
+            val urls = arrayOf(
+                "http://cp.cloudflare.com/",
+                "http://www.gstatic.com/generate_204",
+                "http://connectivitycheck.platform.hicloud.com/generate_204",
+                "https://www.baidu.com",
+            )
+            val current = urls.indexOf(NbPrefs.probeUrl).let { if (it < 0) urls.indexOf(DataStore.connectionTestURL) else it }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_probe_url)
+                .setSingleChoiceItems(urls, current) { d, which ->
+                    d.dismiss()
+                    NbPrefs.probeUrl = urls[which]
+                    DataStore.connectionTestURL = urls[which]
+                    dialog.dismiss()
+                    showProbeSettings()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.nobody_probe_url_reset) { _, _ ->
+                    NbPrefs.probeUrl = ""
+                    DataStore.connectionTestURL = "http://cp.cloudflare.com/"
+                    dialog.dismiss()
+                    showProbeSettings()
+                }
+                .show()
+        })
+        dialog.show()
+    }
+
+    private fun probeUrlLabel(): String {
+        val current = if (NbPrefs.probeUrl.isNotBlank()) NbPrefs.probeUrl else DataStore.connectionTestURL
+        return current.ifBlank { getString(R.string.nobody_none_selected) }
+    }
+
+    private fun showDnsSettings() {
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        val density = resources.displayMetrics.density
+        fun row(label: String, value: () -> String, onClick: () -> Unit): android.widget.LinearLayout {
+            return android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding((density * 20).toInt(), (density * 12).toInt(), (density * 20).toInt(), (density * 12).toInt())
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                addView(android.widget.TextView(this@ServerListActivity).apply {
+                    text = label
+                    textSize = 15f
+                })
+                addView(android.widget.TextView(this@ServerListActivity).apply {
+                    text = value()
+                    textSize = 12f
+                    setTextColor(0xFF00897B.toInt())
+                })
+                setOnClickListener { onClick() }
+            }
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_dns_settings)
+            .setView(android.widget.ScrollView(this).apply { addView(container) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        container.addView(row(
+            getString(R.string.nobody_dns_remote),
+            { DataStore.remoteDns },
+        ) {
+            chooseDns(true, dialog)
+        })
+        container.addView(row(
+            getString(R.string.nobody_dns_direct),
+            { DataStore.directDns },
+        ) {
+            chooseDns(false, dialog)
+        })
+        container.addView(android.widget.TextView(this).apply {
+            text = getString(R.string.nobody_dns_hint)
+            textSize = 12f
+            setPadding((density * 20).toInt(), (density * 12).toInt(), (density * 20).toInt(), (density * 8).toInt())
+        })
+        dialog.show()
+    }
+
+    private fun chooseDns(remote: Boolean, parent: android.app.Dialog) {
+        val presets = if (remote) {
+            arrayOf(
+                "https://dns.google/dns-query",
+                "https://1.1.1.1/dns-query",
+                "https://dns.alidns.com/dns-query",
+                "https://doh.pub/dns-query",
+                "tls://8.8.8.8",
+            )
+        } else {
+            arrayOf(
+                "https://223.5.5.5/dns-query",
+                "https://1.12.12.12/dns-query",
+                "https://120.53.53.53/dns-query",
+                "local",
+            )
+        }
+        val current = if (remote) DataStore.remoteDns else DataStore.directDns
+        val index = presets.indexOf(current)
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(if (remote) R.string.nobody_dns_remote else R.string.nobody_dns_direct)
+            .setSingleChoiceItems(presets, index) { d, which ->
+                d.dismiss()
+                if (remote) DataStore.remoteDns = presets[which] else DataStore.directDns = presets[which]
+                parent.dismiss()
+                showDnsSettings()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+        builder.setNeutralButton(R.string.nobody_dns_custom) { _, _ ->
+                val input = android.widget.EditText(this).apply {
+                    setText(current)
+                    setSingleLine(true)
+                }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(if (remote) R.string.nobody_dns_remote else R.string.nobody_dns_direct)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val text = input.text.toString().trim()
+                    if (text.isNotEmpty()) {
+                        if (remote) DataStore.remoteDns = text else DataStore.directDns = text
+                        parent.dismiss()
+                        showDnsSettings()
+                    }
+                }
+                .show()
+        }
+        builder.show()
     }
 
     private fun showCheckup() {

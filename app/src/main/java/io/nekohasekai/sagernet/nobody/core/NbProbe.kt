@@ -16,14 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 object NbProbe {
 
-    private fun concurrency(): Int {
-        val setting = try {
-            DataStore.connectionTestConcurrent
-        } catch (e: Exception) {
-            NbConfig.PROBE_CONCURRENCY
-        }
-        return setting.coerceIn(1, NbConfig.PROBE_CONCURRENCY)
-    }
+    private fun concurrency(): Int = NbPrefs.probeConcurrency.coerceIn(1, 32)
 
     suspend fun test(
         list: List<ProxyEntity>,
@@ -44,7 +37,7 @@ object NbProbe {
                         sem.withPermit {
                             if (budgetMs > 0L && System.currentTimeMillis() - startedAt > budgetMs) return@withPermit
                             val delayMs = try {
-                                UrlTest().doTest(entity)
+                                UrlTest(NbPrefs.probeTimeoutMs).doTest(entity)
                             } catch (e: Throwable) {
                                 Logs.d("probe failed: ${e.message}")
                                 -1

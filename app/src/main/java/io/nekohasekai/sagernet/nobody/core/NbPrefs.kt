@@ -16,6 +16,9 @@ object NbPrefs {
     private const val KEY_ROUTE_MODE = "route_mode"
     private const val KEY_SYNC_HOURS = "sync_hours"
     private const val KEY_SYNC_WIFI_ONLY = "sync_wifi_only"
+    private const val KEY_PROBE_TIMEOUT = "probe_timeout_ms"
+    private const val KEY_PROBE_CONCURRENCY = "probe_concurrency"
+    private const val KEY_PROBE_URL = "probe_url"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -57,6 +60,18 @@ object NbPrefs {
     var routeMode: Int
         get() = prefs.getInt(KEY_ROUTE_MODE, 0)
         set(value) = prefs.edit().putInt(KEY_ROUTE_MODE, value.coerceIn(0, 2)).apply()
+
+    var probeTimeoutMs: Int
+        get() = prefs.getInt(KEY_PROBE_TIMEOUT, 5000)
+        set(value) = prefs.edit().putInt(KEY_PROBE_TIMEOUT, value.coerceIn(2000, 30000)).apply()
+
+    var probeConcurrency: Int
+        get() = prefs.getInt(KEY_PROBE_CONCURRENCY, 5)
+        set(value) = prefs.edit().putInt(KEY_PROBE_CONCURRENCY, value.coerceIn(1, 32)).apply()
+
+    var probeUrl: String
+        get() = prefs.getString(KEY_PROBE_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PROBE_URL, value).apply()
 
     var syncWifiOnly: Boolean
         get() = prefs.getBoolean(KEY_SYNC_WIFI_ONLY, false)

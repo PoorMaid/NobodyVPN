@@ -41,6 +41,12 @@ object NbDiag {
             .append(" · 断线自愈: ").append(if (NbPrefs.autoHeal) "开" else "关")
             .append(" · 自动择优: ").append(if (NbPrefs.autoImprove) "开" else "关").append("\n")
         builder.append("启动自动连接: ").append(if (NbPrefs.autoConnect) "开" else "关").append("\n")
+        builder.append("测速: 超时 ").append(NbPrefs.probeTimeoutMs / 1000).append("s")
+            .append(" · 并发 ").append(NbPrefs.probeConcurrency)
+            .append(" · 地址 ").append(NbPrefs.probeUrl.ifBlank { io.nekohasekai.sagernet.database.DataStore.connectionTestURL })
+            .append("\n")
+        builder.append("DNS: 远程 ").append(io.nekohasekai.sagernet.database.DataStore.remoteDns)
+            .append(" · 本地 ").append(io.nekohasekai.sagernet.database.DataStore.directDns).append("\n")
         builder.append("分流模式: ").append(NbRouteMode.label(NbPrefs.routeMode))
             .append(" · 订阅更新间隔: ").append(NbPrefs.syncHours).append("小时\n")
         run {

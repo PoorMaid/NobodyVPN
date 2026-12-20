@@ -856,4 +856,18 @@
     <string name="nobody_check_usage_detail">今日 ↑%1$s ↓%2$s · 连接 %3$s</string>
     <string name="nobody_check_ok">正常</string>
     <string name="nobody_sync_wifi_only">仅在 Wi-Fi 下自动更新</string>
+    <string name="nobody_menu_network">网络与测速</string>
+    <string name="nobody_menu_check">自检与诊断</string>
+    <string name="nobody_probe_settings">测速设置</string>
+    <string name="nobody_probe_timeout">测速超时</string>
+    <string name="nobody_probe_timeout_value">%1$d 秒</string>
+    <string name="nobody_probe_concurrency">测速并发</string>
+    <string name="nobody_probe_concurrency_value">%1$d 个同时</string>
+    <string name="nobody_probe_url">测速地址</string>
+    <string name="nobody_probe_url_reset">恢复默认</string>
+    <string name="nobody_dns_settings">DNS 设置</string>
+    <string name="nobody_dns_remote">远程 DNS（走代理解析）</string>
+    <string name="nobody_dns_direct">本地 DNS（直连解析）</string>
+    <string name="nobody_dns_hint">DNS 变更需要重连或重载内核后生效。远程 DNS 用于被代理的域名，本地 DNS 用于直连域名与解析节点地址，改错会导致连接失败。</string>
+    <string name="nobody_dns_custom">自定义</string>
 </resources>

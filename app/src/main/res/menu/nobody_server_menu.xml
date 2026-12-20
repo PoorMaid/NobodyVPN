@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:id="@+id/menu_auto_heal"
-        android:checkable="true"
-        android:title="@string/nobody_auto_heal" />
-    <item
-        android:id="@+id/menu_auto_improve"
-        android:checkable="true"
-        android:title="@string/nobody_auto_improve" />
-    <item
-        android:id="@+id/menu_clean_dead"
-        android:title="@string/nobody_clean_dead" />
+    <group android:checkableBehavior="multiple">
+        <item
+            android:id="@+id/menu_auto_heal"
+            android:checkable="true"
+            android:title="@string/nobody_auto_heal" />
+        <item
+            android:id="@+id/menu_auto_improve"
+            android:checkable="true"
+            android:title="@string/nobody_auto_improve" />
+        <item
+            android:id="@+id/menu_auto_connect"
+            android:checkable="true"
+            android:title="@string/nobody_auto_connect" />
+    </group>
     <group android:checkableBehavior="single">
         <item
             android:id="@+id/menu_sort_ping"
@@ -23,22 +26,35 @@
             android:title="@string/nobody_sort_fav" />
     </group>
     <item
-        android:id="@+id/menu_auto_connect"
-        android:checkable="true"
-        android:title="@string/nobody_auto_connect" />
-    <item
         android:id="@+id/menu_multi_select"
         android:title="@string/nobody_multi_select" />
     <item
         android:id="@+id/menu_proto_filter"
         android:title="@string/nobody_proto_filter" />
     <item
-        android:id="@+id/menu_checkup"
-        android:title="@string/nobody_checkup" />
-    <item
-        android:id="@+id/menu_diag"
-        android:title="@string/nobody_diag" />
+        android:id="@+id/menu_clean_dead"
+        android:title="@string/nobody_clean_dead" />
     <item
         android:id="@+id/menu_copy_fav"
         android:title="@string/nobody_copy_fav" />
+    <item android:title="@string/nobody_menu_network">
+        <menu>
+            <item
+                android:id="@+id/menu_probe_settings"
+                android:title="@string/nobody_probe_settings" />
+            <item
+                android:id="@+id/menu_dns_settings"
+                android:title="@string/nobody_dns_settings" />
+        </menu>
+    </item>
+    <item android:title="@string/nobody_menu_check">
+        <menu>
+            <item
+                android:id="@+id/menu_checkup"
+                android:title="@string/nobody_checkup" />
+            <item
+                android:id="@+id/menu_diag"
+                android:title="@string/nobody_diag" />
+        </menu>
+    </item>
 </menu>
