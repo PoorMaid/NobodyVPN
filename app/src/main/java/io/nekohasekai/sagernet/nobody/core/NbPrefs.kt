@@ -13,6 +13,8 @@ object NbPrefs {
     private const val KEY_LAST_CLEAN = "last_clean_at"
     private const val KEY_SORT = "sort_mode"
     private const val KEY_AUTO_CONNECT = "auto_connect_last"
+    private const val KEY_ROUTE_MODE = "route_mode"
+    private const val KEY_SYNC_HOURS = "sync_hours"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -50,4 +52,12 @@ object NbPrefs {
     var autoConnect: Boolean
         get() = prefs.getBoolean(KEY_AUTO_CONNECT, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CONNECT, value).apply()
+
+    var routeMode: Int
+        get() = prefs.getInt(KEY_ROUTE_MODE, 0)
+        set(value) = prefs.edit().putInt(KEY_ROUTE_MODE, value.coerceIn(0, 2)).apply()
+
+    var syncHours: Int
+        get() = prefs.getInt(KEY_SYNC_HOURS, 6)
+        set(value) = prefs.edit().putInt(KEY_SYNC_HOURS, value.coerceIn(1, 72)).apply()
 }

@@ -812,4 +812,20 @@
     <string name="nobody_appearance_follow">跟随系统</string>
     <string name="nobody_appearance_dark">深色</string>
     <string name="nobody_appearance_light">浅色</string>
+    <string name="nobody_route_title">分流模式</string>
+    <string name="nobody_route_rule">规则分流（按规则走代理，国内直连）</string>
+    <string name="nobody_route_global">全局代理（所有流量走代理）</string>
+    <string name="nobody_route_direct">直连（不使用代理）</string>
+    <string name="nobody_route_line">分流模式：%1$s（点击切换）</string>
+    <string name="nobody_route_reload_msg">已切换为「%1$s」，需要重载内核才会生效，现在重载吗？</string>
+    <string name="nobody_route_reload_now">立即重载</string>
+    <string name="nobody_usage_line">今日 ↑%1$s ↓%2$s</string>
+    <string name="nobody_usage_title">流量与时长统计</string>
+    <string name="nobody_usage_today">今日：↑%1$s ↓%2$s · 连接 %3$s</string>
+    <string name="nobody_usage_total">累计：↑%1$s ↓%2$s</string>
+    <string name="nobody_usage_reset">清零今日流量</string>
+    <string name="nobody_usage_reset_done">今日流量已清零</string>
+    <string name="nobody_sync_interval">订阅自动更新间隔</string>
+    <string name="nobody_sync_interval_hours">每 %1$d 小时</string>
+    <string name="nobody_sync_interval_line">自动更新间隔：每 %1$d 小时（点击修改）</string>
 </resources>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
@@ -24,6 +25,19 @@
         android:text="@string/nobody_sources_hint"
         android:textColor="?android:attr/textColorSecondary"
         android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/sync_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:paddingStart="20dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="6dp"
+        android:textColor="?attr/colorAccent"
+        android:textSize="12sp"
+        tools:text="自动更新间隔：每 6 小时（点击修改）" />
 
     <ScrollView
         android:layout_width="match_parent"

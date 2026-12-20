@@ -42,6 +42,7 @@ class SourceManagerActivity : ThemedActivity() {
         binding.btnImport.setOnClickListener { showImportDialog() }
         binding.btnClear.setOnClickListener { clearCache() }
         binding.btnSync.setOnClickListener { syncAll() }
+        binding.syncHint.setOnClickListener { showSyncInterval() }
         render()
     }
 
@@ -50,7 +51,26 @@ class SourceManagerActivity : ThemedActivity() {
         render()
     }
 
+    private fun showSyncInterval() {
+        val options = intArrayOf(1, 3, 6, 12, 24)
+        val labels = options.map { getString(R.string.nobody_sync_interval_hours, it) }.toTypedArray()
+        val current = options.indexOf(io.nekohasekai.sagernet.nobody.core.NbPrefs.syncHours).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_sync_interval)
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                dialog.dismiss()
+                io.nekohasekai.sagernet.nobody.core.NbPrefs.syncHours = options[which]
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun render() {
+        binding.syncHint.text = getString(
+            R.string.nobody_sync_interval_line,
+            io.nekohasekai.sagernet.nobody.core.NbPrefs.syncHours,
+        )
         binding.container.removeAllViews()
         val sources = NbSources.all()
         val inflater = LayoutInflater.from(this)

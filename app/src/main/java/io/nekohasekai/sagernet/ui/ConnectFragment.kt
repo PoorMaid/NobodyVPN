@@ -95,6 +95,9 @@ class ConnectFragment : Fragment() {
         binding.modeText.setOnClickListener {
             showQuickSettings()
         }
+        binding.routeText.setOnClickListener {
+            showRouteModeDialog()
+        }
 
         if (NobodyTheme.migrateIfNeeded(requireContext())) {
             requireActivity().recreate()
@@ -117,6 +120,57 @@ class ConnectFragment : Fragment() {
             updateBatteryWarn()
             updateModeText()
         }
+    }
+
+    private fun showRouteModeDialog() {
+        val modes = intArrayOf(
+            io.nekohasekai.sagernet.nobody.core.NbRouteMode.RULE,
+            io.nekohasekai.sagernet.nobody.core.NbRouteMode.GLOBAL,
+            io.nekohasekai.sagernet.nobody.core.NbRouteMode.DIRECT,
+        )
+        val labels = arrayOf(
+            getString(R.string.nobody_route_rule),
+            getString(R.string.nobody_route_global),
+            getString(R.string.nobody_route_direct),
+        )
+        val current = modes.indexOf(io.nekohasekai.sagernet.nobody.core.NbRouteMode.sanitize(NbPrefs.routeMode))
+            .coerceAtLeast(0)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.nobody_route_title)
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                dialog.dismiss()
+                applyRouteMode(modes[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun applyRouteMode(mode: Int) {
+        if (NbPrefs.routeMode == mode) return
+        NbPrefs.routeMode = mode
+        updateModeText()
+        val running = DataStore.serviceState.canStop
+        if (!running) {
+            io.nekohasekai.sagernet.nobody.core.NbEventLog.add("分流模式切换为 " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode))
+            return
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.nobody_route_title)
+            .setMessage(getString(R.string.nobody_route_reload_msg, io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)))
+            .setPositiveButton(R.string.nobody_route_reload_now) { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    runCatching {
+                        io.nekohasekai.sagernet.SagerNet.reloadService()
+                        io.nekohasekai.sagernet.nobody.core.NbEventLog.add(
+                            "分流模式生效: " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)
+                        )
+                    }.onFailure {
+                        android.widget.Toast.makeText(requireContext(), getString(R.string.nobody_action_failed, it.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showQuickSettings() {
@@ -180,6 +234,10 @@ class ConnectFragment : Fragment() {
             R.string.nobody_mode_line,
             if (NbPrefs.autoHeal) on else off,
             if (NbPrefs.autoImprove) on else off,
+        )
+        binding.routeText.text = getString(
+            R.string.nobody_route_line,
+            io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(NbPrefs.routeMode),
         )
     }
 
@@ -367,6 +425,11 @@ class ConnectFragment : Fragment() {
     fun onSpeedUpdate(tx: Long, rx: Long) {
         lastTx = tx
         lastRx = rx
+        io.nekohasekai.sagernet.nobody.core.NbUsage.sample(
+            tx,
+            rx,
+            NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED,
+        )
         if (_binding == null) return
         if (connectedAt > 0L) {
             binding.speedText.text = getString(

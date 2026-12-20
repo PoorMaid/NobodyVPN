@@ -742,8 +742,9 @@ fun buildConfig(
     }.let {
         val configMap = it.asMap()
         Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)
+        val mergedJson = gson.toJson(configMap)
         ConfigBuildResult(
-            gson.toJson(configMap),
+            io.nekohasekai.sagernet.nobody.core.NbRouteMode.apply(mergedJson, forTest),
             externalIndexMap,
             proxy.id,
             trafficMap,

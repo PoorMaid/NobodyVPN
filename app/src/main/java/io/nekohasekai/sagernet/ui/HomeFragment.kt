@@ -43,6 +43,10 @@ class HomeFragment : Fragment() {
         binding.statusCard.setOnClickListener {
             (activity as? MainActivity)?.openConnect()
         }
+        binding.statusCard.setOnLongClickListener {
+            showUsageDialog()
+            true
+        }
         NobodySubscriptions.addListener(listener)
 
         binding.rowWebsite.setOnClickListener {
@@ -147,12 +151,44 @@ class HomeFragment : Fragment() {
         } else {
             getString(R.string.nobody_home_card_no_node)
         }
+        val usage = io.nekohasekai.sagernet.nobody.core.NbUsage.snapshot()
         binding.cardExtra.text = getString(
             R.string.nobody_home_card_pool,
             stats.alive,
             stats.unknown,
             stats.dead,
+        ) + "\n" + getString(
+            R.string.nobody_usage_line,
+            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.up),
+            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.down),
         )
+    }
+
+    private fun showUsageDialog() {
+        val host = context ?: return
+        val usage = io.nekohasekai.sagernet.nobody.core.NbUsage.snapshot()
+        val message = getString(
+            R.string.nobody_usage_today,
+            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.up),
+            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.down),
+            io.nekohasekai.sagernet.nobody.core.NbUsage.formatDuration(usage.seconds),
+        ) + "\n" + getString(
+            R.string.nobody_usage_total,
+            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.totalUp),
+            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.totalDown),
+        )
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
+            .setTitle(R.string.nobody_usage_title)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.nobody_usage_reset) { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    io.nekohasekai.sagernet.nobody.core.NbUsage.clear()
+                    Toast.makeText(host, R.string.nobody_usage_reset_done, Toast.LENGTH_SHORT).show()
+                    refreshCard()
+                }
+            }
+            .show()
     }
 
     private fun checkUpdate() {

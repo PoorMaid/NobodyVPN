@@ -41,6 +41,14 @@ object NbDiag {
             .append(" · 断线自愈: ").append(if (NbPrefs.autoHeal) "开" else "关")
             .append(" · 自动择优: ").append(if (NbPrefs.autoImprove) "开" else "关").append("\n")
         builder.append("启动自动连接: ").append(if (NbPrefs.autoConnect) "开" else "关").append("\n")
+        builder.append("分流模式: ").append(NbRouteMode.label(NbPrefs.routeMode))
+            .append(" · 订阅更新间隔: ").append(NbPrefs.syncHours).append("小时\n")
+        run {
+            val usage = NbUsage.snapshot()
+            builder.append("今日流量: ↑").append(NbUsage.format(usage.up))
+                .append(" ↓").append(NbUsage.format(usage.down))
+                .append(" · 连接 ").append(NbUsage.formatDuration(usage.seconds)).append("\n")
+        }
         builder.append("列表排序: ").append(
             when (NbPrefs.sortMode) {
                 NbPrefs.SORT_NAME -> "名称"

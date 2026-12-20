@@ -203,7 +203,8 @@ object NbSources {
 
     fun isFresh(id: String): Boolean {
         val st = stateOf(id)
-        return st.lastOkAt > 0 && System.currentTimeMillis() - st.lastOkAt < NbConfig.SOURCE_FRESH_MS
+        val window = NbPrefs.syncHours * 60L * 60L * 1000L
+        return st.lastOkAt > 0 && System.currentTimeMillis() - st.lastOkAt < window
     }
 
     fun inBackoff(id: String): Boolean {
