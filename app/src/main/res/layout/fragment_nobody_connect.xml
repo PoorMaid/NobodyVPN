@@ -84,6 +84,7 @@
             android:src="@drawable/nobody_ic_battery_alert" />
 
         <TextView
+            android:id="@+id/battery_text"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"

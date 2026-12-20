@@ -34,6 +34,45 @@
             android:textSize="13sp" />
 
         <LinearLayout
+            android:id="@+id/status_card"
+            style="@style/Nobody.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:foreground="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/card_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                tools:text="未连接" />
+
+            <TextView
+                android:id="@+id/card_node"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="13sp"
+                tools:text="当前节点：香港 01 · 76ms" />
+
+            <TextView
+                android:id="@+id/card_extra"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp"
+                tools:text="可用 12 · 待测 3 · 失效 4" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/row_website"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

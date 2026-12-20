@@ -8,10 +8,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.FragmentNobodyHomeBinding
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.nobody.NobodyLog
+import io.nekohasekai.sagernet.nobody.NobodySubscriptions
+import io.nekohasekai.sagernet.nobody.core.NbPool
+import io.nekohasekai.sagernet.nobody.core.NbUpdate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HomeFragment : Fragment() {
 
@@ -30,6 +38,12 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         NobodyLog.checkpoint("HomeFragment.onViewCreated")
         binding.version.text = getString(R.string.app_name) + "  v" + BuildConfig.VERSION_NAME
+
+        binding.version.setOnClickListener { checkUpdate() }
+        binding.statusCard.setOnClickListener {
+            (activity as? MainActivity)?.openConnect()
+        }
+        NobodySubscriptions.addListener(listener)
 
         binding.rowWebsite.setOnClickListener {
             openExternal("https://nobady.bbroot.com")
@@ -54,6 +68,7 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), AntiLostActivity::class.java))
         }
         updateLogButton()
+        refreshCard()
         binding.btnNobodyLog.setOnClickListener {
             try {
                 NobodyLog.checkpoint("btnNobodyLog clicked")
@@ -70,6 +85,95 @@ class HomeFragment : Fragment() {
             } catch (e: Throwable) {
                 NobodyLog.checkpoint("btnNobodyLog ERROR: ${e.javaClass.simpleName}: ${e.message}")
                 Toast.makeText(requireContext(), "日志出错: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        _binding?.let { refreshCard() }
+    }
+
+    override fun onDestroyView() {
+        NobodySubscriptions.removeListener(listener)
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private val listener = object : NobodySubscriptions.Listener {
+        override fun onPhase(phase: NobodySubscriptions.Phase) {
+            _binding?.root?.post { refreshCard() }
+        }
+
+        override fun onStatus(text: String) {
+            _binding?.root?.post { refreshCard() }
+        }
+
+        override fun onList() {
+            _binding?.root?.post { refreshCard() }
+        }
+
+        override fun onStats(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
+            _binding?.root?.post { renderCard(stats) }
+        }
+    }
+
+    private fun refreshCard() {
+        lifecycleScope.launch {
+            val stats = try {
+                withContext(Dispatchers.IO) { NbPool.stats(DataStore.selectedProxy) }
+            } catch (e: Throwable) {
+                null
+            }
+            if (stats != null) renderCard(stats)
+        }
+    }
+
+    private fun renderCard(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
+        val binding = _binding ?: return
+        val connected = DataStore.serviceState.canStop
+        binding.cardStatus.text = when {
+            connected && NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED ->
+                getString(R.string.nobody_home_card_connected)
+            connected -> getString(R.string.nobody_home_card_connecting)
+            else -> getString(R.string.nobody_home_card_idle)
+        }
+        binding.cardNode.text = if (stats.currentName != null) {
+            if (stats.currentPing > 0) {
+                getString(R.string.nobody_home_card_node, stats.currentName, stats.currentPing)
+            } else {
+                getString(R.string.nobody_home_card_node_plain, stats.currentName)
+            }
+        } else {
+            getString(R.string.nobody_home_card_no_node)
+        }
+        binding.cardExtra.text = getString(
+            R.string.nobody_home_card_pool,
+            stats.alive,
+            stats.unknown,
+            stats.dead,
+        )
+    }
+
+    private fun checkUpdate() {
+        val host = context ?: return
+        Toast.makeText(host, R.string.nobody_update_checking, Toast.LENGTH_SHORT).show()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val latest = NbUpdate.check()
+            val ctx = host
+            when {
+                latest == null -> Toast.makeText(ctx, R.string.nobody_update_failed, Toast.LENGTH_SHORT).show()
+                NbUpdate.isNewer(latest.version) -> {
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                        .setTitle(getString(R.string.nobody_update_found, latest.version))
+                        .setMessage(getString(R.string.nobody_update_current, NbUpdate.currentVersion()))
+                        .setPositiveButton(R.string.nobody_update_open) { _, _ ->
+                            latest.url.takeIf { it.isNotBlank() }?.let { openExternal(it) }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+                else -> Toast.makeText(ctx, R.string.nobody_update_latest, Toast.LENGTH_SHORT).show()
             }
         }
     }

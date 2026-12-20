@@ -186,21 +186,30 @@ class ConnectFragment : Fragment() {
         )
     }
 
-    private fun isIgnoringBatteryOptimizations(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
-        val pm = requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isIgnoringBatteryOptimizations(requireContext().packageName)
-    }
+    private fun isIgnoringBatteryOptimizations(): Boolean =
+        io.nekohasekai.sagernet.nobody.core.NbKeepAlive.batteryExempt(requireContext())
+
+    private fun isBackgroundRestricted(): Boolean =
+        io.nekohasekai.sagernet.nobody.core.NbKeepAlive.backgroundRestricted(requireContext())
 
     private fun updateBatteryWarn() {
-        binding.batteryWarn.visibility =
-            if (isIgnoringBatteryOptimizations()) View.GONE else View.VISIBLE
+        val exempt = isIgnoringBatteryOptimizations()
+        val restricted = isBackgroundRestricted()
+        binding.batteryWarn.visibility = if (exempt && !restricted) View.GONE else View.VISIBLE
+        binding.batteryText.text = getString(
+            if (restricted) R.string.nobody_restricted_warn else R.string.nobody_battery_warn
+        )
     }
 
     private fun showBatteryDialog() {
+        val message = if (isBackgroundRestricted()) {
+            getString(R.string.nobody_battery_msg) + "\n\n" + getString(R.string.nobody_battery_restricted_msg)
+        } else {
+            getString(R.string.nobody_battery_msg)
+        }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.nobody_battery_title)
-            .setMessage(R.string.nobody_battery_msg)
+            .setMessage(message)
             .setPositiveButton(R.string.nobody_battery_grant) { _, _ -> requestBatteryExemption() }
             .setNeutralButton(R.string.nobody_battery_settings) { _, _ -> openBatterySettings() }
             .setNegativeButton(android.R.string.cancel, null)

@@ -93,6 +93,10 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         }
     }
 
+    fun openConnect() {
+        binding.bottomNav.selectedItemId = R.id.nav_connect
+    }
+
     private fun showNobodyNotice() {
         val sp = getSharedPreferences("nobody_notice", MODE_PRIVATE)
         if (sp.getBoolean("dont_show", false)) return

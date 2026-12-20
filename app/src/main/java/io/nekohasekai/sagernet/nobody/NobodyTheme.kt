@@ -13,18 +13,23 @@ object NobodyTheme {
     private const val PREF = "nobody_theme_v1"
     private const val KEY_MIGRATED = "migrated_v2"
 
-    data class Preset(val id: Int, val labelRes: Int)
+    data class Preset(val id: Int, val labelRes: Int, val color: Int)
 
     private val presets = listOf(
-        Preset(Theme.TEAL, R.string.nobody_theme_teal),
-        Preset(Theme.CYAN, R.string.nobody_theme_cyan),
-        Preset(Theme.INDIGO, R.string.nobody_theme_indigo),
-        Preset(Theme.BLUE, R.string.nobody_theme_blue),
-        Preset(Theme.GREEN, R.string.nobody_theme_green),
-        Preset(Theme.AMBER, R.string.nobody_theme_amber),
-        Preset(Theme.BLUE_GREY, R.string.nobody_theme_graphite),
-        Preset(Theme.DEEP_PURPLE, R.string.nobody_theme_purple),
+        Preset(Theme.TEAL, R.string.nobody_theme_teal, 0xFF009688.toInt()),
+        Preset(Theme.CYAN, R.string.nobody_theme_cyan, 0xFF00ACC1.toInt()),
+        Preset(Theme.INDIGO, R.string.nobody_theme_indigo, 0xFF3F51B5.toInt()),
+        Preset(Theme.BLUE, R.string.nobody_theme_blue, 0xFF1E88E5.toInt()),
+        Preset(Theme.GREEN, R.string.nobody_theme_green, 0xFF43A047.toInt()),
+        Preset(Theme.AMBER, R.string.nobody_theme_amber, 0xFFFFB300.toInt()),
+        Preset(Theme.BLUE_GREY, R.string.nobody_theme_graphite, 0xFF546E7A.toInt()),
+        Preset(Theme.DEEP_PURPLE, R.string.nobody_theme_purple, 0xFF5E35B1.toInt()),
     )
+
+    fun accentColor(context: Context): Int {
+        val preset = presets.firstOrNull { it.id == DataStore.appTheme }
+        return preset?.color ?: presets.first().color
+    }
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -43,16 +48,57 @@ object NobodyTheme {
     }
 
     fun showPicker(activity: Activity) {
-        val labels = presets.map { activity.getString(it.labelRes) }.toTypedArray()
         val current = presets.indexOfFirst { it.id == DataStore.appTheme }
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.nobody_theme_title)
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                dialog.dismiss()
-                apply(activity, presets[which])
+        val density = activity.resources.displayMetrics.density
+        val rows = presets.mapIndexed { index, preset ->
+            val row = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((density * 20).toInt(), (density * 12).toInt(), (density * 20).toInt(), (density * 12).toInt())
+                isClickable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
             }
+            val dot = android.view.View(activity).apply {
+                setBackgroundColor(preset.color)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    (density * 22).toInt(),
+                    (density * 22).toInt(),
+                )
+            }
+            val text = android.widget.TextView(activity).apply {
+                text = activity.getString(preset.labelRes)
+                textSize = 16f
+                setPadding((density * 14).toInt(), 0, 0, 0)
+            }
+            val check = android.widget.TextView(activity).apply {
+                text = if (index == current) "✓" else ""
+                textSize = 16f
+                gravity = android.view.Gravity.END
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            row.addView(dot)
+            row.addView(text)
+            row.addView(check)
+            row
+        }
+        val container = android.widget.ScrollView(activity).apply {
+            addView(android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                for (row in rows) addView(row)
+            })
+        }
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.nobody_theme_title)
+            .setView(container)
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        rows.forEachIndexed { index, row ->
+            row.setOnClickListener {
+                dialog.dismiss()
+                apply(activity, presets[index])
+            }
+        }
+        dialog.show()
     }
 
     private fun apply(activity: Activity, preset: Preset) {
