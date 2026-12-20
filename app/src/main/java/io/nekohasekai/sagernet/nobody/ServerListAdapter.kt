@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.nobody
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -17,15 +18,40 @@ class ServerListAdapter(
 
     private val items = ArrayList<ProxyEntity>()
     private var selectedId: Long = -1L
+    private var favorites: Set<String> = emptySet()
 
     fun submit(list: List<ProxyEntity>, selected: Long) {
+        val oldItems = ArrayList(items)
+        val oldSelected = selectedId
+        val oldFavorites = favorites
         items.clear()
         items.addAll(list)
         selectedId = selected
-        notifyDataSetChanged()
+        favorites = list.mapNotNull { NbFavs.keyOf(it) }.toSet()
+        if (oldSelected == selected && oldFavorites == favorites) {
+            val result = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize() = oldItems.size
+                override fun getNewListSize() = items.size
+                override fun areItemsTheSame(oldPos: Int, newPos: Int) =
+                    oldItems[oldPos].id == items[newPos].id
+                override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean {
+                    val old = oldItems[oldPos]
+                    val new = items[newPos]
+                    return old.displayName() == new.displayName() &&
+                        old.status == new.status &&
+                        old.ping == new.ping &&
+                        old.tx == new.tx &&
+                        old.rx == new.rx
+                }
+            }, true)
+            result.dispatchUpdatesTo(this)
+        } else {
+            notifyDataSetChanged()
+        }
     }
 
     fun setSelected(id: Long) {
+        if (selectedId == id) return
         selectedId = id
         notifyDataSetChanged()
     }
@@ -47,7 +73,7 @@ class ServerListAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(entity: ProxyEntity) {
-            val fav = NbFavs.isFavorite(entity)
+            val fav = favorites.contains(NbFavs.keyOf(entity))
             binding.name.text = if (fav) "★ " + entity.displayName() else entity.displayName()
             binding.proto.text = TypeMap.reversed[entity.type] ?: "-"
             when (entity.status) {

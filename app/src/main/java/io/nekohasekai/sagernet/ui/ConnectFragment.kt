@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.animation.AnimationUtils
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
@@ -88,6 +89,12 @@ class ConnectFragment : Fragment() {
         binding.btnSources.setOnClickListener {
             startActivity(Intent(requireContext(), SourceManagerActivity::class.java))
         }
+        binding.btnBest.setOnClickListener {
+            connectBest()
+        }
+        binding.modeText.setOnClickListener {
+            showQuickSettings()
+        }
 
         if (NobodyTheme.migrateIfNeeded(requireContext())) {
             requireActivity().recreate()
@@ -99,6 +106,9 @@ class ConnectFragment : Fragment() {
         view.post { refreshStats() }
         updateBatteryWarn()
         NobodySubscriptions.autoSyncIfStale()
+        if (NbPrefs.autoConnect && !DataStore.serviceState.canStop) {
+            view.post { connectBest(silent = true) }
+        }
     }
 
     override fun onResume() {
@@ -106,6 +116,63 @@ class ConnectFragment : Fragment() {
         _binding?.let {
             updateBatteryWarn()
             updateModeText()
+        }
+    }
+
+    private fun showQuickSettings() {
+        val labels = arrayOf(
+            getString(R.string.nobody_auto_heal),
+            getString(R.string.nobody_auto_improve),
+            getString(R.string.nobody_auto_connect),
+        )
+        val checked = booleanArrayOf(NbPrefs.autoHeal, NbPrefs.autoImprove, NbPrefs.autoConnect)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.nobody_quick_settings)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                NbPrefs.autoHeal = checked[0]
+                val improve = checked[1]
+                if (improve != NbPrefs.autoImprove) {
+                    NbPrefs.autoImprove = improve
+                    if (improve) NobodySubscriptions.startAutoImprove()
+                    else NobodySubscriptions.stopAutoImprove()
+                }
+                NbPrefs.autoConnect = checked[2]
+                updateModeText()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun connectBest(silent: Boolean = false) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val best = NobodySubscriptions.pickBest(null)
+                if (best == null) {
+                    if (!silent) {
+                        android.widget.Toast.makeText(
+                            requireContext(),
+                            getString(R.string.nobody_best_none),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    return@launch
+                }
+                if (!silent) {
+                    NobodySubscriptions.reportStatus(getString(R.string.nobody_best_connecting))
+                }
+                NobodySubscriptions.switchAndConnect(best)
+            } catch (e: Throwable) {
+                if (!silent) {
+                    android.widget.Toast.makeText(
+                        requireContext(),
+                        getString(R.string.nobody_action_failed, e.message ?: e.javaClass.simpleName),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
         }
     }
 

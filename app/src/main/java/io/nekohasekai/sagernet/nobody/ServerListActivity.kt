@@ -41,6 +41,7 @@ class ServerListActivity : ThemedActivity() {
     private var testAnim: ObjectAnimator? = null
     private var filter: Int = NbPrefs.FILTER_ALL
     private var query: String = ""
+    private var refreshJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +52,7 @@ class ServerListActivity : ThemedActivity() {
         adapter = ServerListAdapter({ entity ->
             onServerClicked(entity)
         }, { entity ->
-            toggleFavorite(entity)
+            showNodeMenu(entity)
         })
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
@@ -122,6 +123,30 @@ class ServerListActivity : ThemedActivity() {
                     copyFavorites()
                     true
                 }
+                R.id.menu_sort_ping -> {
+                    NbPrefs.sortMode = NbPrefs.SORT_PING
+                    syncMenu()
+                    refreshList()
+                    true
+                }
+                R.id.menu_sort_name -> {
+                    NbPrefs.sortMode = NbPrefs.SORT_NAME
+                    syncMenu()
+                    refreshList()
+                    true
+                }
+                R.id.menu_sort_fav -> {
+                    NbPrefs.sortMode = NbPrefs.SORT_FAV
+                    syncMenu()
+                    refreshList()
+                    true
+                }
+                R.id.menu_auto_connect -> {
+                    NbPrefs.autoConnect = !NbPrefs.autoConnect
+                    syncMenu()
+                    toast(getString(if (NbPrefs.autoConnect) R.string.nobody_on else R.string.nobody_off))
+                    true
+                }
                 else -> false
             }
         }
@@ -159,6 +184,13 @@ class ServerListActivity : ThemedActivity() {
     private fun syncMenu() {
         binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
         binding.toolbar.menu.findItem(R.id.menu_auto_improve)?.isChecked = NbPrefs.autoImprove
+        binding.toolbar.menu.findItem(R.id.menu_auto_connect)?.isChecked = NbPrefs.autoConnect
+        val sortItem = when (NbPrefs.sortMode) {
+            NbPrefs.SORT_NAME -> R.id.menu_sort_name
+            NbPrefs.SORT_FAV -> R.id.menu_sort_fav
+            else -> R.id.menu_sort_ping
+        }
+        binding.toolbar.menu.findItem(sortItem)?.isChecked = true
     }
 
     private fun showDiagnostics() {
@@ -228,7 +260,8 @@ class ServerListActivity : ThemedActivity() {
     }
 
     private fun refreshList() {
-        lifecycleScope.launch(Dispatchers.IO) {
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch(Dispatchers.IO) {
             val all = NobodySubscriptions.allServersSorted()
             val list = all.filter { entity ->
                 val matchQuery = query.isEmpty() ||
@@ -243,12 +276,71 @@ class ServerListActivity : ThemedActivity() {
             }
             val selected = DataStore.selectedProxy
             val stats = NobodySubscriptions.stats()
+            val sorted = sortList(list)
             withContext(Dispatchers.Main) {
-                adapter.submit(list, selected)
-                binding.emptyView.visibility = if (list.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                if (!isActive) return@withContext
+                adapter.submit(sorted, selected)
+                binding.emptyView.visibility = if (sorted.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
                 renderStats(stats)
             }
         }
+    }
+
+    private fun sortList(list: List<ProxyEntity>): List<ProxyEntity> = when (NbPrefs.sortMode) {
+        NbPrefs.SORT_NAME -> list.sortedBy { it.displayName().lowercase() }
+        NbPrefs.SORT_FAV -> list.sortedWith(
+            compareByDescending<ProxyEntity> { NbFavs.isFavorite(it) }
+                .thenBy { it.status == NobodySubscriptions.STATUS_DEAD }
+                .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
+        )
+        else -> list.sortedWith(
+            compareBy<ProxyEntity> { NbFavs.isFavorite(it).not() }
+                .thenBy { it.status == NobodySubscriptions.STATUS_DEAD }
+                .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
+        )
+    }
+
+    private fun showNodeMenu(entity: ProxyEntity) {
+        val fav = NbFavs.isFavorite(entity)
+        val items = arrayOf(
+            getString(R.string.nobody_node_connect),
+            getString(if (fav) R.string.nobody_fav_removed else R.string.nobody_node_fav),
+            getString(R.string.nobody_node_copy),
+            getString(R.string.nobody_node_delete),
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(entity.displayName())
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> onServerClicked(entity)
+                    1 -> toggleFavorite(entity)
+                    2 -> {
+                        copyText(entity.displayAddress())
+                        toast(getString(R.string.nobody_node_copied))
+                    }
+                    else -> deleteNode(entity)
+                }
+            }
+            .show()
+    }
+
+    private fun deleteNode(entity: ProxyEntity) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setMessage(getString(R.string.nobody_node_delete_confirm, entity.displayName()))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) { NbPool.delete(entity) }
+                    if (ok) {
+                        if (NbFavs.isFavorite(entity)) NbFavs.toggle(entity)
+                        toast(getString(R.string.nobody_node_delete_done, entity.displayName()))
+                        refreshList()
+                    } else {
+                        toast(getString(R.string.nobody_node_delete_failed))
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun renderStats(stats: PoolStats) {
@@ -298,12 +390,15 @@ class ServerListActivity : ThemedActivity() {
         binding.btnTestAll.text = getString(R.string.nobody_testing)
         testAnim?.start()
         testJob = lifecycleScope.launch {
-            val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
-            val list = if (deep) all else all.take(NbConfig.QUICK_PLAN)
-            withContext(Dispatchers.IO) {
-                NobodySubscriptions.testUrlBatch(list)
-            }
-            withContext(Dispatchers.Main) {
+            try {
+                val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
+                val list = if (deep) all else all.take(NbConfig.QUICK_PLAN)
+                withContext(Dispatchers.IO) {
+                    NobodySubscriptions.testUrlBatch(list)
+                }
+            } catch (e: Throwable) {
+                toast(getString(R.string.nobody_action_failed, e.message ?: e.javaClass.simpleName))
+            } finally {
                 testAnim?.cancel()
                 binding.btnTestAll.alpha = 1f
                 binding.btnTestAll.text = getString(R.string.nobody_test_speed)

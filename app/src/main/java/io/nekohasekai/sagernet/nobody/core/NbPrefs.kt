@@ -11,11 +11,17 @@ object NbPrefs {
     private const val KEY_AUTO_HEAL = "auto_heal"
     private const val KEY_FILTER = "list_filter"
     private const val KEY_LAST_CLEAN = "last_clean_at"
+    private const val KEY_SORT = "sort_mode"
+    private const val KEY_AUTO_CONNECT = "auto_connect_last"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
     const val FILTER_ALIVE = 2
     const val FILTER_DEAD = 3
+
+    const val SORT_PING = 0
+    const val SORT_NAME = 1
+    const val SORT_FAV = 2
 
     private val prefs: SharedPreferences by lazy {
         app.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -36,4 +42,12 @@ object NbPrefs {
     var lastCleanAt: Long
         get() = prefs.getLong(KEY_LAST_CLEAN, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_CLEAN, value).apply()
+
+    var sortMode: Int
+        get() = prefs.getInt(KEY_SORT, SORT_PING)
+        set(value) = prefs.edit().putInt(KEY_SORT, value).apply()
+
+    var autoConnect: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CONNECT, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CONNECT, value).apply()
 }

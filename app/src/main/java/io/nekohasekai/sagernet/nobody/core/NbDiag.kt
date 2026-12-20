@@ -31,51 +31,59 @@ object NbDiag {
 
     suspend fun report(): String {
         val builder = StringBuilder()
-        builder.append("NobodyVPN ").append(versionName()).append("\\n")
+        builder.append("NobodyVPN ").append(versionName()).append("\n")
         builder.append("设备: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
             .append(" · Android ").append(Build.VERSION.RELEASE)
-            .append(" · SDK ").append(Build.VERSION.SDK_INT).append("\\n")
+            .append(" · SDK ").append(Build.VERSION.SDK_INT).append("\n")
         builder.append("服务状态: ").append(DataStore.serviceState.name)
-            .append(" · 会话阶段: ").append(NobodySubscriptions.phase.name).append("\\n")
+            .append(" · 会话阶段: ").append(NobodySubscriptions.phase.name).append("\n")
         builder.append("守护: ").append(if (NbGuard.isArmed()) "待命" else "未启动")
             .append(" · 断线自愈: ").append(if (NbPrefs.autoHeal) "开" else "关")
-            .append(" · 自动择优: ").append(if (NbPrefs.autoImprove) "开" else "关").append("\\n")
+            .append(" · 自动择优: ").append(if (NbPrefs.autoImprove) "开" else "关").append("\n")
+        builder.append("启动自动连接: ").append(if (NbPrefs.autoConnect) "开" else "关").append("\n")
+        builder.append("列表排序: ").append(
+            when (NbPrefs.sortMode) {
+                NbPrefs.SORT_NAME -> "名称"
+                NbPrefs.SORT_FAV -> "收藏优先"
+                else -> "延迟优先"
+            }
+        ).append("\n")
 
         val current = NobodySubscriptions.selectedEntity()
         if (current == null) {
-            builder.append("当前节点: 无\\n")
+            builder.append("当前节点: 无\n")
         } else {
             builder.append("当前节点: ").append(current.displayName())
             if (current.ping > 0) builder.append(" · ").append(current.ping).append("ms")
-            builder.append(" · 状态 ").append(current.status).append("\\n")
+            builder.append(" · 状态 ").append(current.status).append("\n")
         }
 
         val stats = NbPool.stats(DataStore.selectedProxy)
         builder.append("节点池: 共 ").append(stats.total)
             .append(" · 可用 ").append(stats.alive)
             .append(" · 待测 ").append(stats.unknown)
-            .append(" · 失效 ").append(stats.dead).append("\\n")
-        builder.append("收藏: ").append(NbFavs.count()).append(" 个\\n")
+            .append(" · 失效 ").append(stats.dead).append("\n")
+        builder.append("收藏: ").append(NbFavs.count()).append(" 个\n")
         if (stats.lastProbeAt > 0) {
-            builder.append("上次测速: ").append(format.format(Date(stats.lastProbeAt))).append("\\n")
+            builder.append("上次测速: ").append(format.format(Date(stats.lastProbeAt))).append("\n")
         }
-        builder.append("最近状态: ").append(NobodySubscriptions.lastStatus().ifBlank { "-" }).append("\\n")
+        builder.append("最近状态: ").append(NobodySubscriptions.lastStatus().ifBlank { "-" }).append("\n")
 
         builder.append("线程: 后台池 3 路 · nobody 线程 ")
             .append(Thread.getAllStackTraces().keys.count { it.name.startsWith("nobody") })
-            .append(" 个 · 进程线程 ").append(Thread.activeCount()).append("\\n")
+            .append(" 个 · 进程线程 ").append(Thread.activeCount()).append("\n")
 
-        builder.append("订阅源:\\n")
+        builder.append("订阅源:\n")
         for (source in NbSources.all()) {
-            builder.append(sourceLine(source.id, source.name)).append("\\n")
+            builder.append(sourceLine(source.id, source.name)).append("\n")
         }
 
         val events = NbEventLog.recent(12)
-        builder.append("最近掉线与自愈:\\n")
+        builder.append("最近掉线与自愈:\n")
         if (events.isEmpty()) {
-            builder.append("  暂无记录\\n")
+            builder.append("  暂无记录\n")
         } else {
-            for (line in events) builder.append("  ").append(line).append("\\n")
+            for (line in events) builder.append("  ").append(line).append("\n")
         }
         return builder.toString().trimEnd()
     }

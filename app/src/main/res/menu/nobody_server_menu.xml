@@ -11,6 +11,21 @@
     <item
         android:id="@+id/menu_clean_dead"
         android:title="@string/nobody_clean_dead" />
+    <group android:checkableBehavior="single">
+        <item
+            android:id="@+id/menu_sort_ping"
+            android:title="@string/nobody_sort_ping" />
+        <item
+            android:id="@+id/menu_sort_name"
+            android:title="@string/nobody_sort_name" />
+        <item
+            android:id="@+id/menu_sort_fav"
+            android:title="@string/nobody_sort_fav" />
+    </group>
+    <item
+        android:id="@+id/menu_auto_connect"
+        android:checkable="true"
+        android:title="@string/nobody_auto_connect" />
     <item
         android:id="@+id/menu_diag"
         android:title="@string/nobody_diag" />

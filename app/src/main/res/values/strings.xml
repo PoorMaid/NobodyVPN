@@ -751,4 +751,22 @@
     <string name="nobody_diag_failed">诊断信息生成失败</string>
     <string name="nobody_nav_servers">节点</string>
     <string name="nobody_nav_keepalive">保活</string>
+    <string name="nobody_sort_ping">排序：延迟优先</string>
+    <string name="nobody_sort_name">排序：名称</string>
+    <string name="nobody_sort_fav">排序：收藏优先</string>
+    <string name="nobody_auto_connect">启动时自动连接</string>
+    <string name="nobody_node_connect">连接该节点</string>
+    <string name="nobody_node_fav">收藏 / 取消收藏</string>
+    <string name="nobody_node_copy">复制节点地址</string>
+    <string name="nobody_node_delete">删除该节点</string>
+    <string name="nobody_node_delete_done">已删除 %1$s</string>
+    <string name="nobody_node_delete_failed">删除失败</string>
+    <string name="nobody_node_copied">节点地址已复制</string>
+    <string name="nobody_best_node">最优</string>
+    <string name="nobody_best_connecting">正在连接最优节点…</string>
+    <string name="nobody_best_none">没有可用节点，请先同步订阅</string>
+    <string name="nobody_auto_connecting">正在自动连接上次节点…</string>
+    <string name="nobody_action_failed">操作失败：%1$s</string>
+    <string name="nobody_quick_settings">快捷设置</string>
+    <string name="nobody_node_delete_confirm">确定删除节点“%1$s”？</string>
 </resources>

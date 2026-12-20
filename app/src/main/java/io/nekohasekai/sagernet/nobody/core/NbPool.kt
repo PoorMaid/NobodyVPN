@@ -190,6 +190,16 @@ object NbPool {
         NbHealthStore.prune(keepKeys)
     }
 
+    suspend fun delete(entity: ProxyEntity): Boolean = withContext(Dispatchers.IO) {
+        try {
+            SagerDatabase.proxyDao.deleteProxy(listOf(entity))
+            true
+        } catch (e: Exception) {
+            Logs.w(e)
+            false
+        }
+    }
+
     suspend fun dropDead(): Int = withContext(Dispatchers.IO) {
         val g = group(false) ?: return@withContext 0
         val all = try {

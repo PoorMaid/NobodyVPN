@@ -40,6 +40,13 @@
             android:layout_weight="1" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_best"
+            style="@style/Widget.Nobody.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/nobody_best_node" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_app_proxy"
             style="@style/Widget.Nobody.TextButton"
             android:layout_width="wrap_content"
@@ -55,6 +62,7 @@
         android:layout_marginTop="2dp"
         android:layout_marginEnd="16dp"
         android:background="@drawable/nobody_bg_battery_warn"
+        android:elevation="2dp"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"

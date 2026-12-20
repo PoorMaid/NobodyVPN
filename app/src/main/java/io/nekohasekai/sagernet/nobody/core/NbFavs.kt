@@ -79,7 +79,7 @@ object NbFavs {
         return toggleKey(key)
     }
 
-    private fun keyOf(entity: ProxyEntity): String? = try {
+    fun keyOf(entity: ProxyEntity): String? = try {
         NbParser.key(entity.requireBean())
     } catch (t: Throwable) {
         null
