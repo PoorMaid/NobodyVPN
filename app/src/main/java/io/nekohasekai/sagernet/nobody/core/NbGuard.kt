@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.nobody.NobodySubscriptions
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -29,7 +30,7 @@ object NbGuard {
 
     fun ensureRunning(scope: CoroutineScope) {
         if (job?.isActive == true) return
-        job = scope.launch {
+        job = scope.launch(Dispatchers.Default) {
             while (isActive) {
                 delay(TICK_MS)
                 try {
@@ -102,6 +103,7 @@ object NbGuard {
             if (key != null) NbHealthStore.markFail(key)
         }
         if (drops > MAX_DROP) {
+            NbEventLog.record("$reason · 连续断线，暂停自愈")
             NobodySubscriptions.reportStatus("$reason · 连续多次断线，自动重连已暂停")
             NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
             userStop = true
@@ -109,11 +111,13 @@ object NbGuard {
         }
         val next = NbElector.nextAfterFailure(NbPool.nodes(), current?.id ?: -1L)
         if (next == null) {
+            NbEventLog.record("$reason · 无备用节点")
             NobodySubscriptions.reportStatus("$reason · 没有可切换的备用节点")
             NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
             userStop = true
             return
         }
+        NbEventLog.record("$reason · 换到 " + next.displayName())
         NobodySubscriptions.reconnectAfterDrop(next, reason)
     }
 }

@@ -11,4 +11,10 @@
     <item
         android:id="@+id/menu_clean_dead"
         android:title="@string/nobody_clean_dead" />
+    <item
+        android:id="@+id/menu_diag"
+        android:title="@string/nobody_diag" />
+    <item
+        android:id="@+id/menu_copy_fav"
+        android:title="@string/nobody_copy_fav" />
 </menu>

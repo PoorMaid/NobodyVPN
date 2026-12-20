@@ -1,0 +1,82 @@
+package io.nekohasekai.sagernet.nobody.core
+
+import android.os.Build
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.nobody.NobodySubscriptions
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object NbDiag {
+
+    private val format = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
+
+    private fun versionName(): String = try {
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        info.versionName ?: "?"
+    } catch (e: Throwable) {
+        "?"
+    }
+
+    private fun sourceLine(id: String, name: String): String {
+        val state = NbSources.stateOf(id)
+        return when {
+            state.lastOkAt <= 0L && state.lastTryAt <= 0L -> "  $name: 尚未同步"
+            state.failCount > 0 -> "  $name: 失败 ${state.failCount} 次 · " +
+                format.format(Date(state.lastTryAt)) + " · " + (state.lastError ?: "unknown")
+            else -> "  $name: 成功 " + format.format(Date(state.lastOkAt)) + " · " + state.nodeCount + " 个节点"
+        }
+    }
+
+    suspend fun report(): String {
+        val builder = StringBuilder()
+        builder.append("NobodyVPN ").append(versionName()).append("\\n")
+        builder.append("设备: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+            .append(" · Android ").append(Build.VERSION.RELEASE)
+            .append(" · SDK ").append(Build.VERSION.SDK_INT).append("\\n")
+        builder.append("服务状态: ").append(DataStore.serviceState.name)
+            .append(" · 会话阶段: ").append(NobodySubscriptions.phase.name).append("\\n")
+        builder.append("守护: ").append(if (NbGuard.isArmed()) "待命" else "未启动")
+            .append(" · 断线自愈: ").append(if (NbPrefs.autoHeal) "开" else "关")
+            .append(" · 自动择优: ").append(if (NbPrefs.autoImprove) "开" else "关").append("\\n")
+
+        val current = NobodySubscriptions.selectedEntity()
+        if (current == null) {
+            builder.append("当前节点: 无\\n")
+        } else {
+            builder.append("当前节点: ").append(current.displayName())
+            if (current.ping > 0) builder.append(" · ").append(current.ping).append("ms")
+            builder.append(" · 状态 ").append(current.status).append("\\n")
+        }
+
+        val stats = NbPool.stats(DataStore.selectedProxy)
+        builder.append("节点池: 共 ").append(stats.total)
+            .append(" · 可用 ").append(stats.alive)
+            .append(" · 待测 ").append(stats.unknown)
+            .append(" · 失效 ").append(stats.dead).append("\\n")
+        builder.append("收藏: ").append(NbFavs.count()).append(" 个\\n")
+        if (stats.lastProbeAt > 0) {
+            builder.append("上次测速: ").append(format.format(Date(stats.lastProbeAt))).append("\\n")
+        }
+        builder.append("最近状态: ").append(NobodySubscriptions.lastStatus().ifBlank { "-" }).append("\\n")
+
+        builder.append("线程: 后台池 3 路 · nobody 线程 ")
+            .append(Thread.getAllStackTraces().keys.count { it.name.startsWith("nobody") })
+            .append(" 个 · 进程线程 ").append(Thread.activeCount()).append("\\n")
+
+        builder.append("订阅源:\\n")
+        for (source in NbSources.all()) {
+            builder.append(sourceLine(source.id, source.name)).append("\\n")
+        }
+
+        val events = NbEventLog.recent(12)
+        builder.append("最近掉线与自愈:\\n")
+        if (events.isEmpty()) {
+            builder.append("  暂无记录\\n")
+        } else {
+            for (line in events) builder.append("  ").append(line).append("\\n")
+        }
+        return builder.toString().trimEnd()
+    }
+}

@@ -14,6 +14,8 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.ActivityNobodyServerListBinding
 import io.nekohasekai.sagernet.nobody.core.NbConfig
+import androidx.core.widget.doOnTextChanged
+import io.nekohasekai.sagernet.nobody.core.NbDiag
 import io.nekohasekai.sagernet.nobody.core.NbFavs
 import io.nekohasekai.sagernet.nobody.core.NbPool
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
@@ -38,6 +40,7 @@ class ServerListActivity : ThemedActivity() {
     private var testJob: Job? = null
     private var testAnim: ObjectAnimator? = null
     private var filter: Int = NbPrefs.FILTER_ALL
+    private var query: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +85,11 @@ class ServerListActivity : ThemedActivity() {
             refreshList()
         }
 
+        binding.searchBox.doOnTextChanged { text, _, _, _ ->
+            query = text?.toString()?.trim()?.lowercase() ?: ""
+            refreshList()
+        }
+
         binding.toolbar.inflateMenu(R.menu.nobody_server_menu)
         syncMenu()
         binding.toolbar.setOnMenuItemClickListener { item ->
@@ -105,6 +113,14 @@ class ServerListActivity : ThemedActivity() {
                     cleanDead()
                     true
                 }
+                R.id.menu_diag -> {
+                    showDiagnostics()
+                    true
+                }
+                R.id.menu_copy_fav -> {
+                    copyFavorites()
+                    true
+                }
                 else -> false
             }
         }
@@ -114,24 +130,84 @@ class ServerListActivity : ThemedActivity() {
             refreshList()
         }
 
-        NobodySubscriptions.onListChanged = { runOnUiThread { refreshList() } }
-        NobodySubscriptions.onStatusChanged = { status -> runOnUiThread { binding.toolbar.subtitle = status } }
-        NobodySubscriptions.onStatsChanged = { stats -> runOnUiThread { renderStats(stats) } }
+        NobodySubscriptions.addListener(listener)
 
         refreshList()
     }
 
     override fun onDestroy() {
         testJob?.cancel()
-        NobodySubscriptions.onListChanged = null
-        NobodySubscriptions.onStatusChanged = null
-        NobodySubscriptions.onStatsChanged = null
+        NobodySubscriptions.removeListener(listener)
         super.onDestroy()
+    }
+
+    private val listener = object : NobodySubscriptions.Listener {
+        override fun onList() {
+            runOnUiThread { refreshList() }
+        }
+
+        override fun onStatus(text: String) {
+            runOnUiThread { binding.toolbar.subtitle = text }
+        }
+
+        override fun onStats(stats: PoolStats) {
+            runOnUiThread { renderStats(stats) }
+        }
     }
 
     private fun syncMenu() {
         binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
         binding.toolbar.menu.findItem(R.id.menu_auto_improve)?.isChecked = NbPrefs.autoImprove
+    }
+
+    private fun showDiagnostics() {
+        lifecycleScope.launch {
+            val report = try {
+                NbDiag.report()
+            } catch (e: Throwable) {
+                getString(R.string.nobody_diag_failed)
+            }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                .setTitle(R.string.nobody_diag)
+                .setMessage(report)
+                .setNeutralButton(R.string.nobody_copy_all) { _, _ -> copyText(report) }
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
+    private fun copyFavorites() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val list = NobodySubscriptions.allServersSorted().filter { NbFavs.isFavorite(it) }
+            withContext(Dispatchers.Main) {
+                if (list.isEmpty()) {
+                    toast(getString(R.string.nobody_copy_fav_none))
+                    return@withContext
+                }
+                val text = buildString {
+                    for (entity in list) {
+                        append("★ ").append(entity.displayName())
+                        if (entity.ping > 0) append("  ").append(entity.ping).append("ms")
+                        append("\n")
+                    }
+                }
+                copyText(text.trimEnd())
+                toast(getString(R.string.nobody_copy_fav_done))
+            }
+        }
+    }
+
+    private fun copyText(text: String) {
+        try {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
+        } catch (e: Throwable) {
+            toast(e.message ?: "")
+        }
+    }
+
+    private fun toast(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun cleanDead() {
@@ -154,6 +230,9 @@ class ServerListActivity : ThemedActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val all = NobodySubscriptions.allServersSorted()
             val list = all.filter { entity ->
+                val matchQuery = query.isEmpty() ||
+                    entity.displayName().lowercase().contains(query)
+                if (!matchQuery) return@filter false
                 when (filter) {
                     NbPrefs.FILTER_FAV -> NbFavs.isFavorite(entity)
                     NbPrefs.FILTER_ALIVE -> entity.status == NobodySubscriptions.STATUS_AVAILABLE

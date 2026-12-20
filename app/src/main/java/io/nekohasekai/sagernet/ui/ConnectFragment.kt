@@ -27,7 +27,6 @@ import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ServerListActivity
 import io.nekohasekai.sagernet.nobody.SourceManagerActivity
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -68,22 +67,7 @@ class ConnectFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        NobodySubscriptions.onPhaseChanged = { phase ->
-            view.post { renderPhase(phase) }
-        }
-        NobodySubscriptions.onStatusChanged = { text ->
-            view.post { binding.serverCount.text = text }
-        }
-        NobodySubscriptions.onListChanged = {
-            view.post { refreshServerInfo() }
-        }
-        NobodySubscriptions.onStatsChanged = { stats ->
-            view.post {
-                _binding?.let {
-                    binding.serverCount.text = NobodySubscriptions.statsLine(stats)
-                }
-            }
-        }
+        NobodySubscriptions.addListener(listener)
 
         binding.btnConnect.setOnClickListener {
             onBigButton()
@@ -337,10 +321,27 @@ class ConnectFragment : Fragment() {
         super.onDestroyView()
         connectedAt = 0L
         _binding?.root?.removeCallbacks(ticker)
-        NobodySubscriptions.onPhaseChanged = null
-        NobodySubscriptions.onStatusChanged = null
-        NobodySubscriptions.onListChanged = null
-        NobodySubscriptions.onStatsChanged = null
+        NobodySubscriptions.removeListener(listener)
         _binding = null
+    }
+
+    private val listener = object : NobodySubscriptions.Listener {
+        override fun onPhase(phase: NobodySubscriptions.Phase) {
+            _binding?.root?.post { renderPhase(phase) }
+        }
+
+        override fun onStatus(text: String) {
+            _binding?.root?.post { binding.serverCount.text = text }
+        }
+
+        override fun onList() {
+            _binding?.root?.post { refreshServerInfo() }
+        }
+
+        override fun onStats(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
+            _binding?.root?.post {
+                binding.serverCount.text = NobodySubscriptions.statsLine(stats)
+            }
+        }
     }
 }

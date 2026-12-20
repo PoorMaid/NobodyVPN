@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.nobody.core.NbConfig
+import io.nekohasekai.sagernet.nobody.core.NbEventLog
 import io.nekohasekai.sagernet.nobody.core.NbElector
 import io.nekohasekai.sagernet.nobody.core.NbFavs
 import io.nekohasekai.sagernet.nobody.core.NbFetcher
@@ -21,10 +22,9 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -41,37 +41,67 @@ object NobodySubscriptions {
 
     enum class Phase { IDLE, INIT, TESTING, CONNECTING, CONNECTED, DISCONNECTED }
 
+    interface Listener {
+        fun onPhase(phase: Phase) {}
+        fun onStatus(text: String) {}
+        fun onList() {}
+        fun onStats(stats: PoolStats) {}
+    }
+
     var phase: Phase = Phase.IDLE
         private set
 
-    var onPhaseChanged: ((Phase) -> Unit)? = null
-    var onStatusChanged: ((String) -> Unit)? = null
-    var onListChanged: (() -> Unit)? = null
-    var onStatsChanged: ((PoolStats) -> Unit)? = null
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<Listener>()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = NbTask.scope
     private var running: Job? = null
     private var autoJob: Job? = null
 
+    fun addListener(listener: Listener) {
+        if (!listeners.contains(listener)) listeners.add(listener)
+        listener.onPhase(phase)
+    }
+
+    fun removeListener(listener: Listener) {
+        listeners.remove(listener)
+    }
+
+    private fun dispatchPhase(p: Phase) {
+        runOnMainDispatcher {
+            for (listener in listeners) listener.onPhase(p)
+        }
+    }
+
     fun setPhase(p: Phase) {
         phase = p
-        runOnMainDispatcher { onPhaseChanged?.invoke(p) }
+        dispatchPhase(p)
     }
 
     private fun setStatus(text: String) {
-        runOnMainDispatcher { onStatusChanged?.invoke(text) }
+        statusText = text
+        runOnMainDispatcher {
+            for (listener in listeners) listener.onStatus(text)
+        }
     }
 
     fun reportStatus(text: String) = setStatus(text)
 
     private fun notifyList() {
-        runOnMainDispatcher { onListChanged?.invoke() }
+        runOnMainDispatcher {
+            for (listener in listeners) listener.onList()
+        }
     }
 
     suspend fun publishStats() {
         val stats = NbPool.stats(DataStore.selectedProxy)
-        runOnMainDispatcher { onStatsChanged?.invoke(stats) }
+        runOnMainDispatcher {
+            for (listener in listeners) listener.onStats(stats)
+        }
     }
+
+    private var statusText: String = ""
+
+    fun lastStatus(): String = statusText
 
     suspend fun stats(): PoolStats = NbPool.stats(DataStore.selectedProxy)
 
@@ -166,7 +196,7 @@ object NobodySubscriptions {
             if (!force) return
             active.cancel()
         }
-        running = scope.launch {
+        running = scope.launch(Dispatchers.Default) {
             try {
                 setPhase(Phase.INIT)
                 setStatus("读取本地节点池…")
@@ -203,7 +233,7 @@ object NobodySubscriptions {
 
     fun deepRefresh() {
         running?.cancel()
-        scope.launch {
+        scope.launch(Dispatchers.Default) {
             try {
                 setPhase(Phase.TESTING)
                 setStatus("深度刷新: 全量同步订阅…")
@@ -246,7 +276,7 @@ object NobodySubscriptions {
     fun startAutoImprove() {
         if (!NbPrefs.autoImprove) return
         if (autoJob?.isActive == true) return
-        autoJob = scope.launch {
+        autoJob = scope.launch(Dispatchers.Default) {
             while (isActive) {
                 delay(NbConfig.AUTO_IMPROVE_INTERVAL_MS)
                 if (phase != Phase.CONNECTED) continue
@@ -262,6 +292,14 @@ object NobodySubscriptions {
                             connectNode(next, startService = false)
                         }
                         continue
+                    }
+                    if (System.currentTimeMillis() - NbPrefs.lastCleanAt > 24L * 60L * 60L * 1000L) {
+                        NbPrefs.lastCleanAt = System.currentTimeMillis()
+                        val removed = NbPool.dropDead()
+                        if (removed > 0) {
+                            NbEventLog.record("每日清理失效节点 $removed 个")
+                            notifyList()
+                        }
                     }
                     val plan = NbProbe.quickPlan(nodes, current, 8)
                     val outcomes = NbProbe.test(plan)
@@ -357,7 +395,7 @@ object NobodySubscriptions {
     }
 
     fun autoSyncIfStale() {
-        scope.launch {
+        scope.launch(Dispatchers.Default) {
             try {
                 if (NbSources.staleSources().isEmpty()) return@launch
                 val merged = syncSources(false, "自动同步: ")

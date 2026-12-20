@@ -10,6 +10,7 @@ object NbPrefs {
     private const val KEY_AUTO_IMPROVE = "auto_improve"
     private const val KEY_AUTO_HEAL = "auto_heal"
     private const val KEY_FILTER = "list_filter"
+    private const val KEY_LAST_CLEAN = "last_clean_at"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -31,4 +32,8 @@ object NbPrefs {
     var listFilter: Int
         get() = prefs.getInt(KEY_FILTER, FILTER_ALL)
         set(value) = prefs.edit().putInt(KEY_FILTER, value).apply()
+
+    var lastCleanAt: Long
+        get() = prefs.getLong(KEY_LAST_CLEAN, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_CLEAN, value).apply()
 }
