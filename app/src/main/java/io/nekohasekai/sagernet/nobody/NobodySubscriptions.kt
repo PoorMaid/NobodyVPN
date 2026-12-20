@@ -86,6 +86,10 @@ object NobodySubscriptions {
 
     fun reportStatus(text: String) = setStatus(text)
 
+    fun notifyListChanged() {
+        notifyList()
+    }
+
     private fun notifyList() {
         runOnMainDispatcher {
             for (listener in listeners) listener.onList()

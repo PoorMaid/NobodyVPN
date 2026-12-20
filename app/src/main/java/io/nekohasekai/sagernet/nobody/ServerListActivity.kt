@@ -153,6 +153,7 @@ class ServerListActivity : ThemedActivity() {
 
         binding.swipeRefresh.setOnRefreshListener {
             binding.swipeRefresh.isRefreshing = false
+            NobodySubscriptions.fullRefresh(force = false)
             refreshList()
         }
 

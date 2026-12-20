@@ -63,6 +63,9 @@ class SourceManagerActivity : ThemedActivity() {
             row.sourceSwitch.setOnCheckedChangeListener { _, checked ->
                 NbSources.setEnabled(source.id, checked)
             }
+            row.root.setOnClickListener {
+                syncOne(source)
+            }
             if (!source.builtIn) {
                 row.root.setOnLongClickListener {
                     confirmDelete(source)
@@ -220,6 +223,7 @@ class SourceManagerActivity : ThemedActivity() {
                         val beans = NbParser.parse(result.text)
                         NbPool.merge(beans)
                         NbPool.prune()
+                        NobodySubscriptions.notifyListChanged()
                     }
                 } catch (e: Throwable) {
                     toast(e.readableMessage)
@@ -227,6 +231,7 @@ class SourceManagerActivity : ThemedActivity() {
             }
             binding.toolbar.subtitle = null
             NobodySubscriptions.publishStats()
+            NobodySubscriptions.notifyListChanged()
             render()
         }
     }
