@@ -40,6 +40,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         NobodyLog.checkpoint("MainActivity.afterSuperCreate")
         binding = LayoutMainNobodyBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
 
         binding.bottomNav.setOnItemSelectedListener { item ->
             when (item.itemId) {
@@ -51,6 +52,14 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
                 R.id.nav_connect -> {
                     showFragment(ConnectFragment())
                     true
+                }
+                R.id.nav_servers -> {
+                    startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.ServerListActivity::class.java))
+                    false
+                }
+                R.id.nav_keepalive -> {
+                    startActivity(android.content.Intent(this, AntiLostActivity::class.java))
+                    false
                 }
                 else -> false
             }

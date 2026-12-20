@@ -8,4 +8,12 @@
         android:id="@+id/nav_connect"
         android:icon="@drawable/ic_baseline_link_24"
         android:title="@string/nobody_nav_connect" />
+    <item
+        android:id="@+id/nav_servers"
+        android:icon="@drawable/ic_baseline_layers_24"
+        android:title="@string/nobody_nav_servers" />
+    <item
+        android:id="@+id/nav_keepalive"
+        android:icon="@drawable/ic_baseline_security_24"
+        android:title="@string/nobody_nav_keepalive" />
 </menu>

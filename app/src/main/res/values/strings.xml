@@ -749,4 +749,6 @@
     <string name="nobody_copy_fav_done">收藏列表已复制</string>
     <string name="nobody_copy_fav_none">还没有收藏的节点</string>
     <string name="nobody_diag_failed">诊断信息生成失败</string>
+    <string name="nobody_nav_servers">节点</string>
+    <string name="nobody_nav_keepalive">保活</string>
 </resources>

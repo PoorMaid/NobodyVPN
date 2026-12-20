@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.ActivityNobodyAppProxyBinding
+import io.nekohasekai.sagernet.ktx.readableMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ class AppProxyActivity : ThemedActivity() {
     private var query: String = ""
     private var bindingUi = false
 
-    data class AppEntry(val pkg: String, val label: String, val icon: android.graphics.drawable.Drawable)
+    data class AppEntry(val pkg: String, val label: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,12 +96,21 @@ class AppProxyActivity : ThemedActivity() {
     }
 
     private fun applyNow() {
-        DataStore.proxyApps = binding.switchEnable.isChecked
-        DataStore.bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
-        DataStore.individual = TextUtils.join("\n", selected.toList())
+        try {
+            DataStore.proxyApps = binding.switchEnable.isChecked
+            DataStore.bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
+            DataStore.individual = TextUtils.join("\n", selected.toList())
+        } catch (e: Throwable) {
+            Toast.makeText(this, e.readableMessage, Toast.LENGTH_LONG).show()
+            return
+        }
         Toast.makeText(this, getString(R.string.nobody_apply_done), Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            NobodySubscriptions.reloadForAppProxyChanged()
+            try {
+                withContext(Dispatchers.Default) { NobodySubscriptions.reloadForAppProxyChanged() }
+            } catch (e: Throwable) {
+                Toast.makeText(this@AppProxyActivity, e.readableMessage, Toast.LENGTH_LONG).show()
+            }
             finish()
         }
     }
@@ -125,6 +135,7 @@ class AppProxyActivity : ThemedActivity() {
 
     private fun loadApps() {
         lifecycleScope.launch {
+            try {
             val entries = withContext(Dispatchers.IO) {
                 val pm = packageManager
                 val apps = try {
@@ -135,7 +146,9 @@ class AppProxyActivity : ThemedActivity() {
                 val self = packageName
                 apps.asSequence()
                     .filter { it.packageName != self }
-                    .map { info -> AppEntry(info.packageName, info.loadLabel(pm).toString(), info.loadIcon(pm)) }
+                    .map { info ->
+                        AppEntry(info.packageName, runCatching { info.loadLabel(pm).toString() }.getOrDefault(info.packageName))
+                    }
                     .toList()
             }
             allApps = entries
@@ -146,6 +159,9 @@ class AppProxyActivity : ThemedActivity() {
             if (entries.isEmpty()) {
                 Toast.makeText(this@AppProxyActivity, getString(R.string.nobody_refresh_empty), Toast.LENGTH_LONG).show()
                 requestAppListPermission()
+            }
+            } catch (e: Throwable) {
+                Toast.makeText(this@AppProxyActivity, e.readableMessage, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -176,7 +192,12 @@ class AppProxyActivity : ThemedActivity() {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = items[position]
-            holder.icon.setImageDrawable(item.icon)
+            holder.icon.setImageDrawable(null)
+            try {
+                holder.icon.setImageDrawable(packageManager.getApplicationIcon(item.pkg))
+            } catch (e: Throwable) {
+                holder.icon.setImageResource(R.drawable.ic_baseline_android_24)
+            }
             holder.label.text = item.label
             holder.pkg.text = item.pkg
 
