@@ -134,6 +134,10 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_checkup -> {
+                    showCheckup()
+                    true
+                }
                 R.id.menu_diag -> {
                     showDiagnostics()
                     true
@@ -314,6 +318,46 @@ class ServerListActivity : ThemedActivity() {
             else -> R.id.menu_sort_ping
         }
         binding.toolbar.menu.findItem(sortItem)?.isChecked = true
+    }
+
+    private fun showCheckup() {
+        lifecycleScope.launch {
+            val items = try {
+                io.nekohasekai.sagernet.nobody.core.NbCheckup.run(this@ServerListActivity)
+            } catch (e: Throwable) {
+                emptyList()
+            }
+            if (items.isEmpty()) {
+                toast(getString(R.string.nobody_checkup_failed))
+                return@launch
+            }
+            val text = io.nekohasekai.sagernet.nobody.core.NbCheckup.render(items)
+            val attention = io.nekohasekai.sagernet.nobody.core.NbCheckup.needsAttention(items)
+            val title = if (attention == 0) {
+                getString(R.string.nobody_checkup_all_ok)
+            } else {
+                getString(R.string.nobody_checkup_attention, attention)
+            }
+            val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                .setTitle(title)
+                .setMessage(text)
+                .setNeutralButton(R.string.nobody_copy_all) { _, _ -> copyText(text) }
+                .setPositiveButton(android.R.string.ok, null)
+            if (!io.nekohasekai.sagernet.nobody.core.NbCheckup.isWifi(this@ServerListActivity)) {
+                builder.setNegativeButton(R.string.nobody_checkup_sync_now) { _, _ -> syncAllNow() }
+            }
+            builder.show()
+        }
+    }
+
+    private fun syncAllNow() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { NobodySubscriptions.syncSources(false, "手动同步: ") }
+            withContext(Dispatchers.Main) {
+                toast(getString(R.string.nobody_sources_syncing_done))
+                refreshList()
+            }
+        }
     }
 
     private fun showDiagnostics() {

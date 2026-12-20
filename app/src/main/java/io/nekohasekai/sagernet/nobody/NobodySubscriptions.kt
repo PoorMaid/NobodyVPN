@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.nobody.core.NbCheckup
 import io.nekohasekai.sagernet.nobody.core.NbConfig
 import io.nekohasekai.sagernet.nobody.core.NbEventLog
 import io.nekohasekai.sagernet.nobody.core.NbElector
@@ -19,6 +20,7 @@ import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbStatus
 import io.nekohasekai.sagernet.nobody.core.PoolStats
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import kotlinx.coroutines.CancellationException
@@ -407,6 +409,7 @@ object NobodySubscriptions {
     fun autoSyncIfStale() {
         scope.launch(Dispatchers.Default) {
             try {
+                if (NbPrefs.syncWifiOnly && !NbCheckup.isWifi(app)) return@launch
                 if (NbSources.staleSources().isEmpty()) return@launch
                 val merged = syncSources(false, "自动同步: ")
                 if (merged > 0) {

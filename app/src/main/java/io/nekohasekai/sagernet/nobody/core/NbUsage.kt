@@ -15,6 +15,7 @@ object NbUsage {
     private const val KEY_TOTAL_UP = "total_up"
     private const val KEY_TOTAL_DOWN = "total_down"
     private const val KEY_SECONDS = "seconds"
+    private const val FLUSH_MS = 5_000L
 
     data class Snapshot(
         val day: Long,
@@ -31,13 +32,15 @@ object NbUsage {
         app.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     }
 
+    private var pendingUp = 0L
+    private var pendingDown = 0L
+    private var pendingSeconds = 0L
+    private var lastFlushAt = 0L
     private var cursorAt = 0L
-    private var cursorTx = 0L
-    private var cursorRx = 0L
 
     private fun today(): Long = System.currentTimeMillis() / 86_400_000L
 
-    private fun rollover(editor: SharedPreferences.Editor): SharedPreferences.Editor {
+    private fun rolloverIfNeeded(editor: SharedPreferences.Editor): SharedPreferences.Editor {
         if (prefs.getLong(KEY_DAY, today()) == today()) return editor
         return editor
             .putLong(KEY_DAY, today())
@@ -48,64 +51,72 @@ object NbUsage {
 
     fun snapshot(): Snapshot = Snapshot(
         day = prefs.getLong(KEY_DAY, today()),
-        up = prefs.getLong(KEY_UP, 0L),
-        down = prefs.getLong(KEY_DOWN, 0L),
-        totalUp = prefs.getLong(KEY_TOTAL_UP, 0L),
-        totalDown = prefs.getLong(KEY_TOTAL_DOWN, 0L),
-        seconds = prefs.getLong(KEY_SECONDS, 0L),
+        up = prefs.getLong(KEY_UP, 0L) + pendingUp,
+        down = prefs.getLong(KEY_DOWN, 0L) + pendingDown,
+        totalUp = prefs.getLong(KEY_TOTAL_UP, 0L) + pendingUp,
+        totalDown = prefs.getLong(KEY_TOTAL_DOWN, 0L) + pendingDown,
+        seconds = prefs.getLong(KEY_SECONDS, 0L) + pendingSeconds,
     )
 
     fun resetCursor() {
         cursorAt = 0L
-        cursorTx = 0L
-        cursorRx = 0L
     }
 
     fun sample(tx: Long, rx: Long, connected: Boolean) {
         val now = System.currentTimeMillis()
         if (!connected || tx < 0 || rx < 0) {
             cursorAt = now
-            cursorTx = if (tx < 0) 0L else tx
-            cursorRx = if (rx < 0) 0L else rx
+            flushIfDue(now, force = false)
             return
         }
         if (cursorAt == 0L) {
             cursorAt = now
-            cursorTx = tx
-            cursorRx = rx
             return
         }
         val dt = (now - cursorAt) / 1000.0
         if (dt <= 0.0) return
-        if (dt > 15.0) {
-            cursorAt = now
-            cursorTx = tx
-            cursorRx = rx
-            return
-        }
-        val upBytes = (tx * dt).toLong()
-        val downBytes = (rx * dt).toLong()
         cursorAt = now
-        cursorTx = tx
-        cursorRx = rx
-        val editor = rollover(prefs.edit())
+        if (dt > 15.0) return
+        pendingUp += (tx * dt).toLong()
+        pendingDown += (rx * dt).toLong()
+        pendingSeconds += dt.toLong()
+        flushIfDue(now, force = false)
+    }
+
+    fun flush() = flushIfDue(System.currentTimeMillis(), force = true)
+
+    private fun flushIfDue(now: Long, force: Boolean) {
+        if (pendingUp == 0L && pendingDown == 0L && pendingSeconds == 0L) return
+        if (!force && lastFlushAt > 0 && now - lastFlushAt < FLUSH_MS) return
+        val up = pendingUp
+        val down = pendingDown
+        val seconds = pendingSeconds
+        pendingUp = 0L
+        pendingDown = 0L
+        pendingSeconds = 0L
+        lastFlushAt = now
+        val editor = rolloverIfNeeded(prefs.edit())
         editor
-            .putLong(KEY_UP, prefs.getLong(KEY_UP, 0L) + upBytes)
-            .putLong(KEY_DOWN, prefs.getLong(KEY_DOWN, 0L) + downBytes)
-            .putLong(KEY_TOTAL_UP, prefs.getLong(KEY_TOTAL_UP, 0L) + upBytes)
-            .putLong(KEY_TOTAL_DOWN, prefs.getLong(KEY_TOTAL_DOWN, 0L) + downBytes)
-            .putLong(KEY_SECONDS, prefs.getLong(KEY_SECONDS, 0L) + dt.toLong())
+            .putLong(KEY_UP, prefs.getLong(KEY_UP, 0L) + up)
+            .putLong(KEY_DOWN, prefs.getLong(KEY_DOWN, 0L) + down)
+            .putLong(KEY_TOTAL_UP, prefs.getLong(KEY_TOTAL_UP, 0L) + up)
+            .putLong(KEY_TOTAL_DOWN, prefs.getLong(KEY_TOTAL_DOWN, 0L) + down)
+            .putLong(KEY_SECONDS, prefs.getLong(KEY_SECONDS, 0L) + seconds)
             .apply()
     }
 
     suspend fun clear(): Unit = withContext(Dispatchers.IO) {
+        pendingUp = 0L
+        pendingDown = 0L
+        pendingSeconds = 0L
+        lastFlushAt = 0L
+        cursorAt = 0L
         prefs.edit()
             .putLong(KEY_DAY, today())
             .putLong(KEY_UP, 0L)
             .putLong(KEY_DOWN, 0L)
             .putLong(KEY_SECONDS, 0L)
             .apply()
-        resetCursor()
     }
 
     fun format(bytes: Long): String = when {

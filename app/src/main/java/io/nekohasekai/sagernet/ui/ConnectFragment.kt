@@ -366,6 +366,7 @@ class ConnectFragment : Fragment() {
             }
             else -> {
                 connectedAt = 0L
+                io.nekohasekai.sagernet.nobody.core.NbUsage.flush()
                 stopSpin()
                 binding.statusText.text = getString(R.string.nobody_not_connected)
                 binding.connectLabel.text = getString(R.string.nobody_connect_start)
@@ -455,6 +456,7 @@ class ConnectFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        io.nekohasekai.sagernet.nobody.core.NbUsage.flush()
         super.onDestroyView()
         connectedAt = 0L
         _binding?.root?.removeCallbacks(ticker)

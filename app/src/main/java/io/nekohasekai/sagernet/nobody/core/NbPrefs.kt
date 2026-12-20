@@ -15,6 +15,7 @@ object NbPrefs {
     private const val KEY_AUTO_CONNECT = "auto_connect_last"
     private const val KEY_ROUTE_MODE = "route_mode"
     private const val KEY_SYNC_HOURS = "sync_hours"
+    private const val KEY_SYNC_WIFI_ONLY = "sync_wifi_only"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -56,6 +57,10 @@ object NbPrefs {
     var routeMode: Int
         get() = prefs.getInt(KEY_ROUTE_MODE, 0)
         set(value) = prefs.edit().putInt(KEY_ROUTE_MODE, value.coerceIn(0, 2)).apply()
+
+    var syncWifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_WIFI_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYNC_WIFI_ONLY, value).apply()
 
     var syncHours: Int
         get() = prefs.getInt(KEY_SYNC_HOURS, 6)

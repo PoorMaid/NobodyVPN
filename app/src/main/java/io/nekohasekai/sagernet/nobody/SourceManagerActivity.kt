@@ -63,14 +63,30 @@ class SourceManagerActivity : ThemedActivity() {
                 render()
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(
+                if (io.nekohasekai.sagernet.nobody.core.NbPrefs.syncWifiOnly) {
+                    getString(R.string.nobody_sync_wifi_only) + "：" + getString(R.string.nobody_on)
+                } else {
+                    getString(R.string.nobody_sync_wifi_only) + "：" + getString(R.string.nobody_off)
+                }
+            ) { _, _ ->
+                io.nekohasekai.sagernet.nobody.core.NbPrefs.syncWifiOnly =
+                    !io.nekohasekai.sagernet.nobody.core.NbPrefs.syncWifiOnly
+                showSyncInterval()
+            }
             .show()
     }
 
     private fun render() {
-        binding.syncHint.text = getString(
+        val intervalLine = getString(
             R.string.nobody_sync_interval_line,
             io.nekohasekai.sagernet.nobody.core.NbPrefs.syncHours,
         )
+        binding.syncHint.text = if (io.nekohasekai.sagernet.nobody.core.NbPrefs.syncWifiOnly) {
+            intervalLine + " · " + getString(R.string.nobody_sync_wifi_only)
+        } else {
+            intervalLine
+        }
         binding.container.removeAllViews()
         val sources = NbSources.all()
         val inflater = LayoutInflater.from(this)
