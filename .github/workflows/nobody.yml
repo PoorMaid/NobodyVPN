@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Layout Sanity
+        run: python3 tools/check_layouts.py
       - name: Golang Status
         run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
       - name: Libcore Status
@@ -46,6 +48,8 @@ jobs:
       - libcore
     steps:
       - uses: actions/checkout@v4
+      - name: Layout Sanity
+        run: python3 tools/check_layouts.py
       - name: Golang Status
         run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
       - name: Libcore Status

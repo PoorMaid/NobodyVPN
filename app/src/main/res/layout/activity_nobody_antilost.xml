@@ -36,6 +36,8 @@
 
             <TextView
                 style="@style/Nobody.SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/nobody_antilost_free_vpn_title" />
 
             <com.google.android.material.button.MaterialButton
@@ -67,6 +69,8 @@
 
             <TextView
                 style="@style/Nobody.SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/nobody_antilost_sub_title" />
 
             <LinearLayout
@@ -125,6 +129,8 @@
 
             <TextView
                 style="@style/Nobody.SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/nobody_antilost_endgfw_title" />
 
             <TextView
@@ -141,6 +147,8 @@
 
             <TextView
                 style="@style/Nobody.SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/nobody_antilost_copy_title" />
 
             <LinearLayout
