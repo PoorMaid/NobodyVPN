@@ -297,6 +297,4 @@
     <color name="nobody_text_primary">#1F1F1F</color>
     <color name="nobody_text_secondary">#6B6B6B</color>
     <color name="nobody_accent_text">#D81B60</color>
-    <color name="nobody_mode_toggle_text">#1F1F1F</color>
-    <color name="nobody_mode_toggle_bg">#F2F2F2</color>
 </resources>
