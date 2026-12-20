@@ -352,9 +352,9 @@ class ServerListActivity : ThemedActivity() {
 
     private fun syncAllNow() {
         lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { NobodySubscriptions.syncSources(false, "手动同步: ") }
+            runCatching { NobodySubscriptions.fullRefresh(force = true) }
             withContext(Dispatchers.Main) {
-                toast(getString(R.string.nobody_sources_syncing_done))
+                toast(getString(R.string.nobody_checkup_sync_started))
                 refreshList()
             }
         }

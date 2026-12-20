@@ -833,6 +833,7 @@
     <string name="nobody_checkup_attention">体检完成，%1$d 项需要处理</string>
     <string name="nobody_checkup_failed">体检执行失败</string>
     <string name="nobody_checkup_sync_now">立即同步订阅</string>
+    <string name="nobody_checkup_sync_started">已开始刷新订阅与测速</string>
     <string name="nobody_check_notify">通知权限</string>
     <string name="nobody_check_notify_hint">未授予通知权限，前台状态看不见</string>
     <string name="nobody_check_battery">后台保活</string>
