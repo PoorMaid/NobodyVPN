@@ -66,9 +66,11 @@ jobs:
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
+          echo "KEYSTORE_PASS=nobodyvpn2026" >> local.properties
+          echo "ALIAS_NAME=nobodyvpn" >> local.properties
+          echo "ALIAS_PASS=nobodyvpn2026" >> local.properties
           ./run init action gradle
-          ./gradlew app:assembleOssRelease
+          ./gradlew app:assembleOssRelease --stacktrace
       - name: Collect APK
         run: |
           mkdir -p out
