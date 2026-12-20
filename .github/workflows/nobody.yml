@@ -1,0 +1,110 @@
+name: Nobody Build & Release
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'buildSrc/**'
+      - 'libcore/**'
+      - 'nb4a.properties'
+      - '.github/workflows/nobody.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: nobody-release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  libcore:
+    name: LibCore
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Golang Status
+        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
+      - name: Libcore Status
+        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
+      - name: LibCore Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: app/libs/libcore.aar
+          key: nobody-libcore-${{ hashFiles('.github/workflows/nobody.yml', 'golang_status', 'libcore_status') }}
+      - name: Install Golang
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: ^1.25
+      - name: Native Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./run lib core
+  build:
+    name: Build arm64
+    runs-on: ubuntu-latest
+    needs:
+      - libcore
+    steps:
+      - uses: actions/checkout@v4
+      - name: Golang Status
+        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
+      - name: Libcore Status
+        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
+      - name: LibCore Cache
+        uses: actions/cache@v4
+        with:
+          path: app/libs/libcore.aar
+          key: nobody-libcore-${{ hashFiles('.github/workflows/nobody.yml', 'golang_status', 'libcore_status') }}
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle
+          key: nobody-gradle-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Gradle Build
+        env:
+          BUILD_PLUGIN: none
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
+          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
+          ./run init action gradle
+          ./gradlew app:assembleOssRelease
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          find app/build/outputs/apk -name '*arm64-v8a*.apk' -exec cp {} out/ \;
+          ls -l out
+          cd out
+          sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nobody-arm64
+          path: out/*
+  release:
+    name: Publish Release
+    runs-on: ubuntu-latest
+    needs:
+      - build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: nobody-arm64
+          path: out
+      - name: Tag Name
+        run: |
+          V=$(grep -E '^VERSION_NAME=' nb4a.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "TAG=v${V}-${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
+          echo "APK_NAME=$(ls out/*.apk | head -1 | xargs basename)" >> $GITHUB_ENV
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" out/*.apk out/SHA256SUMS.txt \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "$TAG" \
+            --notes "arm64-v8a only. APK: $APK_NAME. Checksum: SHA256SUMS.txt"

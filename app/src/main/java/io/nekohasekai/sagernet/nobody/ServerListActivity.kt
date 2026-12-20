@@ -13,6 +13,9 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.ActivityNobodyServerListBinding
+import io.nekohasekai.sagernet.nobody.core.NbConfig
+import io.nekohasekai.sagernet.nobody.core.PoolStats
+import android.content.Intent
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,7 +47,10 @@ class ServerListActivity : AppCompatActivity() {
         binding.recycler.adapter = adapter
 
         binding.toolbar.setNavigationOnClickListener { finish() }
-        binding.btnTestAll.setOnClickListener { runPingTest() }
+        binding.btnTestAll.setOnClickListener { chooseTest() }
+        binding.btnSources.setOnClickListener {
+            startActivity(Intent(this, SourceManagerActivity::class.java))
+        }
         testAnim = ObjectAnimator.ofFloat(binding.btnTestAll, "alpha", 1f, 0.35f).apply {
             duration = 700
             repeatCount = ValueAnimator.INFINITE
@@ -57,6 +63,7 @@ class ServerListActivity : AppCompatActivity() {
 
         NobodySubscriptions.onListChanged = { runOnUiThread { refreshList() } }
         NobodySubscriptions.onStatusChanged = { status -> runOnUiThread { binding.toolbar.subtitle = status } }
+        NobodySubscriptions.onStatsChanged = { stats -> runOnUiThread { renderStats(stats) } }
 
         refreshList()
     }
@@ -65,6 +72,7 @@ class ServerListActivity : AppCompatActivity() {
         testJob?.cancel()
         NobodySubscriptions.onListChanged = null
         NobodySubscriptions.onStatusChanged = null
+        NobodySubscriptions.onStatsChanged = null
         super.onDestroy()
     }
 
@@ -72,12 +80,33 @@ class ServerListActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val list = NobodySubscriptions.allServersSorted()
             val selected = DataStore.selectedProxy
+            val stats = NobodySubscriptions.stats()
             withContext(Dispatchers.Main) {
                 adapter.submit(list, selected)
                 binding.emptyView.visibility = if (list.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
-                binding.toolbar.subtitle = resources.getString(R.string.nobody_servers_unit, list.size)
+                renderStats(stats)
             }
         }
+    }
+
+    private fun renderStats(stats: PoolStats) {
+        val text = NobodySubscriptions.statsLine(stats)
+        binding.toolbar.subtitle = if (stats.currentName != null && stats.currentPing > 0) {
+            text + " · " + stats.currentPing + "ms"
+        } else {
+            text
+        }
+    }
+
+    private fun chooseTest() {
+        val options = arrayOf(
+            getString(R.string.nobody_quick_test),
+            getString(R.string.nobody_deep_test),
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.nobody_test_choose)
+            .setItems(options) { _, which -> runPingTest(which == 1) }
+            .show()
     }
 
     private fun onServerClicked(entity: ProxyEntity) {
@@ -89,14 +118,15 @@ class ServerListActivity : AppCompatActivity() {
         }
     }
 
-    private fun runPingTest() {
+    private fun runPingTest(deep: Boolean) {
         if (DataStore.runningTest) return
         DataStore.runningTest = true
         binding.btnTestAll.isEnabled = false
         binding.btnTestAll.text = getString(R.string.nobody_testing)
         testAnim?.start()
         testJob = lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
+            val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
+            val list = if (deep) all else all.take(NbConfig.QUICK_PLAN)
             withContext(Dispatchers.IO) {
                 NobodySubscriptions.testUrlBatch(list)
             }

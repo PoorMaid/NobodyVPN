@@ -30,7 +30,7 @@ class AntiLostActivity : AppCompatActivity() {
         binding.toolbar.title = getString(R.string.nobody_antilost_title)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
-        binding.btnDirectApk.setOnClickListener { openUrl("https://nobady.bbroot.com/morevpn.html") }
+        binding.btnDirectApk.setOnClickListener { openUrl("https://1phone.cc.cd/morevpn/") }
         binding.btnPrivado.setOnClickListener { openUrl("https://privadovpn.com") }
         binding.btnProton.setOnClickListener { openUrl("https://protonvpn.com") }
         binding.btnWarp.setOnClickListener { openUrl("https://one.one.one.one") }

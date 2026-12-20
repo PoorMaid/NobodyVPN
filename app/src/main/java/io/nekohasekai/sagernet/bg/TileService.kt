@@ -103,14 +103,6 @@ class TileService : BaseTileService(), SagerConnection.Callback {
             NobodySubscriptions.stop()
             return
         }
-        GlobalScope.launch(Dispatchers.Default) {
-            NobodySubscriptions.fullRefresh()
-            withContext(Dispatchers.Main) {
-                val entity = NobodySubscriptions.pickBest(null)
-                if (entity != null) {
-                    NobodySubscriptions.switchAndConnect(entity)
-                }
-            }
-        }
+        NobodySubscriptions.fullRefresh(true)
     }
 }

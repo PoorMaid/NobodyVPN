@@ -1,0 +1,103 @@
+package io.nekohasekai.sagernet.nobody.core
+
+import io.nekohasekai.sagernet.bg.proto.UrlTest
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.ktx.Logs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
+
+object NbProbe {
+
+    private fun concurrency(): Int {
+        val setting = try {
+            DataStore.connectionTestConcurrent
+        } catch (e: Exception) {
+            NbConfig.PROBE_CONCURRENCY
+        }
+        return setting.coerceIn(1, NbConfig.PROBE_CONCURRENCY)
+    }
+
+    suspend fun test(
+        list: List<ProxyEntity>,
+        budgetMs: Long = 0L,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
+    ): List<ProbeOutcome> {
+        if (list.isEmpty()) return emptyList()
+        val startedAt = System.currentTimeMillis()
+        val outcomes = Collections.synchronizedList(ArrayList<ProbeOutcome>(list.size))
+        val sem = Semaphore(concurrency())
+        val done = AtomicInteger(0)
+        val total = list.size
+        for (batch in list.chunked(NbConfig.PROBE_BATCH)) {
+            if (budgetMs > 0L && System.currentTimeMillis() - startedAt > budgetMs) break
+            coroutineScope {
+                batch.map { entity ->
+                    async(Dispatchers.IO) {
+                        sem.withPermit {
+                            if (budgetMs > 0L && System.currentTimeMillis() - startedAt > budgetMs) return@withPermit
+                            val delayMs = try {
+                                UrlTest().doTest(entity)
+                            } catch (e: Throwable) {
+                                Logs.d("probe failed: ${e.message}")
+                                -1
+                            }
+                            val alive = delayMs >= 0
+                            val ping = if (alive) delayMs.coerceAtLeast(1) else 0
+                            val key = runCatching { NbParser.key(entity.requireBean()) }.getOrNull()
+                            if (key != null) {
+                                if (alive) NbHealthStore.markSuccess(key, ping) else NbHealthStore.markFail(key)
+                            }
+                            entity.ping = ping
+                            entity.status = if (alive) NbStatus.AVAILABLE else NbStatus.DEAD
+                            outcomes.add(ProbeOutcome(entity.id, entity.displayName(), alive, ping))
+                            val current = done.incrementAndGet()
+                            if (current == total || current % 5 == 0) onProgress?.invoke(current, total)
+                        }
+                    }
+                }.awaitAll()
+            }
+            if (batch.size >= NbConfig.PROBE_BATCH) delay(NbConfig.PROBE_BATCH_GAP_MS)
+        }
+        NbHealthStore.lastProbeAt = System.currentTimeMillis()
+        NbHealthStore.flush()
+        val result = outcomes.toList()
+        NbPool.applyOutcomes(result)
+        return result
+    }
+
+    fun quickPlan(nodes: List<ProxyEntity>, current: ProxyEntity?, limit: Int = NbConfig.QUICK_PLAN): List<ProxyEntity> {
+        val plan = ArrayList<ProxyEntity>(limit + 1)
+        if (current != null) plan.add(current)
+        for (candidate in NbElector.candidates(nodes, current, limit)) {
+            if (plan.size >= limit + 1) break
+            plan.add(candidate)
+        }
+        return plan
+    }
+
+    fun deepPlan(nodes: List<ProxyEntity>, current: ProxyEntity?, limit: Int = NbConfig.IMPROVE_PLAN): List<ProxyEntity> {
+        val plan = ArrayList<ProxyEntity>(limit)
+        if (current != null) plan.add(current)
+        val rest = nodes.filter { it.id != current?.id }
+            .sortedWith(
+                compareBy(
+                    { it.status == NbStatus.DEAD },
+                    { if (it.ping > 0) it.ping else Int.MAX_VALUE },
+                    { it.userOrder },
+                )
+            )
+        for (entity in rest) {
+            if (plan.size >= limit) break
+            plan.add(entity)
+        }
+        return plan
+    }
+}

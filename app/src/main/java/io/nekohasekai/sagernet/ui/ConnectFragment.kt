@@ -21,6 +21,7 @@ import io.nekohasekai.sagernet.databinding.FragmentNobodyConnectBinding
 import io.nekohasekai.sagernet.nobody.AppProxyActivity
 import io.nekohasekai.sagernet.nobody.NobodySubscriptions
 import io.nekohasekai.sagernet.nobody.ServerListActivity
+import io.nekohasekai.sagernet.nobody.SourceManagerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -57,6 +58,13 @@ class ConnectFragment : Fragment() {
         NobodySubscriptions.onListChanged = {
             view.post { refreshServerInfo() }
         }
+        NobodySubscriptions.onStatsChanged = { stats ->
+            view.post {
+                _binding?.let {
+                    binding.serverCount.text = NobodySubscriptions.statsLine(stats)
+                }
+            }
+        }
 
         binding.btnConnect.setOnClickListener {
             onBigButton()
@@ -70,10 +78,14 @@ class ConnectFragment : Fragment() {
         binding.btnAppProxy.setOnClickListener {
             startActivity(Intent(requireContext(), AppProxyActivity::class.java))
         }
+        binding.btnSources.setOnClickListener {
+            startActivity(Intent(requireContext(), SourceManagerActivity::class.java))
+        }
 
         NobodySubscriptions.syncPhaseFromService()
         renderPhase(NobodySubscriptions.phase)
         refreshServerInfo()
+        view.post { refreshStats() }
         updateBatteryWarn()
     }
 
@@ -128,15 +140,14 @@ class ConnectFragment : Fragment() {
         startFullFlow()
     }
 
-    private fun startFullFlow() {
+    private fun refreshStats() {
         GlobalScope.launch(Dispatchers.Default) {
-            NobodySubscriptions.fullRefresh(force = true)
-            withContext(Dispatchers.Main) {
-                if (!isAdded) return@withContext
-                renderPhase(NobodySubscriptions.phase)
-                refreshServerInfo()
-            }
+            runCatching { NobodySubscriptions.publishStats() }
         }
+    }
+
+    private fun startFullFlow() {
+        NobodySubscriptions.fullRefresh(force = true)
     }
 
     private fun startSpin() {
@@ -195,6 +206,7 @@ class ConnectFragment : Fragment() {
                 _binding ?: return@withContext
                 binding.serverCount.text = getString(R.string.nobody_servers_unit, servers.size)
                 renderInfoText(selected)
+                refreshStats()
             }
         }
     }
@@ -245,6 +257,7 @@ class ConnectFragment : Fragment() {
         NobodySubscriptions.onPhaseChanged = null
         NobodySubscriptions.onStatusChanged = null
         NobodySubscriptions.onListChanged = null
+        NobodySubscriptions.onStatsChanged = null
         _binding = null
     }
 }

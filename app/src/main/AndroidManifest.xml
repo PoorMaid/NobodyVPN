@@ -80,6 +80,10 @@
             android:exported="false"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.SourceManagerActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.AppProxyActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />

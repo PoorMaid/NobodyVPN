@@ -636,6 +636,26 @@
     <string name="nobody_perm_hint">请勾选读取应用列表权限</string>
     <string name="nobody_refresh_empty">读取不到应用列表，请检查权限</string>
     <string name="nobody_servers_unit">%1$d 个节点</string>
+    <string name="nobody_sources">订阅源</string>
+    <string name="nobody_sources_hint">内置订阅可自由开关；关闭的源不参与同步。长按自定义订阅可删除。</string>
+    <string name="nobody_sources_add">添加订阅</string>
+    <string name="nobody_sources_add_name">名称（可留空）</string>
+    <string name="nobody_sources_add_url">订阅链接，https:// 开头</string>
+    <string name="nobody_sources_add_invalid">链接无效，必须以 http:// 或 https:// 开头</string>
+    <string name="nobody_sources_delete">删除</string>
+    <string name="nobody_sources_delete_confirm">确定删除这个自定义订阅？</string>
+    <string name="nobody_sources_clear_cache">清理缓存</string>
+    <string name="nobody_sources_cache_cleared">订阅缓存已清理</string>
+    <string name="nobody_sources_sync_all">全部同步</string>
+    <string name="nobody_sources_sync_done">同步完成，新增 %1$d 个节点</string>
+    <string name="nobody_sources_state_never">尚未同步</string>
+    <string name="nobody_sources_state_ok">上次成功 %1$s · %2$d 个节点</string>
+    <string name="nobody_sources_state_fail">上次失败 %1$s · %2$s</string>
+    <string name="nobody_syncing">同步中…</string>
+    <string name="nobody_test_choose">选择测速方式</string>
+    <string name="nobody_quick_test">快速测速（16 个）</string>
+    <string name="nobody_deep_test">深度测速（全部）</string>
+
     <string name="nobody_connected">已连接</string>
     <string name="nobody_connecting">少女祈祷中……</string>
     <string name="nobody_disconnect">断开</string>
