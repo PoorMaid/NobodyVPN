@@ -11,7 +11,7 @@ import io.nekohasekai.sagernet.ktx.readableMessage
 
 object NbParser {
 
-    fun parse(text: String): List<AbstractBean> {
+    suspend fun parse(text: String): List<AbstractBean> {
         return try {
             RawUpdater.parseRaw(text) ?: emptyList()
         } catch (e: Throwable) {
