@@ -38,6 +38,7 @@ class SourceManagerActivity : AppCompatActivity() {
         setContentView(binding.root)
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.btnAdd.setOnClickListener { showAddDialog() }
+        binding.btnImport.setOnClickListener { showImportDialog() }
         binding.btnClear.setOnClickListener { clearCache() }
         binding.btnSync.setOnClickListener { syncAll() }
         render()
@@ -115,6 +116,79 @@ class SourceManagerActivity : AppCompatActivity() {
                 }
             }
             .show()
+    }
+
+    private fun clipboardText(): String {
+        return try {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
+        } catch (e: Throwable) {
+            ""
+        }
+    }
+
+    private fun showImportDialog() {
+        val input = EditText(this).apply {
+            hint = getString(R.string.nobody_import_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 5
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            setPadding(40, 24, 40, 24)
+            setText(clipboardText())
+            setSelection(text.length)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_import)
+            .setMessage(R.string.nobody_import_desc)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                doImport(input.text.toString())
+            }
+            .show()
+    }
+
+    private fun doImport(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) {
+            toast(getString(R.string.nobody_import_empty))
+            return
+        }
+        lifecycleScope.launch {
+            binding.toolbar.subtitle = getString(R.string.nobody_syncing)
+            var merged = 0
+            var asSource: String? = null
+            var failure: String? = null
+            withContext(Dispatchers.IO) {
+                try {
+                    if (text.startsWith("http://") || text.startsWith("https://")) {
+                        val host = runCatching { java.net.URI(text).host }.getOrNull()
+                        val source = NbSources.addCustom(host ?: "自定义订阅", text)
+                        if (source != null) {
+                            asSource = source.name
+                            val result = NbFetcher.fetch(source, true)
+                            if (result.text != null) {
+                                merged = NbPool.merge(NbParser.parse(result.text))
+                            }
+                        }
+                    } else {
+                        merged = NbPool.merge(NbParser.parse(text))
+                    }
+                    NbPool.prune()
+                } catch (e: Throwable) {
+                    failure = e.readableMessage
+                }
+            }
+            binding.toolbar.subtitle = null
+            failure?.let { toast(it) }
+            when {
+                merged > 0 -> toast(getString(R.string.nobody_import_done, merged))
+                asSource != null -> toast(getString(R.string.nobody_import_added_source, asSource!!))
+                else -> toast(getString(R.string.nobody_import_fail))
+            }
+            NobodySubscriptions.publishStats()
+            render()
+        }
     }
 
     private fun confirmDelete(source: NbSource) {

@@ -16,6 +16,10 @@ object NbElector {
         if (nodes.isEmpty()) return null
         val lastGood = NbPool.nodeById(NbHealthStore.lastGoodId())
         if (lastGood != null && alive(lastGood) && nodes.any { it.id == lastGood.id }) return lastGood
+        val favs = nodes.filter { alive(it) && NbFavs.isFavorite(it) }
+        if (favs.isNotEmpty()) {
+            favs.minByOrNull { rank(it) }?.let { return it }
+        }
         return nodes.filter { alive(it) }
             .minByOrNull { rank(it) }
             ?: nodes.firstOrNull()

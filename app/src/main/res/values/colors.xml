@@ -296,5 +296,7 @@
     <color name="nobody_btn_bg">#F2F2F2</color>
     <color name="nobody_text_primary">#1F1F1F</color>
     <color name="nobody_text_secondary">#6B6B6B</color>
-    <color name="nobody_accent_text">#D81B60</color>
+    <color name="nobody_accent_text">#00897B</color>
+    <color name="nobody_on_warn">#FFFFFF</color>
+    <color name="nobody_ripple">#33000000</color>
 </resources>

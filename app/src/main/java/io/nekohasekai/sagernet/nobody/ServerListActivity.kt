@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.ActivityNobodyServerListBinding
 import io.nekohasekai.sagernet.nobody.core.NbConfig
+import io.nekohasekai.sagernet.nobody.core.NbFavs
 import io.nekohasekai.sagernet.nobody.core.PoolStats
 import android.content.Intent
 import io.nekohasekai.sagernet.ktx.isIpAddress
@@ -40,9 +41,11 @@ class ServerListActivity : AppCompatActivity() {
         binding = ActivityNobodyServerListBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        adapter = ServerListAdapter { entity ->
+        adapter = ServerListAdapter({ entity ->
             onServerClicked(entity)
-        }
+        }, { entity ->
+            toggleFavorite(entity)
+        })
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
 
@@ -107,6 +110,17 @@ class ServerListActivity : AppCompatActivity() {
             .setTitle(R.string.nobody_test_choose)
             .setItems(options) { _, which -> runPingTest(which == 1) }
             .show()
+    }
+
+    private fun toggleFavorite(entity: ProxyEntity) {
+        val added = NbFavs.toggle(entity)
+        val message = if (added) {
+            getString(R.string.nobody_fav_added, entity.displayName())
+        } else {
+            getString(R.string.nobody_fav_removed)
+        }
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+        refreshList()
     }
 
     private fun onServerClicked(entity: ProxyEntity) {

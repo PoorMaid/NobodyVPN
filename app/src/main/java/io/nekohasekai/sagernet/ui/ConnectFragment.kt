@@ -19,7 +19,9 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.FragmentNobodyConnectBinding
 import io.nekohasekai.sagernet.nobody.AppProxyActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NobodySubscriptions
+import io.nekohasekai.sagernet.nobody.NobodyTheme
 import io.nekohasekai.sagernet.nobody.ServerListActivity
 import io.nekohasekai.sagernet.nobody.SourceManagerActivity
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +72,10 @@ class ConnectFragment : Fragment() {
             onBigButton()
         }
         binding.batteryWarn.setOnClickListener {
-            requestBatteryExemption()
+            showBatteryDialog()
+        }
+        binding.btnTheme.setOnClickListener {
+            NobodyTheme.showPicker(requireActivity())
         }
         binding.rowServerList.setOnClickListener {
             startActivity(Intent(requireContext(), ServerListActivity::class.java))
@@ -82,11 +87,16 @@ class ConnectFragment : Fragment() {
             startActivity(Intent(requireContext(), SourceManagerActivity::class.java))
         }
 
+        if (NobodyTheme.migrateIfNeeded(requireContext())) {
+            requireActivity().recreate()
+            return
+        }
         NobodySubscriptions.syncPhaseFromService()
         renderPhase(NobodySubscriptions.phase)
         refreshServerInfo()
         view.post { refreshStats() }
         updateBatteryWarn()
+        NobodySubscriptions.autoSyncIfStale()
     }
 
     override fun onResume() {
@@ -103,6 +113,28 @@ class ConnectFragment : Fragment() {
     private fun updateBatteryWarn() {
         binding.batteryWarn.visibility =
             if (isIgnoringBatteryOptimizations()) View.GONE else View.VISIBLE
+    }
+
+    private fun showBatteryDialog() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.nobody_battery_title)
+            .setMessage(R.string.nobody_battery_msg)
+            .setPositiveButton(R.string.nobody_battery_grant) { _, _ -> requestBatteryExemption() }
+            .setNeutralButton(R.string.nobody_battery_settings) { _, _ -> openBatterySettings() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun openBatterySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Exception) {
+                binding.statusText.text = getString(R.string.nobody_battery_warn)
+            }
+        }
     }
 
     private fun requestBatteryExemption() {

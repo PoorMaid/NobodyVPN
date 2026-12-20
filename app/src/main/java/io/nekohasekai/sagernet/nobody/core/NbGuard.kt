@@ -1,0 +1,117 @@
+package io.nekohasekai.sagernet.nobody.core
+
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.ktx.Logs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+object NbGuard {
+
+    private const val TICK_MS = 3_000L
+    private const val CONNECT_TIMEOUT_MS = 35_000L
+    private const val STABLE_MS = 90_000L
+    private const val MAX_DROP = 3
+
+    private var job: Job? = null
+    private var userStop = true
+    private var wasConnected = false
+    private var connectedSince = 0L
+    private var connectingSince = 0L
+    private var drops = 0
+    private var lastActionAt = 0L
+
+    fun ensureRunning(scope: CoroutineScope) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                try {
+                    tick()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    Logs.w(t)
+                }
+            }
+        }
+    }
+
+    fun onUserConnect(entity: ProxyEntity) {
+        userStop = false
+        drops = 0
+        wasConnected = false
+        connectingSince = 0L
+        connectedSince = 0L
+        lastActionAt = System.currentTimeMillis()
+    }
+
+    fun onUserStop() {
+        userStop = true
+        wasConnected = false
+        drops = 0
+        connectingSince = 0L
+        connectedSince = 0L
+    }
+
+    fun isArmed(): Boolean = !userStop
+
+    private suspend fun tick() {
+        if (userStop) return
+        val now = System.currentTimeMillis()
+        val state = DataStore.serviceState
+        when {
+            state == BaseService.State.Connected -> {
+                if (!wasConnected) {
+                    wasConnected = true
+                    connectedSince = now
+                }
+                connectingSince = 0L
+                if (drops > 0 && now - connectedSince > STABLE_MS) drops = 0
+            }
+            state == BaseService.State.Connecting -> {
+                if (connectingSince == 0L) connectingSince = now
+                if (now - connectingSince >= CONNECT_TIMEOUT_MS && now - lastActionAt > CONNECT_TIMEOUT_MS) {
+                    recover("连接超时")
+                }
+            }
+            wasConnected -> recover("连接已断开")
+        }
+    }
+
+    private suspend fun recover(reason: String) {
+        wasConnected = false
+        connectingSince = 0L
+        connectedSince = 0L
+        lastActionAt = System.currentTimeMillis()
+        drops++
+        val current = NobodySubscriptions.selectedEntity()
+        if (current != null) {
+            val key = try {
+                NbParser.key(current.requireBean())
+            } catch (t: Throwable) {
+                null
+            }
+            if (key != null) NbHealthStore.markFail(key)
+        }
+        if (drops > MAX_DROP) {
+            NobodySubscriptions.reportStatus("$reason · 连续多次断线，自动重连已暂停")
+            NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
+            userStop = true
+            return
+        }
+        val next = NbElector.nextAfterFailure(NbPool.nodes(), current?.id ?: -1L)
+        if (next == null) {
+            NobodySubscriptions.reportStatus("$reason · 没有可切换的备用节点")
+            NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
+            userStop = true
+            return
+        }
+        NobodySubscriptions.reconnectAfterDrop(next, reason)
+    }
+}

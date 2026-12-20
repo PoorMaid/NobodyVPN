@@ -1,17 +1,18 @@
 package io.nekohasekai.sagernet.nobody
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.databinding.ItemNobodyServerBinding
 import io.nekohasekai.sagernet.fmt.TypeMap
+import io.nekohasekai.sagernet.nobody.core.NbFavs
 import moe.matsuri.nb4a.utils.toBytesString
 
 class ServerListAdapter(
-    private val onClick: (ProxyEntity) -> Unit
+    private val onClick: (ProxyEntity) -> Unit,
+    private val onLongClick: (ProxyEntity) -> Unit,
 ) : RecyclerView.Adapter<ServerListAdapter.Holder>() {
 
     private val items = ArrayList<ProxyEntity>()
@@ -46,7 +47,8 @@ class ServerListAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(entity: ProxyEntity) {
-            binding.name.text = entity.displayName()
+            val fav = NbFavs.isFavorite(entity)
+            binding.name.text = if (fav) "★ " + entity.displayName() else entity.displayName()
             binding.proto.text = TypeMap.reversed[entity.type] ?: "-"
             when (entity.status) {
                 NobodySubscriptions.STATUS_AVAILABLE -> {
@@ -66,6 +68,10 @@ class ServerListAdapter(
             val isSelected = entity.id == selectedId
             binding.name.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             binding.root.setOnClickListener { onClick(entity) }
+            binding.root.setOnLongClickListener {
+                onLongClick(entity)
+                true
+            }
         }
     }
 }

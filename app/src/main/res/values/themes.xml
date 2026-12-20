@@ -498,8 +498,18 @@
         <item name="android:textColor">@color/nobody_btn_text</item>
     </style>
     <style name="Widget.Nobody.TextButton" parent="Widget.MaterialComponents.Button.TextButton">
-        <item name="android:textColor">@color/nobody_accent_text</item>
-        <item name="iconTint">@color/nobody_accent_text</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="rippleColor">@color/nobody_ripple</item>
+    </style>
+
+    <style name="Widget.Nobody.IconButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="android:minWidth">44dp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="rippleColor">@color/nobody_ripple</item>
     </style>
 
     <style name="Widget.Nobody.Button" parent="Widget.MaterialComponents.Button">

@@ -6,7 +6,9 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.nobody.core.NbConfig
 import io.nekohasekai.sagernet.nobody.core.NbElector
+import io.nekohasekai.sagernet.nobody.core.NbFavs
 import io.nekohasekai.sagernet.nobody.core.NbFetcher
+import io.nekohasekai.sagernet.nobody.core.NbGuard
 import io.nekohasekai.sagernet.nobody.core.NbHealthStore
 import io.nekohasekai.sagernet.nobody.core.NbParser
 import io.nekohasekai.sagernet.nobody.core.NbPool
@@ -58,6 +60,8 @@ object NobodySubscriptions {
     private fun setStatus(text: String) {
         runOnMainDispatcher { onStatusChanged?.invoke(text) }
     }
+
+    fun reportStatus(text: String) = setStatus(text)
 
     private fun notifyList() {
         runOnMainDispatcher { onListChanged?.invoke() }
@@ -311,6 +315,8 @@ object NobodySubscriptions {
         DataStore.selectedProxy = entity.id
         DataStore.selectedGroup = entity.groupId
         ProfileManager.postUpdate(entity)
+        NbGuard.onUserConnect(entity)
+        NbGuard.ensureRunning(scope)
         startAutoImprove()
         if (DataStore.serviceState.canStop) {
             SagerNet.reloadService()
@@ -325,10 +331,44 @@ object NobodySubscriptions {
         DataStore.selectedProxy = entity.id
         DataStore.selectedGroup = entity.groupId
         ProfileManager.postUpdate(entity)
+        NbGuard.ensureRunning(scope)
         if (DataStore.serviceState.canStop) {
             SagerNet.reloadService()
         }
         publishStats()
+    }
+
+    suspend fun reconnectAfterDrop(entity: ProxyEntity, reason: String) {
+        setPhase(Phase.CONNECTING)
+        setStatus("$reason，正在换节点: " + entity.displayName())
+        NbHealthStore.setLastGoodId(entity.id)
+        DataStore.selectedProxy = entity.id
+        DataStore.selectedGroup = entity.groupId
+        ProfileManager.postUpdate(entity)
+        NbGuard.ensureRunning(scope)
+        if (DataStore.serviceState.canStop) {
+            SagerNet.reloadService()
+        } else {
+            SagerNet.startService()
+        }
+        publishStats()
+    }
+
+    fun autoSyncIfStale() {
+        scope.launch {
+            try {
+                if (NbSources.staleSources().isEmpty()) return@launch
+                val merged = syncSources(false, "自动同步: ")
+                if (merged > 0) {
+                    publishStats()
+                    setStatus("已自动更新订阅，新增 $merged 个节点")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Logs.w(e)
+            }
+        }
     }
 
     suspend fun reloadForAppProxyChanged() {
@@ -341,6 +381,7 @@ object NobodySubscriptions {
         running?.cancel()
         running = null
         stopAutoImprove()
+        NbGuard.onUserStop()
         SagerNet.stopService()
         setPhase(Phase.DISCONNECTED)
     }
@@ -362,6 +403,7 @@ object NobodySubscriptions {
     fun syncPhaseFromService() {
         if (DataStore.serviceState.connected) {
             setPhase(Phase.CONNECTED)
+            NbGuard.ensureRunning(scope)
             startAutoImprove()
         } else if (!DataStore.serviceState.started) {
             if (phase == Phase.CONNECTED || phase == Phase.CONNECTING) setPhase(Phase.DISCONNECTED)
