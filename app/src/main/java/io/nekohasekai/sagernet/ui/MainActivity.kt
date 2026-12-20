@@ -27,7 +27,10 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.databinding.LayoutMainNobodyBinding
 import io.nekohasekai.sagernet.group.GroupInterfaceAdapter
+import android.content.Intent
+import androidx.lifecycle.lifecycleScope
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.launch
 
 class MainActivity : ThemedActivity(), SagerConnection.Callback,
     OnPreferenceDataStoreChangeListener {
@@ -69,6 +72,8 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
             binding.bottomNav.selectedItemId = R.id.nav_home
         }
 
+        handleShortcut(intent)
+
         showNobodyNotice()
 
         onBackPressedDispatcher.addCallback(this) {
@@ -91,6 +96,41 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
                 ActivityCompat.requestPermissions(this, arrayOf(POST_NOTIFICATIONS), 1)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcut(intent)
+    }
+
+    private fun handleShortcut(intent: android.content.Intent?) {
+        val action = intent?.action ?: return
+        when (action) {
+            "com.nobodyvpn.tyxyfree.SHORTCUT_BEST" -> {
+                binding.bottomNav.selectedItemId = R.id.nav_connect
+                lifecycleScope.launch {
+                    val node = try {
+                        io.nekohasekai.sagernet.nobody.NobodySubscriptions.connectBest()
+                    } catch (e: Throwable) {
+                        null
+                    }
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        if (node != null) node.displayName() else getString(R.string.nobody_best_none),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            "com.nobodyvpn.tyxyfree.SHORTCUT_SERVERS" -> {
+                startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.ServerListActivity::class.java))
+            }
+            "com.nobodyvpn.tyxyfree.SHORTCUT_SOURCES" -> {
+                startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
+            }
+            else -> return
+        }
+        intent.action = null
     }
 
     fun openConnect() {

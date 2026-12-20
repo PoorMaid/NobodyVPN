@@ -10,7 +10,7 @@ object NbFavs {
 
     private const val PREF = "nobody_favs_v1"
     private const val KEY_LIST = "keys"
-    private const val MAX_FAVS = 40
+    private const val MAX_FAVS = 200
 
     private val prefs by lazy { app.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
     private val keys = LinkedHashSet<String>()

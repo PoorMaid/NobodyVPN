@@ -149,7 +149,7 @@ class ConnectFragment : Fragment() {
     private fun connectBest(silent: Boolean = false) {
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val best = NobodySubscriptions.pickBest(null)
+                val best = NobodySubscriptions.connectBest()
                 if (best == null) {
                     if (!silent) {
                         android.widget.Toast.makeText(
@@ -160,10 +160,7 @@ class ConnectFragment : Fragment() {
                     }
                     return@launch
                 }
-                if (!silent) {
-                    NobodySubscriptions.reportStatus(getString(R.string.nobody_best_connecting))
-                }
-                NobodySubscriptions.switchAndConnect(best)
+                if (!silent) NobodySubscriptions.reportStatus(best.displayName())
             } catch (e: Throwable) {
                 if (!silent) {
                     android.widget.Toast.makeText(

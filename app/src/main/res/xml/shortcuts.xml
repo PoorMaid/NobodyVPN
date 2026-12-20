@@ -8,27 +8,37 @@
         <intent
             android:action="android.intent.action.MAIN"
             android:targetClass="io.nekohasekai.sagernet.QuickToggleShortcut"
-            android:targetPackage="moe.nb4a" />
+            android:targetPackage="com.nobodyvpn.tyxyfree" />
     </shortcut>
     <shortcut
-        android:icon="@drawable/ic_qu_shadowsocks_launcher"
-        android:shortcutId="enable"
-        android:shortcutLongLabel="@string/quick_enable"
-        android:shortcutShortLabel="@string/quick_enable">
+        android:icon="@drawable/ic_baseline_speed_24"
+        android:shortcutId="nobody_best"
+        android:shortcutLongLabel="@string/nobody_shortcut_best_long"
+        android:shortcutShortLabel="@string/nobody_shortcut_best">
         <intent
-            android:action="android.intent.action.MAIN"
-            android:targetClass="io.nekohasekai.sagernet.ui.QuickEnableShortcut"
-            android:targetPackage="moe.nb4a" />
+            android:action="com.nobodyvpn.tyxyfree.SHORTCUT_BEST"
+            android:targetClass="io.nekohasekai.sagernet.ui.MainActivity"
+            android:targetPackage="com.nobodyvpn.tyxyfree" />
     </shortcut>
     <shortcut
-        android:icon="@drawable/ic_qu_shadowsocks_launcher"
-        android:shortcutId="disable"
-        android:shortcutLongLabel="@string/quick_disable"
-        android:shortcutShortLabel="@string/quick_disable">
+        android:icon="@drawable/ic_baseline_layers_24"
+        android:shortcutId="nobody_servers"
+        android:shortcutLongLabel="@string/nobody_shortcut_servers_long"
+        android:shortcutShortLabel="@string/nobody_shortcut_servers">
         <intent
-            android:action="android.intent.action.MAIN"
-            android:targetClass="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
-            android:targetPackage="moe.nb4a" />
+            android:action="com.nobodyvpn.tyxyfree.SHORTCUT_SERVERS"
+            android:targetClass="io.nekohasekai.sagernet.ui.MainActivity"
+            android:targetPackage="com.nobodyvpn.tyxyfree" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/ic_baseline_import_contacts_24"
+        android:shortcutId="nobody_sources"
+        android:shortcutLongLabel="@string/nobody_shortcut_sources_long"
+        android:shortcutShortLabel="@string/nobody_shortcut_sources">
+        <intent
+            android:action="com.nobodyvpn.tyxyfree.SHORTCUT_SOURCES"
+            android:targetClass="io.nekohasekai.sagernet.ui.MainActivity"
+            android:targetPackage="com.nobodyvpn.tyxyfree" />
     </shortcut>
     <shortcut
         android:icon="@drawable/ic_qu_camera_launcher"
@@ -38,6 +48,6 @@
         <intent
             android:action="android.intent.action.MAIN"
             android:targetClass="io.nekohasekai.sagernet.ui.ScannerActivity"
-            android:targetPackage="moe.nb4a" />
+            android:targetPackage="com.nobodyvpn.tyxyfree" />
     </shortcut>
 </shortcuts>

@@ -81,10 +81,34 @@ object NobodyTheme {
             row.addView(check)
             row
         }
+        val appearanceRow = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding((density * 20).toInt(), (density * 14).toInt(), (density * 20).toInt(), (density * 14).toInt())
+            setBackgroundResource(android.R.drawable.list_selector_background)
+            addView(android.widget.TextView(activity).apply {
+                text = activity.getString(R.string.nobody_appearance)
+                textSize = 16f
+            })
+            addView(android.widget.TextView(activity).apply {
+                text = activity.getString(appearanceLabelRes(DataStore.nightTheme))
+                textSize = 13f
+                gravity = android.view.Gravity.END
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+        }
         val container = android.widget.ScrollView(activity).apply {
             addView(android.widget.LinearLayout(activity).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 for (row in rows) addView(row)
+                addView(android.view.View(activity).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        (density * 1).toInt(),
+                    )
+                    setBackgroundColor(0x1F000000)
+                })
+                addView(appearanceRow)
             })
         }
         val dialog = MaterialAlertDialogBuilder(activity)
@@ -98,7 +122,44 @@ object NobodyTheme {
                 apply(activity, presets[index])
             }
         }
+        appearanceRow.setOnClickListener {
+            dialog.dismiss()
+            showAppearance(activity)
+        }
         dialog.show()
+    }
+
+    private fun appearanceLabelRes(mode: Int): Int = when (mode) {
+        1 -> R.string.nobody_appearance_dark
+        2 -> R.string.nobody_appearance_light
+        else -> R.string.nobody_appearance_follow
+    }
+
+    private fun showAppearance(activity: Activity) {
+        val labels = arrayOf(
+            activity.getString(R.string.nobody_appearance_follow),
+            activity.getString(R.string.nobody_appearance_dark),
+            activity.getString(R.string.nobody_appearance_light),
+        )
+        val current = when (DataStore.nightTheme) {
+            1 -> 1
+            2 -> 2
+            else -> 0
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.nobody_appearance)
+            .setSingleChoiceItems(labels, current) { d, which ->
+                d.dismiss()
+                DataStore.nightTheme = when (which) {
+                    1 -> 1
+                    2 -> 2
+                    else -> 0
+                }
+                io.nekohasekai.sagernet.utils.Theme.applyNightTheme()
+                activity.recreate()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun apply(activity: Activity, preset: Preset) {

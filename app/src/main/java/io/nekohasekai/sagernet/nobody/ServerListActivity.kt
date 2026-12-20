@@ -44,6 +44,7 @@ class ServerListActivity : ThemedActivity() {
     private var filter: Int = NbPrefs.FILTER_ALL
     private var query: String = ""
     private var refreshJob: Job? = null
+    private var debounceJob: Job? = null
     private var selectionMode = false
     private val checkedItems = LinkedHashMap<Long, ProxyEntity>()
     private var protoFilter: Int = -1
@@ -196,7 +197,7 @@ class ServerListActivity : ThemedActivity() {
 
     private val listener = object : NobodySubscriptions.Listener {
         override fun onList() {
-            runOnUiThread { refreshList() }
+            runOnUiThread { refreshDebounced() }
         }
 
         override fun onStatus(text: String) {
@@ -378,6 +379,14 @@ class ServerListActivity : ThemedActivity() {
                 android.widget.Toast.makeText(this@ServerListActivity, message, android.widget.Toast.LENGTH_SHORT).show()
                 refreshList()
             }
+        }
+    }
+
+    private fun refreshDebounced() {
+        debounceJob?.cancel()
+        debounceJob = lifecycleScope.launch(Dispatchers.Main) {
+            kotlinx.coroutines.delay(250)
+            refreshList()
         }
     }
 

@@ -343,6 +343,12 @@ object NobodySubscriptions {
 
     data class UrlTestResult(val e: ProxyEntity, val alive: Boolean)
 
+    suspend fun connectBest(): ProxyEntity? {
+        val best = pickBest(null) ?: return null
+        switchAndConnect(best)
+        return best
+    }
+
     suspend fun pickBest(groupId: Long?): ProxyEntity? {
         val nodes = if (groupId != null) NbPool.nodes().filter { it.groupId == groupId } else NbPool.nodes()
         return NbElector.pickInitial(nodes)

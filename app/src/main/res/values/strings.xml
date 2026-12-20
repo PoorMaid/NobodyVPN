@@ -802,4 +802,14 @@
 延迟：%4$s
 流量：↑%5$s ↓%6$s</string>
     <string name="nobody_status_unknown">待测</string>
+    <string name="nobody_shortcut_best">连接最优</string>
+    <string name="nobody_shortcut_best_long">自动挑最快节点并连接</string>
+    <string name="nobody_shortcut_servers">节点列表</string>
+    <string name="nobody_shortcut_servers_long">打开节点列表</string>
+    <string name="nobody_shortcut_sources">订阅源</string>
+    <string name="nobody_shortcut_sources_long">打开订阅源管理</string>
+    <string name="nobody_appearance">外观模式</string>
+    <string name="nobody_appearance_follow">跟随系统</string>
+    <string name="nobody_appearance_dark">深色</string>
+    <string name="nobody_appearance_light">浅色</string>
 </resources>
