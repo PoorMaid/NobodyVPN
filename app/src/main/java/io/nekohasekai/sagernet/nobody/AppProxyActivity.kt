@@ -41,6 +41,7 @@ class AppProxyActivity : ThemedActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityNobodyAppProxyBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        NbInsets.apply(binding.root)
 
         binding.toolbar.setNavigationOnClickListener { finish() }
 

@@ -46,6 +46,7 @@ class ServerListActivity : ThemedActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityNobodyServerListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        NbInsets.apply(binding.root)
 
         adapter = ServerListAdapter({ entity ->
             onServerClicked(entity)

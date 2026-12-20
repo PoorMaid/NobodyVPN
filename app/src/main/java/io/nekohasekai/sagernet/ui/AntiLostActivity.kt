@@ -27,6 +27,7 @@ class AntiLostActivity : AppCompatActivity() {
         NobodyLog.checkpoint("AntiLostActivity.afterSuperCreate")
         binding = ActivityNobodyAntilostBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root)
         binding.toolbar.title = getString(R.string.nobody_antilost_title)
         binding.toolbar.setNavigationOnClickListener { finish() }
 

@@ -36,6 +36,7 @@ class SourceManagerActivity : ThemedActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityNobodySourcesBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        NbInsets.apply(binding.root)
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.btnAdd.setOnClickListener { showAddDialog() }
         binding.btnImport.setOnClickListener { showImportDialog() }

@@ -297,6 +297,8 @@
     <color name="nobody_text_primary">#1F1F1F</color>
     <color name="nobody_text_secondary">#6B6B6B</color>
     <color name="nobody_accent_text">#00897B</color>
+    <color name="nobody_accent_fill">#00796B</color>
+    <color name="nobody_on_accent">#FFFFFF</color>
     <color name="nobody_on_warn">#FFFFFF</color>
     <color name="nobody_ripple">#33000000</color>
 </resources>
