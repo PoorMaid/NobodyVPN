@@ -729,4 +729,17 @@
     <string name="nobody_import_fail">没识别出节点，检查链接是否完整</string>
     <string name="nobody_import_added_source">已添加订阅：%1$s</string>
     <string name="nobody_import_empty">内容为空</string>
+    <string name="nobody_filter_all">全部</string>
+    <string name="nobody_filter_fav">收藏</string>
+    <string name="nobody_filter_alive">可用</string>
+    <string name="nobody_filter_dead">失效</string>
+    <string name="nobody_auto_heal">断线自愈</string>
+    <string name="nobody_auto_improve">自动择优</string>
+    <string name="nobody_clean_dead">清理失效节点</string>
+    <string name="nobody_clean_dead_done">已清理 %1$d 个失效节点</string>
+    <string name="nobody_clean_dead_none">没有可清理的失效节点</string>
+    <string name="nobody_connected_for">已连接 %1$s</string>
+    <string name="nobody_mode_line">断线自愈：%1$s · 自动择优：%2$s</string>
+    <string name="nobody_on">开</string>
+    <string name="nobody_off">关</string>
 </resources>

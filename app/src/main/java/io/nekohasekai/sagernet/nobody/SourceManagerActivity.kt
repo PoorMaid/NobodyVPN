@@ -7,10 +7,10 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.databinding.ActivityNobodySourcesBinding
 import io.nekohasekai.sagernet.databinding.ItemNobodySourceBinding
 import io.nekohasekai.sagernet.ktx.readableMessage
@@ -27,7 +27,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class SourceManagerActivity : AppCompatActivity() {
+class SourceManagerActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodySourcesBinding
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())

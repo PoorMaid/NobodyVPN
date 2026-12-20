@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/menu_auto_heal"
+        android:checkable="true"
+        android:title="@string/nobody_auto_heal" />
+    <item
+        android:id="@+id/menu_auto_improve"
+        android:checkable="true"
+        android:title="@string/nobody_auto_improve" />
+    <item
+        android:id="@+id/menu_clean_dead"
+        android:title="@string/nobody_clean_dead" />
+</menu>

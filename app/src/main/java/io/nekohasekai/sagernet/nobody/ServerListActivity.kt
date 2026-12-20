@@ -4,10 +4,10 @@ import android.os.Bundle
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.os.SystemClock
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -15,6 +15,8 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.ActivityNobodyServerListBinding
 import io.nekohasekai.sagernet.nobody.core.NbConfig
 import io.nekohasekai.sagernet.nobody.core.NbFavs
+import io.nekohasekai.sagernet.nobody.core.NbPool
+import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.PoolStats
 import android.content.Intent
 import io.nekohasekai.sagernet.ktx.isIpAddress
@@ -29,12 +31,13 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
-class ServerListActivity : AppCompatActivity() {
+class ServerListActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyServerListBinding
     private lateinit var adapter: ServerListAdapter
     private var testJob: Job? = null
     private var testAnim: ObjectAnimator? = null
+    private var filter: Int = NbPrefs.FILTER_ALL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +62,53 @@ class ServerListActivity : AppCompatActivity() {
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
         }
+        filter = NbPrefs.listFilter
+        binding.filterGroup.check(
+            when (filter) {
+                NbPrefs.FILTER_FAV -> R.id.chip_fav
+                NbPrefs.FILTER_ALIVE -> R.id.chip_alive
+                NbPrefs.FILTER_DEAD -> R.id.chip_dead
+                else -> R.id.chip_all
+            }
+        )
+        binding.filterGroup.setOnCheckedChangeListener { _, checkedId ->
+            filter = when (checkedId) {
+                R.id.chip_fav -> NbPrefs.FILTER_FAV
+                R.id.chip_alive -> NbPrefs.FILTER_ALIVE
+                R.id.chip_dead -> NbPrefs.FILTER_DEAD
+                else -> NbPrefs.FILTER_ALL
+            }
+            NbPrefs.listFilter = filter
+            refreshList()
+        }
+
+        binding.toolbar.inflateMenu(R.menu.nobody_server_menu)
+        syncMenu()
+        binding.toolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.menu_auto_heal -> {
+                    NbPrefs.autoHeal = !NbPrefs.autoHeal
+                    syncMenu()
+                    true
+                }
+                R.id.menu_auto_improve -> {
+                    NbPrefs.autoImprove = !NbPrefs.autoImprove
+                    if (NbPrefs.autoImprove) {
+                        NobodySubscriptions.startAutoImprove()
+                    } else {
+                        NobodySubscriptions.stopAutoImprove()
+                    }
+                    syncMenu()
+                    true
+                }
+                R.id.menu_clean_dead -> {
+                    cleanDead()
+                    true
+                }
+                else -> false
+            }
+        }
+
         binding.swipeRefresh.setOnRefreshListener {
             binding.swipeRefresh.isRefreshing = false
             refreshList()
@@ -79,9 +129,38 @@ class ServerListActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun syncMenu() {
+        binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
+        binding.toolbar.menu.findItem(R.id.menu_auto_improve)?.isChecked = NbPrefs.autoImprove
+    }
+
+    private fun cleanDead() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val removed = NbPool.dropDead()
+            NobodySubscriptions.dedupAll()
+            withContext(Dispatchers.Main) {
+                val message = if (removed > 0) {
+                    getString(R.string.nobody_clean_dead_done, removed)
+                } else {
+                    getString(R.string.nobody_clean_dead_none)
+                }
+                android.widget.Toast.makeText(this@ServerListActivity, message, android.widget.Toast.LENGTH_SHORT).show()
+                refreshList()
+            }
+        }
+    }
+
     private fun refreshList() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val list = NobodySubscriptions.allServersSorted()
+            val all = NobodySubscriptions.allServersSorted()
+            val list = all.filter { entity ->
+                when (filter) {
+                    NbPrefs.FILTER_FAV -> NbFavs.isFavorite(entity)
+                    NbPrefs.FILTER_ALIVE -> entity.status == NobodySubscriptions.STATUS_AVAILABLE
+                    NbPrefs.FILTER_DEAD -> entity.status == NobodySubscriptions.STATUS_DEAD
+                    else -> true
+                }
+            }
             val selected = DataStore.selectedProxy
             val stats = NobodySubscriptions.stats()
             withContext(Dispatchers.Main) {

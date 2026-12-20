@@ -22,6 +22,8 @@ import io.nekohasekai.sagernet.nobody.AppProxyActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NobodySubscriptions
 import io.nekohasekai.sagernet.nobody.NobodyTheme
+import io.nekohasekai.sagernet.nobody.core.NbPrefs
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ServerListActivity
 import io.nekohasekai.sagernet.nobody.SourceManagerActivity
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,21 @@ class ConnectFragment : Fragment() {
 
     private var _binding: FragmentNobodyConnectBinding? = null
     private val binding get() = _binding!!
+
+    private var connectedAt = 0L
+    private var lastTx = 0L
+    private var lastRx = 0L
+    private val ticker = object : Runnable {
+        override fun run() {
+            val b = _binding ?: return
+            if (connectedAt <= 0L) return
+            b.speedText.text = getString(
+                R.string.nobody_connected_for,
+                formatDuration(System.currentTimeMillis() - connectedAt),
+            ) + " · " + formatSpeed(lastTx) + " / " + formatSpeed(lastRx)
+            b.root.postDelayed(this, 1000)
+        }
+    }
 
     private val vpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -101,7 +118,20 @@ class ConnectFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        _binding?.let { updateBatteryWarn() }
+        _binding?.let {
+            updateBatteryWarn()
+            updateModeText()
+        }
+    }
+
+    private fun updateModeText() {
+        val on = getString(R.string.nobody_on)
+        val off = getString(R.string.nobody_off)
+        binding.modeText.text = getString(
+            R.string.nobody_mode_line,
+            if (NbPrefs.autoHeal) on else off,
+            if (NbPrefs.autoImprove) on else off,
+        )
     }
 
     private fun isIgnoringBatteryOptimizations(): Boolean {
@@ -173,7 +203,7 @@ class ConnectFragment : Fragment() {
     }
 
     private fun refreshStats() {
-        GlobalScope.launch(Dispatchers.Default) {
+        NbTask.io {
             runCatching { NobodySubscriptions.publishStats() }
         }
     }
@@ -194,6 +224,10 @@ class ConnectFragment : Fragment() {
     private fun renderPhase(phase: NobodySubscriptions.Phase) {
         when (phase) {
             NobodySubscriptions.Phase.CONNECTED -> {
+                if (connectedAt == 0L) {
+                    connectedAt = System.currentTimeMillis()
+                    binding.root.post(ticker)
+                }
                 stopSpin()
                 binding.statusText.text = getString(R.string.nobody_connected)
                 binding.connectLabel.text = getString(R.string.nobody_disconnect)
@@ -215,6 +249,7 @@ class ConnectFragment : Fragment() {
                 binding.btnConnect.setBackgroundResource(R.drawable.nobody_circle_bg_loading)
             }
             else -> {
+                connectedAt = 0L
                 stopSpin()
                 binding.statusText.text = getString(R.string.nobody_not_connected)
                 binding.connectLabel.text = getString(R.string.nobody_connect_start)
@@ -231,7 +266,7 @@ class ConnectFragment : Fragment() {
     }
 
     private fun refreshServerInfo() {
-        GlobalScope.launch(Dispatchers.Default) {
+        NbTask.launch {
             val servers = NobodySubscriptions.allServers()
             val selected = NobodySubscriptions.selectedEntity()
             withContext(Dispatchers.Main) {
@@ -272,8 +307,22 @@ class ConnectFragment : Fragment() {
     }
 
     fun onSpeedUpdate(tx: Long, rx: Long) {
+        lastTx = tx
+        lastRx = rx
         if (_binding == null) return
-        binding.speedText.text = formatSpeed(tx) + " / " + formatSpeed(rx)
+        if (connectedAt > 0L) {
+            binding.speedText.text = getString(
+                R.string.nobody_connected_for,
+                formatDuration(System.currentTimeMillis() - connectedAt),
+            ) + " · " + formatSpeed(tx) + " / " + formatSpeed(rx)
+        } else {
+            binding.speedText.text = formatSpeed(tx) + " / " + formatSpeed(rx)
+        }
+    }
+
+    private fun formatDuration(ms: Long): String {
+        val total = if (ms > 0) ms / 1000 else 0
+        return String.format("%02d:%02d", total / 60, total % 60)
     }
 
     private fun formatSpeed(bps: Long): String {
@@ -286,6 +335,8 @@ class ConnectFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        connectedAt = 0L
+        _binding?.root?.removeCallbacks(ticker)
         NobodySubscriptions.onPhaseChanged = null
         NobodySubscriptions.onStatusChanged = null
         NobodySubscriptions.onListChanged = null

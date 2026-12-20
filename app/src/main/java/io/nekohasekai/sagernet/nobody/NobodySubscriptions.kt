@@ -12,6 +12,7 @@ import io.nekohasekai.sagernet.nobody.core.NbGuard
 import io.nekohasekai.sagernet.nobody.core.NbHealthStore
 import io.nekohasekai.sagernet.nobody.core.NbParser
 import io.nekohasekai.sagernet.nobody.core.NbPool
+import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.NbProbe
 import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbStatus
@@ -243,6 +244,7 @@ object NobodySubscriptions {
     }
 
     fun startAutoImprove() {
+        if (!NbPrefs.autoImprove) return
         if (autoJob?.isActive == true) return
         autoJob = scope.launch {
             while (isActive) {

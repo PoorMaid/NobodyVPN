@@ -1,0 +1,34 @@
+package io.nekohasekai.sagernet.nobody.core
+
+import android.content.Context
+import android.content.SharedPreferences
+import io.nekohasekai.sagernet.ktx.app
+
+object NbPrefs {
+
+    private const val PREF = "nobody_prefs_v1"
+    private const val KEY_AUTO_IMPROVE = "auto_improve"
+    private const val KEY_AUTO_HEAL = "auto_heal"
+    private const val KEY_FILTER = "list_filter"
+
+    const val FILTER_ALL = 0
+    const val FILTER_FAV = 1
+    const val FILTER_ALIVE = 2
+    const val FILTER_DEAD = 3
+
+    private val prefs: SharedPreferences by lazy {
+        app.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    }
+
+    var autoImprove: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_IMPROVE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_IMPROVE, value).apply()
+
+    var autoHeal: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_HEAL, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_HEAL, value).apply()
+
+    var listFilter: Int
+        get() = prefs.getInt(KEY_FILTER, FILTER_ALL)
+        set(value) = prefs.edit().putInt(KEY_FILTER, value).apply()
+}

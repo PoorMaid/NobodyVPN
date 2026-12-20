@@ -190,6 +190,25 @@ object NbPool {
         NbHealthStore.prune(keepKeys)
     }
 
+    suspend fun dropDead(): Int = withContext(Dispatchers.IO) {
+        val g = group(false) ?: return@withContext 0
+        val all = try {
+            SagerDatabase.proxyDao.getByGroup(g.id)
+        } catch (e: Exception) {
+            Logs.w(e)
+            return@withContext 0
+        }
+        val dead = all.filter { it.status == NbStatus.DEAD }
+        if (dead.isEmpty()) return@withContext 0
+        try {
+            SagerDatabase.proxyDao.deleteProxy(dead)
+        } catch (e: Exception) {
+            Logs.w(e)
+            return@withContext 0
+        }
+        dead.size
+    }
+
     suspend fun stats(currentId: Long): PoolStats = withContext(Dispatchers.IO) {
         val list = nodes()
         var alive = 0

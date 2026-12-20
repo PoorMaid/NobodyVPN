@@ -64,6 +64,7 @@ object NbGuard {
 
     private suspend fun tick() {
         if (userStop) return
+        if (!NbPrefs.autoHeal) return
         val now = System.currentTimeMillis()
         val state = DataStore.serviceState
         when {
