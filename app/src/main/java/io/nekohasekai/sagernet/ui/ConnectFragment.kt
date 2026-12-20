@@ -151,7 +151,7 @@ class ConnectFragment : Fragment() {
         updateModeText()
         val running = DataStore.serviceState.canStop
         if (!running) {
-            io.nekohasekai.sagernet.nobody.core.NbEventLog.add("分流模式切换为 " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode))
+            io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式切换为 " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode))
             return
         }
         MaterialAlertDialogBuilder(requireContext())
@@ -161,7 +161,7 @@ class ConnectFragment : Fragment() {
                 viewLifecycleOwner.lifecycleScope.launch {
                     runCatching {
                         io.nekohasekai.sagernet.SagerNet.reloadService()
-                        io.nekohasekai.sagernet.nobody.core.NbEventLog.add(
+                        io.nekohasekai.sagernet.nobody.core.NbEventLog.record(
                             "分流模式生效: " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)
                         )
                     }.onFailure {
