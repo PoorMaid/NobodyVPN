@@ -107,11 +107,51 @@
         android:textSize="14sp"
         app:layout_constraintTop_toBottomOf="@id/filter_scroll" />
 
+    <LinearLayout
+        android:id="@+id/batch_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?android:attr/colorBackground"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/batch_fav"
+            style="@style/Widget.Nobody.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nobody_batch_fav" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/batch_test"
+            style="@style/Widget.Nobody.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nobody_batch_test" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/batch_delete"
+            style="@style/Widget.Nobody.Button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nobody_batch_delete" />
+    </LinearLayout>
+
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipe_refresh"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/batch_bar"
         app:layout_constraintTop_toBottomOf="@id/search_box">
 
         <androidx.recyclerview.widget.RecyclerView

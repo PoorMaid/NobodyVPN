@@ -56,6 +56,15 @@
         android:textColor="?android:attr/textColorSecondary"
         android:textSize="12sp"
         tools:text="↑0B ↓0B" />
+    <CheckBox
+        android:id="@+id/check"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="4dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/ping"
         android:layout_width="wrap_content"

@@ -27,6 +27,12 @@
         android:checkable="true"
         android:title="@string/nobody_auto_connect" />
     <item
+        android:id="@+id/menu_multi_select"
+        android:title="@string/nobody_multi_select" />
+    <item
+        android:id="@+id/menu_proto_filter"
+        android:title="@string/nobody_proto_filter" />
+    <item
         android:id="@+id/menu_diag"
         android:title="@string/nobody_diag" />
     <item

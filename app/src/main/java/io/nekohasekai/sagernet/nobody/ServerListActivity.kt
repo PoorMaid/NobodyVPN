@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.nobody
 
 import android.os.Bundle
+import androidx.activity.addCallback
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.os.SystemClock
@@ -22,6 +23,7 @@ import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.PoolStats
 import android.content.Intent
 import io.nekohasekai.sagernet.ktx.isIpAddress
+import moe.matsuri.nb4a.utils.toBytesString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -42,6 +44,10 @@ class ServerListActivity : ThemedActivity() {
     private var filter: Int = NbPrefs.FILTER_ALL
     private var query: String = ""
     private var refreshJob: Job? = null
+    private var selectionMode = false
+    private val checkedItems = LinkedHashMap<Long, ProxyEntity>()
+    private var protoFilter: Int = -1
+    private var lastAll: List<ProxyEntity> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,11 +59,15 @@ class ServerListActivity : ThemedActivity() {
             onServerClicked(entity)
         }, { entity ->
             showNodeMenu(entity)
+        }, { entity ->
+            toggleChecked(entity)
         })
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
 
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        binding.toolbar.setNavigationOnClickListener {
+            if (selectionMode) exitSelection() else finish()
+        }
         binding.btnTestAll.setOnClickListener { chooseTest() }
         binding.btnSources.setOnClickListener {
             startActivity(Intent(this, SourceManagerActivity::class.java))
@@ -115,6 +125,14 @@ class ServerListActivity : ThemedActivity() {
                     cleanDead()
                     true
                 }
+                R.id.menu_multi_select -> {
+                    enterSelection()
+                    true
+                }
+                R.id.menu_proto_filter -> {
+                    chooseProtocol()
+                    true
+                }
                 R.id.menu_diag -> {
                     showDiagnostics()
                     true
@@ -151,6 +169,14 @@ class ServerListActivity : ThemedActivity() {
             }
         }
 
+        binding.batchFav.setOnClickListener { batchFavorite() }
+        binding.batchTest.setOnClickListener { batchTest() }
+        binding.batchDelete.setOnClickListener { batchDelete() }
+
+        onBackPressedDispatcher.addCallback(this) {
+            if (selectionMode) exitSelection() else finish()
+        }
+
         binding.swipeRefresh.setOnRefreshListener {
             binding.swipeRefresh.isRefreshing = false
             NobodySubscriptions.fullRefresh(force = false)
@@ -181,6 +207,101 @@ class ServerListActivity : ThemedActivity() {
             runOnUiThread { renderStats(stats) }
         }
     }
+
+    private fun enterSelection() {
+        selectionMode = true
+        checkedItems.clear()
+        binding.toolbar.title = getString(R.string.nobody_selected_count, 0)
+        binding.batchBar.visibility = android.view.View.VISIBLE
+        adapter.setSelectionMode(true, emptySet())
+    }
+
+    private fun exitSelection() {
+        selectionMode = false
+        checkedItems.clear()
+        binding.toolbar.title = getString(R.string.nobody_server_list)
+        binding.batchBar.visibility = android.view.View.GONE
+        adapter.setSelectionMode(false, emptySet())
+    }
+
+    private fun toggleChecked(entity: ProxyEntity) {
+        if (checkedItems.containsKey(entity.id)) {
+            checkedItems.remove(entity.id)
+        } else {
+            checkedItems[entity.id] = entity
+        }
+        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
+        adapter.updateChecked(checkedItems.keys.toSet())
+    }
+
+    private fun batchFavorite() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        var count = 0
+        checkedItems.values.forEach { entity ->
+            if (NbFavs.add(entity)) count++
+        }
+        toast(getString(R.string.nobody_batch_fav_done, count))
+        refreshList()
+    }
+
+    private fun batchTest() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        runPingTest(false, checkedItems.values.toList())
+    }
+
+    private fun batchDelete() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        val targets = checkedItems.values.toList()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setMessage(getString(R.string.nobody_batch_delete_confirm, targets.size))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                lifecycleScope.launch {
+                    val removed = withContext(Dispatchers.IO) { NbPool.deleteAll(targets) }
+                    withContext(Dispatchers.Main) {
+                        targets.forEach { NbFavs.remove(it) }
+                        toast(getString(R.string.nobody_batch_delete_done, removed))
+                        exitSelection()
+                        refreshList()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun chooseProtocol() {
+        val source = lastAll
+        if (source.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        val types = source.map { it.type }.distinct().sorted()
+        val labels = ArrayList<String>()
+        labels.add(getString(R.string.nobody_proto_all))
+        for (type in types) labels.add(protocolName(type))
+        val checked = if (protoFilter < 0) 0 else types.indexOf(protoFilter) + 1
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.nobody_proto_filter)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                protoFilter = if (which == 0) -1 else types[which - 1]
+                dialog.dismiss()
+                refreshList()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun protocolName(type: Int): String =
+        io.nekohasekai.sagernet.fmt.TypeMap.reversed[type] ?: type.toString()
 
     private fun syncMenu() {
         binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
@@ -264,7 +385,9 @@ class ServerListActivity : ThemedActivity() {
         refreshJob?.cancel()
         refreshJob = lifecycleScope.launch(Dispatchers.IO) {
             val all = NobodySubscriptions.allServersSorted()
+            lastAll = all
             val list = all.filter { entity ->
+                if (protoFilter >= 0 && entity.type != protoFilter) return@filter false
                 val matchQuery = query.isEmpty() ||
                     entity.displayName().lowercase().contains(query)
                 if (!matchQuery) return@filter false
@@ -304,6 +427,7 @@ class ServerListActivity : ThemedActivity() {
     private fun showNodeMenu(entity: ProxyEntity) {
         val fav = NbFavs.isFavorite(entity)
         val items = arrayOf(
+            getString(R.string.nobody_node_detail),
             getString(R.string.nobody_node_connect),
             getString(if (fav) R.string.nobody_fav_removed else R.string.nobody_node_fav),
             getString(R.string.nobody_node_copy),
@@ -313,15 +437,48 @@ class ServerListActivity : ThemedActivity() {
             .setTitle(entity.displayName())
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> onServerClicked(entity)
-                    1 -> toggleFavorite(entity)
-                    2 -> {
+                    0 -> showNodeDetail(entity)
+                    1 -> onServerClicked(entity)
+                    2 -> toggleFavorite(entity)
+                    3 -> {
                         copyText(entity.displayAddress())
                         toast(getString(R.string.nobody_node_copied))
                     }
                     else -> deleteNode(entity)
                 }
             }
+            .show()
+    }
+
+    private fun showNodeDetail(entity: ProxyEntity) {
+        val bean = try {
+            entity.requireBean()
+        } catch (e: Throwable) {
+            null
+        }
+        val status = when (entity.status) {
+            NobodySubscriptions.STATUS_AVAILABLE -> getString(R.string.nobody_filter_alive)
+            NobodySubscriptions.STATUS_DEAD -> getString(R.string.nobody_dead)
+            else -> getString(R.string.nobody_status_unknown)
+        }
+        val body = getString(
+            R.string.nobody_node_detail_body,
+            protocolName(entity.type),
+            bean?.displayAddress() ?: entity.displayAddress(),
+            status,
+            if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
+            entity.tx.toBytesString(),
+            entity.rx.toBytesString(),
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(entity.displayName())
+            .setMessage(body)
+            .setNeutralButton(R.string.nobody_copy_all) { _, _ ->
+                copyText(entity.displayName() + "\n" + body)
+                toast(getString(R.string.nobody_node_copied))
+            }
+            .setPositiveButton(R.string.nobody_node_connect) { _, _ -> onServerClicked(entity) }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -384,7 +541,7 @@ class ServerListActivity : ThemedActivity() {
         }
     }
 
-    private fun runPingTest(deep: Boolean) {
+    private fun runPingTest(deep: Boolean, targets: List<ProxyEntity>? = null) {
         if (DataStore.runningTest) return
         DataStore.runningTest = true
         binding.btnTestAll.isEnabled = false
@@ -393,7 +550,11 @@ class ServerListActivity : ThemedActivity() {
         testJob = lifecycleScope.launch {
             try {
                 val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
-                val list = if (deep) all else all.take(NbConfig.QUICK_PLAN)
+                val list = when {
+                    targets != null -> targets
+                    deep -> all
+                    else -> all.take(NbConfig.QUICK_PLAN)
+                }
                 withContext(Dispatchers.IO) {
                     NobodySubscriptions.testUrlBatch(list)
                 }

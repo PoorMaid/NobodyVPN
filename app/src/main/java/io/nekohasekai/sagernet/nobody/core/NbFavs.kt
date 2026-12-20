@@ -74,6 +74,28 @@ object NbFavs {
         return added
     }
 
+    fun add(entity: ProxyEntity): Boolean {
+        val key = keyOf(entity) ?: return false
+        load()
+        if (keys.contains(key)) return true
+        if (keys.size >= MAX_FAVS) {
+            val first = keys.firstOrNull()
+            if (first != null) keys.remove(first)
+        }
+        keys.add(key)
+        persist()
+        return true
+    }
+
+    fun remove(entity: ProxyEntity): Boolean {
+        val key = keyOf(entity) ?: return false
+        load()
+        if (!keys.contains(key)) return true
+        keys.remove(key)
+        persist()
+        return true
+    }
+
     fun toggle(entity: ProxyEntity): Boolean {
         val key = keyOf(entity) ?: return false
         return toggleKey(key)

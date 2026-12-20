@@ -200,6 +200,17 @@ object NbPool {
         }
     }
 
+    suspend fun deleteAll(list: List<ProxyEntity>): Int = withContext(Dispatchers.IO) {
+        if (list.isEmpty()) return@withContext 0
+        try {
+            SagerDatabase.proxyDao.deleteProxy(list)
+            list.size
+        } catch (e: Exception) {
+            Logs.w(e)
+            0
+        }
+    }
+
     suspend fun dropDead(): Int = withContext(Dispatchers.IO) {
         val g = group(false) ?: return@withContext 0
         val all = try {

@@ -784,4 +784,22 @@
     <string name="nobody_update_latest">已是最新版本</string>
     <string name="nobody_restricted_warn">系统后台受限，连接容易被清理，点击处理</string>
     <string name="nobody_battery_restricted_msg">系统当前把本应用标记为“受限应用”：请在 应用信息 → 耗电管理 里选择“允许后台活动”，并把本应用加入自启动白名单。</string>
+    <string name="nobody_multi_select">批量选择</string>
+    <string name="nobody_proto_filter">按协议筛选</string>
+    <string name="nobody_proto_all">全部协议</string>
+    <string name="nobody_selected_count">已选 %1$d 项</string>
+    <string name="nobody_batch_fav">收藏</string>
+    <string name="nobody_batch_test">测速</string>
+    <string name="nobody_batch_delete">删除</string>
+    <string name="nobody_batch_fav_done">已收藏 %1$d 个节点</string>
+    <string name="nobody_batch_delete_confirm">确定删除选中的 %1$d 个节点？</string>
+    <string name="nobody_batch_delete_done">已删除 %1$d 个节点</string>
+    <string name="nobody_selection_empty">请先选择节点</string>
+    <string name="nobody_node_detail">节点详情</string>
+    <string name="nobody_node_detail_body">协议：%1$s
+地址：%2$s
+状态：%3$s
+延迟：%4$s
+流量：↑%5$s ↓%6$s</string>
+    <string name="nobody_status_unknown">待测</string>
 </resources>

@@ -14,11 +14,26 @@ import moe.matsuri.nb4a.utils.toBytesString
 class ServerListAdapter(
     private val onClick: (ProxyEntity) -> Unit,
     private val onLongClick: (ProxyEntity) -> Unit,
+    private val onToggleSelect: (ProxyEntity) -> Unit,
 ) : RecyclerView.Adapter<ServerListAdapter.Holder>() {
 
     private val items = ArrayList<ProxyEntity>()
     private var selectedId: Long = -1L
     private var favorites: Set<String> = emptySet()
+    private var selectionMode = false
+    private var checkedIds: Set<Long> = emptySet()
+
+    fun setSelectionMode(on: Boolean, checked: Set<Long>) {
+        selectionMode = on
+        checkedIds = checked
+        notifyDataSetChanged()
+    }
+
+    fun updateChecked(checked: Set<Long>) {
+        if (checkedIds == checked) return
+        checkedIds = checked
+        notifyItemRangeChanged(0, itemCount)
+    }
 
     fun submit(list: List<ProxyEntity>, selected: Long) {
         val oldItems = ArrayList(items)
@@ -93,7 +108,11 @@ class ServerListAdapter(
             binding.traffic.text = "↑${entity.tx.toBytesString()} ↓${entity.rx.toBytesString()}"
             val isSelected = entity.id == selectedId
             binding.name.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-            binding.root.setOnClickListener { onClick(entity) }
+            binding.check.visibility = if (selectionMode) android.view.View.VISIBLE else android.view.View.GONE
+            binding.check.isChecked = checkedIds.contains(entity.id)
+            binding.root.setOnClickListener {
+                if (selectionMode) onToggleSelect(entity) else onClick(entity)
+            }
             binding.root.setOnLongClickListener {
                 onLongClick(entity)
                 true
