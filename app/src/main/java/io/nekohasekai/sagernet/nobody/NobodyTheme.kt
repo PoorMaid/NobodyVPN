@@ -65,7 +65,7 @@ object NobodyTheme {
                     (density * 22).toInt(),
                 )
             }
-            val text = android.widget.TextView(activity).apply {
+            val label = android.widget.TextView(activity).apply {
                 text = activity.getString(preset.labelRes)
                 textSize = 16f
                 setPadding((density * 14).toInt(), 0, 0, 0)
@@ -77,7 +77,7 @@ object NobodyTheme {
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             row.addView(dot)
-            row.addView(text)
+            row.addView(label)
             row.addView(check)
             row
         }
