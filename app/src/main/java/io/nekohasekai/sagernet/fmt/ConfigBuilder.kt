@@ -486,11 +486,10 @@ fun buildConfig(
             }
             val uidList = rule.packages.map {
                 if (!isVPN) {
-                    Toast.makeText(
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(
                         SagerNet.application,
-                        SagerNet.application.getString(R.string.route_need_vpn, rule.displayName()),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        SagerNet.application.getString(R.string.route_need_vpn, rule.displayName())
+                    )
                 }
                 PackageCache[it]?.takeIf { uid -> uid >= 1000 }
             }.toHashSet().filterNotNull()
@@ -586,11 +585,10 @@ fun buildConfig(
 
             if (!ruleObj.checkEmpty()) {
                 if (ruleObj.outbound.isNullOrBlank()) {
-                    Toast.makeText(
+                    io.nekohasekai.sagernet.nobody.NbUi.toastLong(
                         SagerNet.application,
-                        "Warning: " + rule.displayName() + ": A non-existent outbound was specified.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                        "Warning: " + rule.displayName() + ": A non-existent outbound was specified."
+                    )
                 } else {
                     // block 改用新的写法
                     if (ruleObj.outbound == TAG_BLOCK) {

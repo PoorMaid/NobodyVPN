@@ -197,11 +197,10 @@ class ServiceNotification(
                     (service as Service).startForeground(notificationId, it.build())
                 }
             } catch (e: Exception) {
-                Toast.makeText(
+                io.nekohasekai.sagernet.nobody.NbUi.toastLong(
                     SagerNet.application,
-                    "startForeground: $e",
-                    Toast.LENGTH_LONG
-                ).show()
+                    "startForeground: $e"
+                )
             }
         }
 

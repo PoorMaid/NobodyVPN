@@ -303,25 +303,37 @@ class SourceManagerActivity : ThemedActivity() {
     }
 
     private fun syncOne(source: NbSource) {
-        var stat = NbPool.MergeStat.EMPTY
         lifecycleScope.launch {
             binding.toolbar.subtitle = getString(R.string.nobody_syncing)
-            withContext(Dispatchers.IO) {
-                try {
-                    val result = NbFetcher.fetch(source, true)
-                    if (result.text != null) {
-                        val beans = NbParser.parse(result.text)
-                        stat = NbPool.mergeStat(beans, source.id)
-                        NbPool.prune()
-                        NobodySubscriptions.notifyListChanged()
+            var stat = io.nekohasekai.sagernet.nobody.core.NbPool.MergeStat.EMPTY
+            var failure: String? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val result = io.nekohasekai.sagernet.nobody.core.NbFetcher.fetch(source, true)
+                        if (result.text != null) {
+                            val beans = io.nekohasekai.sagernet.nobody.core.NbParser.parse(result.text)
+                            stat = io.nekohasekai.sagernet.nobody.core.NbPool.mergeStat(beans, source.id)
+                            io.nekohasekai.sagernet.nobody.core.NbPool.prune()
+                        } else {
+                            failure = result.error ?: getString(R.string.nobody_sources_sync_failed)
+                        }
+                    }.onFailure {
+                        failure = it.message ?: it.javaClass.simpleName
                     }
-                } catch (e: Throwable) {
-                    toast(e.readableMessage)
                 }
+            } finally {
+                binding.toolbar.subtitle = null
+                binding.btnSync.isEnabled = true
             }
-            binding.toolbar.subtitle = null
-            if (stat.added + stat.duplicate + stat.blocked + stat.invalid > 0) {
+            val fail = failure
+            if (fail != null) {
+                toastLong(getString(R.string.nobody_source_sync_fail, source.name, fail))
+                io.nekohasekai.sagernet.nobody.core.NbEventLog.record("同步失败 · " + source.name + " · " + fail)
+            } else if (stat.added + stat.duplicate + stat.blocked + stat.invalid > 0) {
                 toast(getString(R.string.nobody_source_sync_receipt, source.name, stat.receipt()))
+            } else {
+                toast(getString(R.string.nobody_source_sync_empty, source.name))
             }
             NobodySubscriptions.publishStats()
             NobodySubscriptions.notifyListChanged()
@@ -334,22 +346,46 @@ class SourceManagerActivity : ThemedActivity() {
             binding.btnSync.isEnabled = false
             binding.toolbar.subtitle = getString(R.string.nobody_syncing)
             var merged = 0
-            withContext(Dispatchers.IO) {
-                for (source in NbSources.enabledSources()) {
-                    try {
-                        val result = NbFetcher.fetch(source, true)
-                        if (result.text != null) {
-                            merged += NbPool.mergeStat(NbParser.parse(result.text), source.id).added
+            val failures = LinkedHashMap<String, String>()
+            try {
+                withContext(Dispatchers.IO) {
+                    for (source in io.nekohasekai.sagernet.nobody.core.NbSources.enabledSources()) {
+                        var reason: String? = null
+                        runCatching {
+                            val result = io.nekohasekai.sagernet.nobody.core.NbFetcher.fetch(source, true)
+                            if (result.text != null) {
+                                val beans = io.nekohasekai.sagernet.nobody.core.NbParser.parse(result.text)
+                                merged += io.nekohasekai.sagernet.nobody.core.NbPool.mergeStat(beans, source.id).added
+                            } else {
+                                reason = result.error ?: getString(R.string.nobody_sources_sync_failed)
+                            }
+                        }.onFailure {
+                            reason = it.message ?: it.javaClass.simpleName
                         }
-                    } catch (e: Throwable) {
-                        toast(e.readableMessage)
+                        if (reason != null) failures[source.name] = reason!!
                     }
+                    runCatching { io.nekohasekai.sagernet.nobody.core.NbPool.prune() }
                 }
-                NbPool.prune()
+            } finally {
+                binding.btnSync.isEnabled = true
+                binding.toolbar.subtitle = if (failures.isEmpty()) {
+                    getString(R.string.nobody_sources_sync_done, merged)
+                } else {
+                    getString(R.string.nobody_sources_sync_done_part, merged, failures.size)
+                }
             }
-            binding.btnSync.isEnabled = true
-            binding.toolbar.subtitle = getString(R.string.nobody_sources_sync_done, merged)
+            if (failures.isEmpty()) {
+                toast(getString(R.string.nobody_sources_sync_done, merged))
+            } else {
+                val names = failures.keys.joinToString("、")
+                io.nekohasekai.sagernet.nobody.core.NbEventLog.record(
+                    "全部同步 · 新增 $merged · 失败 " + failures.size + " 个源：" +
+                        failures.entries.joinToString("; ") { it.key + "=" + it.value }
+                )
+                toastLong(getString(R.string.nobody_sources_sync_fail_summary, failures.size, names))
+            }
             NobodySubscriptions.publishStats()
+            NobodySubscriptions.notifyListChanged()
             render()
         }
     }

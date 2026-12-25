@@ -80,7 +80,7 @@ object Plugins {
         if (providers.size > 1) {
             val message =
                 "Conflicting plugins found from: ${providers.joinToString { it.packageName }}"
-            Toast.makeText(SagerNet.application, message, Toast.LENGTH_LONG).show()
+            io.nekohasekai.sagernet.nobody.NbUi.toastLong(SagerNet.application, message)
         }
 
         return providers[0]

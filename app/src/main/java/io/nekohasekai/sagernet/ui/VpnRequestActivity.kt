@@ -40,7 +40,7 @@ class VpnRequestActivity : AppCompatActivity() {
     }
 
     private val connect = registerForActivityResult(StartService()) {
-        if (it) Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_LONG).show()
+        if (it) io.nekohasekai.sagernet.nobody.NbUi.toastLong(this, R.string.vpn_permission_denied)
         finish()
     }
 

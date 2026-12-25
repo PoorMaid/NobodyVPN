@@ -262,13 +262,13 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                 .setNegativeButton(R.string.no, null)
                                 .show()
                         } else {
-                            Toast.makeText(app, R.string.check_update_no, Toast.LENGTH_SHORT).show()
+                            io.nekohasekai.sagernet.nobody.NbUi.toast(app, R.string.check_update_no)
                         }
                     }
                 } catch (e: Exception) {
                     Logs.w(e)
                     runOnMainDispatcher {
-                        Toast.makeText(app, e.readableMessage, Toast.LENGTH_SHORT).show()
+                        io.nekohasekai.sagernet.nobody.NbUi.toast(app, e.readableMessage)
                     }
                 }
             }

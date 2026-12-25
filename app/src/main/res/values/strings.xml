@@ -997,6 +997,11 @@
     <string name="nobody_import_source_receipt">已添加订阅「%1$s」，%2$s</string>
     <string name="nobody_import_none_new">没有新节点：%1$s</string>
     <string name="nobody_source_sync_receipt">「%1$s」同步：%2$s</string>
+    <string name="nobody_source_sync_fail">「%1$s」同步失败：%2$s</string>
+    <string name="nobody_source_sync_empty">「%1$s」没有拿到新节点</string>
+    <string name="nobody_sources_sync_failed">拉取失败</string>
+    <string name="nobody_sources_sync_done_part">同步完成，新增 %1$d 个节点 · %2$d 个源失败</string>
+    <string name="nobody_sources_sync_fail_summary">%1$d 个源没同步成功：%2$s\n可稍后重试，或换网络/更新订阅地址</string>
     <string name="nobody_node_verify">连接并校验出口</string>
     <string name="nobody_verify_started">正在连接 %1$s，8 秒后校验出口</string>
     <string name="nobody_verify_title">出口校验结果</string>

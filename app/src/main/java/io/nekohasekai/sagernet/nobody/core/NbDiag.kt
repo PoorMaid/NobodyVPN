@@ -29,6 +29,26 @@ object NbDiag {
         }
     }
 
+    private suspend fun lockedLine(): String {
+        val id = NbPrefs.lockedId
+        if (id == 0L) return "未锁定"
+        val entity = runCatching {
+            NobodySubscriptions.allServersSorted().firstOrNull { it.id == id }
+        }.getOrNull()
+        return if (entity == null) "已失效（id=$id）" else entity.displayName()
+    }
+
+    private fun lastCrashLine(): String? = runCatching {
+        val dir = app.getExternalFilesDir(null) ?: app.cacheDir
+        val file = java.io.File(dir, "nobody_crash.log")
+        if (!file.exists()) return null
+        val text = file.readText()
+        if (text.isBlank()) return null
+        val block = text.substringAfterLast("[CRASH]", "").trim()
+        if (block.isEmpty()) return null
+        block.lineSequence().take(2).joinToString(" | ").take(160)
+    }.getOrNull()
+
     suspend fun report(): String {
         val builder = StringBuilder()
         builder.append("NobodyVPN ").append(versionName()).append("\n")
@@ -54,6 +74,8 @@ object NbDiag {
         builder.append("出口失败节点: ").append(NbHealthStore.egressBadCount()).append("\n")
         builder.append("场景: ").append(NbScene.currentName() ?: "未保存").append("\n")
         builder.append("连接校验: ").append(NbEgress.line()).append("\n")
+        builder.append("锁定节点: ").append(lockedLine()).append("\n")
+        lastCrashLine()?.let { builder.append("上次崩溃: ").append(it).append("\n") }
         builder.append("优先地区: ")
             .append(NbPrefs.preferRegion.ifBlank { "未设置" }).append("\n")
         builder.append("分流模式: ").append(NbRouteMode.label(NbPrefs.routeMode))

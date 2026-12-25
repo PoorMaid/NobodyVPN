@@ -33,25 +33,23 @@ object NbUi {
     fun toast(context: Context?, text: CharSequence?) {
         if (context == null || text.isNullOrEmpty()) return
         val app = context.applicationContext ?: context
-        val block = Runnable {
+        main.post {
             try {
                 Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
             } catch (e: Throwable) {
             }
         }
-        if (isMainThread()) block.run() else main.post(block)
     }
 
     fun toastLong(context: Context?, text: CharSequence?) {
         if (context == null || text.isNullOrEmpty()) return
         val app = context.applicationContext ?: context
-        val block = Runnable {
+        main.post {
             try {
                 Toast.makeText(app, text, Toast.LENGTH_LONG).show()
             } catch (e: Throwable) {
             }
         }
-        if (isMainThread()) block.run() else main.post(block)
     }
 
     fun toast(context: Context?, resId: Int) {
