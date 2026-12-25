@@ -393,4 +393,8 @@ class SourceManagerActivity : ThemedActivity() {
     private fun toast(message: String) {
         NbUi.toast(this, message)
     }
+
+    private fun toastLong(message: String) {
+        NbUi.toastLong(this, message)
+    }
 }
