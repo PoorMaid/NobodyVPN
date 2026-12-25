@@ -155,7 +155,7 @@ object NbGuard {
             } catch (t: Throwable) {
                 null
             }
-            if (key != null) NbHealthStore.markFail(key)
+            if (key != null) NbHealthStore.markFail(key, if (reason.startsWith("出口不通")) 2 else 1)
         }
         if (drops > MAX_DROP) {
             NbEventLog.record("$reason · 连续断线，暂停自愈")

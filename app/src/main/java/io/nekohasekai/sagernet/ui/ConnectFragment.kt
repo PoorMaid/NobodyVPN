@@ -96,6 +96,10 @@ class ConnectFragment : Fragment() {
             showQuickSettings()
         }
         binding.egressText.setOnClickListener { runEgressManual() }
+        binding.egressText.setOnLongClickListener {
+            io.nekohasekai.sagernet.nobody.EgressSheet.show(requireActivity())
+            true
+        }
         binding.routeText.setOnClickListener {
             showRouteModeDialog()
         }
@@ -250,14 +254,19 @@ class ConnectFragment : Fragment() {
         }
     }
 
+    private var egressNeutralColor = 0
+
     private fun updateEgressText() {
         val core = io.nekohasekai.sagernet.nobody.core.NbEgress
         val connected = DataStore.serviceState == BaseService.State.Connected
+        if (egressNeutralColor == 0) egressNeutralColor = binding.egressText.currentTextColor
         binding.egressText.text = if (connected) {
             getString(R.string.nobody_egress_line, core.summary())
         } else {
             getString(R.string.nobody_egress_line_idle)
         }
+        val bad = connected && core.last != null && core.last?.ok == false
+        binding.egressText.setTextColor(if (bad) 0xFFD32F2F.toInt() else egressNeutralColor)
     }
 
     private fun runEgressManual() {

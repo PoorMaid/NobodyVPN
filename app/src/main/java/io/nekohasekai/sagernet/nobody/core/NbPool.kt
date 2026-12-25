@@ -64,9 +64,33 @@ object NbPool {
         }
     }
 
-    suspend fun merge(beans: List<AbstractBean>): Int = withContext(Dispatchers.IO) {
-        if (beans.isEmpty()) return@withContext 0
-        val g = group(true) ?: return@withContext 0
+    data class MergeStat(
+        val added: Int = 0,
+        val duplicate: Int = 0,
+        val blocked: Int = 0,
+        val invalid: Int = 0,
+        val capped: Boolean = false,
+    ) {
+        fun receipt(): String {
+            val parts = ArrayList<String>(4)
+            parts.add("新增 " + added)
+            if (duplicate > 0) parts.add("重复 " + duplicate)
+            if (blocked > 0) parts.add("失效跳过 " + blocked)
+            if (invalid > 0) parts.add("无法解析 " + invalid)
+            if (capped) parts.add("已达上限")
+            return parts.joinToString(" · ")
+        }
+
+        companion object {
+            val EMPTY = MergeStat()
+        }
+    }
+
+    suspend fun merge(beans: List<AbstractBean>): Int = mergeStat(beans).added
+
+    suspend fun mergeStat(beans: List<AbstractBean>): MergeStat = withContext(Dispatchers.IO) {
+        if (beans.isEmpty()) return@withContext MergeStat.EMPTY
+        val g = group(true) ?: return@withContext MergeStat.EMPTY
         val existing = try {
             SagerDatabase.proxyDao.getByGroup(g.id)
         } catch (e: Exception) {
@@ -86,15 +110,29 @@ object NbPool {
         }
         val toInsert = ArrayList<ProxyEntity>()
         var capacity = NbConfig.MAX_POOL - existing.size
+        var duplicate = 0
+        var blocked = 0
+        var invalid = 0
+        var capped = false
         for (bean in NbParser.dedup(beans)) {
-            if (capacity <= 0) break
+            if (capacity <= 0) {
+                capped = true
+                break
+            }
             val key = NbParser.key(bean)
-            if (!keys.add(key)) continue
-            if (NbHealthStore.isDead(key)) continue
+            if (!keys.add(key)) {
+                duplicate++
+                continue
+            }
+            if (NbHealthStore.isDead(key)) {
+                blocked++
+                continue
+            }
             val entity = ProxyEntity(groupId = g.id, userOrder = order)
             try {
                 entity.putBean(bean)
             } catch (e: Throwable) {
+                invalid++
                 continue
             }
             entity.status = NbStatus.UNKNOWN
@@ -107,10 +145,10 @@ object NbPool {
                 SagerDatabase.proxyDao.insert(toInsert)
             } catch (e: Exception) {
                 Logs.w(e)
-                return@withContext 0
+                return@withContext MergeStat(invalid = invalid, capped = capped)
             }
         }
-        toInsert.size
+        MergeStat(toInsert.size, duplicate, blocked, invalid, capped)
     }
 
     suspend fun applyOutcomes(outcomes: List<ProbeOutcome>) = withContext(Dispatchers.IO) {

@@ -203,6 +203,7 @@ class SourceManagerActivity : ThemedActivity() {
         lifecycleScope.launch {
             binding.toolbar.subtitle = getString(R.string.nobody_syncing)
             var merged = 0
+            var stat = NbPool.MergeStat.EMPTY
             var asSource: String? = null
             var failure: String? = null
             withContext(Dispatchers.IO) {
@@ -214,11 +215,13 @@ class SourceManagerActivity : ThemedActivity() {
                             asSource = source.name
                             val result = NbFetcher.fetch(source, true)
                             if (result.text != null) {
-                                merged = NbPool.merge(NbParser.parse(result.text))
+                                stat = NbPool.mergeStat(NbParser.parse(result.text))
+                                merged = stat.added
                             }
                         }
                     } else {
-                        merged = NbPool.merge(NbParser.parse(text))
+                        stat = NbPool.mergeStat(NbParser.parse(text))
+                        merged = stat.added
                     }
                     NbPool.prune()
                 } catch (e: Throwable) {
@@ -228,8 +231,12 @@ class SourceManagerActivity : ThemedActivity() {
             binding.toolbar.subtitle = null
             failure?.let { toast(it) }
             when {
-                merged > 0 -> toast(getString(R.string.nobody_import_done, merged))
+                merged > 0 -> toast(getString(R.string.nobody_import_receipt, stat.receipt()))
+                asSource != null && stat.duplicate + stat.blocked + stat.invalid > 0 ->
+                    toast(getString(R.string.nobody_import_source_receipt, asSource!!, stat.receipt()))
                 asSource != null -> toast(getString(R.string.nobody_import_added_source, asSource!!))
+                stat.duplicate + stat.blocked + stat.invalid > 0 ->
+                    toast(getString(R.string.nobody_import_none_new, stat.receipt()))
                 else -> toast(getString(R.string.nobody_import_fail))
             }
             NobodySubscriptions.publishStats()
@@ -256,6 +263,7 @@ class SourceManagerActivity : ThemedActivity() {
     }
 
     private fun syncOne(source: NbSource) {
+        var stat = NbPool.MergeStat.EMPTY
         lifecycleScope.launch {
             binding.toolbar.subtitle = getString(R.string.nobody_syncing)
             withContext(Dispatchers.IO) {
@@ -263,7 +271,7 @@ class SourceManagerActivity : ThemedActivity() {
                     val result = NbFetcher.fetch(source, true)
                     if (result.text != null) {
                         val beans = NbParser.parse(result.text)
-                        NbPool.merge(beans)
+                        stat = NbPool.mergeStat(beans)
                         NbPool.prune()
                         NobodySubscriptions.notifyListChanged()
                     }
@@ -272,6 +280,9 @@ class SourceManagerActivity : ThemedActivity() {
                 }
             }
             binding.toolbar.subtitle = null
+            if (stat.added + stat.duplicate + stat.blocked + stat.invalid > 0) {
+                toast(getString(R.string.nobody_source_sync_receipt, source.name, stat.receipt()))
+            }
             NobodySubscriptions.publishStats()
             NobodySubscriptions.notifyListChanged()
             render()

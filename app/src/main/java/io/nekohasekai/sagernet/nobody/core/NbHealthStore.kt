@@ -58,10 +58,10 @@ object NbHealthStore {
         h.deadUntil = 0L
     }
 
-    fun markFail(key: String) {
+    fun markFail(key: String, weight: Int = 1) {
         load()
         val h = map.getOrPut(key) { NodeHealth() }
-        h.fail += 1
+        h.fail += weight.coerceAtLeast(1)
         h.lastTestAt = System.currentTimeMillis()
         if (h.fail >= NbConfig.DEAD_THRESHOLD) {
             h.deadUntil = System.currentTimeMillis() + NbConfig.DEAD_COOLDOWN_MS
