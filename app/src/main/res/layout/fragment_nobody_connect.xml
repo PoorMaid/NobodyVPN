@@ -21,9 +21,9 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_sources"
-            style="@style/Widget.Nobody.TextButton"
+            style="@style/Widget.Nobody.ChipButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="36dp"
             android:text="@string/nobody_sources" />
 
         <com.google.android.material.button.MaterialButton
@@ -41,16 +41,17 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_best"
-            style="@style/Widget.Nobody.TextButton"
+            style="@style/Widget.Nobody.ChipButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
             android:text="@string/nobody_best_node" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_app_proxy"
-            style="@style/Widget.Nobody.TextButton"
+            style="@style/Widget.Nobody.ChipButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="36dp"
             android:text="@string/nobody_per_app_proxy" />
     </LinearLayout>
 
@@ -184,36 +185,71 @@
         app:layout_constraintTop_toBottomOf="@id/btn_connect"
         tools:text="当前节点：无" />
 
-    <TextView
-        android:id="@+id/speed_text"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:id="@+id/speed_box"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="13sp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/current_server"
-        tools:text="延迟：-- ms" />
+        app:layout_constraintTop_toBottomOf="@id/current_server">
+
+        <TextView
+            android:id="@+id/speed_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="15sp"
+            tools:text="↑ 0 B/s　↓ 34 B/s" />
+
+        <TextView
+            android:id="@+id/speed_session"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp"
+            tools:text="本次 ↑178.4 KB ↓170.5 KB · 00:12" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/mode_text"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
         android:textColor="?android:attr/textColorTertiary"
         android:textSize="12sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/speed_text"
+        app:layout_constraintTop_toBottomOf="@id/speed_box"
         tools:text="断线自愈：开 · 自动择优：开" />
 
     <TextView
         android:id="@+id/route_text"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
         android:layout_marginTop="4dp"
+        android:layout_marginEnd="16dp"
         android:background="?attr/selectableItemBackground"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
         android:paddingStart="8dp"
         android:paddingTop="4dp"
         android:paddingEnd="8dp"
@@ -227,10 +263,13 @@
 
     <TextView
         android:id="@+id/egress_text"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
         android:layout_marginTop="2dp"
+        android:layout_marginEnd="16dp"
         android:background="?attr/selectableItemBackground"
+        android:gravity="center"
         android:paddingStart="8dp"
         android:paddingTop="4dp"
         android:paddingEnd="8dp"
@@ -275,20 +314,24 @@
                 app:tint="?attr/colorAccent" />
 
             <TextView
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
                 android:text="@string/nobody_server_list"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textSize="16sp" />
 
             <TextView
                 android:id="@+id/server_count"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:layout_weight="1"
+                android:maxLines="2"
                 android:textColor="?android:attr/textColorSecondary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 tools:text="0 个节点" />
 
             <ImageView

@@ -820,6 +820,9 @@
     <string name="nobody_home_primary_disconnect">断开连接</string>
     <string name="nobody_home_primary_waiting">连接中</string>
     <string name="nobody_home_quick_node">换节点</string>
+    <string name="nobody_speed_now">↑ %1$s　↓ %2$s</string>
+    <string name="nobody_speed_idle">↑ --　↓ --</string>
+    <string name="nobody_speed_session_idle">本次还没有流量</string>
     <string name="nobody_connect_session">本次 ↑%1$s ↓%2$s · %3$s</string>
     <string name="nobody_home_quick_refresh">刷新</string>
     <string name="nobody_home_connect_done">已连接：%1$s</string>

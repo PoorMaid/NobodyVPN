@@ -40,17 +40,6 @@ class ConnectFragment : Fragment() {
     private var connectedAt = 0L
     private var lastTx = 0L
     private var lastRx = 0L
-    private val ticker = object : Runnable {
-        override fun run() {
-            val b = _binding ?: return
-            if (connectedAt <= 0L) return
-            b.speedText.text = getString(
-                R.string.nobody_connected_for,
-                formatDuration(System.currentTimeMillis() - connectedAt),
-            ) + " · " + formatSpeed(lastTx) + " / " + formatSpeed(lastRx)
-            b.root.postDelayed(this, 1000)
-        }
-    }
 
     private val vpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -404,10 +393,7 @@ class ConnectFragment : Fragment() {
         val binding = _binding ?: return
         when (phase) {
             NobodySubscriptions.Phase.CONNECTED -> {
-                if (connectedAt == 0L) {
-                    connectedAt = System.currentTimeMillis()
-                    binding.root.post(ticker)
-                }
+                connectedAt = System.currentTimeMillis()
                 stopSpin()
                 binding.statusText.text = getString(R.string.nobody_connected)
                 binding.connectLabel.text = getString(R.string.nobody_disconnect)
@@ -465,19 +451,33 @@ class ConnectFragment : Fragment() {
         val connected = phase == NobodySubscriptions.Phase.CONNECTED ||
             phase == NobodySubscriptions.Phase.CONNECTING
         when {
-            entity == null -> {
-                binding.currentServer.text = getString(R.string.nobody_none_selected)
-                binding.speedText.text = ""
-            }
-            connected -> {
-                binding.currentServer.text = getString(R.string.nobody_current_server_prefix) +
-                    entity.displayName()
-                binding.speedText.text = if (entity.ping > 0) entity.ping.toString() + " ms" else ""
-            }
-            else -> {
-                binding.currentServer.text = getString(R.string.nobody_none_selected)
-                binding.speedText.text = ""
-            }
+            entity == null -> binding.currentServer.text = getString(R.string.nobody_none_selected)
+            connected -> binding.currentServer.text = getString(R.string.nobody_current_server_prefix) +
+                entity.displayName() +
+                if (entity.ping > 0) " · " + entity.ping + " ms" else ""
+            else -> binding.currentServer.text = getString(R.string.nobody_none_selected)
+        }
+        renderSpeed(lastTx, lastRx)
+    }
+
+    private fun renderSpeed(tx: Long, rx: Long) {
+        val b = _binding ?: return
+        val connected = NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED
+        b.speedText.text = if (connected) {
+            getString(R.string.nobody_speed_now, formatSpeed(tx), formatSpeed(rx))
+        } else {
+            getString(R.string.nobody_speed_idle)
+        }
+        val session = io.nekohasekai.sagernet.nobody.core.NbSession.snapshot()
+        b.speedSession.text = if (session.connects > 0) {
+            getString(
+                R.string.nobody_connect_session,
+                io.nekohasekai.sagernet.nobody.core.NbUsage.format(session.up),
+                io.nekohasekai.sagernet.nobody.core.NbUsage.format(session.down),
+                io.nekohasekai.sagernet.nobody.core.NbUsage.formatDuration(session.seconds),
+            )
+        } else {
+            getString(R.string.nobody_speed_session_idle)
         }
     }
 
@@ -485,27 +485,14 @@ class ConnectFragment : Fragment() {
         if (_binding == null) return
         NobodySubscriptions.syncPhaseFromService()
         renderPhase(NobodySubscriptions.phase)
+        renderSpeed(lastTx, lastRx)
         if (_binding != null) updateEgressText()
     }
 
     fun onSpeedUpdate(tx: Long, rx: Long) {
         lastTx = tx
         lastRx = rx
-        if (_binding == null) return
-        val session = io.nekohasekai.sagernet.nobody.core.NbSession.snapshot()
-        val parts = ArrayList<String>(2)
-        parts.add(formatSpeed(tx) + " ↑ / " + formatSpeed(rx) + " ↓")
-        if (session.connects > 0) {
-            parts.add(
-                getString(
-                    R.string.nobody_connect_session,
-                    io.nekohasekai.sagernet.nobody.core.NbUsage.format(session.up),
-                    io.nekohasekai.sagernet.nobody.core.NbUsage.format(session.down),
-                    io.nekohasekai.sagernet.nobody.core.NbUsage.formatDuration(session.seconds),
-                ),
-            )
-        }
-        binding.speedText.text = parts.joinToString(" · ")
+        renderSpeed(tx, rx)
     }
 
     private fun formatDuration(ms: Long): String {
@@ -525,7 +512,6 @@ class ConnectFragment : Fragment() {
         io.nekohasekai.sagernet.nobody.core.NbUsage.flush()
         super.onDestroyView()
         connectedAt = 0L
-        _binding?.root?.removeCallbacks(ticker)
         NobodySubscriptions.removeListener(listener)
         _binding = null
     }
