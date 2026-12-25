@@ -37,10 +37,7 @@ object NbDialogs {
         }
         val layout = TextInputLayout(activity).apply {
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            setBoxCornerRadiusTopStart(density * 14f)
-            setBoxCornerRadiusTopEnd(density * 14f)
-            setBoxCornerRadiusBottomStart(density * 14f)
-            setBoxCornerRadiusBottomEnd(density * 14f)
+            setBoxCornerRadii(density * 14f, density * 14f, density * 14f, density * 14f)
             this.hint = hint
             isCounterEnabled = true
             setCounterMaxLength(maxLength)
