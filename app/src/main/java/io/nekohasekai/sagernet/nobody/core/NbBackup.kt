@@ -44,6 +44,9 @@ object NbBackup {
         prefs.put("probeUrl", NbPrefs.probeUrl)
         prefs.put("sortMode", NbPrefs.sortMode)
         prefs.put("preferRegion", NbPrefs.preferRegion)
+        prefs.put("egressCheck", NbPrefs.egressCheck)
+        prefs.put("egressUrl", NbPrefs.egressUrl)
+        prefs.put("egressTimeoutMs", NbPrefs.egressTimeoutMs)
         root.put("prefs", prefs)
 
         val network = JSONObject()
@@ -114,6 +117,9 @@ object NbBackup {
             if (node.has("probeUrl")) NbPrefs.probeUrl = node.optString("probeUrl")
             if (node.has("sortMode")) NbPrefs.sortMode = node.optInt("sortMode")
             if (node.has("preferRegion")) NbPrefs.preferRegion = node.optString("preferRegion")
+            if (node.has("egressCheck")) NbPrefs.egressCheck = node.optBoolean("egressCheck")
+            if (node.has("egressUrl")) NbPrefs.egressUrl = node.optString("egressUrl")
+            if (node.has("egressTimeoutMs")) NbPrefs.egressTimeoutMs = node.optInt("egressTimeoutMs")
             prefs = node.length()
         }
 

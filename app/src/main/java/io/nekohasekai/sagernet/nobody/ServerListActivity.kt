@@ -183,6 +183,10 @@ class ServerListActivity : ThemedActivity() {
                     showProbeSettings()
                     true
                 }
+                R.id.menu_egress_settings -> {
+                    showEgressSettings()
+                    true
+                }
                 R.id.menu_dns_settings -> {
                     showDnsSettings()
                     true
@@ -219,6 +223,7 @@ class ServerListActivity : ThemedActivity() {
                 }
                 R.id.menu_sort_stable -> {
                     NbPrefs.sortMode = NbPrefs.SORT_STABLE
+                    toast(getString(R.string.nobody_sort_stable_hint))
                     syncMenu()
                     refreshList()
                     true
@@ -530,6 +535,105 @@ class ServerListActivity : ThemedActivity() {
     private fun probeUrlLabel(): String {
         val current = if (NbPrefs.probeUrl.isNotBlank()) NbPrefs.probeUrl else DataStore.connectionTestURL
         return current.ifBlank { getString(R.string.nobody_none_selected) }
+    }
+
+    private fun showEgressSettings() {
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        val density = resources.displayMetrics.density
+        fun row(label: String, value: () -> String, onClick: () -> Unit): android.widget.LinearLayout {
+            return android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((density * 20).toInt(), (density * 16).toInt(), (density * 20).toInt(), (density * 16).toInt())
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                addView(android.widget.TextView(this@ServerListActivity).apply {
+                    text = label
+                    textSize = 16f
+                })
+                addView(android.widget.TextView(this@ServerListActivity).apply {
+                    text = value()
+                    textSize = 13f
+                    gravity = android.view.Gravity.END
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                setOnClickListener { onClick() }
+            }
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_egress_settings)
+            .setView(android.widget.ScrollView(this).apply { addView(container) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        container.addView(row(
+            getString(R.string.nobody_egress_check),
+            { if (NbPrefs.egressCheck) getString(R.string.nobody_on) else getString(R.string.nobody_off) },
+        ) {
+            NbPrefs.egressCheck = !NbPrefs.egressCheck
+            dialog.dismiss()
+            showEgressSettings()
+        })
+        container.addView(row(
+            getString(R.string.nobody_egress_timeout),
+            { getString(R.string.nobody_probe_timeout_value, NbPrefs.egressTimeoutMs / 1000) },
+        ) {
+            val options = intArrayOf(3000, 5000, 6000, 8000, 12000)
+            val labels = options.map { getString(R.string.nobody_probe_timeout_value, it / 1000) }.toTypedArray()
+            val index = options.indexOf(NbPrefs.egressTimeoutMs).let { if (it < 0) 2 else it }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_egress_timeout)
+                .setSingleChoiceItems(labels, index) { d, which ->
+                    d.dismiss()
+                    NbPrefs.egressTimeoutMs = options[which]
+                    dialog.dismiss()
+                    showEgressSettings()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        })
+        container.addView(row(
+            getString(R.string.nobody_egress_url),
+            { NbPrefs.egressUrl.ifBlank { getString(R.string.nobody_egress_url_default) } },
+        ) {
+            val input = android.widget.EditText(this).apply {
+                setText(NbPrefs.egressUrl)
+                hint = io.nekohasekai.sagernet.nobody.core.NbEgress.MODE_204
+                setSingleLine(true)
+            }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_egress_url)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    NbPrefs.egressUrl = input.text.toString()
+                    dialog.dismiss()
+                    showEgressSettings()
+                }
+                .setNeutralButton(R.string.nobody_egress_url_default) { _, _ ->
+                    NbPrefs.egressUrl = ""
+                    dialog.dismiss()
+                    showEgressSettings()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        })
+        container.addView(row(
+            getString(R.string.nobody_egress_test),
+            { getString(R.string.nobody_egress_test_hint) },
+        ) {
+            toast(getString(R.string.nobody_egress_testing))
+            lifecycleScope.launch {
+                val result = io.nekohasekai.sagernet.nobody.core.NbEgress.check()
+                val text = io.nekohasekai.sagernet.nobody.core.NbEgress.describe(result)
+                io.nekohasekai.sagernet.nobody.core.NbEventLog.record(text)
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                    .setTitle(R.string.nobody_egress_test)
+                    .setMessage(text + "\n\n" + result.target)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+        })
+        dialog.show()
     }
 
     private fun showDnsSettings() {

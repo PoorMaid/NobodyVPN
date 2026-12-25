@@ -117,6 +117,12 @@ object NbCheckup {
             NbRouteMode.label(NbPrefs.routeMode),
         )
 
+        items += Item(
+            context.getString(R.string.nobody_check_egress),
+            if (NbPrefs.egressCheck) Level.OK else Level.WARN,
+            NbEgress.line(),
+        )
+
         items += if (NbGuard.isArmed()) {
             Item(
                 context.getString(R.string.nobody_check_guard),

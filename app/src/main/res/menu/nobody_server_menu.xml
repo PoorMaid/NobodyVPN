@@ -49,6 +49,9 @@
                 android:id="@+id/menu_probe_settings"
                 android:title="@string/nobody_probe_settings" />
             <item
+                android:id="@+id/menu_egress_settings"
+                android:title="@string/nobody_egress_settings" />
+            <item
                 android:id="@+id/menu_dns_settings"
                 android:title="@string/nobody_dns_settings" />
             <item

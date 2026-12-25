@@ -22,6 +22,9 @@ object NbPrefs {
     private const val KEY_REGION = "region_filter"
     private const val KEY_BOOT_CONNECT = "boot_connect"
     private const val KEY_PREFER_REGION = "prefer_region"
+    private const val KEY_EGRESS_CHECK = "egress_check"
+    private const val KEY_EGRESS_URL = "egress_url"
+    private const val KEY_EGRESS_TIMEOUT = "egress_timeout"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -68,6 +71,18 @@ object NbPrefs {
     var regionFilter: String
         get() = prefs.getString(KEY_REGION, "") ?: ""
         set(value) = prefs.edit().putString(KEY_REGION, value).apply()
+
+    var egressCheck: Boolean
+        get() = prefs.getBoolean(KEY_EGRESS_CHECK, true)
+        set(value) = prefs.edit().putBoolean(KEY_EGRESS_CHECK, value).apply()
+
+    var egressUrl: String
+        get() = prefs.getString(KEY_EGRESS_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_EGRESS_URL, value.trim()).apply()
+
+    var egressTimeoutMs: Int
+        get() = prefs.getInt(KEY_EGRESS_TIMEOUT, 6000)
+        set(value) = prefs.edit().putInt(KEY_EGRESS_TIMEOUT, value.coerceIn(2000, 20000)).apply()
 
     var preferRegion: String
         get() = prefs.getString(KEY_PREFER_REGION, "") ?: ""

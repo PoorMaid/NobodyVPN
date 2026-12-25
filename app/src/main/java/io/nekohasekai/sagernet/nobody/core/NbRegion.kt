@@ -91,7 +91,7 @@ object NbRegion {
     }
 
     fun label(code: String): String {
-        if (code == OTHER) return "其他"
+        if (code == OTHER) return "其他/未识别"
         val zh = names[code] ?: return code
         return zh + " " + code
     }

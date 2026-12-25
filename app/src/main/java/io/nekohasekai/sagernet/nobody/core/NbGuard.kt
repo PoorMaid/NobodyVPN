@@ -19,6 +19,7 @@ object NbGuard {
     private const val CONNECT_TIMEOUT_MS = 35_000L
     private const val STABLE_MS = 90_000L
     private const val MAX_DROP = 3
+    private const val EGRESS_DELAY_MS = 4_000L
 
     private var job: Job? = null
     private var userStop = true
@@ -27,8 +28,12 @@ object NbGuard {
     private var connectingSince = 0L
     private var drops = 0
     private var lastActionAt = 0L
+    private var scopeRef: CoroutineScope? = null
+    private var egressChecked = false
+    private var egressPending = false
 
     fun ensureRunning(scope: CoroutineScope) {
+        scopeRef = scope
         if (job?.isActive == true) return
         job = scope.launch(Dispatchers.Default) {
             while (isActive) {
@@ -50,11 +55,15 @@ object NbGuard {
         wasConnected = false
         connectingSince = 0L
         connectedSince = 0L
+        egressChecked = false
+        egressPending = false
         lastActionAt = System.currentTimeMillis()
     }
 
     fun onUserStop() {
         userStop = true
+        egressChecked = false
+        egressPending = false
         wasConnected = false
         drops = 0
         connectingSince = 0L
@@ -76,6 +85,12 @@ object NbGuard {
                 }
                 connectingSince = 0L
                 if (drops > 0 && now - connectedSince > STABLE_MS) drops = 0
+                if (!egressChecked && !egressPending && NbPrefs.egressCheck &&
+                    NbPrefs.routeMode != NbRouteMode.DIRECT &&
+                    now - connectedSince >= EGRESS_DELAY_MS
+                ) {
+                    startEgressCheck()
+                }
             }
             state == BaseService.State.Connecting -> {
                 if (connectingSince == 0L) connectingSince = now
@@ -87,10 +102,41 @@ object NbGuard {
         }
     }
 
+    private fun startEgressCheck() {
+        egressPending = true
+        val host = scopeRef
+        if (host == null) {
+            egressPending = false
+            return
+        }
+        host.launch(Dispatchers.Default) {
+            val result = try {
+                NbEgress.check()
+            } catch (e: CancellationException) {
+                egressPending = false
+                throw e
+            } catch (t: Throwable) {
+                Logs.w(t)
+                NbEgress.Result(false, 0L, "", t.javaClass.simpleName)
+            } finally {
+                egressPending = false
+            }
+            egressChecked = true
+            if (result.ok) {
+                NbEventLog.record(NbEgress.describe(result))
+                return@launch
+            }
+            if (userStop) return@launch
+            recover("出口不通（" + result.detail + "）")
+        }
+    }
+
     private suspend fun recover(reason: String) {
         wasConnected = false
         connectingSince = 0L
         connectedSince = 0L
+        egressChecked = false
+        egressPending = false
         lastActionAt = System.currentTimeMillis()
         drops++
         val current = NobodySubscriptions.selectedEntity()

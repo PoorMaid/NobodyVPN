@@ -890,6 +890,16 @@
     <string name="nobody_boot_connect_off">已关闭开机自动连接</string>
     <string name="nobody_sort_stable">最稳优先（按成功率）</string>
     <string name="nobody_prefer_region_line">优先 %1$s</string>
+    <string name="nobody_check_egress">连接校验</string>
+    <string name="nobody_sort_stable_hint">最稳优先按历史成功率排；新节点没有样本时按延迟排</string>
+    <string name="nobody_egress_settings">连接校验（真出网检查）</string>
+    <string name="nobody_egress_check">连上后校验能否真正出网</string>
+    <string name="nobody_egress_timeout">校验超时</string>
+    <string name="nobody_egress_url">自定义校验地址</string>
+    <string name="nobody_egress_url_default">内置三地址轮询</string>
+    <string name="nobody_egress_test">立即测试当前出口</string>
+    <string name="nobody_egress_test_hint">点一下开始</string>
+    <string name="nobody_egress_testing">正在测试出口…</string>
     <string name="nobody_region_set_prefer">设为优先地区</string>
     <string name="nobody_region_prefer_now">优先：%1$s（点击取消）</string>
     <string name="nobody_region_prefer_done">已把 %1$s 设为优先地区，自动择优只在这个地区里挑</string>

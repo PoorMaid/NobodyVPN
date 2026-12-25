@@ -48,6 +48,7 @@ object NbDiag {
             .append("\n")
         builder.append("DNS: 远程 ").append(io.nekohasekai.sagernet.database.DataStore.remoteDns)
             .append(" · 本地 ").append(io.nekohasekai.sagernet.database.DataStore.directDns).append("\n")
+        builder.append("连接校验: ").append(NbEgress.line()).append("\n")
         builder.append("优先地区: ")
             .append(NbPrefs.preferRegion.ifBlank { "未设置" }).append("\n")
         builder.append("分流模式: ").append(NbRouteMode.label(NbPrefs.routeMode))
