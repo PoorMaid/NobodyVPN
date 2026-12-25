@@ -120,7 +120,7 @@ object NbCheckup {
         items += Item(
             context.getString(R.string.nobody_check_egress),
             if (NbPrefs.egressCheck) Level.OK else Level.WARN,
-            NbEgress.line(),
+            if (NbEgress.last == null) NbEgress.line() else NbEgress.line() + " · " + NbEgress.summary(),
         )
 
         items += if (NbGuard.isArmed()) {

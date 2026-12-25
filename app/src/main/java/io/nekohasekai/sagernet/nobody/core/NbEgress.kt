@@ -19,6 +19,19 @@ object NbEgress {
         val detail: String,
     )
 
+    @Volatile
+    var last: Result? = null
+        private set
+
+    @Volatile
+    var lastAt: Long = 0L
+        private set
+
+    fun reset() {
+        last = null
+        lastAt = 0L
+    }
+
     private fun defaults(): List<String> {
         val custom = NbPrefs.egressUrl.trim()
         val list = ArrayList<String>(4)
@@ -52,7 +65,9 @@ object NbEgress {
                 val code = conn.responseCode
                 val cost = System.currentTimeMillis() - started
                 if (code in 200..399) {
-                    return@withContext Result(true, cost, target, "HTTP " + code)
+                    val ok = Result(true, cost, target, "HTTP " + code)
+                    remember(ok)
+                    return@withContext ok
                 }
                 lastDetail = "HTTP " + code
             } catch (t: Throwable) {
@@ -63,7 +78,24 @@ object NbEgress {
                 runCatching { conn?.disconnect() }
             }
         }
-        Result(false, 0L, lastTarget, lastDetail)
+        val bad = Result(false, 0L, lastTarget, lastDetail)
+        remember(bad)
+        return@withContext bad
+    }
+
+    private fun remember(result: Result) {
+        last = result
+        lastAt = System.currentTimeMillis()
+    }
+
+    fun summary(): String {
+        val r = last ?: return "未校验"
+        val whenText = android.text.format.DateFormat.format("HH:mm", lastAt).toString()
+        return if (r.ok) {
+            "通 " + r.ms + "ms · " + whenText
+        } else {
+            "不通 · " + r.detail + " · " + whenText
+        }
     }
 
     fun describe(result: Result): String {

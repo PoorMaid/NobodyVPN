@@ -891,6 +891,17 @@
     <string name="nobody_sort_stable">最稳优先（按成功率）</string>
     <string name="nobody_prefer_region_line">优先 %1$s</string>
     <string name="nobody_check_egress">连接校验</string>
+    <string name="nobody_node_verify">连接并校验出口</string>
+    <string name="nobody_verify_started">正在连接 %1$s，8 秒后校验出口</string>
+    <string name="nobody_verify_title">出口校验结果</string>
+    <string name="nobody_verify_done">完成</string>
+    <string name="nobody_verify_retest">再测一次</string>
+    <string name="nobody_health_none">历史成功率：暂无样本</string>
+    <string name="nobody_health_line">历史成功率：%1$d%%（成功 %2$d / 失败 %3$d）</string>
+    <string name="nobody_egress_line">出口：%1$s（点击重测）</string>
+    <string name="nobody_egress_line_idle">出口：连上后可点此校验</string>
+    <string name="nobody_egress_testing2">出口：正在校验…</string>
+    <string name="nobody_egress_need_connect">还没连上，先连一个节点</string>
     <string name="nobody_sort_stable_hint">最稳优先按历史成功率排；新节点没有样本时按延迟排</string>
     <string name="nobody_egress_settings">连接校验（真出网检查）</string>
     <string name="nobody_egress_check">连上后校验能否真正出网</string>

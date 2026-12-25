@@ -124,6 +124,15 @@ object NbGuard {
             egressChecked = true
             if (result.ok) {
                 NbEventLog.record(NbEgress.describe(result))
+                val current = NobodySubscriptions.selectedEntity()
+                if (current != null) {
+                    try {
+                        val ping = if (current.ping > 0) current.ping else result.ms.toInt()
+                        NbHealthStore.markSuccess(NbParser.key(current.requireBean()), ping)
+                    } catch (t: Throwable) {
+                        Logs.w(t)
+                    }
+                }
                 return@launch
             }
             if (userStop) return@launch

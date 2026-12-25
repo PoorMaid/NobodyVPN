@@ -95,6 +95,7 @@ class ConnectFragment : Fragment() {
         binding.modeText.setOnClickListener {
             showQuickSettings()
         }
+        binding.egressText.setOnClickListener { runEgressManual() }
         binding.routeText.setOnClickListener {
             showRouteModeDialog()
         }
@@ -249,6 +250,41 @@ class ConnectFragment : Fragment() {
         }
     }
 
+    private fun updateEgressText() {
+        val core = io.nekohasekai.sagernet.nobody.core.NbEgress
+        val connected = DataStore.serviceState == BaseService.State.Connected
+        binding.egressText.text = if (connected) {
+            getString(R.string.nobody_egress_line, core.summary())
+        } else {
+            getString(R.string.nobody_egress_line_idle)
+        }
+    }
+
+    private fun runEgressManual() {
+        if (DataStore.serviceState != BaseService.State.Connected) {
+            android.widget.Toast.makeText(
+                requireContext(),
+                getString(R.string.nobody_egress_need_connect),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        binding.egressText.text = getString(R.string.nobody_egress_testing2)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val core = io.nekohasekai.sagernet.nobody.core.NbEgress
+            val result = runCatching { core.check() }.getOrElse {
+                core.Result(false, 0L, "", it.javaClass.simpleName)
+            }
+            updateEgressText()
+            io.nekohasekai.sagernet.nobody.core.NbEventLog.record(core.describe(result))
+            android.widget.Toast.makeText(
+                requireContext(),
+                core.describe(result),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     private fun updateModeText() {
         val on = getString(R.string.nobody_on)
         val off = getString(R.string.nobody_off)
@@ -265,6 +301,7 @@ class ConnectFragment : Fragment() {
             R.string.nobody_prefer_region_line,
             io.nekohasekai.sagernet.nobody.core.NbRegion.label(prefer),
         )
+        updateEgressText()
     }
 
     private fun isIgnoringBatteryOptimizations(): Boolean =
@@ -447,6 +484,7 @@ class ConnectFragment : Fragment() {
         if (_binding == null) return
         NobodySubscriptions.syncPhaseFromService()
         renderPhase(NobodySubscriptions.phase)
+        if (_binding != null) updateEgressText()
     }
 
     fun onSpeedUpdate(tx: Long, rx: Long) {

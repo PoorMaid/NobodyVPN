@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.nobody.core.NbConfig
 import androidx.core.widget.doOnTextChanged
 import io.nekohasekai.sagernet.nobody.core.NbDiag
 import io.nekohasekai.sagernet.nobody.core.NbFavs
+import io.nekohasekai.sagernet.nobody.core.NbParser
 import io.nekohasekai.sagernet.nobody.core.NbPool
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.PoolStats
@@ -25,6 +26,7 @@ import android.content.Intent
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import moe.matsuri.nb4a.utils.toBytesString
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -968,6 +970,7 @@ class ServerListActivity : ThemedActivity() {
         val items = arrayOf(
             getString(R.string.nobody_node_detail),
             getString(R.string.nobody_node_connect),
+            getString(R.string.nobody_node_verify),
             getString(if (fav) R.string.nobody_fav_removed else R.string.nobody_node_fav),
             getString(R.string.nobody_node_copy),
             getString(R.string.nobody_node_delete),
@@ -978,8 +981,9 @@ class ServerListActivity : ThemedActivity() {
                 when (which) {
                     0 -> showNodeDetail(entity)
                     1 -> onServerClicked(entity)
-                    2 -> toggleFavorite(entity)
-                    3 -> {
+                    2 -> connectAndVerify(entity)
+                    3 -> toggleFavorite(entity)
+                    4 -> {
                         copyText(entity.displayAddress())
                         toast(getString(R.string.nobody_node_copied))
                     }
@@ -1008,7 +1012,7 @@ class ServerListActivity : ThemedActivity() {
             if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
             entity.tx.toBytesString(),
             entity.rx.toBytesString(),
-        )
+        ) + "\n" + healthLine(entity)
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(entity.displayName())
             .setMessage(body)
@@ -1019,6 +1023,58 @@ class ServerListActivity : ThemedActivity() {
             .setPositiveButton(R.string.nobody_node_connect) { _, _ -> onServerClicked(entity) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun healthLine(entity: ProxyEntity): String {
+        val key = try {
+            NbParser.key(entity.requireBean())
+        } catch (t: Throwable) {
+            null
+        } ?: return getString(R.string.nobody_health_none)
+        val h = io.nekohasekai.sagernet.nobody.core.NbHealthStore.health(key)
+        val total = h.ok + h.fail
+        if (total <= 0) return getString(R.string.nobody_health_none)
+        val ratio = h.ok * 100 / total
+        return getString(R.string.nobody_health_line, ratio, h.ok, h.fail)
+    }
+
+    private fun connectAndVerify(entity: ProxyEntity) {
+        adapter.setSelected(entity.id)
+        binding.toolbar.subtitle = entity.displayName()
+        toast(getString(R.string.nobody_verify_started, entity.displayName()))
+        lifecycleScope.launch {
+            NobodySubscriptions.switchAndConnect(entity)
+            delay(8_000L)
+            val core = io.nekohasekai.sagernet.nobody.core.NbEgress
+            val result = runCatching { core.check() }.getOrElse {
+                core.Result(false, 0L, "", it.javaClass.simpleName)
+            }
+            val text = core.describe(result)
+            io.nekohasekai.sagernet.nobody.core.NbEventLog.record(entity.displayName() + " · " + text)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                .setTitle(R.string.nobody_verify_title)
+                .setMessage(entity.displayName() + "\n\n" + text)
+                .setPositiveButton(R.string.nobody_verify_done) { _, _ -> finish() }
+                .setNeutralButton(R.string.nobody_verify_retest) { _, _ -> retestEgress() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun retestEgress() {
+        lifecycleScope.launch {
+            val core = io.nekohasekai.sagernet.nobody.core.NbEgress
+            val result = runCatching { core.check() }.getOrElse {
+                core.Result(false, 0L, "", it.javaClass.simpleName)
+            }
+            val text = core.describe(result)
+            io.nekohasekai.sagernet.nobody.core.NbEventLog.record(text)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                .setTitle(R.string.nobody_verify_retest)
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
     }
 
     private fun deleteNode(entity: ProxyEntity) {

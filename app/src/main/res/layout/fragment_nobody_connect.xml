@@ -225,7 +225,29 @@
         app:layout_constraintTop_toBottomOf="@id/mode_text"
         tools:text="分流模式：规则分流" />
 
+    <TextView
+        android:id="@+id/egress_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:background="?attr/selectableItemBackground"
+        android:paddingStart="8dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp"
+        android:textColor="?android:attr/textColorTertiary"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textSize="12sp"
+        app:layout_constraintBottom_toTopOf="@id/bottom_card"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/route_text"
+        app:layout_constraintVertical_bias="0"
+        tools:text="出口：通 320ms · 16:02（点击重测）" />
+
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/bottom_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
