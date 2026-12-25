@@ -58,6 +58,9 @@
         </menu>
     </item>
     <item
+        android:id="@+id/menu_clean_egress"
+        android:title="@string/nobody_clean_egress" />
+    <item
         android:id="@+id/menu_clean_dead"
         android:title="@string/nobody_clean_dead" />
     <item

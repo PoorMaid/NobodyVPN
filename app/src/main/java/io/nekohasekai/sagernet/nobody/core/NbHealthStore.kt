@@ -33,6 +33,9 @@ object NbHealthStore {
                     lastTestAt = o.optLong("testAt"),
                     lastOkAt = o.optLong("okAt"),
                     deadUntil = o.optLong("deadUntil"),
+                    egressFail = o.optInt("egressFail"),
+                    egressOkAt = o.optLong("egressOkAt"),
+                    egressFailAt = o.optLong("egressFailAt"),
                 )
             }
         } catch (e: Exception) {
@@ -56,6 +59,32 @@ object NbHealthStore {
         h.lastTestAt = System.currentTimeMillis()
         h.lastOkAt = h.lastTestAt
         h.deadUntil = 0L
+    }
+
+    fun markEgressOk(key: String) {
+        load()
+        val h = map.getOrPut(key) { NodeHealth() }
+        h.egressOkAt = System.currentTimeMillis()
+        h.egressFail = 0
+        flush()
+    }
+
+    fun markEgressFail(key: String) {
+        load()
+        val h = map.getOrPut(key) { NodeHealth() }
+        h.egressFail += 1
+        h.egressFailAt = System.currentTimeMillis()
+        flush()
+    }
+
+    fun egressBadCount(): Int {
+        load()
+        return map.values.count { it.egressBad }
+    }
+
+    fun egressBadKeys(keys: Collection<String>): List<String> {
+        load()
+        return keys.filter { map[it]?.egressBad == true }
     }
 
     fun markFail(key: String, weight: Int = 1) {
@@ -101,6 +130,9 @@ object NbHealthStore {
                     put("testAt", h.lastTestAt)
                     put("okAt", h.lastOkAt)
                     put("deadUntil", h.deadUntil)
+                    put("egressFail", h.egressFail)
+                    put("egressOkAt", h.egressOkAt)
+                    put("egressFailAt", h.egressFailAt)
                 })
             }
             prefs.edit().putString(KEY_HEALTH, root.toString()).apply()

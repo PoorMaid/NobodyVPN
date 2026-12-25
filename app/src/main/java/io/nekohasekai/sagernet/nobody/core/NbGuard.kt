@@ -128,7 +128,9 @@ object NbGuard {
                 if (current != null) {
                     try {
                         val ping = if (current.ping > 0) current.ping else result.ms.toInt()
-                        NbHealthStore.markSuccess(NbParser.key(current.requireBean()), ping)
+                        val key = NbParser.key(current.requireBean())
+                        NbHealthStore.markSuccess(key, ping)
+                        NbHealthStore.markEgressOk(key)
                     } catch (t: Throwable) {
                         Logs.w(t)
                     }
@@ -155,7 +157,14 @@ object NbGuard {
             } catch (t: Throwable) {
                 null
             }
-            if (key != null) NbHealthStore.markFail(key, if (reason.startsWith("出口不通")) 2 else 1)
+            if (key != null) {
+                if (reason.startsWith("出口不通")) {
+                    NbHealthStore.markEgressFail(key)
+                    NbHealthStore.markFail(key, 2)
+                } else {
+                    NbHealthStore.markFail(key)
+                }
+            }
         }
         if (drops > MAX_DROP) {
             NbEventLog.record("$reason · 连续断线，暂停自愈")

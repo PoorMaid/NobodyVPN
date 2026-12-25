@@ -51,6 +51,7 @@ object NbDiag {
         val owner = NbSourceMap.countBySource()
         builder.append("来源归属: ").append(owner.size).append(" 个来源 · 手动 ")
             .append(owner[NbSourceMap.MANUAL] ?: 0).append("\n")
+        builder.append("出口失败节点: ").append(NbHealthStore.egressBadCount()).append("\n")
         builder.append("场景: ").append(NbScene.currentName() ?: "未保存").append("\n")
         builder.append("连接校验: ").append(NbEgress.line()).append("\n")
         builder.append("优先地区: ")

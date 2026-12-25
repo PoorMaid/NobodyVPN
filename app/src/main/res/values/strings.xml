@@ -893,6 +893,14 @@
     <string name="nobody_check_egress">连接校验</string>
     <string name="nobody_menu_filter">筛选</string>
     <string name="nobody_menu_scene">场景与策略</string>
+    <string name="nobody_egress_bad_tag">出口✗</string>
+    <string name="nobody_egress_fail_line">出口校验：最近失败 %1$s · 累计失败 %2$d 次</string>
+    <string name="nobody_egress_ok_line">出口校验：最近通过 %1$s</string>
+    <string name="nobody_egress_never">出口校验：未校验</string>
+    <string name="nobody_clean_egress">清理出口失败节点</string>
+    <string name="nobody_clean_egress_none">没有出口失败的节点</string>
+    <string name="nobody_clean_egress_confirm">删除 %1$d 个出口校验失败的节点？它们能握手但实际出不了网，删了不影响可用节点。</string>
+    <string name="nobody_clean_egress_done">已删除 %1$d 个出口失败节点</string>
     <string name="nobody_scene_config">场景配置</string>
     <string name="nobody_scene">场景配置</string>
     <string name="nobody_scene_empty">还没有保存过场景。当前的分流模式、优先地区、排序、校验与测速参数可以一起存成一个场景，以后一键切换。</string>

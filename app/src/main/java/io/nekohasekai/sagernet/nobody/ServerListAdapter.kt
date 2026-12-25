@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.databinding.ItemNobodyServerBinding
 import io.nekohasekai.sagernet.fmt.TypeMap
 import io.nekohasekai.sagernet.nobody.core.NbFavs
+import io.nekohasekai.sagernet.nobody.core.NbHealthStore
 import io.nekohasekai.sagernet.nobody.core.NbTags
 import moe.matsuri.nb4a.utils.toBytesString
 
@@ -92,13 +93,21 @@ class ServerListAdapter(
     inner class Holder(val binding: ItemNobodyServerBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
+        private val protoColor = binding.proto.currentTextColor
+
         fun bind(entity: ProxyEntity) {
             val key = NbFavs.keyOf(entity)
             val fav = key != null && favorites.contains(key)
             binding.name.text = if (fav) "★ " + entity.displayName() else entity.displayName()
             val proto = TypeMap.reversed[entity.type] ?: "-"
             val tags = if (key != null) NbTags.tagsOf(key) else emptyList()
-            binding.proto.text = if (tags.isEmpty()) proto else proto + " · " + NbTags.label(tags)
+            val bad = if (key != null) NbHealthStore.health(key).egressBad else false
+            val parts = ArrayList<String>(3)
+            parts.add(proto)
+            if (bad) parts.add(binding.root.context.getString(R.string.nobody_egress_bad_tag))
+            if (tags.isNotEmpty()) parts.add(NbTags.label(tags))
+            binding.proto.text = parts.joinToString(" · ")
+            binding.proto.setTextColor(if (bad) 0xFFD32F2F.toInt() else protoColor)
             when (entity.status) {
                 NobodySubscriptions.STATUS_AVAILABLE -> {
                     binding.statusDot.setBackgroundResource(R.drawable.nobody_dot_available)

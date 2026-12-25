@@ -173,6 +173,10 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_clean_egress -> {
+                    cleanEgressBad()
+                    true
+                }
                 R.id.menu_scene_config -> {
                     NbSceneSheet.show(this) {
                         updateHint()
@@ -1013,7 +1017,7 @@ class ServerListActivity : ThemedActivity() {
             if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
             entity.tx.toBytesString(),
             entity.rx.toBytesString(),
-        ) + "\n" + healthLine(entity) + "\n" + tagLine(entity) + "\n" + getString(
+        ) + "\n" + healthLine(entity) + "\n" + egressLine(entity) + "\n" + tagLine(entity) + "\n" + getString(
             R.string.nobody_node_source,
             sourceLabel(sourceOf(entity)),
         )
@@ -1034,6 +1038,49 @@ class ServerListActivity : ThemedActivity() {
             NbParser.key(entity.requireBean())
         } catch (t: Throwable) {
             null
+        }
+    }
+
+    private fun egressLine(entity: ProxyEntity): String {
+        val key = keyOf(entity) ?: return getString(R.string.nobody_egress_never)
+        val h = io.nekohasekai.sagernet.nobody.core.NbHealthStore.health(key)
+        if (h.egressBad) {
+            val time = android.text.format.DateFormat.format("HH:mm", h.egressFailAt).toString()
+            return getString(R.string.nobody_egress_fail_line, time, h.egressFail)
+        }
+        if (h.egressOkAt > 0L) {
+            val time = android.text.format.DateFormat.format("HH:mm", h.egressOkAt).toString()
+            return getString(R.string.nobody_egress_ok_line, time)
+        }
+        return getString(R.string.nobody_egress_never)
+    }
+
+    private fun cleanEgressBad() {
+        lifecycleScope.launch {
+            val all = withContext(Dispatchers.IO) { NbPool.nodes() }
+            val targets = ArrayList<ProxyEntity>()
+            for (entity in all) {
+                val key = keyOf(entity) ?: continue
+                if (io.nekohasekai.sagernet.nobody.core.NbHealthStore.health(key).egressBad) {
+                    targets.add(entity)
+                }
+            }
+            if (targets.isEmpty()) {
+                toast(getString(R.string.nobody_clean_egress_none))
+                return@launch
+            }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                .setTitle(R.string.nobody_clean_egress)
+                .setMessage(getString(R.string.nobody_clean_egress_confirm, targets.size))
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    lifecycleScope.launch {
+                        val removed = withContext(Dispatchers.IO) { NbPool.deleteAll(targets) }
+                        toast(getString(R.string.nobody_clean_egress_done, removed))
+                        refreshList()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
     }
 

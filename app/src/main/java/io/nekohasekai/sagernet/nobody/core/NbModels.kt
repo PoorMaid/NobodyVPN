@@ -12,6 +12,7 @@ object NbConfig {
     const val DEAD_THRESHOLD = 3
     const val DEAD_COOLDOWN_MS = 12L * 60L * 60L * 1000L
     const val DEAD_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
+    const val EGRESS_BAD_WINDOW_MS = 30L * 60L * 1000L
     const val SOURCE_FRESH_MS = 6L * 60L * 60L * 1000L
     const val SOURCE_MIN_INTERVAL_MS = 15L * 60L * 1000L
     const val SOURCE_CACHE_KEEP_MS = 7L * 24L * 60L * 60L * 1000L
@@ -34,8 +35,18 @@ data class NodeHealth(
     var lastTestAt: Long = 0L,
     var lastOkAt: Long = 0L,
     var deadUntil: Long = 0L,
+    var egressFail: Int = 0,
+    var egressOkAt: Long = 0L,
+    var egressFailAt: Long = 0L,
 ) {
     val isDead: Boolean get() = deadUntil > System.currentTimeMillis()
+
+    val egressBad: Boolean
+        get() {
+            if (egressFail <= 0 || egressFailAt <= 0L) return false
+            if (egressOkAt >= egressFailAt) return false
+            return System.currentTimeMillis() - egressFailAt < NbConfig.EGRESS_BAD_WINDOW_MS
+        }
 }
 
 data class ProbeOutcome(
