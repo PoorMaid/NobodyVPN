@@ -235,6 +235,48 @@ object NbPool {
         NbTags.prune(keepKeys)
     }
 
+    suspend fun backfillOwners(): Int = withContext(Dispatchers.IO) {
+        val lookup = HashMap<String, String>()
+        for (source in NbSources.all()) {
+            val text = try {
+                NbFetcher.cachedText(source.id)
+            } catch (e: Exception) {
+                null
+            } ?: continue
+            val beans = try {
+                NbParser.parse(text)
+            } catch (e: Throwable) {
+                continue
+            }
+            for (bean in beans) {
+                val key = try {
+                    NbParser.key(bean)
+                } catch (t: Throwable) {
+                    continue
+                }
+                if (!lookup.containsKey(key)) lookup[key] = source.id
+            }
+        }
+        if (lookup.isEmpty()) return@withContext 0
+        val grouped = HashMap<String, ArrayList<String>>()
+        for (entity in nodes()) {
+            val key = try {
+                NbParser.key(entity.requireBean())
+            } catch (t: Throwable) {
+                continue
+            }
+            if (NbSourceMap.sourceOf(key) != null) continue
+            val owner = lookup[key] ?: continue
+            grouped.getOrPut(owner) { ArrayList() }.add(key)
+        }
+        var assigned = 0
+        for ((owner, keys) in grouped) {
+            NbSourceMap.assign(keys, owner)
+            assigned += keys.size
+        }
+        assigned
+    }
+
     suspend fun deleteBySource(sourceId: String): Int = withContext(Dispatchers.IO) {
         if (sourceId.isEmpty()) return@withContext 0
         val keys = NbSourceMap.keysOf(sourceId).toHashSet()

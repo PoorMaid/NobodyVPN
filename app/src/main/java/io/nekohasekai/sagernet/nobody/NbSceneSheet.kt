@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.EditText
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
@@ -77,6 +79,7 @@ object NbSceneSheet {
                             activity.getString(R.string.nobody_scene_apply),
                             activity.getString(R.string.nobody_scene_overwrite),
                             activity.getString(R.string.nobody_scene_rename),
+                            activity.getString(R.string.nobody_scene_copy),
                             activity.getString(R.string.nobody_scene_delete),
                         )
                     ) { _, action ->
@@ -109,6 +112,13 @@ object NbSceneSheet {
                                     show(activity, onChanged)
                                 }
                             }
+                            3 -> {
+                                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("nobody-scene", NbScene.exportOne(scene))
+                                )
+                                toast(activity.getString(R.string.nobody_scene_copied, scene.name))
+                            }
                             else -> {
                                 NbScene.delete(scene.id)
                                 toast(activity.getString(R.string.nobody_scene_deleted, scene.name))
@@ -121,7 +131,30 @@ object NbSceneSheet {
                     .show()
             }
             .setPositiveButton(R.string.nobody_scene_new) { _, _ -> saveCurrent() }
-            .setNeutralButton(R.string.nobody_scene_close, null)
+            .setNeutralButton(R.string.nobody_scene_import) { _, _ ->
+                val input = EditText(activity).apply {
+                    hint = activity.getString(R.string.nobody_scene_import_hint)
+                    setSingleLine(false)
+                    minLines = 3
+                }
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.nobody_scene_import)
+                    .setView(input)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        val scene = NbScene.importOne(input.text.toString().trim())
+                        if (scene == null) {
+                            toast(activity.getString(R.string.nobody_scene_import_fail))
+                        } else if (!NbScene.save(scene)) {
+                            toast(activity.getString(R.string.nobody_scene_full, NbScene.MAX_SCENES))
+                        } else {
+                            toast(activity.getString(R.string.nobody_scene_imported, scene.name))
+                            onChanged()
+                            show(activity, onChanged)
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
             .show()
     }
 

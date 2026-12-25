@@ -173,6 +173,19 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_backfill_owner -> {
+                    toast(getString(R.string.nobody_backfill_running))
+                    lifecycleScope.launch {
+                        val count = withContext(Dispatchers.IO) { NbPool.backfillOwners() }
+                        if (count > 0) {
+                            toast(getString(R.string.nobody_backfill_done, count))
+                            refreshList()
+                        } else {
+                            toast(getString(R.string.nobody_backfill_none))
+                        }
+                    }
+                    true
+                }
                 R.id.menu_clean_egress -> {
                     cleanEgressBad()
                     true

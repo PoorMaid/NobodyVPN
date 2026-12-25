@@ -140,6 +140,45 @@ object NbScene {
 
     fun hasRouteDifference(other: Int): Boolean = NbPrefs.routeMode != other
 
+    fun exportOne(scene: Scene): String {
+        return JSONObject().apply {
+            put("app", "NobodyVPN")
+            put("type", "scene")
+            put("name", scene.name)
+            put("routeMode", scene.routeMode)
+            put("sortMode", scene.sortMode)
+            put("preferRegion", scene.preferRegion)
+            put("egressCheck", scene.egressCheck)
+            put("probeTimeoutMs", scene.probeTimeoutMs)
+            put("probeConcurrency", scene.probeConcurrency)
+            put("syncHours", scene.syncHours)
+            put("syncWifiOnly", scene.syncWifiOnly)
+        }.toString()
+    }
+
+    fun importOne(text: String): Scene? {
+        return try {
+            val o = JSONObject(text)
+            if (o.optString("type") != "scene") return null
+            val name = o.optString("name", "").trim()
+            if (name.isEmpty()) return null
+            Scene(
+                id = UUID.randomUUID().toString(),
+                name = name,
+                routeMode = o.optInt("routeMode", NbRouteMode.RULE),
+                sortMode = o.optInt("sortMode", NbPrefs.SORT_PING),
+                preferRegion = o.optString("preferRegion", ""),
+                egressCheck = o.optBoolean("egressCheck", true),
+                probeTimeoutMs = o.optInt("probeTimeoutMs", NbPrefs.probeTimeoutMs),
+                probeConcurrency = o.optInt("probeConcurrency", NbPrefs.probeConcurrency),
+                syncHours = o.optInt("syncHours", NbPrefs.syncHours),
+                syncWifiOnly = o.optBoolean("syncWifiOnly", NbPrefs.syncWifiOnly),
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun write(list: List<Scene>) {
         try {
             val arr = JSONArray()

@@ -916,6 +916,12 @@
     <string name="nobody_scene_delete">删除</string>
     <string name="nobody_scene_deleted">已删除场景「%1$s」</string>
     <string name="nobody_scene_close">关闭</string>
+    <string name="nobody_scene_copy">复制为文本（可分享）</string>
+    <string name="nobody_scene_copied">场景「%1$s」已复制到剪贴板</string>
+    <string name="nobody_scene_import">从文本导入</string>
+    <string name="nobody_scene_import_hint">粘贴之前复制的场景文本</string>
+    <string name="nobody_scene_import_fail">这段文本不是有效的场景</string>
+    <string name="nobody_scene_imported">已导入场景「%1$s」</string>
     <string name="nobody_scene_line">场景：%1$s</string>
     <string name="nobody_tag_filter">按标签筛选</string>
     <string name="nobody_tag_all">全部标签</string>
@@ -938,6 +944,10 @@
     <string name="nobody_tag_batch_done">已为 %1$d 个节点添加标签「%2$s」</string>
     <string name="nobody_batch_tag">标签</string>
     <string name="nobody_source_filter">按来源筛选</string>
+    <string name="nobody_backfill_owner">回填节点来源（读缓存）</string>
+    <string name="nobody_backfill_running">正在按订阅缓存回填来源…</string>
+    <string name="nobody_backfill_done">已回填 %1$d 条节点的来源</string>
+    <string name="nobody_backfill_none">没有可回填的节点（缓存为空或都已归属）</string>
     <string name="nobody_filter_clear">清除全部筛选</string>
     <string name="nobody_filter_source_all">全部来源</string>
     <string name="nobody_filter_source_manual">手动导入</string>
