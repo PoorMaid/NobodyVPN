@@ -680,7 +680,8 @@
     <string name="nobody_notice_known">我知道了</string>
     <string name="nobody_notice_nomore">不再提示</string>
     <string name="nobody_notice_lead">首次使用请花 10 秒读完</string>
-    <string name="nobody_notice_review_hint">点「我知道了」后不再弹出，之后可在服务器列表菜单 · 自检与诊断 · 安全提示 重新查看</string>
+    <string name="nobody_notice_review_hint">「我知道了」只关本次，「不再提示」永久生效（3 秒后可点）。之后可在 服务器列表菜单 · 自检与诊断 · 安全提示 重新查看</string>
+    <string name="nobody_notice_countdown">不再提示（%1$d）</string>
     <string name="nobody_notice_keep">稍后再说</string>
     <string name="nobody_notice_menu">安全提示</string>
     <string name="nobody_node_unfav">取消收藏</string>

@@ -743,6 +743,21 @@ class ServerListActivity : ThemedActivity() {
         builder.show()
     }
 
+    private fun canShowDialog(): Boolean {
+        if (isFinishing) return false
+        if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed) return false
+        return true
+    }
+
+    private fun showSafe(builder: com.google.android.material.dialog.MaterialAlertDialogBuilder): android.app.Dialog? {
+        if (!canShowDialog()) return null
+        return try {
+            builder.show()
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
     private fun showCheckup() {
         lifecycleScope.launch {
             val items = try {
@@ -761,6 +776,7 @@ class ServerListActivity : ThemedActivity() {
             } else {
                 getString(R.string.nobody_checkup_attention, attention)
             }
+            if (!canShowDialog()) return@launch
             val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
                 .setTitle(title)
                 .setMessage(text)
@@ -769,7 +785,7 @@ class ServerListActivity : ThemedActivity() {
             if (!io.nekohasekai.sagernet.nobody.core.NbCheckup.isWifi(this@ServerListActivity)) {
                 builder.setNegativeButton(R.string.nobody_checkup_sync_now) { _, _ -> syncAllNow() }
             }
-            builder.show()
+            showSafe(builder)
         }
     }
 
@@ -790,12 +806,14 @@ class ServerListActivity : ThemedActivity() {
             } catch (e: Throwable) {
                 getString(R.string.nobody_diag_failed)
             }
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
-                .setTitle(R.string.nobody_diag)
-                .setMessage(report)
-                .setNeutralButton(R.string.nobody_copy_all) { _, _ -> copyText(report) }
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            if (!canShowDialog()) return@launch
+            showSafe(
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                    .setTitle(R.string.nobody_diag)
+                    .setMessage(report)
+                    .setNeutralButton(R.string.nobody_copy_all) { _, _ -> copyText(report) }
+                    .setPositiveButton(android.R.string.ok, null)
+            )
         }
     }
 
@@ -1424,13 +1442,15 @@ class ServerListActivity : ThemedActivity() {
             }
             val text = core.describe(result)
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record(entity.displayName() + " · " + text)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
-                .setTitle(R.string.nobody_verify_title)
-                .setMessage(entity.displayName() + "\n\n" + text)
-                .setPositiveButton(R.string.nobody_verify_done) { _, _ -> finish() }
-                .setNeutralButton(R.string.nobody_verify_retest) { _, _ -> retestEgress() }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            if (!canShowDialog()) return@launch
+            showSafe(
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                    .setTitle(R.string.nobody_verify_title)
+                    .setMessage(entity.displayName() + "\n\n" + text)
+                    .setPositiveButton(R.string.nobody_verify_done, null)
+                    .setNeutralButton(R.string.nobody_verify_retest) { _, _ -> retestEgress() }
+                    .setNegativeButton(android.R.string.cancel, null)
+            )
         }
     }
 
