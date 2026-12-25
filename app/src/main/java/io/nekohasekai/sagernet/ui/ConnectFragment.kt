@@ -21,6 +21,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.FragmentNobodyConnectBinding
 import io.nekohasekai.sagernet.nobody.AppProxyActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.nekohasekai.sagernet.nobody.NbSceneSheet
 import io.nekohasekai.sagernet.nobody.NobodySubscriptions
 import io.nekohasekai.sagernet.nobody.NobodyTheme
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
@@ -302,6 +303,7 @@ class ConnectFragment : Fragment() {
             if (NbPrefs.autoHeal) on else off,
             if (NbPrefs.autoImprove) on else off,
         )
+        val scene = NbSceneSheet.statusLine()
         val prefer = NbPrefs.preferRegion
         binding.routeText.text = getString(
             R.string.nobody_route_line,
@@ -309,7 +311,7 @@ class ConnectFragment : Fragment() {
         ) + if (prefer.isBlank()) "" else " · " + getString(
             R.string.nobody_prefer_region_line,
             io.nekohasekai.sagernet.nobody.core.NbRegion.label(prefer),
-        )
+        ) + scene
         updateEgressText()
     }
 

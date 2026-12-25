@@ -31,6 +31,13 @@
     <item
         android:id="@+id/menu_multi_select"
         android:title="@string/nobody_multi_select" />
+    <item android:title="@string/nobody_menu_scene">
+        <menu>
+            <item
+                android:id="@+id/menu_scene_config"
+                android:title="@string/nobody_scene_config" />
+        </menu>
+    </item>
     <item android:title="@string/nobody_menu_filter">
         <menu>
             <item

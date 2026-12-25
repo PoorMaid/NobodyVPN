@@ -173,6 +173,13 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_scene_config -> {
+                    NbSceneSheet.show(this) {
+                        updateHint()
+                        refreshList()
+                    }
+                    true
+                }
                 R.id.menu_tag_filter -> {
                     chooseTagFilter()
                     true
@@ -1121,12 +1128,33 @@ class ServerListActivity : ThemedActivity() {
                 val affected = core.countOf(tag)
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                     .setTitle(tag)
-                    .setMessage(getString(R.string.nobody_tag_delete_confirm, tag, affected))
-                    .setPositiveButton(R.string.nobody_tag_manage) { _, _ ->
-                        val touched = core.deleteTag(tag)
-                        if (NbPrefs.tagFilter == tag) NbPrefs.tagFilter = ""
-                        afterTagChanged()
-                        toast(getString(R.string.nobody_tag_deleted, touched))
+                    .setItems(
+                        arrayOf(
+                            getString(R.string.nobody_tag_rename),
+                            getString(R.string.nobody_tag_delete_action),
+                        )
+                    ) { _, action ->
+                        if (action == 0) {
+                            inputNewTag { next ->
+                                if (next == null) return@inputNewTag
+                                val touched = core.renameTag(tag, next)
+                                if (NbPrefs.tagFilter == tag) NbPrefs.tagFilter = next
+                                afterTagChanged()
+                                toast(getString(R.string.nobody_tag_renamed, tag, next, touched))
+                            }
+                        } else {
+                            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                                .setTitle(tag)
+                                .setMessage(getString(R.string.nobody_tag_delete_confirm, tag, affected))
+                                .setPositiveButton(R.string.nobody_tag_delete_action) { _, _ ->
+                                    val touched = core.deleteTag(tag)
+                                    if (NbPrefs.tagFilter == tag) NbPrefs.tagFilter = ""
+                                    afterTagChanged()
+                                    toast(getString(R.string.nobody_tag_deleted, touched))
+                                }
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show()
+                        }
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
