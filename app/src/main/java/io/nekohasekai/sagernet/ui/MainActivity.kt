@@ -73,7 +73,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
         handleShortcut(intent)
 
-        if (savedInstanceState == null) showNobodyNotice()
+        showNobodyNotice()
 
         onBackPressedDispatcher.addCallback(this) {
             val f = supportFragmentManager.findFragmentById(R.id.fragment_holder)
@@ -137,30 +137,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     }
 
     private fun showNobodyNotice() {
-        if (noticeShown) return
-        val sp = getSharedPreferences("nobody_notice", MODE_PRIVATE)
-        if (sp.getBoolean("dont_show", false)) return
-        val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
-            .format(java.util.Date())
-        if (sp.getString("known_day", "") == today) return
-        noticeShown = true
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.nobody_notice_title)
-            .setMessage(R.string.nobody_notice_msg)
-            .setNegativeButton(R.string.nobody_notice_known) { d, _ ->
-                sp.edit().putString("known_day", today).apply()
-                d.dismiss()
-            }
-            .setPositiveButton(R.string.nobody_notice_nomore) { d, _ ->
-                sp.edit().putBoolean("dont_show", true).apply()
-                d.dismiss()
-            }
-            .setCancelable(false)
-            .show()
-    }
-
-    companion object {
-        private var noticeShown = false
+        io.nekohasekai.sagernet.nobody.NbNotice.showIfNeeded(this)
     }
 
     @SuppressLint("CommitTransaction")

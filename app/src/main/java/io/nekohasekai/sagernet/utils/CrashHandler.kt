@@ -45,6 +45,11 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             )
         }
 
+        runCatching {
+            val lines = crashMsg.split("\n").take(4).joinToString(" | ")
+            io.nekohasekai.sagernet.nobody.core.NbEventLog.record("[崩溃] " + lines.take(320))
+        }
+
         ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {
             putExtra("sendLog", "NB4A Crash")
         })

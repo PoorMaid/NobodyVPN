@@ -265,6 +265,10 @@ class ServerListActivity : ThemedActivity() {
                     showEvents()
                     true
                 }
+                R.id.menu_notice -> {
+                    NbNotice.show(this)
+                    true
+                }
                 R.id.menu_copy_fav -> {
                     copyFavorites()
                     true
@@ -1052,32 +1056,50 @@ class ServerListActivity : ThemedActivity() {
 
     private fun showNodeMenu(entity: ProxyEntity) {
         val fav = NbFavs.isFavorite(entity)
-        val items = arrayOf(
-            getString(R.string.nobody_node_detail),
-            getString(R.string.nobody_node_connect),
-            getString(R.string.nobody_node_verify),
-            getString(R.string.nobody_tag_pick),
-            getString(if (fav) R.string.nobody_fav_removed else R.string.nobody_node_fav),
-            getString(R.string.nobody_node_copy),
-            getString(R.string.nobody_node_delete),
-        )
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(entity.displayName())
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showNodeDetail(entity)
-                    1 -> onServerClicked(entity)
-                    2 -> connectAndVerify(entity)
-                    3 -> showTagPicker(entity)
-                    4 -> toggleFavorite(entity)
-                    5 -> {
-                        copyText(entity.displayAddress())
-                        toast(getString(R.string.nobody_node_copied))
-                    }
-                    else -> deleteNode(entity)
+        val subtitle = buildString {
+            append(protocolName(entity.type))
+            append(" · ")
+            append(
+                when (entity.status) {
+                    NobodySubscriptions.STATUS_AVAILABLE -> getString(R.string.nobody_filter_alive)
+                    NobodySubscriptions.STATUS_DEAD -> getString(R.string.nobody_dead)
+                    else -> getString(R.string.nobody_status_unknown)
                 }
-            }
-            .show()
+            )
+            if (entity.ping > 0) append(" · ").append(entity.ping).append("ms")
+        }
+        NbSheet.showMenu(
+            this,
+            entity.displayName(),
+            subtitle,
+            listOf(
+                NbSheet.Action(getString(R.string.nobody_node_detail), R.drawable.ic_baseline_info_24) {
+                    showNodeDetail(entity)
+                },
+                NbSheet.Action(getString(R.string.nobody_node_connect), R.drawable.nobody_ic_power) {
+                    onServerClicked(entity)
+                },
+                NbSheet.Action(getString(R.string.nobody_node_verify), R.drawable.ic_nobody_verified) {
+                    connectAndVerify(entity)
+                },
+                NbSheet.Action(getString(R.string.nobody_tag_pick), R.drawable.ic_nobody_label) {
+                    showTagPicker(entity)
+                },
+                NbSheet.Action(
+                    getString(if (fav) R.string.nobody_node_unfav else R.string.nobody_node_fav_do),
+                    R.drawable.ic_nobody_star,
+                ) {
+                    toggleFavorite(entity)
+                },
+                NbSheet.Action(getString(R.string.nobody_node_copy), R.drawable.ic_nobody_copy) {
+                    copyText(entity.displayAddress())
+                    toast(getString(R.string.nobody_node_copied))
+                },
+                NbSheet.Action(getString(R.string.nobody_node_delete), R.drawable.ic_nobody_delete, true) {
+                    deleteNode(entity)
+                },
+            ),
+        )
     }
 
     private fun showNodeDetail(entity: ProxyEntity) {
@@ -1099,20 +1121,28 @@ class ServerListActivity : ThemedActivity() {
             if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
             entity.tx.toBytesString(),
             entity.rx.toBytesString(),
-        ) + "\n" + healthLine(entity) + "\n" + egressLine(entity) + "\n" + tagLine(entity) + "\n" + getString(
-            R.string.nobody_node_source,
-            sourceLabel(sourceOf(entity)),
         )
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(entity.displayName())
-            .setMessage(body)
-            .setNeutralButton(R.string.nobody_copy_all) { _, _ ->
-                copyText(entity.displayName() + "\n" + body)
+        val lines = ArrayList<String>()
+        lines.addAll(body.split("\n"))
+        lines.add(healthLine(entity))
+        lines.add(egressLine(entity))
+        lines.add(tagLine(entity))
+        lines.add(getString(R.string.nobody_node_source, sourceLabel(sourceOf(entity))))
+        val subtitle = buildString {
+            append(protocolName(entity.type))
+            if (entity.ping > 0) append(" · ").append(entity.ping).append("ms")
+        }
+        NbSheet.showDetail(
+            this,
+            entity.displayName(),
+            subtitle,
+            lines,
+            onCopy = {
+                copyText(entity.displayName() + "\n" + lines.joinToString("\n"))
                 toast(getString(R.string.nobody_node_copied))
-            }
-            .setPositiveButton(R.string.nobody_node_connect) { _, _ -> onServerClicked(entity) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            },
+            onConnect = { onServerClicked(entity) },
+        )
     }
 
     private fun keyOf(entity: ProxyEntity): String? {
@@ -1230,16 +1260,15 @@ class ServerListActivity : ThemedActivity() {
 
     private fun inputNewTag(onDone: (String?) -> Unit) {
         val core = io.nekohasekai.sagernet.nobody.core.NbTags
-        val input = android.widget.EditText(this).apply {
-            hint = getString(R.string.nobody_tag_new_hint, core.MAX_TAG_LENGTH)
-            setSingleLine(true)
+        NbDialogs.input(
+            this,
+            getString(R.string.nobody_tag_new),
+            getString(R.string.nobody_tag_new_hint, core.MAX_TAG_LENGTH),
+            core.MAX_TAG_LENGTH,
+            "",
+        ) { raw ->
+            onDone(if (raw == null) null else core.sanitize(raw))
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.nobody_tag_new)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ -> onDone(core.sanitize(input.text.toString())) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> onDone(null) }
-            .show()
     }
 
     private fun showTagManage() {

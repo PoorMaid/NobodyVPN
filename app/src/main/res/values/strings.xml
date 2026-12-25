@@ -672,13 +672,20 @@
     <string name="nobody_nekobox_btn">Nekobox</string>
     <string name="nobody_antilost_btn">应用失效或防失联</string>
     <string name="nobody_notice_title">温馨提示</string>
-    <string name="nobody_notice_msg">本软件开源免费，若您是花钱买的，那一定是被骗了！
+    <string name="nobody_notice_msg">本软件开源免费，凡是花钱购买的，都是被骗了。
 
-服务器非我们官方提供，无法保障连接时数据与隐私不被泄露，请谨慎使用。
+服务器并非官方提供，连接时的数据与隐私无法保证，请自行判断风险。
 
 在墙内外请谨慎发表言论，尤其是政治话题。</string>
     <string name="nobody_notice_known">我知道了</string>
     <string name="nobody_notice_nomore">不再提示</string>
+    <string name="nobody_notice_lead">首次使用请花 10 秒读完</string>
+    <string name="nobody_notice_review_hint">点「我知道了」后不再弹出，之后可在服务器列表菜单 · 自检与诊断 · 安全提示 重新查看</string>
+    <string name="nobody_notice_keep">稍后再说</string>
+    <string name="nobody_notice_menu">安全提示</string>
+    <string name="nobody_node_unfav">取消收藏</string>
+    <string name="nobody_node_fav_do">收藏</string>
+    <string name="nobody_node_verify_short">校验出口</string>
     <string name="nobody_antilost_title">应用失效或防失联</string>
     <string name="nobody_antilost_direct_apk">Nobody直下APK打开</string>
     <string name="nobody_antilost_free_vpn_title">各大免费 VPN 官网</string>

@@ -412,6 +412,7 @@ class ConnectFragment : Fragment() {
     }
 
     private fun renderPhase(phase: NobodySubscriptions.Phase) {
+        val binding = _binding ?: return
         when (phase) {
             NobodySubscriptions.Phase.CONNECTED -> {
                 if (connectedAt == 0L) {
@@ -541,20 +542,28 @@ class ConnectFragment : Fragment() {
 
     private val listener = object : NobodySubscriptions.Listener {
         override fun onPhase(phase: NobodySubscriptions.Phase) {
-            _binding?.root?.post { renderPhase(phase) }
+            val root = _binding?.root ?: return
+            root.post { renderPhase(phase) }
         }
 
         override fun onStatus(text: String) {
-            _binding?.root?.post { binding.serverCount.text = text }
+            val root = _binding?.root ?: return
+            root.post {
+                val b = _binding ?: return@post
+                b.serverCount.text = text
+            }
         }
 
         override fun onList() {
-            _binding?.root?.post { refreshServerInfo() }
+            val root = _binding?.root ?: return
+            root.post { refreshServerInfo() }
         }
 
         override fun onStats(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
-            _binding?.root?.post {
-                binding.serverCount.text = NobodySubscriptions.statsLine(stats)
+            val root = _binding?.root ?: return
+            root.post {
+                val b = _binding ?: return@post
+                b.serverCount.text = NobodySubscriptions.statsLine(stats)
             }
         }
     }

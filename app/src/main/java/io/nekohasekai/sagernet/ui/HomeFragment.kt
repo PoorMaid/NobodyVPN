@@ -106,19 +106,23 @@ class HomeFragment : Fragment() {
 
     private val listener = object : NobodySubscriptions.Listener {
         override fun onPhase(phase: NobodySubscriptions.Phase) {
-            _binding?.root?.post { refreshCard() }
+            val root = _binding?.root ?: return
+            root.post { refreshCard() }
         }
 
         override fun onStatus(text: String) {
-            _binding?.root?.post { refreshCard() }
+            val root = _binding?.root ?: return
+            root.post { refreshCard() }
         }
 
         override fun onList() {
-            _binding?.root?.post { refreshCard() }
+            val root = _binding?.root ?: return
+            root.post { refreshCard() }
         }
 
         override fun onStats(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
-            _binding?.root?.post { renderCard(stats) }
+            val root = _binding?.root ?: return
+            root.post { renderCard(stats) }
         }
     }
 

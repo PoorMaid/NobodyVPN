@@ -108,6 +108,9 @@
             <item
                 android:id="@+id/menu_events"
                 android:title="@string/nobody_events" />
+            <item
+                android:id="@+id/menu_notice"
+                android:title="@string/nobody_notice_menu" />
         </menu>
     </item>
 </menu>
