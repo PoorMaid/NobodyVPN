@@ -5,7 +5,8 @@ import androidx.activity.addCallback
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.os.SystemClock
-import androidx.lifecycle.viewLifecycleOwner.lifecycleScope
+import androidx.lifecycle.lifecycleScope
+import androidx.fragment.app.viewLifecycleOwner
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -50,7 +51,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     private val ctx: android.content.Context
         get() = requireContext()
 
-    private val act: android.app.Activity
+    private val act: androidx.fragment.app.FragmentActivity
         get() = requireActivity()
 
     override fun onCreateView(
@@ -848,7 +849,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                         append(if (events.isEmpty()) "无" else events.joinToString("\n"))
                         append("\n\n【最近崩溃】\n")
                         val crash = try {
-                            val dir = applicationContext.getExternalFilesDir(null) ?: cacheDir
+                            val dir = ctx.applicationContext.getExternalFilesDir(null) ?: ctx.cacheDir
                             val file = java.io.File(dir, "nobody_crash.log")
                             if (file.exists()) file.readText().takeLast(4000) else "无"
                         } catch (e: Throwable) {
