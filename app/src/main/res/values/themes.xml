@@ -25,6 +25,8 @@
         <item name="tabIndicatorColor">@color/white</item>
         <item name="tabRippleColor">@color/white</item>
         <item name="whiteOrTextPrimary">@color/white</item>
+        <item name="nobodyAccent">@color/nobody_accent_fill</item>
+        <item name="nobodyAccentSoft">@color/nobody_accent_text</item>
 
         <item name="windowActionModeOverlay">true</item>
 
@@ -474,7 +476,14 @@
 
     <style name="Theme.Start" parent="Theme.MaterialComponents.DayNight">
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="colorPrimary">@android:color/transparent</item>
+        <item name="colorPrimary">@color/nobody_accent_fill</item>
+        <item name="colorPrimaryVariant">@color/nobody_accent_fill</item>
+        <item name="colorSecondary">@color/nobody_accent_fill</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">@color/nobody_accent_fill</item>
+        <item name="nobodyAccentSoft">@color/nobody_accent_text</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Nobody.Dialog</item>
         <item name="colorPrimaryDark">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowNoTitle">true</item>
@@ -498,21 +507,21 @@
         <item name="android:textColor">@color/nobody_btn_text</item>
     </style>
     <style name="Widget.Nobody.TextButton" parent="Widget.MaterialComponents.Button.TextButton">
-        <item name="android:textColor">@color/nobody_accent_text</item>
-        <item name="iconTint">@color/nobody_accent_text</item>
+        <item name="android:textColor">?attr/nobodyAccent</item>
+        <item name="iconTint">?attr/nobodyAccent</item>
         <item name="rippleColor">@color/nobody_ripple</item>
         <item name="materialThemeOverlay">@style/ThemeOverlay.Nobody.Accent</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Accent" parent="">
-        <item name="colorPrimary">@color/nobody_accent_text</item>
-        <item name="colorSecondary">@color/nobody_accent_text</item>
+        <item name="colorPrimary">?attr/nobodyAccent</item>
+        <item name="colorSecondary">?attr/nobodyAccent</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
-        <item name="android:textColor">@color/nobody_accent_text</item>
+        <item name="android:textColor">?attr/nobodyAccent</item>
     </style>
 
     <style name="Widget.Nobody.IconButton" parent="Widget.MaterialComponents.Button.TextButton">
-        <item name="iconTint">@color/nobody_accent_text</item>
+        <item name="iconTint">?attr/nobodyAccent</item>
         <item name="materialThemeOverlay">@style/ThemeOverlay.Nobody.Accent</item>
         <item name="iconPadding">0dp</item>
         <item name="iconGravity">textStart</item>
@@ -523,15 +532,15 @@
 
     <style name="Widget.Nobody.Button" parent="Widget.MaterialComponents.Button">
         <item name="android:textColor">@color/nobody_on_accent</item>
-        <item name="backgroundTint">@color/nobody_accent_fill</item>
+        <item name="backgroundTint">?attr/nobodyAccent</item>
         <item name="iconTint">@color/nobody_on_accent</item>
         <item name="materialThemeOverlay">@style/ThemeOverlay.Nobody.Filled</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Filled" parent="">
-        <item name="colorPrimary">@color/nobody_accent_fill</item>
+        <item name="colorPrimary">?attr/nobodyAccent</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
-        <item name="colorSecondary">@color/nobody_accent_fill</item>
+        <item name="colorSecondary">?attr/nobodyAccent</item>
         <item name="android:textColor">@color/nobody_on_accent</item>
     </style>
 
@@ -555,4 +564,98 @@
         <item name="android:padding">14dp</item>
         <item name="android:layout_marginBottom">10dp</item>
     </style>
+
+    <style name="ThemeOverlay.Nobody.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorPrimary">?attr/nobodyAccent</item>
+        <item name="colorSecondary">?attr/nobodyAccent</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Nobody.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Nobody.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Nobody.DialogButton</item>
+    </style>
+
+    <style name="Widget.Nobody.DialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textColor">?attr/nobodyAccent</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Teal" parent="">
+        <item name="colorPrimary">#009688</item>
+        <item name="colorPrimaryVariant">#009688</item>
+        <item name="colorSecondary">#00897B</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#00897B</item>
+        <item name="nobodyAccentSoft">#009688</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Cyan" parent="">
+        <item name="colorPrimary">#00ACC1</item>
+        <item name="colorPrimaryVariant">#00ACC1</item>
+        <item name="colorSecondary">#0097A7</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#0097A7</item>
+        <item name="nobodyAccentSoft">#00ACC1</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Indigo" parent="">
+        <item name="colorPrimary">#3F51B5</item>
+        <item name="colorPrimaryVariant">#3F51B5</item>
+        <item name="colorSecondary">#3949AB</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#3949AB</item>
+        <item name="nobodyAccentSoft">#3F51B5</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Blue" parent="">
+        <item name="colorPrimary">#1E88E5</item>
+        <item name="colorPrimaryVariant">#1E88E5</item>
+        <item name="colorSecondary">#1976D2</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#1976D2</item>
+        <item name="nobodyAccentSoft">#1E88E5</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Green" parent="">
+        <item name="colorPrimary">#43A047</item>
+        <item name="colorPrimaryVariant">#43A047</item>
+        <item name="colorSecondary">#388E3C</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#388E3C</item>
+        <item name="nobodyAccentSoft">#43A047</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Amber" parent="">
+        <item name="colorPrimary">#FFB300</item>
+        <item name="colorPrimaryVariant">#FFB300</item>
+        <item name="colorSecondary">#FF8F00</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#FF8F00</item>
+        <item name="nobodyAccentSoft">#FFB300</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Graphite" parent="">
+        <item name="colorPrimary">#546E7A</item>
+        <item name="colorPrimaryVariant">#546E7A</item>
+        <item name="colorSecondary">#455A64</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#455A64</item>
+        <item name="nobodyAccentSoft">#546E7A</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Palette.Purple" parent="">
+        <item name="colorPrimary">#5E35B1</item>
+        <item name="colorPrimaryVariant">#5E35B1</item>
+        <item name="colorSecondary">#512DA8</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent</item>
+        <item name="nobodyAccent">#512DA8</item>
+        <item name="nobodyAccentSoft">#5E35B1</item>
+    </style>
+
 </resources>

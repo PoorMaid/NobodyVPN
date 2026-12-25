@@ -24,6 +24,7 @@ class AntiLostActivity : AppCompatActivity() {
             NobodyLog.checkpoint("AntiLostActivity.themeApply ERROR: ${e.javaClass.simpleName}: ${e.message}")
         }
         super.onCreate(savedInstanceState)
+        io.nekohasekai.sagernet.nobody.NbPalette.apply(this)
         NobodyLog.checkpoint("AntiLostActivity.afterSuperCreate")
         binding = ActivityNobodyAntilostBinding.inflate(layoutInflater)
         setContentView(binding.root)

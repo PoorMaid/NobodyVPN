@@ -142,7 +142,7 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="6dp"
                 android:text="@string/nobody_antilost_endgfw_visit"
-                android:textColor="@color/nobody_accent_text"
+                android:textColor="?attr/nobodyAccent"
                 android:textSize="15sp" />
 
             <TextView

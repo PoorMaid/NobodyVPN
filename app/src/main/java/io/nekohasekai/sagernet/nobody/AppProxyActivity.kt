@@ -40,6 +40,7 @@ class AppProxyActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        io.nekohasekai.sagernet.nobody.NbPalette.apply(this)
         binding = ActivityNobodyAppProxyBinding.inflate(layoutInflater)
         setContentView(binding.root)
         NbInsets.apply(binding.root)

@@ -745,6 +745,10 @@
     <string name="nobody_search_node">搜索节点名或协议</string>
     <string name="nobody_diag">诊断信息</string>
     <string name="nobody_copy_all">复制全文</string>
+    <string name="nobody_events">事件记录</string>
+    <string name="nobody_events_empty">暂无事件记录</string>
+    <string name="nobody_events_cleared">事件记录已清空</string>
+    <string name="nobody_events_clear">清空</string>
     <string name="nobody_copy_fav">复制收藏列表</string>
     <string name="nobody_copy_fav_done">收藏列表已复制</string>
     <string name="nobody_copy_fav_none">还没有收藏的节点</string>

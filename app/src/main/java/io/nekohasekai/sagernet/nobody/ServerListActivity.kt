@@ -92,6 +92,7 @@ class ServerListActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        io.nekohasekai.sagernet.nobody.NbPalette.apply(this)
         binding = ActivityNobodyServerListBinding.inflate(layoutInflater)
         setContentView(binding.root)
         NbInsets.apply(binding.root)
@@ -258,6 +259,10 @@ class ServerListActivity : ThemedActivity() {
                 }
                 R.id.menu_diag -> {
                     showDiagnostics()
+                    true
+                }
+                R.id.menu_events -> {
+                    showEvents()
                     true
                 }
                 R.id.menu_copy_fav -> {
@@ -654,7 +659,7 @@ class ServerListActivity : ThemedActivity() {
                 addView(android.widget.TextView(this@ServerListActivity).apply {
                     text = value()
                     textSize = 12f
-                    setTextColor(0xFF00897B.toInt())
+                    setTextColor(NbPalette.accentSoft(this@ServerListActivity))
                 })
                 setOnClickListener { onClick() }
             }
@@ -788,6 +793,20 @@ class ServerListActivity : ThemedActivity() {
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
+    }
+
+    private fun showEvents() {
+        val lines = io.nekohasekai.sagernet.nobody.core.NbEventLog.recent(40)
+        val text = if (lines.isEmpty()) getString(R.string.nobody_events_empty) else lines.joinToString("\n")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+            .setTitle(R.string.nobody_events)
+            .setMessage(text)
+            .setNeutralButton(R.string.nobody_events_clear) { _, _ ->
+                io.nekohasekai.sagernet.nobody.core.NbEventLog.clear()
+                toast(getString(R.string.nobody_events_cleared))
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun copyFavorites() {
