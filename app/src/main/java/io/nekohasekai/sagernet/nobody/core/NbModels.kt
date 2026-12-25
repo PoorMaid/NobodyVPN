@@ -16,7 +16,9 @@ object NbConfig {
     const val SOURCE_FRESH_MS = 6L * 60L * 60L * 1000L
     const val SOURCE_MIN_INTERVAL_MS = 15L * 60L * 1000L
     const val SOURCE_CACHE_KEEP_MS = 7L * 24L * 60L * 60L * 1000L
-    const val FETCH_TIMEOUT_MS = 20_000L
+    const val FETCH_TIMEOUT_MS = 9_000L
+    const val FETCH_SOURCE_BUDGET_MS = 22_000L
+    const val FETCH_MAX_MIRRORS = 3
     const val PROBE_CONCURRENCY = 6
     const val PROBE_BATCH = 12
     const val PROBE_BATCH_GAP_MS = 200L

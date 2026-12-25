@@ -31,6 +31,9 @@ class SourceManagerActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodySourcesBinding
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+    private var syncJob: kotlinx.coroutines.Job? = null
+    private var tickJob: kotlinx.coroutines.Job? = null
+    private var syncStartedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -358,45 +361,57 @@ class SourceManagerActivity : ThemedActivity() {
     }
 
     private fun syncAll() {
-        lifecycleScope.launch {
-            binding.btnSync.isEnabled = false
-            binding.toolbar.subtitle = getString(R.string.nobody_syncing)
+        if (syncJob?.isActive == true) {
+            syncJob?.cancel()
+            return
+        }
+        syncStartedAt = System.currentTimeMillis()
+        binding.btnSync.isEnabled = false
+        binding.btnSync.text = getString(R.string.nobody_sync_cancel)
+        binding.btnSync.isEnabled = true
+        setSubtitle(getString(R.string.nobody_syncing))
+        startTicker()
+        syncJob = lifecycleScope.launch {
             val outcome = try {
-                io.nekohasekai.sagernet.nobody.core.NbSync.syncAll(
-                    onProgress = { done, total, name, added ->
-                        NbUi.post {
-                            if (NbUi.alive(this@SourceManagerActivity)) {
-                                binding.toolbar.subtitle = getString(
-                                    R.string.nobody_sync_progress,
-                                    done,
-                                    total,
-                                    name,
-                                    added,
-                                )
-                            }
-                        }
-                    },
-                    onStage = { text ->
-                        NbUi.post {
-                            if (NbUi.alive(this@SourceManagerActivity)) binding.toolbar.subtitle = text
-                        }
-                    },
-                )
+                withContext(Dispatchers.IO) {
+                    io.nekohasekai.sagernet.nobody.core.NbSync.syncAll(
+                        onProgress = { done, total, name, added ->
+                            setSubtitle(
+                                getString(R.string.nobody_sync_progress, done, total, name, added) +
+                                    elapsedTail()
+                            )
+                        },
+                        onStage = { text ->
+                            setSubtitle(text + elapsedTail())
+                        },
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                stopTicker()
+                resetSyncButton()
+                setSubtitle(getString(R.string.nobody_sync_cancelled))
+                toast(getString(R.string.nobody_sync_cancelled))
+                render()
+                return@launch
             } catch (e: Throwable) {
                 io.nekohasekai.sagernet.nobody.core.NbEventLog.record("全部同步异常：" + (e.message ?: e.javaClass.simpleName))
                 null
             }
-            binding.btnSync.isEnabled = true
+            stopTicker()
+            resetSyncButton()
             if (outcome == null) {
-                binding.toolbar.subtitle = getString(R.string.nobody_sync_failed_short)
+                setSubtitle(getString(R.string.nobody_sync_failed_short))
                 toastLong(getString(R.string.nobody_action_failed, getString(R.string.nobody_sync_failed_short)))
+                render()
                 return@launch
             }
-            binding.toolbar.subtitle = if (outcome.failed.isEmpty()) {
-                getString(R.string.nobody_sources_sync_done, outcome.added)
-            } else {
-                getString(R.string.nobody_sources_sync_done_part, outcome.added, outcome.failed.size)
-            }
+            setSubtitle(
+                if (outcome.failed.isEmpty()) {
+                    getString(R.string.nobody_sources_sync_done, outcome.added)
+                } else {
+                    getString(R.string.nobody_sources_sync_done_part, outcome.added, outcome.failed.size)
+                }
+            )
             if (outcome.proxyRetried > 0) {
                 io.nekohasekai.sagernet.nobody.core.NbEventLog.record(
                     "全部同步 · 代理重试 " + outcome.proxyRetried + " 个源 · 修复 " + outcome.proxyFixed + " 个"
@@ -427,5 +442,56 @@ class SourceManagerActivity : ThemedActivity() {
 
     private fun toastLong(message: String) {
         NbUi.toastLong(this, message)
+    }
+
+    private fun setSubtitle(text: String) {
+        NbUi.post {
+            if (NbUi.alive(this@SourceManagerActivity)) {
+                binding.toolbar.subtitle = text
+            }
+        }
+    }
+
+    private fun elapsedTail(): String {
+        if (syncStartedAt <= 0L) return ""
+        val seconds = ((System.currentTimeMillis() - syncStartedAt) / 1000L).toInt()
+        if (seconds < 1) return ""
+        return " · " + getString(R.string.nobody_sync_elapsed, seconds)
+    }
+
+    private fun startTicker() {
+        tickJob?.cancel()
+        tickJob = lifecycleScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(1_000L)
+                if (syncJob?.isActive != true) break
+                binding.toolbar.subtitle.let { current ->
+                    val plain = current?.toString()?.substringBefore(" · 已用") ?: ""
+                    if (plain.isNotEmpty()) {
+                        binding.toolbar.subtitle = plain + elapsedTail()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopTicker() {
+        tickJob?.cancel()
+        tickJob = null
+    }
+
+    private fun resetSyncButton() {
+        NbUi.post {
+            if (NbUi.alive(this@SourceManagerActivity)) {
+                binding.btnSync.text = getString(R.string.nobody_sources_sync_all)
+                binding.btnSync.isEnabled = true
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        syncJob?.cancel()
+        tickJob?.cancel()
+        super.onDestroy()
     }
 }

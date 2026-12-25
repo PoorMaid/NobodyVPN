@@ -231,6 +231,10 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         when (key) {
             "service_mode" -> onBinderDied()
+            "nightTheme" -> {
+                io.nekohasekai.sagernet.utils.Theme.applyNightTheme()
+                recreate()
+            }
             "proxy_apps", "bypass_mode", "individual" -> {
                 if (DataStore.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {

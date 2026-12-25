@@ -99,8 +99,8 @@ object NbFetcher {
         return "https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
     }
 
-    private suspend fun fetchOnce(url: String): String? {
-        return withTimeoutOrNull(NbConfig.FETCH_TIMEOUT_MS) {
+    private suspend fun fetchOnce(url: String, timeoutMs: Long): String? {
+        return withTimeoutOrNull(timeoutMs.coerceIn(1_500L, NbConfig.FETCH_TIMEOUT_MS)) {
             withContext(Dispatchers.IO) {
                 try {
                     val response = Libcore.newHttpClient().apply {
@@ -129,8 +129,17 @@ object NbFetcher {
             return Result(source, null, false, "源冷却中，请稍后再试")
         }
         var lastError = "未知错误"
+        val deadline = System.currentTimeMillis() + NbConfig.FETCH_SOURCE_BUDGET_MS
+        var tried = 0
         for (mirror in mirrorsOf(source.url)) {
-            val body = fetchOnce(mirror)
+            if (tried >= NbConfig.FETCH_MAX_MIRRORS) break
+            val left = deadline - System.currentTimeMillis()
+            if (left < 1_200L) {
+                lastError = "等待超时，已跳过剩余镜像"
+                break
+            }
+            tried++
+            val body = fetchOnce(mirror, left)
             if (body != null) {
                 saveCache(source.id, body)
                 val count = try {

@@ -33,4 +33,40 @@ object NbPalette {
         val value = TypedValue()
         return if (context.theme.resolveAttribute(R.attr.nobodyAccentSoft, value, true)) value.data else 0xFF00897B.toInt()
     }
+
+    fun textPrimary(context: Context): Int {
+        val value = TypedValue()
+        return if (context.theme.resolveAttribute(android.R.attr.textColorPrimary, value, true)) {
+            resolveColor(context, value)
+        } else {
+            0xFFEDEDED.toInt()
+        }
+    }
+
+    fun textSecondary(context: Context): Int {
+        val value = TypedValue()
+        return if (context.theme.resolveAttribute(android.R.attr.textColorSecondary, value, true)) {
+            resolveColor(context, value)
+        } else {
+            0xFF9E9E9E.toInt()
+        }
+    }
+
+    fun danger(context: Context): Int =
+        if (isNight(context)) 0xFFFF8A80.toInt() else 0xFFD32F2F.toInt()
+
+    fun isNight(context: Context): Boolean =
+        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    private fun resolveColor(context: Context, value: TypedValue): Int {
+        if (value.resourceId != 0) {
+            return try {
+                androidx.core.content.ContextCompat.getColor(context, value.resourceId)
+            } catch (e: Throwable) {
+                value.data
+            }
+        }
+        return value.data
+    }
 }

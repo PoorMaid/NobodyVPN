@@ -253,7 +253,7 @@ class ConnectFragment : Fragment() {
             getString(R.string.nobody_egress_line_idle)
         }
         val bad = connected && core.last != null && core.last?.ok == false
-        binding.egressText.setTextColor(if (bad) 0xFFD32F2F.toInt() else egressNeutralColor)
+        binding.egressText.setTextColor(if (bad) io.nekohasekai.sagernet.nobody.NbPalette.danger(requireContext()) else egressNeutralColor)
     }
 
     private fun runEgressManual() {

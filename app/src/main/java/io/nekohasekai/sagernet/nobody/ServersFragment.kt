@@ -466,7 +466,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
             return
         }
         val targets = checkedItems.values.toList()
-        androidx.appcompat.app.AlertDialog.Builder(ctx)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
             .setMessage(getString(R.string.nobody_batch_delete_confirm, targets.size))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
@@ -494,7 +494,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         labels.add(getString(R.string.nobody_proto_all))
         for (type in types) labels.add(protocolName(type))
         val checked = if (protoFilter < 0) 0 else types.indexOf(protoFilter) + 1
-        androidx.appcompat.app.AlertDialog.Builder(ctx)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.nobody_proto_filter)
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
                 protoFilter = if (which == 0) -1 else types[which - 1]
@@ -1504,7 +1504,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
             getString(R.string.nobody_quick_test),
             getString(R.string.nobody_deep_test),
         )
-        androidx.appcompat.app.AlertDialog.Builder(ctx)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.nobody_test_choose)
             .setItems(options) { _, which -> runPingTest(which == 1) }
             .show()
@@ -1522,13 +1522,22 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     }
 
     private fun onServerClicked(entity: ProxyEntity) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastConnectTapAt < 500L) return
+        lastConnectTapAt = now
         adapter.setSelected(entity.id)
-        binding.toolbar.subtitle = entity.displayName()
+        binding.toolbar.subtitle = getString(R.string.nobody_connect_started, entity.displayName())
+        toast(getString(R.string.nobody_connect_started, entity.displayName()))
+        onSwitchToConnect?.invoke()
         viewLifecycleOwner.lifecycleScope.launch {
-            NobodySubscriptions.switchAndConnect(entity)
-            onSwitchToConnect?.invoke()
+            val error = runCatching { NobodySubscriptions.switchAndConnect(entity) }.exceptionOrNull()
+            if (error != null) {
+                toast(getString(R.string.nobody_action_failed, error.message ?: error.javaClass.simpleName))
+            }
         }
     }
+
+    private var lastConnectTapAt = 0L
 
     private fun runPingTest(deep: Boolean, targets: List<ProxyEntity>? = null) {
         if (DataStore.runningTest) return

@@ -105,10 +105,13 @@ object Theme {
 
     var currentNightMode = -1
     fun getNightMode(): Int {
-        if (currentNightMode == -1) {
-            currentNightMode = DataStore.nightTheme
+        val mode = try {
+            DataStore.nightTheme
+        } catch (e: Throwable) {
+            if (currentNightMode == -1) 0 else currentNightMode
         }
-        return getNightMode(currentNightMode)
+        currentNightMode = mode
+        return getNightMode(mode)
     }
 
     fun getNightMode(mode: Int): Int {
@@ -116,7 +119,7 @@ object Theme {
             0 -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             1 -> AppCompatDelegate.MODE_NIGHT_YES
             2 -> AppCompatDelegate.MODE_NIGHT_NO
-            else -> AppCompatDelegate.MODE_NIGHT_AUTO_BATTERY
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
         }
     }
 
@@ -129,7 +132,17 @@ object Theme {
     }
 
     fun applyNightTheme() {
-        AppCompatDelegate.setDefaultNightMode(getNightMode())
+        currentNightMode = try {
+            DataStore.nightTheme
+        } catch (e: Throwable) {
+            if (currentNightMode == -1) 0 else currentNightMode
+        }
+        AppCompatDelegate.setDefaultNightMode(getNightMode(currentNightMode))
+    }
+
+    fun applyNightTheme(mode: Int) {
+        currentNightMode = mode
+        AppCompatDelegate.setDefaultNightMode(getNightMode(mode))
     }
 
 }

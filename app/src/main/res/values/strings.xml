@@ -652,6 +652,10 @@
     <string name="nobody_sources_state_ok">上次成功 %1$s · %2$d 个节点</string>
     <string name="nobody_sources_state_fail">上次失败 %1$s · %2$s</string>
     <string name="nobody_syncing">同步中…</string>
+    <string name="nobody_sync_cancel">取消同步</string>
+    <string name="nobody_sync_cancelled">已取消同步</string>
+    <string name="nobody_sync_elapsed">已用 %1$d 秒</string>
+    <string name="nobody_connect_started">正在连接 %1$s</string>
     <string name="nobody_test_choose">选择测速方式</string>
     <string name="nobody_quick_test">快速测速（16 个）</string>
     <string name="nobody_deep_test">深度测速（全部）</string>

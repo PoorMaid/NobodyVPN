@@ -109,7 +109,7 @@ class ServerListAdapter(
             if (bad) parts.add(binding.root.context.getString(R.string.nobody_egress_bad_tag))
             if (tags.isNotEmpty()) parts.add(NbTags.label(tags))
             binding.proto.text = parts.joinToString(" · ")
-            binding.proto.setTextColor(if (bad) 0xFFD32F2F.toInt() else protoColor)
+            binding.proto.setTextColor(if (bad) NbPalette.danger(binding.root.context) else protoColor)
             when (entity.status) {
                 NobodySubscriptions.STATUS_AVAILABLE -> {
                     binding.statusDot.setBackgroundResource(R.drawable.nobody_dot_available)

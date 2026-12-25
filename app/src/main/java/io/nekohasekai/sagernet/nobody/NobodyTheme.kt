@@ -152,13 +152,16 @@ object NobodyTheme {
                 .setTitle(R.string.nobody_appearance)
                 .setSingleChoiceItems(labels, current) { d, which ->
                     d.dismiss()
-                    DataStore.nightTheme = when (which) {
+                    val mode = when (which) {
                         1 -> 1
                         2 -> 2
                         else -> 0
                     }
-                    io.nekohasekai.sagernet.utils.Theme.applyNightTheme()
-                    activity.recreate()
+                    DataStore.nightTheme = mode
+                    Theme.applyNightTheme(mode)
+                    NbUi.post {
+                        if (NbUi.alive(activity)) activity.recreate()
+                    }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
         )

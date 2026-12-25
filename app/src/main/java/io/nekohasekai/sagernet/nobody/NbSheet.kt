@@ -53,7 +53,7 @@ object NbSheet {
                 icon.setImageResource(action.icon)
             }
             text.text = action.label
-            if (action.danger) text.setTextColor(0xFFD32F2F.toInt())
+            if (action.danger) text.setTextColor(NbPalette.danger(activity))
             row.setOnClickListener {
                 dialog.dismiss()
                 try {
@@ -103,7 +103,7 @@ object NbSheet {
                 box.addView(TextView(activity).apply {
                     text = label
                     textSize = 11f
-                    setTextColor(0xFF8A8A8A.toInt())
+                    setTextColor(NbPalette.textSecondary(activity))
                 })
             }
             box.addView(TextView(activity).apply {

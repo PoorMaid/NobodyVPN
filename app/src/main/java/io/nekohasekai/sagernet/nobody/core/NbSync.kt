@@ -39,12 +39,14 @@ object NbSync {
             val pending = sources.filter { failed.containsKey(it.name) }
             proxyRetried = pending.size
             val alreadyConnected = NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED
-            if (alreadyConnected || ensureConnected()) {
+            onStage?.invoke("直连失败 " + pending.size + " 个源，准备走代理重试…")
+            if (alreadyConnected || ensureConnected(onStage)) {
                 restarted = !alreadyConnected
+                onStage?.invoke("已连上节点，重试失败源…")
                 retry(pending, failed) { added += it; proxyFixed += 1 }
             }
             if (failed.isNotEmpty()) {
-                onStage?.invoke("切换节点后重试…")
+                onStage?.invoke("换一个可用节点再试…")
                 if (switchToAnother()) {
                     val again = sources.filter { failed.containsKey(it.name) }
                     retry(again, failed) { added += it; proxyFixed += 1 }
@@ -84,16 +86,18 @@ object NbSync {
                 reason = result.error ?: "内容为空"
             }
         }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
             reason = it.message ?: it.javaClass.simpleName
         }
         return reason
     }
 
-    private suspend fun ensureConnected(): Boolean {
+    private suspend fun ensureConnected(onStage: ((String) -> Unit)? = null): Boolean {
         if (NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED) return false
+        onStage?.invoke("正在自动连接一个能用的节点…")
         val node = runCatching { NobodySubscriptions.connectBest() }.getOrNull() ?: return false
         if (node.id <= 0L) return false
-        return awaitConnected(20_000L)
+        return awaitConnected(12_000L)
     }
 
     private suspend fun switchToAnother(): Boolean {
@@ -103,7 +107,7 @@ object NbSync {
             ?: list.firstOrNull { it.id != current }
             ?: return false
         runCatching { NobodySubscriptions.switchAndConnect(next) }.onFailure { return false }
-        return awaitConnected(20_000L)
+        return awaitConnected(12_000L)
     }
 
     private suspend fun awaitConnected(timeoutMs: Long): Boolean {
