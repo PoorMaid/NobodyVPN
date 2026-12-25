@@ -35,6 +35,10 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
     lateinit var binding: LayoutMainNobodyBinding
 
+    private lateinit var pagerAdapter: NbPagerAdapter
+
+    private val pagerIds = intArrayOf(R.id.nav_home, R.id.nav_connect, R.id.nav_servers, R.id.nav_keepalive)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         NobodyLog.checkpoint("MainActivity.onCreate start")
         super.onCreate(savedInstanceState)
@@ -44,30 +48,31 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
 
-        binding.bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    showFragment(HomeFragment())
-            NobodyLog.checkpoint("MainActivity.showHomeFragment")
-            true
+        pagerAdapter = NbPagerAdapter(this)
+        pagerAdapter.onServersConnected = { binding.bottomNav.selectedItemId = R.id.nav_connect }
+        binding.pager.adapter = pagerAdapter
+        binding.pager.offscreenPageLimit = 3
+
+        binding.pager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                val id = pagerIds[position.coerceIn(0, pagerIds.size - 1)]
+                if (binding.bottomNav.selectedItemId != id) {
+                    binding.bottomNav.selectedItemId = id
                 }
-                R.id.nav_connect -> {
-                    showFragment(ConnectFragment())
-                    true
-                }
-                R.id.nav_servers -> {
-                    startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.ServerListActivity::class.java))
-                    false
-                }
-                R.id.nav_keepalive -> {
-                    startActivity(android.content.Intent(this, AntiLostActivity::class.java))
-                    false
-                }
-                else -> false
             }
+        })
+
+        binding.bottomNav.setOnItemSelectedListener { item ->
+            val index = pagerIds.indexOf(item.itemId)
+            if (index < 0) return@setOnItemSelectedListener false
+            if (binding.pager.currentItem != index) {
+                binding.pager.setCurrentItem(index, true)
+            }
+            true
         }
 
         if (savedInstanceState == null) {
+            binding.pager.setCurrentItem(0, false)
             binding.bottomNav.selectedItemId = R.id.nav_home
         }
 
@@ -76,8 +81,12 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         showNobodyNotice()
 
         onBackPressedDispatcher.addCallback(this) {
-            val f = supportFragmentManager.findFragmentById(R.id.fragment_holder)
-            if (f !is HomeFragment) {
+            val position = binding.pager.currentItem
+            if (position == 2 && (pagerAdapter.servers()?.handleBack() == true)) {
+                return@addCallback
+            }
+            if (position != 0) {
+                binding.pager.setCurrentItem(0, true)
                 binding.bottomNav.selectedItemId = R.id.nav_home
             } else {
                 moveTaskToBack(false)
@@ -121,7 +130,8 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
                 }
             }
             "com.nobodyvpn.tyxyfree.SHORTCUT_SERVERS" -> {
-                startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.ServerListActivity::class.java))
+                binding.pager.setCurrentItem(2, false)
+                binding.bottomNav.selectedItemId = R.id.nav_servers
             }
             "com.nobodyvpn.tyxyfree.SHORTCUT_SOURCES" -> {
                 startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
@@ -132,6 +142,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     }
 
     fun openConnect() {
+        binding.pager.setCurrentItem(1, true)
         binding.bottomNav.selectedItemId = R.id.nav_connect
     }
 
@@ -139,18 +150,21 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         io.nekohasekai.sagernet.nobody.NbNotice.showIfNeeded(this)
     }
 
-    @SuppressLint("CommitTransaction")
     fun showFragment(fragment: androidx.fragment.app.Fragment) {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.fragment_holder, fragment)
-            .commitAllowingStateLoss()
+        val index = when (fragment) {
+            is HomeFragment -> 0
+            is ConnectFragment -> 1
+            is AntiLostFragment -> 3
+            else -> 2
+        }
+        binding.pager.setCurrentItem(index, true)
+        binding.bottomNav.selectedItemId = pagerIds[index]
     }
 
     private fun changeState(state: BaseService.State, msg: String? = null) {
         DataStore.serviceState = state
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
-        val f = supportFragmentManager.findFragmentById(R.id.fragment_holder)
-        if (f is ConnectFragment) f.onServiceStateChanged(state)
+        pagerAdapter.connect()?.onServiceStateChanged(state)
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar {
@@ -179,8 +193,13 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     }
 
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
-        val f = supportFragmentManager.findFragmentById(R.id.fragment_holder)
-        if (f is ConnectFragment) f.onSpeedUpdate(stats.txRateProxy, stats.rxRateProxy)
+        io.nekohasekai.sagernet.nobody.core.NbUsage.sample(
+            stats.txRateProxy,
+            stats.rxRateProxy,
+            io.nekohasekai.sagernet.nobody.NobodySubscriptions.phase ==
+                io.nekohasekai.sagernet.nobody.NobodySubscriptions.Phase.CONNECTED,
+        )
+        pagerAdapter.connect()?.onSpeedUpdate(stats.txRateProxy, stats.rxRateProxy)
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {

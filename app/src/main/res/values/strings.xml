@@ -687,6 +687,7 @@
     <string name="nobody_node_unfav">取消收藏</string>
     <string name="nobody_node_fav_do">收藏</string>
     <string name="nobody_node_verify_short">校验出口</string>
+    <string name="nobody_sub_copied">已复制订阅链接</string>
     <string name="nobody_antilost_title">应用失效或防失联</string>
     <string name="nobody_antilost_direct_apk">Nobody直下APK打开</string>
     <string name="nobody_antilost_free_vpn_title">各大免费 VPN 官网</string>
@@ -1000,6 +1001,7 @@
     <string name="nobody_source_sync_fail">「%1$s」同步失败：%2$s</string>
     <string name="nobody_source_sync_empty">「%1$s」没有拿到新节点</string>
     <string name="nobody_sources_sync_failed">拉取失败</string>
+    <string name="nobody_sync_progress">正在同步 %1$d/%2$d · %3$s · 已新增 %4$d</string>
     <string name="nobody_sources_sync_done_part">同步完成，新增 %1$d 个节点 · %2$d 个源失败</string>
     <string name="nobody_sources_sync_fail_summary">%1$d 个源没同步成功：%2$s\n可稍后重试，或换网络/更新订阅地址</string>
     <string name="nobody_node_verify">连接并校验出口</string>

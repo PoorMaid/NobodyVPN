@@ -347,9 +347,26 @@ class SourceManagerActivity : ThemedActivity() {
             binding.toolbar.subtitle = getString(R.string.nobody_syncing)
             var merged = 0
             val failures = LinkedHashMap<String, String>()
+            val sources = io.nekohasekai.sagernet.nobody.core.NbSources.enabledSources()
+            val total = sources.size
+            var index = 0
             try {
                 withContext(Dispatchers.IO) {
-                    for (source in io.nekohasekai.sagernet.nobody.core.NbSources.enabledSources()) {
+                    for (source in sources) {
+                        index++
+                        val step = index
+                        val added = merged
+                        NbUi.post {
+                            if (NbUi.alive(this@SourceManagerActivity)) {
+                                binding.toolbar.subtitle = getString(
+                                    R.string.nobody_sync_progress,
+                                    step,
+                                    total,
+                                    source.name,
+                                    added,
+                                )
+                            }
+                        }
                         var reason: String? = null
                         runCatching {
                             val result = io.nekohasekai.sagernet.nobody.core.NbFetcher.fetch(source, true)

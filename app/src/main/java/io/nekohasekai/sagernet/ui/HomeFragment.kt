@@ -98,6 +98,27 @@ class HomeFragment : Fragment() {
         _binding?.let { refreshCard() }
     }
 
+    private val usageHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private val usageTick = object : Runnable {
+        override fun run() {
+            if (_binding == null) return
+            refreshCard()
+            usageHandler.postDelayed(this, 2_000L)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        usageHandler.removeCallbacks(usageTick)
+        usageHandler.postDelayed(usageTick, 2_000L)
+    }
+
+    override fun onStop() {
+        usageHandler.removeCallbacks(usageTick)
+        super.onStop()
+    }
+
     override fun onDestroyView() {
         NobodySubscriptions.removeListener(listener)
         _binding = null
