@@ -137,6 +137,9 @@ object NobodySubscriptions {
                 if (beans.isNotEmpty()) merged += NbPool.merge(beans)
             }
             if (result?.error != null) Logs.d("source ${source.id}: ${result.error}")
+            if (result?.text == null && NbSources.autoOffIfNeeded(source.id)) {
+                setStatus("订阅源「" + source.name + "」连续失败，已自动停用")
+            }
         }
         if (merged > 0) {
             NbPool.prune()
@@ -282,7 +285,7 @@ object NobodySubscriptions {
     fun startAutoImprove() {
         if (!NbPrefs.autoImprove) return
         if (autoJob?.isActive == true) return
-        autoJob = scope.launch(Dispatchers.Default) {
+        autoJob = NbTask.launchHeavy {
             while (isActive) {
                 delay(NbConfig.AUTO_IMPROVE_INTERVAL_MS)
                 if (phase != Phase.CONNECTED) continue
@@ -407,10 +410,10 @@ object NobodySubscriptions {
     }
 
     fun autoSyncIfStale() {
-        scope.launch(Dispatchers.Default) {
+        NbTask.launchHeavy {
             try {
-                if (NbPrefs.syncWifiOnly && !NbCheckup.isWifi(app)) return@launch
-                if (NbSources.staleSources().isEmpty()) return@launch
+                if (NbPrefs.syncWifiOnly && !NbCheckup.isWifi(app)) return@launchHeavy
+                if (NbSources.staleSources().isEmpty()) return@launchHeavy
                 val merged = syncSources(false, "自动同步: ")
                 if (merged > 0) {
                     publishStats()

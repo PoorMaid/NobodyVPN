@@ -21,6 +21,8 @@ object NbSources {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_CUSTOM = "custom"
     private const val KEY_STATE = "state"
+    private const val KEY_AUTO_OFF = "auto_off"
+    private const val AUTO_OFF_FAILS = 5
 
     private val prefs by lazy { app.getSharedPreferences(PREF, Context.MODE_PRIVATE) }
 
@@ -210,6 +212,76 @@ object NbSources {
     fun inBackoff(id: String): Boolean {
         val st = stateOf(id)
         return st.failCount > 0 && System.currentTimeMillis() < st.backoffUntil
+    }
+
+    data class ExportedState(val enabled: Set<String>, val custom: List<NbSource>)
+
+    fun exportState(): ExportedState = ExportedState(enabled(), custom())
+
+    fun importState(enabledIds: List<String>, customList: List<Triple<String, String, String>>): Int {
+        val arr = JSONArray()
+        val added = ArrayList<String>()
+        for ((name, url, givenId) in customList) {
+            val id = givenId.ifBlank { "u_" + Integer.toHexString(url.hashCode()) }
+            arr.put(JSONObject().apply {
+                put("id", id)
+                put("name", name)
+                put("url", url)
+                put("note", "自定义订阅")
+            })
+            added.add(id)
+        }
+        prefs.edit().putString(KEY_CUSTOM, arr.toString()).apply()
+        val enabledSet = HashSet(enabledIds)
+        if (enabledSet.isEmpty()) {
+            added.forEach { enabledSet.add(it) }
+        }
+        saveEnabled(enabledSet)
+        prefs.edit().putString(KEY_AUTO_OFF, "[]").apply()
+        return added.size + enabledSet.size
+    }
+
+    private fun autoOffSet(): MutableSet<String> {
+        val raw = prefs.getString(KEY_AUTO_OFF, null) ?: return HashSet()
+        return try {
+            val arr = JSONArray(raw)
+            val set = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "")
+                if (id.isNotEmpty()) set.add(id)
+            }
+            set
+        } catch (e: Exception) {
+            HashSet()
+        }
+    }
+
+    private fun saveAutoOff(set: Set<String>) {
+        val arr = JSONArray()
+        set.toList().sorted().forEach { arr.put(it) }
+        prefs.edit().putString(KEY_AUTO_OFF, arr.toString()).apply()
+    }
+
+    fun isAutoOff(id: String): Boolean = autoOffSet().contains(id)
+
+    fun autoOffReasons(): Set<String> = autoOffSet()
+
+    fun autoOffIfNeeded(id: String): Boolean {
+        val st = stateOf(id)
+        if (st.failCount < AUTO_OFF_FAILS) return false
+        if (!isEnabled(id)) return false
+        setEnabled(id, false)
+        val set = autoOffSet()
+        set.add(id)
+        saveAutoOff(set)
+        val name = all().firstOrNull { it.id == id }?.name ?: id
+        NbEventLog.record("订阅源「" + name + "」连续失败 " + st.failCount + " 次，已自动停用")
+        return true
+    }
+
+    fun clearAutoOff(id: String) {
+        val set = autoOffSet()
+        if (set.remove(id)) saveAutoOff(set)
     }
 
     fun staleSources(): List<NbSource> = enabledSources().filter { !isFresh(it.id) && !inBackoff(it.id) }

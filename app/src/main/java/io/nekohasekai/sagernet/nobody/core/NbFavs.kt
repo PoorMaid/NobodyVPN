@@ -118,6 +118,17 @@ object NbFavs {
         }
     }
 
+    @Synchronized
+    fun replaceAll(list: List<String>): Int {
+        load()
+        keys.clear()
+        for (key in list) {
+            if (key.isNotBlank() && keys.size < MAX_FAVS) keys.add(key)
+        }
+        persist()
+        return keys.size
+    }
+
     fun retainOnly(aliveKeys: Set<String>) {
         load()
         if (keys.retainAll(aliveKeys)) persist()

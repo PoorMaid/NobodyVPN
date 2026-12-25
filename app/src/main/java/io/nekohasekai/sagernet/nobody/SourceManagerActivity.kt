@@ -94,10 +94,16 @@ class SourceManagerActivity : ThemedActivity() {
             val row = ItemNobodySourceBinding.inflate(inflater, binding.container, false)
             row.sourceName.text = source.name
             row.sourceUrl.text = source.url
-            row.sourceState.text = describe(NbSources.stateOf(source.id))
+            val autoOff = NbSources.isAutoOff(source.id)
+            row.sourceState.text = if (autoOff) {
+                getString(R.string.nobody_sources_auto_off) + " · " + describe(NbSources.stateOf(source.id))
+            } else {
+                describe(NbSources.stateOf(source.id))
+            }
             row.sourceSwitch.isChecked = NbSources.isEnabled(source.id)
             row.sourceSwitch.setOnCheckedChangeListener { _, checked ->
                 NbSources.setEnabled(source.id, checked)
+                if (checked) NbSources.clearAutoOff(source.id)
             }
             row.root.setOnClickListener {
                 syncOne(source)

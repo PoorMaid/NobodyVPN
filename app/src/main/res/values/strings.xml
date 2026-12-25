@@ -870,4 +870,16 @@
     <string name="nobody_dns_direct">本地 DNS（直连解析）</string>
     <string name="nobody_dns_hint">DNS 变更需要重连或重载内核后生效。远程 DNS 用于被代理的域名，本地 DNS 用于直连域名与解析节点地址，改错会导致连接失败。</string>
     <string name="nobody_dns_custom">自定义</string>
+    <string name="nobody_backup">备份与恢复</string>
+    <string name="nobody_backup_export">导出备份文件</string>
+    <string name="nobody_backup_import">从备份文件恢复</string>
+    <string name="nobody_backup_export_done">备份已保存</string>
+    <string name="nobody_backup_export_failed">备份保存失败</string>
+    <string name="nobody_backup_import_failed">读取备份文件失败</string>
+    <string name="nobody_backup_invalid">文件内容不是有效的备份</string>
+    <string name="nobody_backup_preview">将恢复 %1$d 个自定义订阅源、%2$d 个收藏节点，并覆盖当前偏好与 DNS 设置。继续吗？</string>
+    <string name="nobody_backup_confirm">恢复</string>
+    <string name="nobody_backup_import_done">恢复完成：%1$s</string>
+    <string name="nobody_sources_auto_off">已自动停用（连续失败）</string>
+    <string name="nobody_sources_auto_off_hint">自动停用 · 点击恢复</string>
 </resources>

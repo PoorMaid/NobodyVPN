@@ -41,6 +41,7 @@ object NbDiag {
             .append(" · 断线自愈: ").append(if (NbPrefs.autoHeal) "开" else "关")
             .append(" · 自动择优: ").append(if (NbPrefs.autoImprove) "开" else "关").append("\n")
         builder.append("启动自动连接: ").append(if (NbPrefs.autoConnect) "开" else "关").append("\n")
+        builder.append("线程: ").append(NbTask.snapshot()).append("\n")
         builder.append("测速: 超时 ").append(NbPrefs.probeTimeoutMs / 1000).append("s")
             .append(" · 并发 ").append(NbPrefs.probeConcurrency)
             .append(" · 地址 ").append(NbPrefs.probeUrl.ifBlank { io.nekohasekai.sagernet.database.DataStore.connectionTestURL })

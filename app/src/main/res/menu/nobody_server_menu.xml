@@ -45,6 +45,9 @@
             <item
                 android:id="@+id/menu_dns_settings"
                 android:title="@string/nobody_dns_settings" />
+            <item
+                android:id="@+id/menu_backup"
+                android:title="@string/nobody_backup" />
         </menu>
     </item>
     <item android:title="@string/nobody_menu_check">

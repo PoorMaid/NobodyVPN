@@ -37,6 +37,43 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class ServerListActivity : ThemedActivity() {
 
+    private var pendingExport = false
+
+    private val createBackup = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val text = io.nekohasekai.sagernet.nobody.core.NbBackup.exportJson()
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(text.toByteArray())
+                    }
+                }.isSuccess
+            }
+            toast(if (ok) getString(R.string.nobody_backup_export_done) else getString(R.string.nobody_backup_export_failed))
+        }
+    }
+
+    private val openBackup = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (text.isNullOrBlank()) {
+                toast(getString(R.string.nobody_backup_import_failed))
+                return@launch
+            }
+            confirmImport(text)
+        }
+    }
+
     private lateinit var binding: ActivityNobodyServerListBinding
     private lateinit var adapter: ServerListAdapter
     private var testJob: Job? = null
@@ -132,6 +169,10 @@ class ServerListActivity : ThemedActivity() {
                 }
                 R.id.menu_proto_filter -> {
                     chooseProtocol()
+                    true
+                }
+                R.id.menu_backup -> {
+                    showBackupDialog()
                     true
                 }
                 R.id.menu_probe_settings -> {
@@ -326,6 +367,56 @@ class ServerListActivity : ThemedActivity() {
             else -> R.id.menu_sort_ping
         }
         binding.toolbar.menu.findItem(sortItem)?.isChecked = true
+    }
+
+    private fun showBackupDialog() {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_backup)
+            .setItems(
+                arrayOf(getString(R.string.nobody_backup_export), getString(R.string.nobody_backup_import))
+            ) { _, which ->
+                if (which == 0) {
+                    pendingExport = true
+                    createBackup.launch("nobodyvpn-backup-" + System.currentTimeMillis() + ".json")
+                } else {
+                    openBackup.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmImport(text: String) {
+        var preview = ""
+        runCatching {
+            val root = org.json.JSONObject(text)
+            val sources = root.optJSONObject("sources")
+            val favs = root.optJSONArray("favs")
+            preview = getString(
+                R.string.nobody_backup_preview,
+                sources?.optJSONArray("custom")?.length() ?: 0,
+                favs?.length() ?: 0,
+            )
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_backup_import)
+            .setMessage(preview.ifBlank { getString(R.string.nobody_backup_invalid) })
+            .setPositiveButton(R.string.nobody_backup_confirm) { _, _ ->
+                lifecycleScope.launch {
+                    val result = io.nekohasekai.sagernet.nobody.core.NbBackup.importJson(text)
+                    if (result.ok) {
+                        toast(getString(R.string.nobody_backup_import_done, result.message))
+                        refreshList()
+                        if (DataStore.serviceState.canStop) {
+                            runCatching { SagerNet.reloadService() }
+                        }
+                    } else {
+                        toast(result.message)
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showProbeSettings() {

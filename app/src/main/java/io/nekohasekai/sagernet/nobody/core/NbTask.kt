@@ -13,17 +13,39 @@ object NbTask {
 
     private val counter = AtomicInteger(0)
 
-    private val dispatcher by lazy {
-        Executors.newFixedThreadPool(3) { runnable ->
-            Thread(runnable, "nobody-bg-${counter.incrementAndGet()}").apply { isDaemon = true }
-        }.asCoroutineDispatcher()
-    }
+    private fun newPool(prefix: String, size: Int) = Executors.newFixedThreadPool(size) { runnable ->
+        Thread(runnable, "$prefix-${counter.incrementAndGet()}").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+
+    private val light = newPool("nobody", 3)
+    private val heavy = newPool("nobody-heavy", 2)
+
+    private val lightActive = AtomicInteger(0)
+    private val heavyActive = AtomicInteger(0)
 
     val scope: CoroutineScope by lazy {
-        CoroutineScope(SupervisorJob() + dispatcher + CoroutineName("nobody"))
+        CoroutineScope(SupervisorJob() + light + CoroutineName("nobody"))
     }
 
-    fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+    val heavyScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + heavy + CoroutineName("nobody-heavy"))
+    }
 
-    fun io(block: suspend () -> Unit): Job = scope.launch { block() }
+    fun launch(block: suspend CoroutineScope.() -> Unit): Job = track(scope.launch(block = block), lightActive)
+
+    fun io(block: suspend () -> Unit): Job = track(scope.launch { block() }, lightActive)
+
+    fun launchHeavy(block: suspend CoroutineScope.() -> Unit): Job =
+        track(heavyScope.launch(block = block), heavyActive)
+
+    private fun track(job: Job, gauge: AtomicInteger): Job {
+        gauge.incrementAndGet()
+        job.invokeOnCompletion { gauge.decrementAndGet() }
+        return job
+    }
+
+    fun snapshot(): String {
+        return "轻通道 3 线程 · 活跃 " + lightActive.get() +
+            " / 重通道 2 线程 · 活跃 " + heavyActive.get()
+    }
 }
