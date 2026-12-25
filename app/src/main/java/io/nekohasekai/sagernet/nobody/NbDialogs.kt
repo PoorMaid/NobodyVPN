@@ -37,13 +37,13 @@ object NbDialogs {
         }
         val layout = TextInputLayout(activity).apply {
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            boxCornerRadiusTopStart = density * 14f
-            boxCornerRadiusTopEnd = density * 14f
-            boxCornerRadiusBottomStart = density * 14f
-            boxCornerRadiusBottomEnd = density * 14f
+            setBoxCornerRadiusTopStart(density * 14f)
+            setBoxCornerRadiusTopEnd(density * 14f)
+            setBoxCornerRadiusBottomStart(density * 14f)
+            setBoxCornerRadiusBottomEnd(density * 14f)
             this.hint = hint
-            counterEnabled = true
-            counterMaxLength = maxLength
+            isCounterEnabled = true
+            setCounterMaxLength(maxLength)
         }
         val edit = TextInputEditText(activity).apply {
             setSingleLine(true)
