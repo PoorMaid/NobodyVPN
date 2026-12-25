@@ -21,6 +21,9 @@ import io.nekohasekai.sagernet.nobody.core.NbFavs
 import io.nekohasekai.sagernet.nobody.core.NbParser
 import io.nekohasekai.sagernet.nobody.core.NbPool
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
+import io.nekohasekai.sagernet.nobody.list.NodeMenuSpec
+import io.nekohasekai.sagernet.nobody.list.NodeQuery
+import io.nekohasekai.sagernet.nobody.list.NodeTexts
 import io.nekohasekai.sagernet.nobody.core.PoolStats
 import android.content.Intent
 import io.nekohasekai.sagernet.ktx.isIpAddress
@@ -222,15 +225,11 @@ class ServerListActivity : ThemedActivity() {
                     true
                 }
                 R.id.menu_filter_clear -> {
-                    NbPrefs.regionFilter = ""
-                    NbPrefs.sourceFilter = ""
-                    NbPrefs.tagFilter = ""
-                    protoFilter = -1
-                    query = ""
-                    binding.searchBox.setText("")
-                    updateHint()
-                    refreshList()
-                    toast(getString(R.string.nobody_filter_cleared))
+                    clearAllFilters()
+                    true
+                }
+                R.id.menu_ping_filter -> {
+                    choosePingFilter()
                     true
                 }
                 R.id.menu_region_filter -> {
@@ -478,8 +477,7 @@ class ServerListActivity : ThemedActivity() {
             .show()
     }
 
-    private fun protocolName(type: Int): String =
-        io.nekohasekai.sagernet.fmt.TypeMap.reversed[type] ?: type.toString()
+    private fun protocolName(type: Int): String = NodeTexts.protocolName(type)
 
     private fun syncMenu() {
         binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
@@ -846,15 +844,16 @@ class ServerListActivity : ThemedActivity() {
     private fun showEvents() {
         val lines = io.nekohasekai.sagernet.nobody.core.NbEventLog.recent(40)
         val text = if (lines.isEmpty()) getString(R.string.nobody_events_empty) else lines.joinToString("\n")
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
-            .setTitle(R.string.nobody_events)
-            .setMessage(text)
-            .setNeutralButton(R.string.nobody_events_clear) { _, _ ->
-                io.nekohasekai.sagernet.nobody.core.NbEventLog.clear()
-                toast(getString(R.string.nobody_events_cleared))
-            }
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
+        showSafe(
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                .setTitle(R.string.nobody_events)
+                .setMessage(text)
+                .setNeutralButton(R.string.nobody_events_clear) { _, _ ->
+                    io.nekohasekai.sagernet.nobody.core.NbEventLog.clear()
+                    toast(getString(R.string.nobody_events_cleared))
+                }
+                .setPositiveButton(android.R.string.ok, null)
+        )
     }
 
     private fun copyFavorites() {
@@ -901,7 +900,7 @@ class ServerListActivity : ThemedActivity() {
                 } else {
                     getString(R.string.nobody_clean_dead_none)
                 }
-                android.widget.Toast.makeText(this@ServerListActivity, message, android.widget.Toast.LENGTH_SHORT).show()
+                toast(message)
                 refreshList()
             }
         }
@@ -975,13 +974,20 @@ class ServerListActivity : ThemedActivity() {
             parts.add("优先 " + io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.preferRegion))
         }
         if (NbPrefs.sourceFilter.isNotBlank()) {
-            parts.add(sourceLabel(NbPrefs.sourceFilter))
+            parts.add(NodeTexts.sourceLabel(this, NbPrefs.sourceFilter))
         }
         if (NbPrefs.tagFilter.isNotBlank()) {
             parts.add("#" + NbPrefs.tagFilter)
         }
         if (protoFilter >= 0) {
             parts.add(io.nekohasekai.sagernet.fmt.TypeMap.reversed[protoFilter] ?: "协议")
+        }
+        if (NbPrefs.maxPingFilter > 0) {
+            parts.add(NodeMenuSpec.pingLabel(this, NbPrefs.maxPingFilter))
+        }
+        if (NbPrefs.lockedId != 0L) {
+            val name = lastAll.firstOrNull { it.id == NbPrefs.lockedId }?.displayName()
+            if (name != null) parts.add("🔒 " + name)
         }
         binding.toolbar.subtitle = if (parts.isEmpty()) "" else parts.joinToString(" · ")
     }
@@ -991,80 +997,80 @@ class ServerListActivity : ThemedActivity() {
         refreshJob = lifecycleScope.launch(Dispatchers.IO) {
             val all = NobodySubscriptions.allServersSorted()
             lastAll = all
-            val list = all.filter { entity ->
-                if (protoFilter >= 0 && entity.type != protoFilter) return@filter false
-                if (NbPrefs.regionFilter.isNotBlank() &&
-                    io.nekohasekai.sagernet.nobody.core.NbRegion.codeOf(entity.displayName()) != NbPrefs.regionFilter
-                ) return@filter false
-                if (NbPrefs.sourceFilter.isNotBlank() && sourceOf(entity) != NbPrefs.sourceFilter) return@filter false
-                if (NbPrefs.tagFilter.isNotBlank()) {
-                    val key = sourceKeyOf(entity) ?: return@filter false
-                    if (!io.nekohasekai.sagernet.nobody.core.NbTags.tagsOf(key).contains(NbPrefs.tagFilter)) {
-                        return@filter false
-                    }
-                }
-                val matchQuery = query.isEmpty() ||
-                    entity.displayName().lowercase().contains(query)
-                if (!matchQuery) return@filter false
-                when (filter) {
-                    NbPrefs.FILTER_FAV -> NbFavs.isFavorite(entity)
-                    NbPrefs.FILTER_ALIVE -> entity.status == NobodySubscriptions.STATUS_AVAILABLE
-                    NbPrefs.FILTER_DEAD -> entity.status == NobodySubscriptions.STATUS_DEAD
-                    else -> true
-                }
-            }
+            val criteria = currentFilter()
+            val sorted = NodeQuery.sort(NodeQuery.apply(all, criteria), NbPrefs.sortMode)
+            val reason = NodeQuery.emptyReason(all.size, sorted.size, criteria)
             val selected = DataStore.selectedProxy
             val stats = NobodySubscriptions.stats()
-            val sorted = sortList(list)
             lastFiltered = sorted
             withContext(Dispatchers.Main) {
                 if (!isActive) return@withContext
                 adapter.submit(sorted, selected)
-                binding.emptyView.visibility = if (sorted.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                showEmpty(reason)
                 renderStats(stats)
             }
         }
     }
 
-    private fun sortList(list: List<ProxyEntity>): List<ProxyEntity> = when (NbPrefs.sortMode) {
-        NbPrefs.SORT_NAME -> list.sortedBy { it.displayName().lowercase() }
-        NbPrefs.SORT_FAV -> list.sortedWith(
-            compareByDescending<ProxyEntity> { NbFavs.isFavorite(it) }
-                .thenBy { it.status == NobodySubscriptions.STATUS_DEAD }
-                .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
-        )
-        NbPrefs.SORT_STABLE -> list.sortedWith(
-            compareBy<ProxyEntity> { it.status == NobodySubscriptions.STATUS_DEAD }
-                .thenByDescending { io.nekohasekai.sagernet.nobody.core.NbElector.stability(it) }
-                .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
-        )
-        else -> list.sortedWith(
-            compareBy<ProxyEntity> { NbFavs.isFavorite(it).not() }
-                .thenBy { it.status == NobodySubscriptions.STATUS_DEAD }
-                .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
-        )
-    }
+    private fun currentFilter(): NodeQuery.Filter = NodeQuery.Filter(
+        proto = protoFilter,
+        region = NbPrefs.regionFilter,
+        source = NbPrefs.sourceFilter,
+        tag = NbPrefs.tagFilter,
+        query = query,
+        mode = filter,
+        maxPing = NbPrefs.maxPingFilter,
+    )
 
-    private fun sourceKeyOf(entity: ProxyEntity): String? {
-        return try {
-            NbParser.key(entity.requireBean())
-        } catch (t: Throwable) {
-            null
+    private fun showEmpty(reason: NodeQuery.EmptyReason) {
+        val view = binding.emptyView
+        if (reason == NodeQuery.EmptyReason.NONE) {
+            view.visibility = android.view.View.GONE
+            return
+        }
+        view.visibility = android.view.View.VISIBLE
+        if (reason == NodeQuery.EmptyReason.NO_NODES) {
+            view.text = getString(R.string.nobody_empty_no_nodes) + "\n\n" + getString(R.string.nobody_empty_action_sources)
+            view.setOnClickListener {
+                startActivity(Intent(this, SourceManagerActivity::class.java))
+            }
+        } else {
+            view.text = getString(R.string.nobody_empty_no_match) + "\n\n" + getString(R.string.nobody_empty_action_clear)
+            view.setOnClickListener { clearAllFilters() }
         }
     }
 
-    private fun sourceOf(entity: ProxyEntity): String {
-        val key = sourceKeyOf(entity) ?: return ""
-        return io.nekohasekai.sagernet.nobody.core.NbSourceMap.sourceOf(key) ?: ""
+    private fun clearAllFilters() {
+        NbPrefs.regionFilter = ""
+        NbPrefs.sourceFilter = ""
+        NbPrefs.tagFilter = ""
+        NbPrefs.maxPingFilter = 0
+        protoFilter = -1
+        query = ""
+        filter = NbPrefs.FILTER_ALL
+        NbPrefs.listFilter = NbPrefs.FILTER_ALL
+        binding.searchBox.setText("")
+        binding.filterGroup.check(R.id.chip_all)
+        updateHint()
+        refreshList()
+        toast(getString(R.string.nobody_filter_cleared))
     }
 
-    private fun sourceLabel(id: String): String {
-        if (id.isEmpty()) return getString(R.string.nobody_filter_source_gone)
-        if (id == io.nekohasekai.sagernet.nobody.core.NbSourceMap.MANUAL) {
-            return getString(R.string.nobody_filter_source_manual)
-        }
-        val source = io.nekohasekai.sagernet.nobody.core.NbSources.all().firstOrNull { it.id == id }
-        return source?.name ?: getString(R.string.nobody_filter_source_gone)
+    private fun choosePingFilter() {
+        val options = NodeMenuSpec.pingOptions()
+        val labels = options.map { NodeMenuSpec.pingLabel(this, it) }.toTypedArray()
+        val index = options.indexOf(NbPrefs.maxPingFilter).coerceAtLeast(0)
+        showSafe(
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_ping_filter)
+                .setSingleChoiceItems(labels, index) { dialog, which ->
+                    dialog.dismiss()
+                    NbPrefs.maxPingFilter = options[which]
+                    updateHint()
+                    refreshList()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+        )
     }
 
     private fun chooseSourceFilter() {
@@ -1075,7 +1081,7 @@ class ServerListActivity : ThemedActivity() {
         }
         val counts = HashMap<String, Int>()
         for (entity in source) {
-            val id = sourceOf(entity)
+            val id = NodeQuery.sourceOf(entity)
             if (id.isEmpty()) continue
             counts[id] = (counts[id] ?: 0) + 1
         }
@@ -1083,7 +1089,7 @@ class ServerListActivity : ThemedActivity() {
         val labels = ArrayList<String>()
         labels.add(getString(R.string.nobody_filter_source_all))
         for (id in ids) {
-            labels.add(sourceLabel(id) + "  (" + (counts[id] ?: 0) + ")")
+            labels.add(NodeTexts.sourceLabel(this, id) + "  (" + (counts[id] ?: 0) + ")")
         }
         val currentIndex = if (NbPrefs.sourceFilter.isBlank()) 0 else ids.indexOf(NbPrefs.sourceFilter) + 1
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
@@ -1099,117 +1105,62 @@ class ServerListActivity : ThemedActivity() {
     }
 
     private fun showNodeMenu(entity: ProxyEntity) {
-        val fav = NbFavs.isFavorite(entity)
-        val subtitle = buildString {
-            append(protocolName(entity.type))
-            append(" · ")
-            append(
-                when (entity.status) {
-                    NobodySubscriptions.STATUS_AVAILABLE -> getString(R.string.nobody_filter_alive)
-                    NobodySubscriptions.STATUS_DEAD -> getString(R.string.nobody_dead)
-                    else -> getString(R.string.nobody_status_unknown)
-                }
-            )
-            if (entity.ping > 0) append(" · ").append(entity.ping).append("ms")
-        }
+        val items = NodeMenuSpec.build(this, entity, NbFavs.isFavorite(entity))
         NbSheet.showMenu(
             this,
             entity.displayName(),
-            subtitle,
-            listOf(
-                NbSheet.Action(getString(R.string.nobody_node_detail), R.drawable.ic_baseline_info_24) {
-                    showNodeDetail(entity)
-                },
-                NbSheet.Action(getString(R.string.nobody_node_connect), R.drawable.nobody_ic_power) {
-                    onServerClicked(entity)
-                },
-                NbSheet.Action(getString(R.string.nobody_node_verify), R.drawable.ic_nobody_verified) {
-                    connectAndVerify(entity)
-                },
-                NbSheet.Action(getString(R.string.nobody_tag_pick), R.drawable.ic_nobody_label) {
-                    showTagPicker(entity)
-                },
-                NbSheet.Action(
-                    getString(if (fav) R.string.nobody_node_unfav else R.string.nobody_node_fav_do),
-                    R.drawable.ic_nobody_star,
-                ) {
-                    toggleFavorite(entity)
-                },
-                NbSheet.Action(getString(R.string.nobody_node_copy), R.drawable.ic_nobody_copy) {
-                    copyText(entity.displayAddress())
-                    toast(getString(R.string.nobody_node_copied))
-                },
-                NbSheet.Action(getString(R.string.nobody_node_delete), R.drawable.ic_nobody_delete, true) {
-                    deleteNode(entity)
-                },
-            ),
+            NodeTexts.menuSubtitle(this, entity),
+            items.map { item ->
+                NbSheet.Action(item.label, item.icon, item.danger) { performNodeCmd(item.cmd, entity) }
+            },
         )
     }
 
+    private fun performNodeCmd(cmd: NodeMenuSpec.Cmd, entity: ProxyEntity) {
+        when (cmd) {
+            NodeMenuSpec.Cmd.DETAIL -> showNodeDetail(entity)
+            NodeMenuSpec.Cmd.CONNECT -> onServerClicked(entity)
+            NodeMenuSpec.Cmd.VERIFY -> connectAndVerify(entity)
+            NodeMenuSpec.Cmd.TAG -> showTagPicker(entity)
+            NodeMenuSpec.Cmd.FAVORITE -> toggleFavorite(entity)
+            NodeMenuSpec.Cmd.LOCK -> toggleLock(entity)
+            NodeMenuSpec.Cmd.COPY -> {
+                copyText(entity.displayAddress())
+                toast(getString(R.string.nobody_node_copied))
+            }
+            NodeMenuSpec.Cmd.DELETE -> deleteNode(entity)
+        }
+    }
+
+    private fun toggleLock(entity: ProxyEntity) {
+        if (NbPrefs.lockedId == entity.id) {
+            NbPrefs.lockedId = 0L
+            toast(getString(R.string.nobody_node_unlocked_toast))
+        } else {
+            NbPrefs.lockedId = entity.id
+            toast(getString(R.string.nobody_node_locked_toast))
+        }
+        updateHint()
+        refreshList()
+    }
+
     private fun showNodeDetail(entity: ProxyEntity) {
-        val bean = try {
-            entity.requireBean()
-        } catch (e: Throwable) {
-            null
-        }
-        val status = when (entity.status) {
-            NobodySubscriptions.STATUS_AVAILABLE -> getString(R.string.nobody_filter_alive)
-            NobodySubscriptions.STATUS_DEAD -> getString(R.string.nobody_dead)
-            else -> getString(R.string.nobody_status_unknown)
-        }
-        val body = getString(
-            R.string.nobody_node_detail_body,
-            protocolName(entity.type),
-            bean?.displayAddress() ?: entity.displayAddress(),
-            status,
-            if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
-            entity.tx.toBytesString(),
-            entity.rx.toBytesString(),
-        )
-        val lines = ArrayList<String>()
-        lines.addAll(body.split("\n"))
-        lines.add(healthLine(entity))
-        lines.add(egressLine(entity))
-        lines.add(tagLine(entity))
-        lines.add(getString(R.string.nobody_node_source, sourceLabel(sourceOf(entity))))
-        val subtitle = buildString {
-            append(protocolName(entity.type))
-            if (entity.ping > 0) append(" · ").append(entity.ping).append("ms")
-        }
+        val text = NodeTexts.detailTitle(this, entity)
+        val subtitle = NodeTexts.listSubtitle(this, entity)
         NbSheet.showDetail(
             this,
             entity.displayName(),
             subtitle,
-            lines,
+            text.split("\n"),
             onCopy = {
-                copyText(entity.displayName() + "\n" + lines.joinToString("\n"))
+                copyText(entity.displayName() + "\n" + text)
                 toast(getString(R.string.nobody_node_copied))
             },
             onConnect = { onServerClicked(entity) },
         )
     }
 
-    private fun keyOf(entity: ProxyEntity): String? {
-        return try {
-            NbParser.key(entity.requireBean())
-        } catch (t: Throwable) {
-            null
-        }
-    }
-
-    private fun egressLine(entity: ProxyEntity): String {
-        val key = keyOf(entity) ?: return getString(R.string.nobody_egress_never)
-        val h = io.nekohasekai.sagernet.nobody.core.NbHealthStore.health(key)
-        if (h.egressBad) {
-            val time = android.text.format.DateFormat.format("HH:mm", h.egressFailAt).toString()
-            return getString(R.string.nobody_egress_fail_line, time, h.egressFail)
-        }
-        if (h.egressOkAt > 0L) {
-            val time = android.text.format.DateFormat.format("HH:mm", h.egressOkAt).toString()
-            return getString(R.string.nobody_egress_ok_line, time)
-        }
-        return getString(R.string.nobody_egress_never)
-    }
+    private fun keyOf(entity: ProxyEntity): String? = NodeQuery.keyOf(entity)
 
     private fun cleanEgressBad() {
         lifecycleScope.launch {
@@ -1225,29 +1176,20 @@ class ServerListActivity : ThemedActivity() {
                 toast(getString(R.string.nobody_clean_egress_none))
                 return@launch
             }
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
-                .setTitle(R.string.nobody_clean_egress)
-                .setMessage(getString(R.string.nobody_clean_egress_confirm, targets.size))
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    lifecycleScope.launch {
-                        val removed = withContext(Dispatchers.IO) { NbPool.deleteAll(targets) }
-                        toast(getString(R.string.nobody_clean_egress_done, removed))
-                        refreshList()
+            showSafe(
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                    .setTitle(R.string.nobody_clean_egress)
+                    .setMessage(getString(R.string.nobody_clean_egress_confirm, targets.size))
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        lifecycleScope.launch {
+                            val removed = withContext(Dispatchers.IO) { NbPool.deleteAll(targets) }
+                            toast(getString(R.string.nobody_clean_egress_done, removed))
+                            refreshList()
+                        }
                     }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+                    .setNegativeButton(android.R.string.cancel, null)
+            )
         }
-    }
-
-    private fun tagLine(entity: ProxyEntity): String {
-        val key = keyOf(entity) ?: return getString(R.string.nobody_tag_empty_line)
-        val tags = io.nekohasekai.sagernet.nobody.core.NbTags.tagsOf(key)
-        if (tags.isEmpty()) return getString(R.string.nobody_tag_empty_line)
-        return getString(
-            R.string.nobody_tag_line,
-            io.nekohasekai.sagernet.nobody.core.NbTags.label(tags),
-        )
     }
 
     private fun showTagPicker(entity: ProxyEntity) {
@@ -1442,26 +1384,14 @@ class ServerListActivity : ThemedActivity() {
             .show()
     }
 
-    private fun healthLine(entity: ProxyEntity): String {
-        val key = try {
-            NbParser.key(entity.requireBean())
-        } catch (t: Throwable) {
-            null
-        } ?: return getString(R.string.nobody_health_none)
-        val h = io.nekohasekai.sagernet.nobody.core.NbHealthStore.health(key)
-        val total = h.ok + h.fail
-        if (total <= 0) return getString(R.string.nobody_health_none)
-        val ratio = h.ok * 100 / total
-        return getString(R.string.nobody_health_line, ratio, h.ok, h.fail)
-    }
-
     private fun connectAndVerify(entity: ProxyEntity) {
         adapter.setSelected(entity.id)
         binding.toolbar.subtitle = entity.displayName()
         toast(getString(R.string.nobody_verify_started, entity.displayName()))
         lifecycleScope.launch {
             NobodySubscriptions.switchAndConnect(entity)
-            delay(8_000L)
+            val connected = awaitConnected(12_000L)
+            if (!canShowDialog()) return@launch
             val core = io.nekohasekai.sagernet.nobody.core.NbEgress
             val result = runCatching { core.check() }.getOrElse {
                 io.nekohasekai.sagernet.nobody.core.NbEgress.Result(false, 0L, "", it.javaClass.simpleName)
@@ -1472,12 +1402,25 @@ class ServerListActivity : ThemedActivity() {
             showSafe(
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
                     .setTitle(R.string.nobody_verify_title)
-                    .setMessage(entity.displayName() + "\n\n" + text)
+                    .setMessage(
+                        entity.displayName() + "\n\n" +
+                            (if (connected) "" else getString(R.string.nobody_verify_not_connected) + "\n\n") + text
+                    )
                     .setPositiveButton(R.string.nobody_verify_done, null)
                     .setNeutralButton(R.string.nobody_verify_retest) { _, _ -> retestEgress() }
                     .setNegativeButton(android.R.string.cancel, null)
             )
         }
+    }
+
+    private suspend fun awaitConnected(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (DataStore.serviceState.connected) return true
+            if (!canShowDialog()) return false
+            delay(300L)
+        }
+        return DataStore.serviceState.connected
     }
 
     private fun retestEgress() {
@@ -1488,23 +1431,27 @@ class ServerListActivity : ThemedActivity() {
             }
             val text = core.describe(result)
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record(text)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
-                .setTitle(R.string.nobody_verify_retest)
-                .setMessage(text)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            if (!canShowDialog()) return@launch
+            showSafe(
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ServerListActivity)
+                    .setTitle(R.string.nobody_verify_retest)
+                    .setMessage(text)
+                    .setPositiveButton(android.R.string.ok, null)
+            )
         }
     }
 
     private fun deleteNode(entity: ProxyEntity) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setMessage(getString(R.string.nobody_node_delete_confirm, entity.displayName()))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 lifecycleScope.launch {
                     val ok = withContext(Dispatchers.IO) { NbPool.delete(entity) }
+                    if (NbPrefs.lockedId == entity.id) NbPrefs.lockedId = 0L
                     if (ok) {
                         if (NbFavs.isFavorite(entity)) NbFavs.toggle(entity)
                         toast(getString(R.string.nobody_node_delete_done, entity.displayName()))
+                        updateHint()
                         refreshList()
                     } else {
                         toast(getString(R.string.nobody_node_delete_failed))
@@ -1512,7 +1459,7 @@ class ServerListActivity : ThemedActivity() {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        showSafe(builder)
     }
 
     private fun renderStats(stats: PoolStats) {
@@ -1542,7 +1489,7 @@ class ServerListActivity : ThemedActivity() {
         } else {
             getString(R.string.nobody_fav_removed)
         }
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+        toast(message)
         refreshList()
     }
 

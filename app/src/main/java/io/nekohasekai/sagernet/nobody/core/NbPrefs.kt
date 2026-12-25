@@ -27,6 +27,8 @@ object NbPrefs {
     private const val KEY_EGRESS_CHECK = "egress_check"
     private const val KEY_EGRESS_URL = "egress_url"
     private const val KEY_EGRESS_TIMEOUT = "egress_timeout"
+    private const val KEY_MAX_PING = "max_ping_filter"
+    private const val KEY_LOCKED_ID = "locked_proxy_id"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -53,6 +55,14 @@ object NbPrefs {
     var listFilter: Int
         get() = prefs.getInt(KEY_FILTER, FILTER_ALL)
         set(value) = prefs.edit().putInt(KEY_FILTER, value).apply()
+
+    var maxPingFilter: Int
+        get() = prefs.getInt(KEY_MAX_PING, 0)
+        set(value) = prefs.edit().putInt(KEY_MAX_PING, value.coerceAtLeast(0)).apply()
+
+    var lockedId: Long
+        get() = prefs.getLong(KEY_LOCKED_ID, 0L)
+        set(value) = prefs.edit().putLong(KEY_LOCKED_ID, if (value <= 0L) 0L else value).apply()
 
     var lastCleanAt: Long
         get() = prefs.getLong(KEY_LAST_CLEAN, 0L)

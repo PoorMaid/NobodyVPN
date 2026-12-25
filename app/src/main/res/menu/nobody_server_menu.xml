@@ -68,6 +68,9 @@
                 android:id="@+id/menu_tag_filter"
                 android:title="@string/nobody_tag_filter" />
             <item
+                android:id="@+id/menu_ping_filter"
+                android:title="@string/nobody_ping_filter" />
+            <item
                 android:id="@+id/menu_filter_clear"
                 android:title="@string/nobody_filter_clear" />
         </menu>

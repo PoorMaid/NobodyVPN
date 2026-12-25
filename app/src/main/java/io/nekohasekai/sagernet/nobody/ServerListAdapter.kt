@@ -98,7 +98,9 @@ class ServerListAdapter(
         fun bind(entity: ProxyEntity) {
             val key = NbFavs.keyOf(entity)
             val fav = key != null && favorites.contains(key)
-            binding.name.text = if (fav) "★ " + entity.displayName() else entity.displayName()
+            val locked = io.nekohasekai.sagernet.nobody.core.NbPrefs.lockedId == entity.id
+            val mark = (if (fav) "★ " else "") + (if (locked) "🔒 " else "")
+            binding.name.text = mark + entity.displayName()
             val proto = TypeMap.reversed[entity.type] ?: "-"
             val tags = if (key != null) NbTags.tagsOf(key) else emptyList()
             val bad = if (key != null) NbHealthStore.health(key).egressBad else false

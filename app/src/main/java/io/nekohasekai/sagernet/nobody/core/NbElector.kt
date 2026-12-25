@@ -8,6 +8,15 @@ object NbElector {
 
     fun regionOf(entity: ProxyEntity): String = NbRegion.codeOf(entity.displayName())
 
+    fun lockedIn(nodes: List<ProxyEntity>): ProxyEntity? {
+        val id = NbPrefs.lockedId
+        if (id == 0L) return null
+        val entity = nodes.firstOrNull { it.id == id } ?: return null
+        return if (alive(entity)) entity else null
+    }
+
+    fun lockedName(nodes: List<ProxyEntity>): String? = lockedIn(nodes)?.displayName()
+
     fun preferredPool(nodes: List<ProxyEntity>): List<ProxyEntity> {
         val region = NbPrefs.preferRegion
         if (region.isBlank()) return nodes
@@ -29,6 +38,7 @@ object NbElector {
 
     suspend fun pickInitial(nodes: List<ProxyEntity>): ProxyEntity? {
         if (nodes.isEmpty()) return null
+        lockedIn(nodes)?.let { return it }
         val scope = preferredPool(nodes)
         val lastGood = NbPool.nodeById(NbHealthStore.lastGoodId())
         if (lastGood != null && alive(lastGood) && scope.any { it.id == lastGood.id }) return lastGood
@@ -43,6 +53,9 @@ object NbElector {
     }
 
     fun candidates(nodes: List<ProxyEntity>, current: ProxyEntity?, limit: Int): List<ProxyEntity> {
+        lockedIn(nodes)?.let { locked ->
+            return if (locked.id == current?.id) emptyList() else listOf(locked)
+        }
         val pool = preferredPool(nodes).filter { alive(it) && it.id != current?.id }
         if (pool.isEmpty()) return emptyList()
         val tested = pool.filter { it.ping > 0 }.sortedBy { it.ping }
@@ -51,6 +64,8 @@ object NbElector {
     }
 
     fun shouldSwitch(current: ProxyEntity?, candidate: ProxyEntity): Boolean {
+        val lockId = NbPrefs.lockedId
+        if (lockId != 0L && candidate.id != lockId) return false
         if (candidate.status != NbStatus.AVAILABLE) return false
         if (candidate.ping <= 0) return false
         if (current == null) return true
@@ -63,6 +78,7 @@ object NbElector {
     }
 
     fun nextAfterFailure(nodes: List<ProxyEntity>, failedId: Long): ProxyEntity? {
+        lockedIn(nodes)?.let { locked -> if (locked.id != failedId) return locked }
         val scope = preferredPool(nodes)
         return scope.filter { alive(it) && it.id != failedId && it.ping > 0 }
             .minByOrNull { it.ping }

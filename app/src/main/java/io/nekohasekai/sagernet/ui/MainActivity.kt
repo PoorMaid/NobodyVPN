@@ -114,11 +114,10 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
                     } catch (e: Throwable) {
                         null
                     }
-                    android.widget.Toast.makeText(
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(
                         this@MainActivity,
                         if (node != null) node.displayName() else getString(R.string.nobody_best_none),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                 }
             }
             "com.nobodyvpn.tyxyfree.SHORTCUT_SERVERS" -> {

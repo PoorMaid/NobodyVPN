@@ -146,30 +146,31 @@ object NobodyTheme {
             2 -> 2
             else -> 0
         }
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.nobody_appearance)
-            .setSingleChoiceItems(labels, current) { d, which ->
-                d.dismiss()
-                DataStore.nightTheme = when (which) {
-                    1 -> 1
-                    2 -> 2
-                    else -> 0
+        NbUi.show(
+            activity,
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.nobody_appearance)
+                .setSingleChoiceItems(labels, current) { d, which ->
+                    d.dismiss()
+                    DataStore.nightTheme = when (which) {
+                        1 -> 1
+                        2 -> 2
+                        else -> 0
+                    }
+                    io.nekohasekai.sagernet.utils.Theme.applyNightTheme()
+                    activity.recreate()
                 }
-                io.nekohasekai.sagernet.utils.Theme.applyNightTheme()
-                activity.recreate()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+                .setNegativeButton(android.R.string.cancel, null)
+        )
     }
 
     private fun apply(activity: Activity, preset: Preset) {
         if (DataStore.appTheme == preset.id) return
         DataStore.appTheme = preset.id
-        android.widget.Toast.makeText(
+        NbUi.toast(
             activity,
             activity.getString(R.string.nobody_theme_applied, activity.getString(preset.labelRes)),
-            android.widget.Toast.LENGTH_SHORT,
-        ).show()
+        )
         activity.recreate()
     }
 
