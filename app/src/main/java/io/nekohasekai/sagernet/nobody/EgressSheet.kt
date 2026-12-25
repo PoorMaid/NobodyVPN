@@ -18,10 +18,11 @@ import kotlinx.coroutines.launch
 object EgressSheet {
 
     fun show(activity: FragmentActivity) {
+        if (!NbUi.alive(activity)) return
         val container = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val density = activity.resources.displayMetrics.density
         fun toast(text: String) {
-            Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+            NbUi.toastLong(activity, text)
         }
         fun row(label: String, value: () -> String, onClick: () -> Unit): LinearLayout {
             return LinearLayout(activity).apply {

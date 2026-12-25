@@ -18,8 +18,9 @@ import io.nekohasekai.sagernet.nobody.core.NbScene
 object NbSceneSheet {
 
     fun show(activity: FragmentActivity, onChanged: () -> Unit) {
+        if (!NbUi.alive(activity)) return
         fun toast(text: String) {
-            Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+            NbUi.toastLong(activity, text)
         }
 
         fun nameDialog(title: String, initial: String, onDone: (String?) -> Unit) {

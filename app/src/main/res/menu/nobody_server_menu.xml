@@ -111,6 +111,9 @@
             <item
                 android:id="@+id/menu_notice"
                 android:title="@string/nobody_notice_menu" />
+            <item
+                android:id="@+id/menu_export_diag"
+                android:title="@string/nobody_export_diag" />
         </menu>
     </item>
 </menu>

@@ -269,6 +269,10 @@ class ServerListActivity : ThemedActivity() {
                     NbNotice.show(this)
                     true
                 }
+                R.id.menu_export_diag -> {
+                    exportDiagnostics()
+                    true
+                }
                 R.id.menu_copy_fav -> {
                     copyFavorites()
                     true
@@ -743,20 +747,10 @@ class ServerListActivity : ThemedActivity() {
         builder.show()
     }
 
-    private fun canShowDialog(): Boolean {
-        if (isFinishing) return false
-        if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed) return false
-        return true
-    }
+    private fun canShowDialog(): Boolean = NbUi.alive(this)
 
-    private fun showSafe(builder: com.google.android.material.dialog.MaterialAlertDialogBuilder): android.app.Dialog? {
-        if (!canShowDialog()) return null
-        return try {
-            builder.show()
-        } catch (e: Throwable) {
-            null
-        }
-    }
+    private fun showSafe(builder: com.google.android.material.dialog.MaterialAlertDialogBuilder): android.app.Dialog? =
+        NbUi.show(this, builder)
 
     private fun showCheckup() {
         lifecycleScope.launch {
@@ -817,6 +811,38 @@ class ServerListActivity : ThemedActivity() {
         }
     }
 
+    private fun exportDiagnostics() {
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try {
+                    buildString {
+                        append(NbDiag.report())
+                        append("\n\n【事件记录】\n")
+                        val events = io.nekohasekai.sagernet.nobody.core.NbEventLog.recent(40)
+                        append(if (events.isEmpty()) "无" else events.joinToString("\n"))
+                        append("\n\n【最近崩溃】\n")
+                        val crash = try {
+                            val dir = applicationContext.getExternalFilesDir(null) ?: cacheDir
+                            val file = java.io.File(dir, "nobody_crash.log")
+                            if (file.exists()) file.readText().takeLast(4000) else "无"
+                        } catch (e: Throwable) {
+                            "读取失败：" + (e.message ?: "")
+                        }
+                        append(crash)
+                    }
+                } catch (e: Throwable) {
+                    null
+                }
+            }
+            if (text == null) {
+                toast(getString(R.string.nobody_export_diag_failed))
+                return@launch
+            }
+            copyText(text)
+            toast(getString(R.string.nobody_export_diag_done))
+        }
+    }
+
     private fun showEvents() {
         val lines = io.nekohasekai.sagernet.nobody.core.NbEventLog.recent(40)
         val text = if (lines.isEmpty()) getString(R.string.nobody_events_empty) else lines.joinToString("\n")
@@ -862,7 +888,7 @@ class ServerListActivity : ThemedActivity() {
     }
 
     private fun toast(message: String) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+        NbUi.toast(this, message)
     }
 
     private fun cleanDead() {

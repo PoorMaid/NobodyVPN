@@ -355,6 +355,6 @@ class SourceManagerActivity : ThemedActivity() {
     }
 
     private fun toast(message: String) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+        NbUi.toast(this, message)
     }
 }

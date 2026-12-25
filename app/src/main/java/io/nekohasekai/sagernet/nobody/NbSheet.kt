@@ -31,6 +31,7 @@ object NbSheet {
     }
 
     fun showMenu(activity: Activity, title: CharSequence, subtitle: CharSequence?, actions: List<Action>) {
+        if (!NbUi.alive(activity)) return
         val dialog = newSheet(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_menu, null)
         root.findViewById<TextView>(R.id.sheet_title).text = title
@@ -63,7 +64,10 @@ object NbSheet {
             list.addView(row)
         }
         dialog.setContentView(root)
-        dialog.show()
+        try {
+            dialog.show()
+        } catch (e: Throwable) {
+        }
     }
 
     fun showDetail(
@@ -74,6 +78,7 @@ object NbSheet {
         onCopy: (() -> Unit)?,
         onConnect: (() -> Unit)?,
     ) {
+        if (!NbUi.alive(activity)) return
         val dialog = newSheet(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_detail, null)
         root.findViewById<TextView>(R.id.detail_title).text = title
@@ -133,6 +138,9 @@ object NbSheet {
             }
         }
         dialog.setContentView(root)
-        dialog.show()
+        try {
+            dialog.show()
+        } catch (e: Throwable) {
+        }
     }
 }
