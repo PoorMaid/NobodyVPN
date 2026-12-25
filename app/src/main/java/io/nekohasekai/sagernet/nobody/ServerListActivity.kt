@@ -182,7 +182,7 @@ class ServerListActivity : ThemedActivity() {
                     NbPrefs.sourceFilter = ""
                     protoFilter = -1
                     query = ""
-                    binding.search.setText("")
+                    binding.searchBox.setText("")
                     updateHint()
                     refreshList()
                     toast(getString(R.string.nobody_filter_cleared))
