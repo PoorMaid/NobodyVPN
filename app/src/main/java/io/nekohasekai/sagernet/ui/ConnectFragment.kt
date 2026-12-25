@@ -273,7 +273,7 @@ class ConnectFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val core = io.nekohasekai.sagernet.nobody.core.NbEgress
             val result = runCatching { core.check() }.getOrElse {
-                core.Result(false, 0L, "", it.javaClass.simpleName)
+                io.nekohasekai.sagernet.nobody.core.NbEgress.Result(false, 0L, "", it.javaClass.simpleName)
             }
             updateEgressText()
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record(core.describe(result))

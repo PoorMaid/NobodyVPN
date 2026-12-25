@@ -1047,7 +1047,7 @@ class ServerListActivity : ThemedActivity() {
             delay(8_000L)
             val core = io.nekohasekai.sagernet.nobody.core.NbEgress
             val result = runCatching { core.check() }.getOrElse {
-                core.Result(false, 0L, "", it.javaClass.simpleName)
+                io.nekohasekai.sagernet.nobody.core.NbEgress.Result(false, 0L, "", it.javaClass.simpleName)
             }
             val text = core.describe(result)
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record(entity.displayName() + " · " + text)
@@ -1065,7 +1065,7 @@ class ServerListActivity : ThemedActivity() {
         lifecycleScope.launch {
             val core = io.nekohasekai.sagernet.nobody.core.NbEgress
             val result = runCatching { core.check() }.getOrElse {
-                core.Result(false, 0L, "", it.javaClass.simpleName)
+                io.nekohasekai.sagernet.nobody.core.NbEgress.Result(false, 0L, "", it.javaClass.simpleName)
             }
             val text = core.describe(result)
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record(text)
