@@ -6,17 +6,23 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.FragmentNobodyHomeBinding
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.nobody.NbSheet
+import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.NobodyLog
 import io.nekohasekai.sagernet.nobody.NobodySubscriptions
+import io.nekohasekai.sagernet.nobody.core.NbHome
 import io.nekohasekai.sagernet.nobody.core.NbPool
+import io.nekohasekai.sagernet.nobody.core.NbSession
+import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbUpdate
+import io.nekohasekai.sagernet.nobody.core.NbUsage
+import io.nekohasekai.sagernet.nobody.core.PoolStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,7 +30,21 @@ import kotlinx.coroutines.withContext
 class HomeFragment : Fragment() {
 
     private var _binding: FragmentNobodyHomeBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = _binding
+
+    private var rendering = false
+    private var lastRefreshAt = 0L
+    private var lastModel: NbHome.Model? = null
+
+    private val usageHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private val usageTick = object : Runnable {
+        override fun run() {
+            if (_binding == null) return
+            refresh()
+            usageHandler.postDelayed(this, 2_000L)
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -32,80 +52,66 @@ class HomeFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         _binding = FragmentNobodyHomeBinding.inflate(inflater, container, false)
-        return binding.root
+        return binding!!.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         NobodyLog.checkpoint("HomeFragment.onViewCreated")
-        binding.version.text = getString(R.string.app_name) + "  v" + BuildConfig.VERSION_NAME
+        val b = _binding ?: return
+        b.version.text = getString(R.string.app_name) + "  v" + BuildConfig.VERSION_NAME
+        b.version.setOnClickListener { checkUpdate() }
 
-        binding.version.setOnClickListener { checkUpdate() }
-        binding.statusCard.setOnClickListener {
+        b.statusCard.setOnClickListener {
             (activity as? MainActivity)?.openConnect()
         }
-        binding.statusCard.setOnLongClickListener {
+        b.statusCard.setOnLongClickListener {
+            showStatusMenu()
+            true
+        }
+        b.cardSession.setOnClickListener {
+            (activity as? MainActivity)?.openConnect()
+        }
+        b.cardSession.setOnLongClickListener {
             showUsageDialog()
             true
         }
-        NobodySubscriptions.addListener(listener)
 
-        binding.rowWebsite.setOnClickListener {
-            openExternal("https://nobady.bbroot.com")
+        b.btnPrimary.setOnClickListener { onPrimary() }
+        b.btnNext.setOnClickListener {
+            (activity as? MainActivity)?.openServers()
         }
-        binding.rowGithub.setOnClickListener {
-            openExternal("https://github.com/PoorMaid/NobodyVPN")
+        b.btnRefresh.setOnClickListener {
+            NobodySubscriptions.fullRefresh(true)
+            NbUi.toast(requireContext(), R.string.nobody_home_refresh_started)
         }
-        binding.rowEmail.setOnClickListener {
+
+        b.rowWebsite.setOnClickListener { openExternal("https://nobady.bbroot.com") }
+        b.rowGithub.setOnClickListener { openExternal("https://github.com/PoorMaid/NobodyVPN") }
+        b.rowEmail.setOnClickListener {
             val intent = Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.parse("mailto:tyxypoor@outlook.com")
             }
             try {
                 startActivity(intent)
             } catch (e: Exception) {
-                io.nekohasekai.sagernet.nobody.NbUi.toastLong(requireContext(), "tyxypoor@outlook.com")
+                NbUi.toastLong(requireContext(), "tyxypoor@outlook.com")
             }
         }
-        binding.btnNekobox.setOnClickListener {
-            openExternal("https://github.com/MatsuriDayo/NekoBoxForAndroid")
+        b.btnNekobox.setOnClickListener { openExternal("https://github.com/MatsuriDayo/NekoBoxForAndroid") }
+        b.btnAntilost.setOnClickListener {
+            val main = activity as? MainActivity
+            if (main != null) main.openKeepAlive()
+            else startActivity(Intent(requireContext(), AntiLostActivity::class.java))
         }
-        binding.btnAntilost.setOnClickListener {
-            startActivity(Intent(requireContext(), AntiLostActivity::class.java))
-        }
+
         updateLogButton()
-        refreshCard()
-        binding.btnNobodyLog.setOnClickListener {
-            try {
-                NobodyLog.checkpoint("btnNobodyLog clicked")
-                if (NobodyLog.isEnabled()) {
-                    NobodyLog.stop()
-                    io.nekohasekai.sagernet.nobody.NbUi.toast(context, R.string.nobody_log_stopped)
-                } else {
-                    NobodyLog.init(requireContext().filesDir)
-                    NobodyLog.start()
-                    NobodyLog.i("UI", "log enabled by user")
-                    io.nekohasekai.sagernet.nobody.NbUi.toast(context, R.string.nobody_log_started)
-                }
-                updateLogButton()
-            } catch (e: Throwable) {
-                NobodyLog.checkpoint("btnNobodyLog ERROR: ${e.javaClass.simpleName}: ${e.message}")
-                io.nekohasekai.sagernet.nobody.NbUi.toastLong(context, "日志出错: ${e.message}")
-            }
-        }
+        NobodySubscriptions.addListener(listener)
+        refresh()
     }
 
     override fun onResume() {
         super.onResume()
-        _binding?.let { refreshCard() }
-    }
-
-    private val usageHandler = android.os.Handler(android.os.Looper.getMainLooper())
-
-    private val usageTick = object : Runnable {
-        override fun run() {
-            if (_binding == null) return
-            refreshCard()
-            usageHandler.postDelayed(this, 2_000L)
-        }
+        if (_binding != null) refresh()
     }
 
     override fun onStart() {
@@ -120,87 +126,151 @@ class HomeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        usageHandler.removeCallbacks(usageTick)
         NobodySubscriptions.removeListener(listener)
         _binding = null
         super.onDestroyView()
     }
 
+    private fun ui(block: () -> Unit) {
+        val root = _binding?.root ?: return
+        root.post { if (_binding != null) runCatching { block() } }
+    }
+
     private val listener = object : NobodySubscriptions.Listener {
         override fun onPhase(phase: NobodySubscriptions.Phase) {
-            val root = _binding?.root ?: return
-            root.post { refreshCard() }
+            ui { refresh() }
         }
 
         override fun onStatus(text: String) {
-            val root = _binding?.root ?: return
-            root.post { refreshCard() }
+            ui { refresh() }
         }
 
         override fun onList() {
-            val root = _binding?.root ?: return
-            root.post { refreshCard() }
+            ui { refresh() }
         }
 
-        override fun onStats(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
-            val root = _binding?.root ?: return
-            root.post { renderCard(stats) }
+        override fun onStats(stats: PoolStats) {
+            ui { bind(stats) }
         }
     }
 
-    private fun refreshCard() {
+    private fun refresh() {
+        if (_binding == null || rendering) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRefreshAt < 1_200L && lastModel != null) return
+        lastRefreshAt = now
+        rendering = true
         lifecycleScope.launch {
             val stats = try {
                 withContext(Dispatchers.IO) { NbPool.stats(DataStore.selectedProxy) }
             } catch (e: Throwable) {
                 null
             }
-            if (stats != null) renderCard(stats)
+            rendering = false
+            if (_binding == null) return@launch
+            if (stats != null) bind(stats)
         }
     }
 
-    private fun renderCard(stats: io.nekohasekai.sagernet.nobody.core.PoolStats) {
-        val binding = _binding ?: return
-        val connected = DataStore.serviceState.canStop
-        binding.cardStatus.text = when {
-            connected && NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED ->
-                getString(R.string.nobody_home_card_connected)
-            connected -> getString(R.string.nobody_home_card_connecting)
-            else -> getString(R.string.nobody_home_card_idle)
+    private fun bind(stats: PoolStats) {
+        val b = _binding ?: return
+        val phase = NobodySubscriptions.phase
+        val model = NbHome.compose(
+            b.root.context,
+            stats,
+            NbSession.snapshot(),
+            NbUsage.snapshot(),
+            NbSources.enabledSources().size,
+            phase == NobodySubscriptions.Phase.CONNECTED,
+            phase == NobodySubscriptions.Phase.CONNECTING,
+        )
+        lastModel = model
+        b.cardStatus.text = model.status
+        b.cardNode.text = model.nodeLine
+        b.cardExtra.text = model.poolLine
+        b.sessionLine.text = model.sessionLine
+        b.sourceLine.text = model.sourceLine
+        if (b.btnPrimary.text.toString() != model.primaryLabel) {
+            b.btnPrimary.text = model.primaryLabel
         }
-        binding.cardNode.text = if (stats.currentName != null) {
-            if (stats.currentPing > 0) {
-                getString(R.string.nobody_home_card_node, stats.currentName, stats.currentPing)
-            } else {
-                getString(R.string.nobody_home_card_node_plain, stats.currentName)
+        b.btnPrimary.isEnabled = model.primaryKind != NbHome.Kind.WAITING
+    }
+
+    private fun onPrimary() {
+        val b = _binding ?: return
+        when (lastModel?.primaryKind ?: NbHome.Kind.CONNECT) {
+            NbHome.Kind.DISCONNECT -> {
+                NobodySubscriptions.stop()
+                NbUi.toast(requireContext(), R.string.nobody_home_disconnected)
+                refresh()
             }
-        } else {
-            getString(R.string.nobody_home_card_no_node)
+            NbHome.Kind.WAITING -> Unit
+            NbHome.Kind.CONNECT -> {
+                b.btnPrimary.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val node = try {
+                        NobodySubscriptions.connectBest()
+                    } catch (e: Throwable) {
+                        null
+                    }
+                    if (_binding == null) return@launch
+                    if (node == null) {
+                        NbUi.toast(requireContext(), R.string.nobody_home_connect_none)
+                        (activity as? MainActivity)?.openServers()
+                    } else {
+                        NbUi.toast(requireContext(), getString(R.string.nobody_home_connect_done, node.displayName()))
+                    }
+                    refresh()
+                }
+            }
         }
-        val usage = io.nekohasekai.sagernet.nobody.core.NbUsage.snapshot()
-        binding.cardExtra.text = getString(
-            R.string.nobody_home_card_pool,
-            stats.alive,
-            stats.unknown,
-            stats.dead,
-        ) + "\n" + getString(
-            R.string.nobody_usage_line,
-            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.up),
-            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.down),
+    }
+
+    private fun showStatusMenu() {
+        val model = lastModel ?: return
+        val host = context ?: return
+        NbSheet.showMenu(
+            requireActivity(),
+            getString(R.string.nobody_home_menu_title),
+            model.status,
+            listOf(
+                NbSheet.Action(getString(R.string.nobody_home_menu_detail), R.drawable.ic_nobody_label) {
+                    showUsageDialog()
+                },
+                NbSheet.Action(getString(R.string.nobody_home_menu_servers), R.drawable.ic_nobody_label) {
+                    (activity as? MainActivity)?.openServers()
+                },
+                NbSheet.Action(getString(R.string.nobody_home_menu_copy), R.drawable.ic_nobody_copy) {
+                    val text = listOf(model.status, model.nodeLine, model.poolLine, model.sessionLine, model.sourceLine)
+                        .joinToString("\n")
+                    val cm = host.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
+                    NbUi.toast(host, R.string.nobody_home_copied)
+                },
+            ),
         )
     }
 
     private fun showUsageDialog() {
         val host = context ?: return
-        val usage = io.nekohasekai.sagernet.nobody.core.NbUsage.snapshot()
+        val usage = NbUsage.snapshot()
+        val session = NbSession.snapshot()
         val message = getString(
             R.string.nobody_usage_today,
-            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.up),
-            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.down),
-            io.nekohasekai.sagernet.nobody.core.NbUsage.formatDuration(usage.seconds),
+            NbUsage.format(usage.up),
+            NbUsage.format(usage.down),
+            NbUsage.formatDuration(usage.seconds),
         ) + "\n" + getString(
             R.string.nobody_usage_total,
-            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.totalUp),
-            io.nekohasekai.sagernet.nobody.core.NbUsage.format(usage.totalDown),
+            NbUsage.format(usage.totalUp),
+            NbUsage.format(usage.totalDown),
+        ) + "\n\n" + getString(
+            R.string.nobody_home_session_line,
+            NbUsage.formatDuration(session.seconds),
+            NbUsage.format(session.up),
+            NbUsage.format(session.down),
+            session.connects,
         )
         com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
             .setTitle(R.string.nobody_usage_title)
@@ -208,9 +278,9 @@ class HomeFragment : Fragment() {
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.nobody_usage_reset) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
-                    io.nekohasekai.sagernet.nobody.core.NbUsage.clear()
-                    io.nekohasekai.sagernet.nobody.NbUi.toast(host, R.string.nobody_usage_reset_done)
-                    refreshCard()
+                    NbUsage.clear()
+                    NbUi.toast(host, R.string.nobody_usage_reset_done)
+                    refresh()
                 }
             }
             .show()
@@ -218,16 +288,15 @@ class HomeFragment : Fragment() {
 
     private fun checkUpdate() {
         val host = context ?: return
-        io.nekohasekai.sagernet.nobody.NbUi.toast(host, R.string.nobody_update_checking)
+        NbUi.toast(host, R.string.nobody_update_checking)
         viewLifecycleOwner.lifecycleScope.launch {
             if (!isAdded) return@launch
             val latest = NbUpdate.check()
             if (!isAdded) return@launch
-            val ctx = host
             when {
-                latest == null -> io.nekohasekai.sagernet.nobody.NbUi.toast(ctx, R.string.nobody_update_failed)
+                latest == null -> NbUi.toast(host, R.string.nobody_update_failed)
                 NbUpdate.isNewer(latest.version) -> {
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
                         .setTitle(getString(R.string.nobody_update_found, latest.version))
                         .setMessage(getString(R.string.nobody_update_current, NbUpdate.currentVersion()))
                         .setPositiveButton(R.string.nobody_update_open) { _, _ ->
@@ -236,15 +305,34 @@ class HomeFragment : Fragment() {
                         .setNegativeButton(android.R.string.cancel, null)
                         .show()
                 }
-                else -> io.nekohasekai.sagernet.nobody.NbUi.toast(ctx, R.string.nobody_update_latest)
+                else -> NbUi.toast(host, R.string.nobody_update_latest)
             }
         }
     }
 
     private fun updateLogButton() {
-        binding.btnNobodyLog.text = getString(
+        val b = _binding ?: return
+        b.btnNobodyLog.text = getString(
             if (NobodyLog.isEnabled()) R.string.nobody_log_disable else R.string.nobody_log_enable
         )
+        b.btnNobodyLog.setOnClickListener {
+            try {
+                NobodyLog.checkpoint("btnNobodyLog clicked")
+                if (NobodyLog.isEnabled()) {
+                    NobodyLog.stop()
+                    NbUi.toast(context, R.string.nobody_log_stopped)
+                } else {
+                    NobodyLog.init(requireContext().filesDir)
+                    NobodyLog.start()
+                    NobodyLog.i("UI", "log enabled by user")
+                    NbUi.toast(context, R.string.nobody_log_started)
+                }
+                updateLogButton()
+            } catch (e: Throwable) {
+                NobodyLog.checkpoint("btnNobodyLog ERROR: ${e.javaClass.simpleName}: ${e.message}")
+                NbUi.toastLong(context, "日志出错: ${e.message}")
+            }
+        }
     }
 
     private fun openExternal(url: String) {
@@ -253,8 +341,7 @@ class HomeFragment : Fragment() {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
         } catch (e: Exception) {
-            io.nekohasekai.sagernet.nobody.NbUi.toastLong(requireContext(), url)
+            NbUi.toastLong(requireContext(), url)
         }
     }
-
 }

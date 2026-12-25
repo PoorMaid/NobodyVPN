@@ -21,6 +21,7 @@ object NbProbe {
     suspend fun test(
         list: List<ProxyEntity>,
         budgetMs: Long = 0L,
+        onItem: ((ProbeOutcome) -> Unit)? = null,
         onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): List<ProbeOutcome> {
         if (list.isEmpty()) return emptyList()
@@ -50,9 +51,11 @@ object NbProbe {
                             }
                             entity.ping = ping
                             entity.status = if (alive) NbStatus.AVAILABLE else NbStatus.DEAD
-                            outcomes.add(ProbeOutcome(entity.id, entity.displayName(), alive, ping))
+                            val outcome = ProbeOutcome(entity.id, entity.displayName(), alive, ping)
+                            outcomes.add(outcome)
+                            runCatching { onItem?.invoke(outcome) }
                             val current = done.incrementAndGet()
-                            if (current == total || current % 5 == 0) onProgress?.invoke(current, total)
+                            if (current == total || current % 2 == 0) onProgress?.invoke(current, total)
                         }
                     }
                 }.awaitAll()

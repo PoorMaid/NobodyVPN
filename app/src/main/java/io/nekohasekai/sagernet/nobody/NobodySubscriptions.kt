@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.nobody.core.NbCheckup
 import io.nekohasekai.sagernet.nobody.core.NbConfig
 import io.nekohasekai.sagernet.nobody.core.NbEventLog
+import io.nekohasekai.sagernet.nobody.core.NbSession
 import io.nekohasekai.sagernet.nobody.core.NbElector
 import io.nekohasekai.sagernet.nobody.core.NbFavs
 import io.nekohasekai.sagernet.nobody.core.NbFetcher
@@ -76,6 +77,7 @@ object NobodySubscriptions {
 
     fun setPhase(p: Phase) {
         phase = p
+        NbSession.sync(p == Phase.CONNECTED)
         dispatchPhase(p)
     }
 
@@ -336,7 +338,17 @@ object NobodySubscriptions {
     }
 
     suspend fun testUrlBatch(list: List<ProxyEntity>): List<UrlTestResult> {
-        val outcomes = NbProbe.test(list) { done, total -> setStatus("测速 $done/$total") }
+        val total = list.size
+        val counter = java.util.concurrent.atomic.AtomicInteger(0)
+        val outcomes = NbProbe.test(
+            list,
+            onItem = { item ->
+                val done = counter.incrementAndGet()
+                val tail = if (item.alive) " ${item.ping}ms" else " 失败"
+                setStatus("测速 $done/$total · ${item.name}$tail")
+            },
+            onProgress = { done, all -> setStatus("测速 $done/$all") },
+        )
         notifyList()
         publishStats()
         val byId = outcomes.associateBy { it.id }

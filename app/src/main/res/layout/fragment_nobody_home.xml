@@ -74,6 +74,74 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/card_session"
+            style="@style/Nobody.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/nobody_home_session_title"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/session_line"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="14sp"
+                tools:text="连接 00:12:08 · ↑1.2 MB ↓8.4 MB · 第 3 次" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_quick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_primary"
+                style="@style/Widget.Nobody.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="4"
+                android:text="@string/nobody_home_primary_connect" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_next"
+                style="@style/Widget.Nobody.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="3"
+                android:text="@string/nobody_home_quick_node" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_refresh"
+                style="@style/Widget.Nobody.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="3"
+                android:text="@string/nobody_home_quick_refresh" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/source_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp"
+            tools:text="订阅源 6 个 · 节点 184 个 · 上次测速 2 分钟前" />
+
+        <LinearLayout
             android:id="@+id/row_website"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

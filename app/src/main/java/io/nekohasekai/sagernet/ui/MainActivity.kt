@@ -146,6 +146,16 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         binding.bottomNav.selectedItemId = R.id.nav_connect
     }
 
+    fun openServers() {
+        binding.pager.setCurrentItem(2, true)
+        binding.bottomNav.selectedItemId = R.id.nav_servers
+    }
+
+    fun openKeepAlive() {
+        binding.pager.setCurrentItem(3, true)
+        binding.bottomNav.selectedItemId = R.id.nav_keepalive
+    }
+
     private fun showNobodyNotice() {
         io.nekohasekai.sagernet.nobody.NbNotice.showIfNeeded(this)
     }
