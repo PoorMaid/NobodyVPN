@@ -43,6 +43,7 @@ object NbBackup {
         prefs.put("probeConcurrency", NbPrefs.probeConcurrency)
         prefs.put("probeUrl", NbPrefs.probeUrl)
         prefs.put("sortMode", NbPrefs.sortMode)
+        prefs.put("preferRegion", NbPrefs.preferRegion)
         root.put("prefs", prefs)
 
         val network = JSONObject()
@@ -112,6 +113,7 @@ object NbBackup {
             if (node.has("probeConcurrency")) NbPrefs.probeConcurrency = node.optInt("probeConcurrency")
             if (node.has("probeUrl")) NbPrefs.probeUrl = node.optString("probeUrl")
             if (node.has("sortMode")) NbPrefs.sortMode = node.optInt("sortMode")
+            if (node.has("preferRegion")) NbPrefs.preferRegion = node.optString("preferRegion")
             prefs = node.length()
         }
 

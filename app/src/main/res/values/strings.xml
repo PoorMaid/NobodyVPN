@@ -888,4 +888,11 @@
     <string name="nobody_boot_connect">开机自动连接</string>
     <string name="nobody_boot_connect_on">开机后将自动连接上次的节点</string>
     <string name="nobody_boot_connect_off">已关闭开机自动连接</string>
+    <string name="nobody_sort_stable">最稳优先（按成功率）</string>
+    <string name="nobody_prefer_region_line">优先 %1$s</string>
+    <string name="nobody_region_set_prefer">设为优先地区</string>
+    <string name="nobody_region_prefer_now">优先：%1$s（点击取消）</string>
+    <string name="nobody_region_prefer_done">已把 %1$s 设为优先地区，自动择优只在这个地区里挑</string>
+    <string name="nobody_region_prefer_cleared">已取消优先地区</string>
+    <string name="nobody_region_pick_first">先选一个地区，再设为优先</string>
 </resources>

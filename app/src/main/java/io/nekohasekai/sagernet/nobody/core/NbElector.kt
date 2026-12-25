@@ -6,6 +6,21 @@ object NbElector {
 
     private fun alive(entity: ProxyEntity): Boolean = entity.status != NbStatus.DEAD
 
+    fun regionOf(entity: ProxyEntity): String = NbRegion.codeOf(entity.displayName())
+
+    fun preferredPool(nodes: List<ProxyEntity>): List<ProxyEntity> {
+        val region = NbPrefs.preferRegion
+        if (region.isBlank()) return nodes
+        val filtered = nodes.filter { regionOf(it) == region }
+        return if (filtered.isEmpty()) nodes else filtered
+    }
+
+    fun preferRegionActive(nodes: List<ProxyEntity>): Boolean {
+        val region = NbPrefs.preferRegion
+        if (region.isBlank()) return false
+        return nodes.any { regionOf(it) == region }
+    }
+
     private fun rank(entity: ProxyEntity): Long {
         val ping = if (entity.ping > 0) entity.ping.toLong() else 9000L
         val bonus = if (entity.status == NbStatus.AVAILABLE) 0L else 4000L
@@ -14,19 +29,21 @@ object NbElector {
 
     suspend fun pickInitial(nodes: List<ProxyEntity>): ProxyEntity? {
         if (nodes.isEmpty()) return null
+        val scope = preferredPool(nodes)
         val lastGood = NbPool.nodeById(NbHealthStore.lastGoodId())
-        if (lastGood != null && alive(lastGood) && nodes.any { it.id == lastGood.id }) return lastGood
-        val favs = nodes.filter { alive(it) && NbFavs.isFavorite(it) }
+        if (lastGood != null && alive(lastGood) && scope.any { it.id == lastGood.id }) return lastGood
+        val favs = scope.filter { alive(it) && NbFavs.isFavorite(it) }
         if (favs.isNotEmpty()) {
             favs.minByOrNull { rank(it) }?.let { return it }
         }
-        return nodes.filter { alive(it) }
+        return scope.filter { alive(it) }
             .minByOrNull { rank(it) }
+            ?: scope.firstOrNull()
             ?: nodes.firstOrNull()
     }
 
     fun candidates(nodes: List<ProxyEntity>, current: ProxyEntity?, limit: Int): List<ProxyEntity> {
-        val pool = nodes.filter { alive(it) && it.id != current?.id }
+        val pool = preferredPool(nodes).filter { alive(it) && it.id != current?.id }
         if (pool.isEmpty()) return emptyList()
         val tested = pool.filter { it.ping > 0 }.sortedBy { it.ping }
         val untested = pool.filter { it.ping <= 0 }.sortedByDescending { it.userOrder }
@@ -46,8 +63,18 @@ object NbElector {
     }
 
     fun nextAfterFailure(nodes: List<ProxyEntity>, failedId: Long): ProxyEntity? {
-        return nodes.filter { alive(it) && it.id != failedId && it.ping > 0 }
+        val scope = preferredPool(nodes)
+        return scope.filter { alive(it) && it.id != failedId && it.ping > 0 }
             .minByOrNull { it.ping }
+            ?: scope.filter { alive(it) && it.id != failedId }.minByOrNull { rank(it) }
             ?: nodes.filter { alive(it) && it.id != failedId }.minByOrNull { rank(it) }
+    }
+
+    fun stability(entity: ProxyEntity): Double {
+        val key = runCatching { NbParser.key(entity.requireBean()) }.getOrNull() ?: return 0.0
+        val h = NbHealthStore.health(key)
+        val total = h.ok + h.fail
+        if (total <= 0) return 0.0
+        return h.ok.toDouble() / total
     }
 }

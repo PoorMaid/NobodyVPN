@@ -217,6 +217,12 @@ class ServerListActivity : ThemedActivity() {
                     refreshList()
                     true
                 }
+                R.id.menu_sort_stable -> {
+                    NbPrefs.sortMode = NbPrefs.SORT_STABLE
+                    syncMenu()
+                    refreshList()
+                    true
+                }
                 R.id.menu_auto_connect -> {
                     NbPrefs.autoConnect = !NbPrefs.autoConnect
                     syncMenu()
@@ -368,6 +374,7 @@ class ServerListActivity : ThemedActivity() {
         val sortItem = when (NbPrefs.sortMode) {
             NbPrefs.SORT_NAME -> R.id.menu_sort_name
             NbPrefs.SORT_FAV -> R.id.menu_sort_fav
+            NbPrefs.SORT_STABLE -> R.id.menu_sort_stable
             else -> R.id.menu_sort_ping
         }
         binding.toolbar.menu.findItem(sortItem)?.isChecked = true
@@ -764,6 +771,25 @@ class ServerListActivity : ThemedActivity() {
                 updateHint()
                 refreshList()
             }
+            .setNeutralButton(
+                if (NbPrefs.preferRegion.isBlank()) {
+                    getString(R.string.nobody_region_set_prefer)
+                } else {
+                    getString(R.string.nobody_region_prefer_now, io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.preferRegion))
+                }
+            ) { _, _ ->
+                if (NbPrefs.preferRegion.isNotBlank()) {
+                    NbPrefs.preferRegion = ""
+                    toast(getString(R.string.nobody_region_prefer_cleared))
+                    updateHint()
+                } else if (NbPrefs.regionFilter.isNotBlank()) {
+                    NbPrefs.preferRegion = NbPrefs.regionFilter
+                    toast(getString(R.string.nobody_region_prefer_done, io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.preferRegion)))
+                    updateHint()
+                } else {
+                    toast(getString(R.string.nobody_region_pick_first))
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -772,6 +798,9 @@ class ServerListActivity : ThemedActivity() {
         val parts = ArrayList<String>()
         if (NbPrefs.regionFilter.isNotBlank()) {
             parts.add(io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.regionFilter))
+        }
+        if (NbPrefs.preferRegion.isNotBlank()) {
+            parts.add("优先 " + io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.preferRegion))
         }
         if (protoFilter >= 0) {
             parts.add(io.nekohasekai.sagernet.fmt.TypeMap.reversed[protoFilter] ?: "协议")
@@ -816,6 +845,11 @@ class ServerListActivity : ThemedActivity() {
         NbPrefs.SORT_FAV -> list.sortedWith(
             compareByDescending<ProxyEntity> { NbFavs.isFavorite(it) }
                 .thenBy { it.status == NobodySubscriptions.STATUS_DEAD }
+                .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
+        )
+        NbPrefs.SORT_STABLE -> list.sortedWith(
+            compareBy<ProxyEntity> { it.status == NobodySubscriptions.STATUS_DEAD }
+                .thenByDescending { io.nekohasekai.sagernet.nobody.core.NbElector.stability(it) }
                 .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
         )
         else -> list.sortedWith(

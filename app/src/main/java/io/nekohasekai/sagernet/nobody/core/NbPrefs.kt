@@ -21,6 +21,7 @@ object NbPrefs {
     private const val KEY_PROBE_URL = "probe_url"
     private const val KEY_REGION = "region_filter"
     private const val KEY_BOOT_CONNECT = "boot_connect"
+    private const val KEY_PREFER_REGION = "prefer_region"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -30,6 +31,7 @@ object NbPrefs {
     const val SORT_PING = 0
     const val SORT_NAME = 1
     const val SORT_FAV = 2
+    const val SORT_STABLE = 3
 
     private val prefs: SharedPreferences by lazy {
         app.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -66,6 +68,10 @@ object NbPrefs {
     var regionFilter: String
         get() = prefs.getString(KEY_REGION, "") ?: ""
         set(value) = prefs.edit().putString(KEY_REGION, value).apply()
+
+    var preferRegion: String
+        get() = prefs.getString(KEY_PREFER_REGION, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PREFER_REGION, value).apply()
 
     var bootConnect: Boolean
         get() = prefs.getBoolean(KEY_BOOT_CONNECT, false)

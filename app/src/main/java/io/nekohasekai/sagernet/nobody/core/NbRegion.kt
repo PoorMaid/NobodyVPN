@@ -47,7 +47,21 @@ object NbRegion {
 
     const val OTHER = "ZZ"
 
+    private const val CACHE_LIMIT = 3000
+    private val cache = object : LinkedHashMap<String, String>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > CACHE_LIMIT
+    }
+
+    @Synchronized
     fun codeOf(name: String): String {
+        cache[name]?.let { return it }
+        val code = detect(name)
+        cache[name] = code
+        return code
+    }
+
+    private fun detect(name: String): String {
         if (name.isBlank()) return OTHER
         val lower = name.lowercase()
         for ((code, words) in keywords) {

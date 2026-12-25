@@ -24,6 +24,9 @@
         <item
             android:id="@+id/menu_sort_fav"
             android:title="@string/nobody_sort_fav" />
+        <item
+            android:id="@+id/menu_sort_stable"
+            android:title="@string/nobody_sort_stable" />
     </group>
     <item
         android:id="@+id/menu_multi_select"

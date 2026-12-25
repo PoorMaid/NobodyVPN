@@ -257,9 +257,13 @@ class ConnectFragment : Fragment() {
             if (NbPrefs.autoHeal) on else off,
             if (NbPrefs.autoImprove) on else off,
         )
+        val prefer = NbPrefs.preferRegion
         binding.routeText.text = getString(
             R.string.nobody_route_line,
             io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(NbPrefs.routeMode),
+        ) + if (prefer.isBlank()) "" else " · " + getString(
+            R.string.nobody_prefer_region_line,
+            io.nekohasekai.sagernet.nobody.core.NbRegion.label(prefer),
         )
     }
 
