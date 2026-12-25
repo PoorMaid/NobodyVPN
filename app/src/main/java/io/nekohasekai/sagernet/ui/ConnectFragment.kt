@@ -171,7 +171,10 @@ class ConnectFragment : Fragment() {
                             "分流模式生效: " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)
                         )
                     }.onFailure {
-                        android.widget.Toast.makeText(requireContext(), getString(R.string.nobody_action_failed, it.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+                        io.nekohasekai.sagernet.nobody.NbUi.toast(
+                            context,
+                            getString(R.string.nobody_action_failed, it.message ?: ""),
+                        )
                     }
                 }
             }
@@ -219,13 +222,10 @@ class ConnectFragment : Fragment() {
             io.nekohasekai.sagernet.BootReceiver.enabled = enable
             DataStore.configurationStore.putBoolean(io.nekohasekai.sagernet.Key.PERSIST_ACROSS_REBOOT, enable)
         }
-        if (_binding != null) {
-            android.widget.Toast.makeText(
-                requireContext(),
-                getString(if (enable) R.string.nobody_boot_connect_on else R.string.nobody_boot_connect_off),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
-        }
+        io.nekohasekai.sagernet.nobody.NbUi.toast(
+            context,
+            getString(if (enable) R.string.nobody_boot_connect_on else R.string.nobody_boot_connect_off),
+        )
     }
 
     private fun connectBest(silent: Boolean = false) {
@@ -234,22 +234,17 @@ class ConnectFragment : Fragment() {
                 val best = NobodySubscriptions.connectBest()
                 if (best == null) {
                     if (!silent) {
-                        android.widget.Toast.makeText(
-                            requireContext(),
-                            getString(R.string.nobody_best_none),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        io.nekohasekai.sagernet.nobody.NbUi.toast(context, getString(R.string.nobody_best_none))
                     }
                     return@launch
                 }
                 if (!silent) NobodySubscriptions.reportStatus(best.displayName())
             } catch (e: Throwable) {
                 if (!silent) {
-                    android.widget.Toast.makeText(
-                        requireContext(),
+                    io.nekohasekai.sagernet.nobody.NbUi.toastLong(
+                        context,
                         getString(R.string.nobody_action_failed, e.message ?: e.javaClass.simpleName),
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
+                    )
                 }
             }
         }
@@ -272,11 +267,7 @@ class ConnectFragment : Fragment() {
 
     private fun runEgressManual() {
         if (DataStore.serviceState != BaseService.State.Connected) {
-            android.widget.Toast.makeText(
-                requireContext(),
-                getString(R.string.nobody_egress_need_connect),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            io.nekohasekai.sagernet.nobody.NbUi.toast(context, getString(R.string.nobody_egress_need_connect))
             return
         }
         binding.egressText.text = getString(R.string.nobody_egress_testing2)
@@ -287,11 +278,7 @@ class ConnectFragment : Fragment() {
             }
             updateEgressText()
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record(core.describe(result))
-            android.widget.Toast.makeText(
-                requireContext(),
-                core.describe(result),
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
+            io.nekohasekai.sagernet.nobody.NbUi.toastLong(context, core.describe(result))
         }
     }
 

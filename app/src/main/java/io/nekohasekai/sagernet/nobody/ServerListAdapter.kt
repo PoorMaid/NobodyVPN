@@ -111,7 +111,11 @@ class ServerListAdapter(
             when (entity.status) {
                 NobodySubscriptions.STATUS_AVAILABLE -> {
                     binding.statusDot.setBackgroundResource(R.drawable.nobody_dot_available)
-                    binding.ping.text = if (entity.ping > 0) "${entity.ping} ms" else "--"
+                    binding.ping.text = if (entity.ping > 0) {
+                        "${entity.ping} ms"
+                    } else {
+                        binding.root.context.getString(R.string.nobody_ping_idle)
+                    }
                 }
                 NobodySubscriptions.STATUS_DEAD -> {
                     binding.statusDot.setBackgroundResource(R.drawable.nobody_dot_dead)
@@ -122,7 +126,12 @@ class ServerListAdapter(
                     binding.ping.text = "--"
                 }
             }
-            binding.traffic.text = "↑${entity.tx.toBytesString()} ↓${entity.rx.toBytesString()}"
+            val used = entity.tx + entity.rx
+            if (used <= 0L) {
+                binding.traffic.text = binding.root.context.getString(R.string.nobody_traffic_idle)
+            } else {
+                binding.traffic.text = "↑${entity.tx.toBytesString()} ↓${entity.rx.toBytesString()}"
+            }
             val isSelected = entity.id == selectedId
             binding.name.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             binding.check.visibility = if (selectionMode) android.view.View.VISIBLE else android.view.View.GONE

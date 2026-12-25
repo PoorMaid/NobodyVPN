@@ -93,7 +93,7 @@ class AppProxyActivity : ThemedActivity() {
             } catch (e: Exception) {
             }
         }
-        Toast.makeText(this, getString(R.string.nobody_perm_hint), Toast.LENGTH_LONG).show()
+        NbUi.toastLong(this, getString(R.string.nobody_perm_hint))
     }
 
     private fun applyNow() {
@@ -102,15 +102,15 @@ class AppProxyActivity : ThemedActivity() {
             DataStore.bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
             DataStore.individual = TextUtils.join("\n", selected.toList())
         } catch (e: Throwable) {
-            Toast.makeText(this, e.readableMessage, Toast.LENGTH_LONG).show()
+            NbUi.toastLong(this, e.readableMessage)
             return
         }
-        Toast.makeText(this, getString(R.string.nobody_apply_done), Toast.LENGTH_SHORT).show()
+        NbUi.toast(this, getString(R.string.nobody_apply_done))
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.Default) { NobodySubscriptions.reloadForAppProxyChanged() }
             } catch (e: Throwable) {
-                Toast.makeText(this@AppProxyActivity, e.readableMessage, Toast.LENGTH_LONG).show()
+                NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
             }
             finish()
         }
@@ -158,11 +158,11 @@ class AppProxyActivity : ThemedActivity() {
             selected.addAll(raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() })
             applyFilter()
             if (entries.isEmpty()) {
-                Toast.makeText(this@AppProxyActivity, getString(R.string.nobody_refresh_empty), Toast.LENGTH_LONG).show()
+                NbUi.toastLong(this@AppProxyActivity, getString(R.string.nobody_refresh_empty))
                 requestAppListPermission()
             }
             } catch (e: Throwable) {
-                Toast.makeText(this@AppProxyActivity, e.readableMessage, Toast.LENGTH_LONG).show()
+                NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
             }
         }
     }

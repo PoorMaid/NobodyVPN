@@ -62,7 +62,7 @@ class HomeFragment : Fragment() {
             try {
                 startActivity(intent)
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), "tyxypoor@outlook.com", Toast.LENGTH_LONG).show()
+                io.nekohasekai.sagernet.nobody.NbUi.toastLong(requireContext(), "tyxypoor@outlook.com")
             }
         }
         binding.btnNekobox.setOnClickListener {
@@ -78,17 +78,17 @@ class HomeFragment : Fragment() {
                 NobodyLog.checkpoint("btnNobodyLog clicked")
                 if (NobodyLog.isEnabled()) {
                     NobodyLog.stop()
-                    Toast.makeText(requireContext(), R.string.nobody_log_stopped, Toast.LENGTH_SHORT).show()
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(context, R.string.nobody_log_stopped)
                 } else {
                     NobodyLog.init(requireContext().filesDir)
                     NobodyLog.start()
                     NobodyLog.i("UI", "log enabled by user")
-                    Toast.makeText(requireContext(), R.string.nobody_log_started, Toast.LENGTH_SHORT).show()
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(context, R.string.nobody_log_started)
                 }
                 updateLogButton()
             } catch (e: Throwable) {
                 NobodyLog.checkpoint("btnNobodyLog ERROR: ${e.javaClass.simpleName}: ${e.message}")
-                Toast.makeText(requireContext(), "日志出错: ${e.message}", Toast.LENGTH_LONG).show()
+                io.nekohasekai.sagernet.nobody.NbUi.toastLong(context, "日志出错: ${e.message}")
             }
         }
     }
@@ -188,7 +188,7 @@ class HomeFragment : Fragment() {
             .setNeutralButton(R.string.nobody_usage_reset) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     io.nekohasekai.sagernet.nobody.core.NbUsage.clear()
-                    Toast.makeText(host, R.string.nobody_usage_reset_done, Toast.LENGTH_SHORT).show()
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(host, R.string.nobody_usage_reset_done)
                     refreshCard()
                 }
             }
@@ -197,12 +197,14 @@ class HomeFragment : Fragment() {
 
     private fun checkUpdate() {
         val host = context ?: return
-        Toast.makeText(host, R.string.nobody_update_checking, Toast.LENGTH_SHORT).show()
+        io.nekohasekai.sagernet.nobody.NbUi.toast(host, R.string.nobody_update_checking)
         viewLifecycleOwner.lifecycleScope.launch {
+            if (!isAdded) return@launch
             val latest = NbUpdate.check()
+            if (!isAdded) return@launch
             val ctx = host
             when {
-                latest == null -> Toast.makeText(ctx, R.string.nobody_update_failed, Toast.LENGTH_SHORT).show()
+                latest == null -> io.nekohasekai.sagernet.nobody.NbUi.toast(ctx, R.string.nobody_update_failed)
                 NbUpdate.isNewer(latest.version) -> {
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
                         .setTitle(getString(R.string.nobody_update_found, latest.version))
@@ -213,7 +215,7 @@ class HomeFragment : Fragment() {
                         .setNegativeButton(android.R.string.cancel, null)
                         .show()
                 }
-                else -> Toast.makeText(ctx, R.string.nobody_update_latest, Toast.LENGTH_SHORT).show()
+                else -> io.nekohasekai.sagernet.nobody.NbUi.toast(ctx, R.string.nobody_update_latest)
             }
         }
     }
@@ -230,7 +232,7 @@ class HomeFragment : Fragment() {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(requireContext(), url, Toast.LENGTH_LONG).show()
+            io.nekohasekai.sagernet.nobody.NbUi.toastLong(requireContext(), url)
         }
     }
 

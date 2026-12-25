@@ -53,14 +53,14 @@ class AntiLostActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            Toast.makeText(this, url, Toast.LENGTH_LONG).show()
+            io.nekohasekai.sagernet.nobody.NbUi.toastLong(this, url)
         }
     }
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("subscription", text))
-        Toast.makeText(this, "已复制订阅链接", Toast.LENGTH_SHORT).show()
+        io.nekohasekai.sagernet.nobody.NbUi.toast(this, "已复制订阅链接")
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

@@ -54,6 +54,16 @@ object NbUi {
         if (isMainThread()) block.run() else main.post(block)
     }
 
+    fun toast(context: Context?, resId: Int) {
+        if (context == null) return
+        toast(context, context.getString(resId))
+    }
+
+    fun toastLong(context: Context?, resId: Int) {
+        if (context == null) return
+        toastLong(context, context.getString(resId))
+    }
+
     fun show(activity: Activity?, builder: MaterialAlertDialogBuilder): Dialog? {
         if (!alive(activity)) return null
         return try {
