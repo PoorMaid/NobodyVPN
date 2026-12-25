@@ -751,7 +751,7 @@ class ServerListActivity : ThemedActivity() {
             compareBy({ io.nekohasekai.sagernet.nobody.core.NbRegion.order(it) }, { it })
         )
         val labels = ArrayList<String>()
-        labels.add(getString(R.string.nobody_filter_all))
+        labels.add(getString(R.string.nobody_region_all))
         for (code in codes) {
             labels.add(io.nekohasekai.sagernet.nobody.core.NbRegion.label(code) + "  (" + (counts[code] ?: 0) + ")")
         }

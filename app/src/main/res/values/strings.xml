@@ -883,8 +883,8 @@
     <string name="nobody_sources_auto_off">已自动停用（连续失败）</string>
     <string name="nobody_sources_auto_off_hint">自动停用 · 点击恢复</string>
     <string name="nobody_region_filter">地区筛选</string>
+    <string name="nobody_region_all">全部地区</string>
     <string name="nobody_region_empty">列表还没有节点，先同步订阅</string>
-    <string name="nobody_filter_all">全部地区</string>
     <string name="nobody_boot_connect">开机自动连接</string>
     <string name="nobody_boot_connect_on">开机后将自动连接上次的节点</string>
     <string name="nobody_boot_connect_off">已关闭开机自动连接</string>
