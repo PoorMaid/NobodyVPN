@@ -891,6 +891,17 @@
     <string name="nobody_sort_stable">最稳优先（按成功率）</string>
     <string name="nobody_prefer_region_line">优先 %1$s</string>
     <string name="nobody_check_egress">连接校验</string>
+    <string name="nobody_menu_filter">筛选</string>
+    <string name="nobody_source_filter">按来源筛选</string>
+    <string name="nobody_filter_clear">清除全部筛选</string>
+    <string name="nobody_filter_source_all">全部来源</string>
+    <string name="nobody_filter_source_manual">手动导入</string>
+    <string name="nobody_filter_source_gone">来源已不存在</string>
+    <string name="nobody_filter_cleared">已清除筛选</string>
+    <string name="nobody_node_source">来源：%1$s</string>
+    <string name="nobody_source_pool_count">当前池内 %1$d 条</string>
+    <string name="nobody_source_delete_with_nodes">同时删除该来源导入的节点（%1$d 条）</string>
+    <string name="nobody_source_delete_nodes_done">已删除 %1$d 条节点</string>
     <string name="nobody_import_receipt">导入完成：%1$s</string>
     <string name="nobody_import_source_receipt">已添加订阅「%1$s」，%2$s</string>
     <string name="nobody_import_none_new">没有新节点：%1$s</string>

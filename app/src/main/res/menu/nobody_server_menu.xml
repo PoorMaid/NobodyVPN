@@ -31,12 +31,22 @@
     <item
         android:id="@+id/menu_multi_select"
         android:title="@string/nobody_multi_select" />
-    <item
-        android:id="@+id/menu_proto_filter"
-        android:title="@string/nobody_proto_filter" />
-    <item
-        android:id="@+id/menu_region_filter"
-        android:title="@string/nobody_region_filter" />
+    <item android:title="@string/nobody_menu_filter">
+        <menu>
+            <item
+                android:id="@+id/menu_proto_filter"
+                android:title="@string/nobody_proto_filter" />
+            <item
+                android:id="@+id/menu_region_filter"
+                android:title="@string/nobody_region_filter" />
+            <item
+                android:id="@+id/menu_source_filter"
+                android:title="@string/nobody_source_filter" />
+            <item
+                android:id="@+id/menu_filter_clear"
+                android:title="@string/nobody_filter_clear" />
+        </menu>
+    </item>
     <item
         android:id="@+id/menu_clean_dead"
         android:title="@string/nobody_clean_dead" />

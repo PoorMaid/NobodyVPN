@@ -134,7 +134,7 @@ object NobodySubscriptions {
             }
             if (result?.text != null) {
                 val beans = NbParser.parse(result.text)
-                if (beans.isNotEmpty()) merged += NbPool.merge(beans)
+                if (beans.isNotEmpty()) merged += NbPool.mergeStat(beans, source.id).added
             }
             if (result?.error != null) Logs.d("source ${source.id}: ${result.error}")
             if (result?.text == null && NbSources.autoOffIfNeeded(source.id)) {

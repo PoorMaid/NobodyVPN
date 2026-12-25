@@ -88,7 +88,7 @@ object NbPool {
 
     suspend fun merge(beans: List<AbstractBean>): Int = mergeStat(beans).added
 
-    suspend fun mergeStat(beans: List<AbstractBean>): MergeStat = withContext(Dispatchers.IO) {
+    suspend fun mergeStat(beans: List<AbstractBean>, sourceId: String? = null): MergeStat = withContext(Dispatchers.IO) {
         if (beans.isEmpty()) return@withContext MergeStat.EMPTY
         val g = group(true) ?: return@withContext MergeStat.EMPTY
         val existing = try {
@@ -109,6 +109,7 @@ object NbPool {
             1L
         }
         val toInsert = ArrayList<ProxyEntity>()
+        val insertedKeys = ArrayList<String>(toInsert.size)
         var capacity = NbConfig.MAX_POOL - existing.size
         var duplicate = 0
         var blocked = 0
@@ -137,6 +138,7 @@ object NbPool {
             }
             entity.status = NbStatus.UNKNOWN
             toInsert.add(entity)
+            insertedKeys.add(key)
             order++
             capacity--
         }
@@ -147,6 +149,9 @@ object NbPool {
                 Logs.w(e)
                 return@withContext MergeStat(invalid = invalid, capped = capped)
             }
+        }
+        if (sourceId != null && toInsert.isNotEmpty()) {
+            NbSourceMap.assign(insertedKeys, sourceId)
         }
         MergeStat(toInsert.size, duplicate, blocked, invalid, capped)
     }
@@ -226,6 +231,41 @@ object NbPool {
             }
         }
         NbHealthStore.prune(keepKeys)
+        NbSourceMap.prune(keepKeys)
+    }
+
+    suspend fun deleteBySource(sourceId: String): Int = withContext(Dispatchers.IO) {
+        if (sourceId.isEmpty()) return@withContext 0
+        val keys = NbSourceMap.keysOf(sourceId).toHashSet()
+        if (keys.isEmpty()) return@withContext 0
+        val all = try {
+            nodes()
+        } catch (e: Exception) {
+            return@withContext 0
+        }
+        val targets = all.filter { entity ->
+            val key = try {
+                NbParser.key(entity.requireBean())
+            } catch (t: Throwable) {
+                null
+            }
+            key != null && keys.contains(key)
+        }
+        if (targets.isEmpty()) {
+            NbSourceMap.removeSource(sourceId)
+            return@withContext 0
+        }
+        for (entity in targets) {
+            if (NbFavs.isFavorite(entity)) NbFavs.toggle(entity)
+        }
+        try {
+            SagerDatabase.proxyDao.deleteProxy(targets)
+        } catch (e: Exception) {
+            Logs.w(e)
+            return@withContext 0
+        }
+        NbSourceMap.removeSource(sourceId)
+        targets.size
     }
 
     suspend fun delete(entity: ProxyEntity): Boolean = withContext(Dispatchers.IO) {

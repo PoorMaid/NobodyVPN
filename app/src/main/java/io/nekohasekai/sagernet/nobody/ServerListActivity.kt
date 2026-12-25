@@ -173,6 +173,21 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_source_filter -> {
+                    chooseSourceFilter()
+                    true
+                }
+                R.id.menu_filter_clear -> {
+                    NbPrefs.regionFilter = ""
+                    NbPrefs.sourceFilter = ""
+                    protoFilter = -1
+                    query = ""
+                    binding.search.setText("")
+                    updateHint()
+                    refreshList()
+                    toast(getString(R.string.nobody_filter_cleared))
+                    true
+                }
                 R.id.menu_region_filter -> {
                     chooseRegion()
                     true
@@ -813,6 +828,9 @@ class ServerListActivity : ThemedActivity() {
         if (NbPrefs.preferRegion.isNotBlank()) {
             parts.add("优先 " + io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.preferRegion))
         }
+        if (NbPrefs.sourceFilter.isNotBlank()) {
+            parts.add(sourceLabel(NbPrefs.sourceFilter))
+        }
         if (protoFilter >= 0) {
             parts.add(io.nekohasekai.sagernet.fmt.TypeMap.reversed[protoFilter] ?: "协议")
         }
@@ -829,6 +847,7 @@ class ServerListActivity : ThemedActivity() {
                 if (NbPrefs.regionFilter.isNotBlank() &&
                     io.nekohasekai.sagernet.nobody.core.NbRegion.codeOf(entity.displayName()) != NbPrefs.regionFilter
                 ) return@filter false
+                if (NbPrefs.sourceFilter.isNotBlank() && sourceOf(entity) != NbPrefs.sourceFilter) return@filter false
                 val matchQuery = query.isEmpty() ||
                     entity.displayName().lowercase().contains(query)
                 if (!matchQuery) return@filter false
@@ -868,6 +887,59 @@ class ServerListActivity : ThemedActivity() {
                 .thenBy { it.status == NobodySubscriptions.STATUS_DEAD }
                 .thenBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
         )
+    }
+
+    private fun sourceKeyOf(entity: ProxyEntity): String? {
+        return try {
+            NbParser.key(entity.requireBean())
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    private fun sourceOf(entity: ProxyEntity): String {
+        val key = sourceKeyOf(entity) ?: return ""
+        return io.nekohasekai.sagernet.nobody.core.NbSourceMap.sourceOf(key) ?: ""
+    }
+
+    private fun sourceLabel(id: String): String {
+        if (id.isEmpty()) return getString(R.string.nobody_filter_source_gone)
+        if (id == io.nekohasekai.sagernet.nobody.core.NbSourceMap.MANUAL) {
+            return getString(R.string.nobody_filter_source_manual)
+        }
+        val source = io.nekohasekai.sagernet.nobody.core.NbSources.all().firstOrNull { it.id == id }
+        return source?.name ?: getString(R.string.nobody_filter_source_gone)
+    }
+
+    private fun chooseSourceFilter() {
+        val source = lastAll
+        if (source.isEmpty()) {
+            toast(getString(R.string.nobody_region_empty))
+            return
+        }
+        val counts = HashMap<String, Int>()
+        for (entity in source) {
+            val id = sourceOf(entity)
+            if (id.isEmpty()) continue
+            counts[id] = (counts[id] ?: 0) + 1
+        }
+        val ids = counts.keys.sortedByDescending { counts[it] }
+        val labels = ArrayList<String>()
+        labels.add(getString(R.string.nobody_filter_source_all))
+        for (id in ids) {
+            labels.add(sourceLabel(id) + "  (" + (counts[id] ?: 0) + ")")
+        }
+        val currentIndex = if (NbPrefs.sourceFilter.isBlank()) 0 else ids.indexOf(NbPrefs.sourceFilter) + 1
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_source_filter)
+            .setSingleChoiceItems(labels.toTypedArray(), currentIndex.coerceAtLeast(0)) { dialog, which ->
+                dialog.dismiss()
+                NbPrefs.sourceFilter = if (which == 0) "" else ids[which - 1]
+                updateHint()
+                refreshList()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showNodeMenu(entity: ProxyEntity) {
@@ -917,7 +989,10 @@ class ServerListActivity : ThemedActivity() {
             if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
             entity.tx.toBytesString(),
             entity.rx.toBytesString(),
-        ) + "\n" + healthLine(entity)
+        ) + "\n" + healthLine(entity) + "\n" + getString(
+            R.string.nobody_node_source,
+            sourceLabel(sourceOf(entity)),
+        )
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(entity.displayName())
             .setMessage(body)

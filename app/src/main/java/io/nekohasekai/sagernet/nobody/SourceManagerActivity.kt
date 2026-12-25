@@ -95,11 +95,13 @@ class SourceManagerActivity : ThemedActivity() {
             row.sourceName.text = source.name
             row.sourceUrl.text = source.url
             val autoOff = NbSources.isAutoOff(source.id)
-            row.sourceState.text = if (autoOff) {
+            val poolCount = io.nekohasekai.sagernet.nobody.core.NbSourceMap.countOf(source.id)
+            val stateText = if (autoOff) {
                 getString(R.string.nobody_sources_auto_off) + " · " + describe(NbSources.stateOf(source.id))
             } else {
                 describe(NbSources.stateOf(source.id))
             }
+            row.sourceState.text = stateText + " · " + getString(R.string.nobody_source_pool_count, poolCount)
             row.sourceSwitch.isChecked = NbSources.isEnabled(source.id)
             row.sourceSwitch.setOnCheckedChangeListener { _, checked ->
                 NbSources.setEnabled(source.id, checked)
@@ -215,12 +217,15 @@ class SourceManagerActivity : ThemedActivity() {
                             asSource = source.name
                             val result = NbFetcher.fetch(source, true)
                             if (result.text != null) {
-                                stat = NbPool.mergeStat(NbParser.parse(result.text))
+                                stat = NbPool.mergeStat(NbParser.parse(result.text), source.id)
                                 merged = stat.added
                             }
                         }
                     } else {
-                        stat = NbPool.mergeStat(NbParser.parse(text))
+                        stat = NbPool.mergeStat(
+                            NbParser.parse(text),
+                            io.nekohasekai.sagernet.nobody.core.NbSourceMap.MANUAL,
+                        )
                         merged = stat.added
                     }
                     NbPool.prune()
@@ -245,14 +250,48 @@ class SourceManagerActivity : ThemedActivity() {
     }
 
     private fun confirmDelete(source: NbSource) {
+        val owned = io.nekohasekai.sagernet.nobody.core.NbSourceMap.countOf(source.id)
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (resources.displayMetrics.density * 20).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        container.addView(android.widget.TextView(this).apply {
+            text = getString(R.string.nobody_sources_delete_confirm)
+            textSize = 15f
+        })
+        val withNodes = android.widget.CheckBox(this).apply {
+            text = getString(R.string.nobody_source_delete_with_nodes, owned)
+            isChecked = false
+            isEnabled = owned > 0
+            setPadding(0, (resources.displayMetrics.density * 8).toInt(), 0, 0)
+        }
+        container.addView(withNodes)
         MaterialAlertDialogBuilder(this)
             .setTitle(source.name)
-            .setMessage(R.string.nobody_sources_delete_confirm)
+            .setView(container)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.nobody_sources_delete) { _, _ ->
-                NbSources.removeCustom(source.id)
-                NbFetcher.clearCache(source.id)
-                render()
+                lifecycleScope.launch {
+                    binding.toolbar.subtitle = getString(R.string.nobody_syncing)
+                    val removed = if (withNodes.isChecked) {
+                        withContext(Dispatchers.IO) { NbPool.deleteBySource(source.id) }
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            io.nekohasekai.sagernet.nobody.core.NbSourceMap.removeSource(source.id)
+                        }
+                        0
+                    }
+                    NbSources.removeCustom(source.id)
+                    NbFetcher.clearCache(source.id)
+                    binding.toolbar.subtitle = null
+                    if (removed > 0) {
+                        toast(getString(R.string.nobody_source_delete_nodes_done, removed))
+                        NobodySubscriptions.notifyListChanged()
+                        NobodySubscriptions.publishStats()
+                    }
+                    render()
+                }
             }
             .show()
     }
@@ -271,7 +310,7 @@ class SourceManagerActivity : ThemedActivity() {
                     val result = NbFetcher.fetch(source, true)
                     if (result.text != null) {
                         val beans = NbParser.parse(result.text)
-                        stat = NbPool.mergeStat(beans)
+                        stat = NbPool.mergeStat(beans, source.id)
                         NbPool.prune()
                         NobodySubscriptions.notifyListChanged()
                     }
@@ -299,7 +338,7 @@ class SourceManagerActivity : ThemedActivity() {
                     try {
                         val result = NbFetcher.fetch(source, true)
                         if (result.text != null) {
-                            merged += NbPool.merge(NbParser.parse(result.text))
+                            merged += NbPool.mergeStat(NbParser.parse(result.text), source.id).added
                         }
                     } catch (e: Throwable) {
                         toast(e.readableMessage)
