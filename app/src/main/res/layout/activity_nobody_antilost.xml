@@ -81,9 +81,9 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_nekobox_dl"
-                    style="@style/Widget.Nobody.OutlinedButton"
+                    style="@style/Widget.Nobody.RowButtonOutlined"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:minHeight="48dp"
@@ -91,9 +91,9 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_v2rayng"
-                    style="@style/Widget.Nobody.OutlinedButton"
+                    style="@style/Widget.Nobody.RowButtonOutlined"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:minHeight="48dp"
@@ -108,9 +108,9 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_clash_meta"
-                    style="@style/Widget.Nobody.OutlinedButton"
+                    style="@style/Widget.Nobody.RowButtonOutlined"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:minHeight="48dp"
@@ -118,9 +118,9 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_singbox"
-                    style="@style/Widget.Nobody.OutlinedButton"
+                    style="@style/Widget.Nobody.RowButtonOutlined"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:minHeight="48dp"
@@ -159,9 +159,9 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_fmt1"
-                    style="@style/Widget.Nobody.OutlinedButton"
+                    style="@style/Widget.Nobody.RowButtonOutlined"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:minHeight="48dp"
@@ -169,9 +169,9 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_fmt2"
-                    style="@style/Widget.Nobody.OutlinedButton"
+                    style="@style/Widget.Nobody.RowButtonOutlined"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:minHeight="48dp"

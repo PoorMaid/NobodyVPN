@@ -818,9 +818,10 @@
     <string name="nobody_home_ago_day">%1$d 天前</string>
     <string name="nobody_home_primary_connect">一键连接</string>
     <string name="nobody_home_primary_disconnect">断开连接</string>
-    <string name="nobody_home_primary_waiting">连接中…</string>
+    <string name="nobody_home_primary_waiting">连接中</string>
     <string name="nobody_home_quick_node">换节点</string>
-    <string name="nobody_home_quick_refresh">刷新订阅</string>
+    <string name="nobody_connect_session">本次 ↑%1$s ↓%2$s · %3$s</string>
+    <string name="nobody_home_quick_refresh">刷新</string>
     <string name="nobody_home_connect_done">已连接：%1$s</string>
     <string name="nobody_home_connect_none">没有可用节点，正在打开节点页</string>
     <string name="nobody_home_disconnected">已断开连接</string>

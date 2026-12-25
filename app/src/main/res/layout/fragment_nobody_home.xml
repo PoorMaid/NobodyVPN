@@ -107,26 +107,26 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_primary"
-                style="@style/Widget.Nobody.Button"
+                style="@style/Widget.Nobody.RowButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="4"
+                android:layout_height="46dp"
+                android:layout_weight="5"
                 android:text="@string/nobody_home_primary_connect" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_next"
-                style="@style/Widget.Nobody.OutlinedButton"
+                style="@style/Widget.Nobody.RowButtonOutlined"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="46dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="3"
                 android:text="@string/nobody_home_quick_node" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_refresh"
-                style="@style/Widget.Nobody.OutlinedButton"
+                style="@style/Widget.Nobody.RowButtonOutlined"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="46dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="3"
                 android:text="@string/nobody_home_quick_refresh" />

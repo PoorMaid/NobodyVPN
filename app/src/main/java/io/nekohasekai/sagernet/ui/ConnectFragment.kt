@@ -489,20 +489,21 @@ class ConnectFragment : Fragment() {
     fun onSpeedUpdate(tx: Long, rx: Long) {
         lastTx = tx
         lastRx = rx
-        io.nekohasekai.sagernet.nobody.core.NbUsage.sample(
-            tx,
-            rx,
-            NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED,
-        )
         if (_binding == null) return
-        if (connectedAt > 0L) {
-            binding.speedText.text = getString(
-                R.string.nobody_connected_for,
-                formatDuration(System.currentTimeMillis() - connectedAt),
-            ) + " · " + formatSpeed(tx) + " / " + formatSpeed(rx)
-        } else {
-            binding.speedText.text = formatSpeed(tx) + " / " + formatSpeed(rx)
+        val session = io.nekohasekai.sagernet.nobody.core.NbSession.snapshot()
+        val parts = ArrayList<String>(2)
+        parts.add(formatSpeed(tx) + " ↑ / " + formatSpeed(rx) + " ↓")
+        if (session.connects > 0) {
+            parts.add(
+                getString(
+                    R.string.nobody_connect_session,
+                    io.nekohasekai.sagernet.nobody.core.NbUsage.format(session.up),
+                    io.nekohasekai.sagernet.nobody.core.NbUsage.format(session.down),
+                    io.nekohasekai.sagernet.nobody.core.NbUsage.formatDuration(session.seconds),
+                ),
+            )
         }
+        binding.speedText.text = parts.joinToString(" · ")
     }
 
     private fun formatDuration(ms: Long): String {
