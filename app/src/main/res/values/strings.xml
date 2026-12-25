@@ -697,7 +697,7 @@
     <string name="nobody_antilost_sub_title">以订阅方式代理</string>
     <string name="nobody_antilost_nekobox">NekoBox（推荐）</string>
     <string name="nobody_antilost_v2rayng">v2rayNG</string>
-    <string name="nobody_antilost_clash_meta">Clash Meta for Android</string>
+    <string name="nobody_antilost_clash_meta">Clash Meta</string>
     <string name="nobody_antilost_singbox">sing-box</string>
     <string name="nobody_antilost_endgfw_title">end-gfw 订阅</string>
     <string name="nobody_antilost_endgfw_visit">前往官网</string>
@@ -882,6 +882,12 @@
     <string name="nobody_usage_reset_done">今日流量已清零</string>
     <string name="nobody_sync_interval">订阅自动更新间隔</string>
     <string name="nobody_sync_interval_hours">每 %1$d 小时</string>
+    <string name="nobody_sync_via_proxy_on">失败自动切节点重试：已开启（长按可关闭）</string>
+    <string name="nobody_sync_via_proxy_off">失败自动切节点重试：已关闭（长按可开启）</string>
+    <string name="nobody_sync_via_proxy_short_on">失败自动重试</string>
+    <string name="nobody_sync_via_proxy_short_off">仅直连同步</string>
+    <string name="nobody_sync_proxy_fixed">其中 %1$d 个源经节点代理后同步成功</string>
+    <string name="nobody_sync_failed_short">同步失败</string>
     <string name="nobody_sync_interval_line">自动更新间隔：每 %1$d 小时（点击修改）</string>
     <string name="nobody_checkup">一键体检</string>
     <string name="nobody_checkup_all_ok">体检通过，环境正常</string>

@@ -82,7 +82,9 @@ class ConnectFragment : Fragment() {
             NobodyTheme.showPicker(requireActivity())
         }
         binding.rowServerList.setOnClickListener {
-            startActivity(Intent(requireContext(), ServerListActivity::class.java))
+            val main = activity as? MainActivity
+            if (main != null) main.openServers()
+            else startActivity(Intent(requireContext(), ServerListActivity::class.java))
         }
         binding.btnAppProxy.setOnClickListener {
             startActivity(Intent(requireContext(), AppProxyActivity::class.java))

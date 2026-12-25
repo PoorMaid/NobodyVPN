@@ -84,6 +84,10 @@ class HomeFragment : Fragment() {
             NobodySubscriptions.fullRefresh(true)
             NbUi.toast(requireContext(), R.string.nobody_home_refresh_started)
         }
+        b.btnRefresh.setOnLongClickListener {
+            startActivity(Intent(requireContext(), io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
+            true
+        }
 
         b.rowWebsite.setOnClickListener { openExternal("https://nobady.bbroot.com") }
         b.rowGithub.setOnClickListener { openExternal("https://github.com/PoorMaid/NobodyVPN") }

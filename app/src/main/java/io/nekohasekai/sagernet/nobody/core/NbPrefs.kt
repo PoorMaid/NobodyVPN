@@ -29,6 +29,7 @@ object NbPrefs {
     private const val KEY_EGRESS_TIMEOUT = "egress_timeout"
     private const val KEY_MAX_PING = "max_ping_filter"
     private const val KEY_LOCKED_ID = "locked_proxy_id"
+    private const val KEY_SYNC_VIA_PROXY = "sync_via_proxy"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -55,6 +56,10 @@ object NbPrefs {
     var listFilter: Int
         get() = prefs.getInt(KEY_FILTER, FILTER_ALL)
         set(value) = prefs.edit().putInt(KEY_FILTER, value).apply()
+
+    var syncViaProxy: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_VIA_PROXY, true)
+        set(value) = prefs.edit().putBoolean(KEY_SYNC_VIA_PROXY, value).apply()
 
     var maxPingFilter: Int
         get() = prefs.getInt(KEY_MAX_PING, 0)
