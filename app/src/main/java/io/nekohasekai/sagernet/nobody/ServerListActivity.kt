@@ -171,6 +171,10 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_region_filter -> {
+                    chooseRegion()
+                    true
+                }
                 R.id.menu_backup -> {
                     showBackupDialog()
                     true
@@ -732,6 +736,49 @@ class ServerListActivity : ThemedActivity() {
         }
     }
 
+    private fun chooseRegion() {
+        val source = lastAll
+        if (source.isEmpty()) {
+            toast(getString(R.string.nobody_region_empty))
+            return
+        }
+        val counts = HashMap<String, Int>()
+        for (entity in source) {
+            val code = io.nekohasekai.sagernet.nobody.core.NbRegion.codeOf(entity.displayName())
+            counts[code] = (counts[code] ?: 0) + 1
+        }
+        val codes = counts.keys.sortedWith(
+            compareBy({ io.nekohasekai.sagernet.nobody.core.NbRegion.order(it) }, { it })
+        )
+        val labels = ArrayList<String>()
+        labels.add(getString(R.string.nobody_filter_all))
+        for (code in codes) {
+            labels.add(io.nekohasekai.sagernet.nobody.core.NbRegion.label(code) + "  (" + (counts[code] ?: 0) + ")")
+        }
+        val currentIndex = if (NbPrefs.regionFilter.isBlank()) 0 else codes.indexOf(NbPrefs.regionFilter) + 1
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_region_filter)
+            .setSingleChoiceItems(labels.toTypedArray(), currentIndex.coerceAtLeast(0)) { dialog, which ->
+                dialog.dismiss()
+                NbPrefs.regionFilter = if (which == 0) "" else codes[which - 1]
+                updateHint()
+                refreshList()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun updateHint() {
+        val parts = ArrayList<String>()
+        if (NbPrefs.regionFilter.isNotBlank()) {
+            parts.add(io.nekohasekai.sagernet.nobody.core.NbRegion.label(NbPrefs.regionFilter))
+        }
+        if (protoFilter >= 0) {
+            parts.add(io.nekohasekai.sagernet.fmt.TypeMap.reversed[protoFilter] ?: "协议")
+        }
+        binding.toolbar.subtitle = if (parts.isEmpty()) "" else parts.joinToString(" · ")
+    }
+
     private fun refreshList() {
         refreshJob?.cancel()
         refreshJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -739,6 +786,9 @@ class ServerListActivity : ThemedActivity() {
             lastAll = all
             val list = all.filter { entity ->
                 if (protoFilter >= 0 && entity.type != protoFilter) return@filter false
+                if (NbPrefs.regionFilter.isNotBlank() &&
+                    io.nekohasekai.sagernet.nobody.core.NbRegion.codeOf(entity.displayName()) != NbPrefs.regionFilter
+                ) return@filter false
                 val matchQuery = query.isEmpty() ||
                     entity.displayName().lowercase().contains(query)
                 if (!matchQuery) return@filter false

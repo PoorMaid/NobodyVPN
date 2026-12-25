@@ -32,6 +32,9 @@
         android:id="@+id/menu_proto_filter"
         android:title="@string/nobody_proto_filter" />
     <item
+        android:id="@+id/menu_region_filter"
+        android:title="@string/nobody_region_filter" />
+    <item
         android:id="@+id/menu_clean_dead"
         android:title="@string/nobody_clean_dead" />
     <item

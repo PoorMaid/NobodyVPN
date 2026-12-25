@@ -19,6 +19,8 @@ object NbPrefs {
     private const val KEY_PROBE_TIMEOUT = "probe_timeout_ms"
     private const val KEY_PROBE_CONCURRENCY = "probe_concurrency"
     private const val KEY_PROBE_URL = "probe_url"
+    private const val KEY_REGION = "region_filter"
+    private const val KEY_BOOT_CONNECT = "boot_connect"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -60,6 +62,14 @@ object NbPrefs {
     var routeMode: Int
         get() = prefs.getInt(KEY_ROUTE_MODE, 0)
         set(value) = prefs.edit().putInt(KEY_ROUTE_MODE, value.coerceIn(0, 2)).apply()
+
+    var regionFilter: String
+        get() = prefs.getString(KEY_REGION, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_REGION, value).apply()
+
+    var bootConnect: Boolean
+        get() = prefs.getBoolean(KEY_BOOT_CONNECT, false)
+        set(value) = prefs.edit().putBoolean(KEY_BOOT_CONNECT, value).apply()
 
     var probeTimeoutMs: Int
         get() = prefs.getInt(KEY_PROBE_TIMEOUT, 5000)

@@ -178,8 +178,14 @@ class ConnectFragment : Fragment() {
             getString(R.string.nobody_auto_heal),
             getString(R.string.nobody_auto_improve),
             getString(R.string.nobody_auto_connect),
+            getString(R.string.nobody_boot_connect),
         )
-        val checked = booleanArrayOf(NbPrefs.autoHeal, NbPrefs.autoImprove, NbPrefs.autoConnect)
+        val checked = booleanArrayOf(
+            NbPrefs.autoHeal,
+            NbPrefs.autoImprove,
+            NbPrefs.autoConnect,
+            NbPrefs.bootConnect,
+        )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.nobody_quick_settings)
             .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
@@ -194,10 +200,26 @@ class ConnectFragment : Fragment() {
                     else NobodySubscriptions.stopAutoImprove()
                 }
                 NbPrefs.autoConnect = checked[2]
+                applyBootConnect(checked[3])
                 updateModeText()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun applyBootConnect(enable: Boolean) {
+        NbPrefs.bootConnect = enable
+        runCatching {
+            io.nekohasekai.sagernet.BootReceiver.enabled = enable
+            DataStore.configurationStore.putBoolean(io.nekohasekai.sagernet.Key.PERSIST_ACROSS_REBOOT, enable)
+        }
+        if (_binding != null) {
+            android.widget.Toast.makeText(
+                requireContext(),
+                getString(if (enable) R.string.nobody_boot_connect_on else R.string.nobody_boot_connect_off),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     private fun connectBest(silent: Boolean = false) {
