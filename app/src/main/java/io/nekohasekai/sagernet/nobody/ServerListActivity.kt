@@ -80,6 +80,7 @@ class ServerListActivity : ThemedActivity() {
     private lateinit var adapter: ServerListAdapter
     private var testJob: Job? = null
     private var testAnim: ObjectAnimator? = null
+    private var lastFiltered: List<ProxyEntity> = emptyList()
     private var filter: Int = NbPrefs.FILTER_ALL
     private var query: String = ""
     private var refreshJob: Job? = null
@@ -167,6 +168,20 @@ class ServerListActivity : ThemedActivity() {
                 }
                 R.id.menu_multi_select -> {
                     enterSelection()
+                    true
+                }
+                R.id.menu_select_all -> {
+                    selectAllFiltered()
+                    true
+                }
+                R.id.menu_select_invert -> {
+                    invertSelection()
+                    true
+                }
+                R.id.menu_select_clear -> {
+                    checkedItems.clear()
+                    binding.toolbar.title = getString(R.string.nobody_selected_count, 0)
+                    adapter.updateChecked(emptySet())
                     true
                 }
                 R.id.menu_proto_filter -> {
@@ -330,6 +345,39 @@ class ServerListActivity : ThemedActivity() {
         binding.toolbar.title = getString(R.string.nobody_selected_count, 0)
         binding.batchBar.visibility = android.view.View.VISIBLE
         adapter.setSelectionMode(true, emptySet())
+        syncSelectionMenu()
+    }
+
+    private fun syncSelectionMenu() {
+        val menu = binding.toolbar.menu
+        menu.findItem(R.id.menu_select_all)?.isVisible = selectionMode
+        menu.findItem(R.id.menu_select_invert)?.isVisible = selectionMode
+        menu.findItem(R.id.menu_select_clear)?.isVisible = selectionMode
+        menu.findItem(R.id.menu_multi_select)?.isVisible = !selectionMode
+    }
+
+    private fun selectAllFiltered() {
+        if (lastFiltered.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        checkedItems.clear()
+        for (entity in lastFiltered) checkedItems[entity.id] = entity
+        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
+        adapter.updateChecked(checkedItems.keys.toSet())
+        toast(getString(R.string.nobody_select_all_done, checkedItems.size))
+    }
+
+    private fun invertSelection() {
+        if (lastFiltered.isEmpty()) return
+        val next = HashMap<Long, ProxyEntity>()
+        for (entity in lastFiltered) {
+            if (!checkedItems.containsKey(entity.id)) next[entity.id] = entity
+        }
+        checkedItems.clear()
+        checkedItems.putAll(next)
+        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
+        adapter.updateChecked(checkedItems.keys.toSet())
     }
 
     private fun exitSelection() {
@@ -338,6 +386,7 @@ class ServerListActivity : ThemedActivity() {
         binding.toolbar.title = getString(R.string.nobody_server_list)
         binding.batchBar.visibility = android.view.View.GONE
         adapter.setSelectionMode(false, emptySet())
+        syncSelectionMenu()
     }
 
     private fun toggleChecked(entity: ProxyEntity) {
@@ -900,6 +949,7 @@ class ServerListActivity : ThemedActivity() {
             val selected = DataStore.selectedProxy
             val stats = NobodySubscriptions.stats()
             val sorted = sortList(list)
+            lastFiltered = sorted
             withContext(Dispatchers.Main) {
                 if (!isActive) return@withContext
                 adapter.submit(sorted, selected)

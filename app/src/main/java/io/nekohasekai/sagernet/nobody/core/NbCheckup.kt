@@ -123,6 +123,17 @@ object NbCheckup {
             if (NbEgress.last == null) NbEgress.line() else NbEgress.line() + " · " + NbEgress.summary(),
         )
 
+        val egressBad = NbHealthStore.egressBadCount()
+        items += Item(
+            context.getString(R.string.nobody_check_egress_bad),
+            if (egressBad > 0) Level.WARN else Level.OK,
+            if (egressBad > 0) {
+                context.getString(R.string.nobody_check_egress_bad_detail, egressBad)
+            } else {
+                context.getString(R.string.nobody_check_ok)
+            },
+        )
+
         items += if (NbGuard.isArmed()) {
             Item(
                 context.getString(R.string.nobody_check_guard),
