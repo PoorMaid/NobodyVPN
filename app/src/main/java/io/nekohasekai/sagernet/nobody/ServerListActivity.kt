@@ -173,6 +173,10 @@ class ServerListActivity : ThemedActivity() {
                     chooseProtocol()
                     true
                 }
+                R.id.menu_tag_filter -> {
+                    chooseTagFilter()
+                    true
+                }
                 R.id.menu_source_filter -> {
                     chooseSourceFilter()
                     true
@@ -180,6 +184,7 @@ class ServerListActivity : ThemedActivity() {
                 R.id.menu_filter_clear -> {
                     NbPrefs.regionFilter = ""
                     NbPrefs.sourceFilter = ""
+                    NbPrefs.tagFilter = ""
                     protoFilter = -1
                     query = ""
                     binding.searchBox.setText("")
@@ -257,6 +262,7 @@ class ServerListActivity : ThemedActivity() {
 
         binding.batchFav.setOnClickListener { batchFavorite() }
         binding.batchTest.setOnClickListener { batchTest() }
+        binding.batchTag.setOnClickListener { batchTag() }
         binding.batchDelete.setOnClickListener { batchDelete() }
 
         onBackPressedDispatcher.addCallback(this) {
@@ -831,6 +837,9 @@ class ServerListActivity : ThemedActivity() {
         if (NbPrefs.sourceFilter.isNotBlank()) {
             parts.add(sourceLabel(NbPrefs.sourceFilter))
         }
+        if (NbPrefs.tagFilter.isNotBlank()) {
+            parts.add("#" + NbPrefs.tagFilter)
+        }
         if (protoFilter >= 0) {
             parts.add(io.nekohasekai.sagernet.fmt.TypeMap.reversed[protoFilter] ?: "协议")
         }
@@ -848,6 +857,12 @@ class ServerListActivity : ThemedActivity() {
                     io.nekohasekai.sagernet.nobody.core.NbRegion.codeOf(entity.displayName()) != NbPrefs.regionFilter
                 ) return@filter false
                 if (NbPrefs.sourceFilter.isNotBlank() && sourceOf(entity) != NbPrefs.sourceFilter) return@filter false
+                if (NbPrefs.tagFilter.isNotBlank()) {
+                    val key = sourceKeyOf(entity) ?: return@filter false
+                    if (!io.nekohasekai.sagernet.nobody.core.NbTags.tagsOf(key).contains(NbPrefs.tagFilter)) {
+                        return@filter false
+                    }
+                }
                 val matchQuery = query.isEmpty() ||
                     entity.displayName().lowercase().contains(query)
                 if (!matchQuery) return@filter false
@@ -948,6 +963,7 @@ class ServerListActivity : ThemedActivity() {
             getString(R.string.nobody_node_detail),
             getString(R.string.nobody_node_connect),
             getString(R.string.nobody_node_verify),
+            getString(R.string.nobody_tag_pick),
             getString(if (fav) R.string.nobody_fav_removed else R.string.nobody_node_fav),
             getString(R.string.nobody_node_copy),
             getString(R.string.nobody_node_delete),
@@ -959,8 +975,9 @@ class ServerListActivity : ThemedActivity() {
                     0 -> showNodeDetail(entity)
                     1 -> onServerClicked(entity)
                     2 -> connectAndVerify(entity)
-                    3 -> toggleFavorite(entity)
-                    4 -> {
+                    3 -> showTagPicker(entity)
+                    4 -> toggleFavorite(entity)
+                    5 -> {
                         copyText(entity.displayAddress())
                         toast(getString(R.string.nobody_node_copied))
                     }
@@ -989,7 +1006,7 @@ class ServerListActivity : ThemedActivity() {
             if (entity.ping > 0) entity.ping.toString() + "ms" else "--",
             entity.tx.toBytesString(),
             entity.rx.toBytesString(),
-        ) + "\n" + healthLine(entity) + "\n" + getString(
+        ) + "\n" + healthLine(entity) + "\n" + tagLine(entity) + "\n" + getString(
             R.string.nobody_node_source,
             sourceLabel(sourceOf(entity)),
         )
@@ -1001,6 +1018,196 @@ class ServerListActivity : ThemedActivity() {
                 toast(getString(R.string.nobody_node_copied))
             }
             .setPositiveButton(R.string.nobody_node_connect) { _, _ -> onServerClicked(entity) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun keyOf(entity: ProxyEntity): String? {
+        return try {
+            NbParser.key(entity.requireBean())
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    private fun tagLine(entity: ProxyEntity): String {
+        val key = keyOf(entity) ?: return getString(R.string.nobody_tag_empty_line)
+        val tags = io.nekohasekai.sagernet.nobody.core.NbTags.tagsOf(key)
+        if (tags.isEmpty()) return getString(R.string.nobody_tag_empty_line)
+        return getString(
+            R.string.nobody_tag_line,
+            io.nekohasekai.sagernet.nobody.core.NbTags.label(tags),
+        )
+    }
+
+    private fun showTagPicker(entity: ProxyEntity) {
+        val key = keyOf(entity)
+        if (key == null) {
+            toast(getString(R.string.nobody_tag_none))
+            return
+        }
+        val core = io.nekohasekai.sagernet.nobody.core.NbTags
+        val all = core.all()
+        val current = core.tagsOf(key).toSet()
+        if (all.isEmpty()) {
+            inputNewTag { tag ->
+                if (tag == null) return@inputNewTag
+                if (core.add(key, tag)) {
+                    afterTagChanged()
+                    toast(getString(R.string.nobody_tag_added, tag))
+                } else {
+                    toast(getString(R.string.nobody_tag_too_many))
+                }
+            }
+            return
+        }
+        val labels = all.map { tag -> if (current.contains(tag)) "✓ " + tag else tag }.toTypedArray()
+        val checked = BooleanArray(all.size) { current.contains(all[it]) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_tag_pick)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                val tag = all[which]
+                if (isChecked) {
+                    if (!core.add(key, tag)) {
+                        toast(getString(R.string.nobody_tag_full, core.MAX_TAGS_PER_NODE))
+                    }
+                } else {
+                    core.remove(key, tag)
+                }
+                afterTagChanged()
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.nobody_tag_new) { _, _ ->
+                inputNewTag { tag ->
+                    if (tag == null) return@inputNewTag
+                    if (core.add(key, tag)) {
+                        afterTagChanged()
+                        toast(getString(R.string.nobody_tag_added, tag))
+                    } else {
+                        toast(getString(R.string.nobody_tag_too_many))
+                    }
+                }
+            }
+            .setNegativeButton(R.string.nobody_tag_manage) { _, _ -> showTagManage() }
+            .show()
+    }
+
+    private fun inputNewTag(onDone: (String?) -> Unit) {
+        val core = io.nekohasekai.sagernet.nobody.core.NbTags
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.nobody_tag_new_hint, core.MAX_TAG_LENGTH)
+            setSingleLine(true)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_tag_new)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ -> onDone(core.sanitize(input.text.toString())) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> onDone(null) }
+            .show()
+    }
+
+    private fun showTagManage() {
+        val core = io.nekohasekai.sagernet.nobody.core.NbTags
+        val all = core.all()
+        if (all.isEmpty()) {
+            toast(getString(R.string.nobody_tag_none))
+            return
+        }
+        val labels = all.map { it + "  (" + core.countOf(it) + ")" }.toTypedArray()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_tag_manage)
+            .setItems(labels) { _, which ->
+                val tag = all[which]
+                val affected = core.countOf(tag)
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle(tag)
+                    .setMessage(getString(R.string.nobody_tag_delete_confirm, tag, affected))
+                    .setPositiveButton(R.string.nobody_tag_manage) { _, _ ->
+                        val touched = core.deleteTag(tag)
+                        if (NbPrefs.tagFilter == tag) NbPrefs.tagFilter = ""
+                        afterTagChanged()
+                        toast(getString(R.string.nobody_tag_deleted, touched))
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun afterTagChanged() {
+        adapter.notifyTagsChanged()
+        updateHint()
+    }
+
+    private fun chooseTagFilter() {
+        val core = io.nekohasekai.sagernet.nobody.core.NbTags
+        val all = core.all()
+        if (all.isEmpty()) {
+            toast(getString(R.string.nobody_tag_none))
+            return
+        }
+        val labels = ArrayList<String>(all.size + 1)
+        labels.add(getString(R.string.nobody_tag_all))
+        labels.addAll(all.map { it + "  (" + core.countOf(it) + ")" })
+        val currentIndex = if (NbPrefs.tagFilter.isBlank()) 0 else all.indexOf(NbPrefs.tagFilter) + 1
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_tag_filter)
+            .setSingleChoiceItems(labels.toTypedArray(), currentIndex.coerceAtLeast(0)) { dialog, which ->
+                dialog.dismiss()
+                NbPrefs.tagFilter = if (which == 0) "" else all[which - 1]
+                updateHint()
+                refreshList()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun batchTag() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        val targets = checkedItems.values.toList()
+        val core = io.nekohasekai.sagernet.nobody.core.NbTags
+        val all = core.all()
+        if (all.isEmpty()) {
+            inputNewTag { tag ->
+                if (tag == null) return@inputNewTag
+                var count = 0
+                for (entity in targets) {
+                    val key = keyOf(entity) ?: continue
+                    if (core.add(key, tag)) count++
+                }
+                afterTagChanged()
+                toast(getString(R.string.nobody_tag_batch_done, count, tag))
+            }
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_batch_tag)
+            .setItems(all.toTypedArray()) { _, which ->
+                val tag = all[which]
+                var count = 0
+                for (entity in targets) {
+                    val key = keyOf(entity) ?: continue
+                    if (core.add(key, tag)) count++
+                }
+                afterTagChanged()
+                toast(getString(R.string.nobody_tag_batch_done, count, tag))
+            }
+            .setNeutralButton(R.string.nobody_tag_new) { _, _ ->
+                inputNewTag { tag ->
+                    if (tag == null) return@inputNewTag
+                    var count = 0
+                    for (entity in targets) {
+                        val key = keyOf(entity) ?: continue
+                        if (core.add(key, tag)) count++
+                    }
+                    afterTagChanged()
+                    toast(getString(R.string.nobody_tag_batch_done, count, tag))
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }

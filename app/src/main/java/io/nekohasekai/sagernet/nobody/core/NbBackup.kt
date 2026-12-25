@@ -49,6 +49,8 @@ object NbBackup {
         prefs.put("egressTimeoutMs", NbPrefs.egressTimeoutMs)
         root.put("prefs", prefs)
 
+        root.put("tags", NbTags.exportJson())
+
         val network = JSONObject()
         network.put("remoteDns", DataStore.remoteDns)
         network.put("directDns", DataStore.directDns)
@@ -130,7 +132,13 @@ object NbBackup {
             if (direct.isNotBlank()) DataStore.directDns = direct
         }
 
-        val summary = "订阅源 " + sources + " 项 · 收藏 " + favs + " 个 · 偏好 " + prefs + " 项"
+        val tagCount = root.optJSONObject("tags")?.let { node ->
+            NbTags.importJson(node)
+            node.length()
+        } ?: 0
+
+        val summary = "订阅源 " + sources + " 项 · 收藏 " + favs + " 个 · 偏好 " + prefs +
+            " 项 · 标签 " + tagCount + " 节点"
         NbEventLog.record("已从备份恢复：" + summary)
         return RestoreResult(true, summary, favs, sources, prefs)
     }

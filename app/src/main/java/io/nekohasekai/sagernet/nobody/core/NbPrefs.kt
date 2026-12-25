@@ -23,6 +23,7 @@ object NbPrefs {
     private const val KEY_BOOT_CONNECT = "boot_connect"
     private const val KEY_PREFER_REGION = "prefer_region"
     private const val KEY_SOURCE_FILTER = "source_filter"
+    private const val KEY_TAG_FILTER = "tag_filter"
     private const val KEY_EGRESS_CHECK = "egress_check"
     private const val KEY_EGRESS_URL = "egress_url"
     private const val KEY_EGRESS_TIMEOUT = "egress_timeout"
@@ -84,6 +85,10 @@ object NbPrefs {
     var egressTimeoutMs: Int
         get() = prefs.getInt(KEY_EGRESS_TIMEOUT, 6000)
         set(value) = prefs.edit().putInt(KEY_EGRESS_TIMEOUT, value.coerceIn(2000, 20000)).apply()
+
+    var tagFilter: String
+        get() = prefs.getString(KEY_TAG_FILTER, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TAG_FILTER, value).apply()
 
     var sourceFilter: String
         get() = prefs.getString(KEY_SOURCE_FILTER, "") ?: ""

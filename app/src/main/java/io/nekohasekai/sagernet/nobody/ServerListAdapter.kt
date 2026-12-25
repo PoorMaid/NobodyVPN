@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.databinding.ItemNobodyServerBinding
 import io.nekohasekai.sagernet.fmt.TypeMap
 import io.nekohasekai.sagernet.nobody.core.NbFavs
+import io.nekohasekai.sagernet.nobody.core.NbTags
 import moe.matsuri.nb4a.utils.toBytesString
 
 class ServerListAdapter(
@@ -65,6 +66,10 @@ class ServerListAdapter(
         }
     }
 
+    fun notifyTagsChanged() {
+        notifyDataSetChanged()
+    }
+
     fun setSelected(id: Long) {
         if (selectedId == id) return
         selectedId = id
@@ -88,9 +93,12 @@ class ServerListAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(entity: ProxyEntity) {
-            val fav = favorites.contains(NbFavs.keyOf(entity))
+            val key = NbFavs.keyOf(entity)
+            val fav = key != null && favorites.contains(key)
             binding.name.text = if (fav) "★ " + entity.displayName() else entity.displayName()
-            binding.proto.text = TypeMap.reversed[entity.type] ?: "-"
+            val proto = TypeMap.reversed[entity.type] ?: "-"
+            val tags = if (key != null) NbTags.tagsOf(key) else emptyList()
+            binding.proto.text = if (tags.isEmpty()) proto else proto + " · " + NbTags.label(tags)
             when (entity.status) {
                 NobodySubscriptions.STATUS_AVAILABLE -> {
                     binding.statusDot.setBackgroundResource(R.drawable.nobody_dot_available)

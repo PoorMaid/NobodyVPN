@@ -232,6 +232,7 @@ object NbPool {
         }
         NbHealthStore.prune(keepKeys)
         NbSourceMap.prune(keepKeys)
+        NbTags.prune(keepKeys)
     }
 
     suspend fun deleteBySource(sourceId: String): Int = withContext(Dispatchers.IO) {
