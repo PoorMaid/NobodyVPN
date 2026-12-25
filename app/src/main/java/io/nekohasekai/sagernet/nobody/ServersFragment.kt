@@ -6,7 +6,6 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.os.SystemClock
 import androidx.lifecycle.lifecycleScope
-import androidx.fragment.app.viewLifecycleOwner
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.ThemedActivity
