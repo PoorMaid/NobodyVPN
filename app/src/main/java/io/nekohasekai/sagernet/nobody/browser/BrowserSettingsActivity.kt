@@ -208,6 +208,11 @@ class BrowserSettingsActivity : ThemedActivity() {
             getString(R.string.nobody_browser_identify),
             currentUaName(),
         ) { showUaPicker() }
+        row(
+            "浏览器标识例外网站",
+            "给特定站点单独指定标识，其余站点仍跟全局",
+            uaExceptionCount().toString() + " 个",
+        ) { showUaExceptions() }
 
         section(GENERAL, getString(R.string.nobody_browser_section_habit))
         switchRow(
@@ -819,6 +824,74 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private fun dp(value: Int): Int = NbB.dp(this, value)
+
+    private fun uaExceptionHosts(): List<String> =
+        SiteOptions.hosts(this).filter { SiteOptions.ua(this, it).isNotBlank() }
+
+    private fun uaExceptionCount(): Int = uaExceptionHosts().size
+
+    private fun showUaExceptions() {
+        val hosts = uaExceptionHosts()
+        val labels = hosts.map { host -> host + "  ·  " + SiteOptions.ua(this, host).take(32) }.toTypedArray()
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("浏览器标识例外网站")
+            .setNeutralButton("添加例外") { _, _ -> addUaException() }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (labels.isEmpty()) {
+            builder.setMessage("还没有例外网站。添加后，该站点会用你指定的标识打开，其它站点不受影响。")
+        } else {
+            builder.setItems(labels) { _, which ->
+                val host = hosts[which]
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(host)
+                    .setMessage("当前标识：\n" + SiteOptions.ua(this, host))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton("删除例外") { _, _ ->
+                        SiteOptions.setUa(this, host, "")
+                        render()
+                        NbUi.toast(this, "已删除")
+                    }
+                    .show()
+            }
+        }
+        builder.show()
+    }
+
+    private fun addUaException() {
+        val input = EditText(this)
+        input.hint = "example.com"
+        input.inputType = InputType.TYPE_TEXT_VARIATION_URI
+        input.setTextColor(NbPalette.textPrimary(this))
+        input.setHintTextColor(NbPalette.textSecondary(this))
+        MaterialAlertDialogBuilder(this)
+            .setTitle("添加例外网站")
+            .setMessage("填域名，不用带 http:// 和路径。")
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("下一步") { _, _ ->
+                val host = input.text.toString().trim()
+                    .removePrefix("http://").removePrefix("https://").substringBefore('/').lowercase()
+                if (host.isBlank()) {
+                    NbUi.toast(this, "域名不能为空")
+                    return@setPositiveButton
+                }
+                pickUaForHost(host)
+            }
+            .show()
+    }
+
+    private fun pickUaForHost(host: String) {
+        val names = BrowserDefaults.ua.map { it.name }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(host + " 用哪个标识")
+            .setItems(names) { _, which ->
+                SiteOptions.setUa(this, host, BrowserDefaults.ua[which].ua)
+                render()
+                NbUi.toast(this, "已添加例外，刷新该站点生效")
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     private fun currentUaName(): String {
         if (BrowserStore.uaCustom.isNotBlank()) return getString(R.string.nobody_browser_ua_custom_value)
