@@ -975,7 +975,8 @@ class BrowserActivity : ThemedActivity() {
     ) {
         val ua = currentUserAgent()
         NbTask.io {
-            val fetched = runCatching {
+            var fetched: Pair<Triple<String, String, ByteArray>, String>? = null
+            try {
                 val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                 conn.instanceFollowRedirects = true
                 conn.connectTimeout = 8000
@@ -984,25 +985,21 @@ class BrowserActivity : ThemedActivity() {
                 if (accept.isNotBlank()) conn.setRequestProperty("Accept", accept)
                 if (entry.etag.isNotBlank()) conn.setRequestProperty("If-None-Match", entry.etag)
                 val code = conn.responseCode
-                if (code == 304) {
-                    conn.disconnect()
-                    null
-                } else if (code !in 200..299) {
-                    conn.disconnect()
-                    null
-                } else {
+                if (code in 200..299) {
                     val contentType = conn.contentType.orEmpty()
                     val mime = contentType.substringBefore(';').trim().ifBlank { entry.mime }
                     val encoding = contentType.substringAfter("charset=", "").substringBefore(';').trim()
                         .ifBlank { entry.encoding }
                     val etag = conn.getHeaderField("ETag").orEmpty()
                     val bytes = conn.inputStream.use { it.readBytes() }
-                    conn.disconnect()
-                    Triple(Triple(mime, encoding, bytes), etag)
+                    fetched = Pair(Triple(mime, encoding, bytes), etag)
                 }
-            }.getOrNull() ?: return@io
-            val info = fetched.first
-            val etag = fetched.second
+                conn.disconnect()
+            } catch (_: Throwable) {
+            }
+            val result = fetched ?: return@io
+            val info = result.first
+            val etag = result.second
             val changed = BrowserCache.changed(this, url, info.third)
             BrowserCache.store(this, url, info.first, info.second, info.third, etag)
             if (!changed || !mainFrame) return@io
