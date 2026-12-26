@@ -2856,7 +2856,10 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
-        cells.add(NbSheet.Cell("AI 设置", R.drawable.ic_action_description, BrowserPanels.DEBUG, null) {
+        cells.add(NbSheet.Cell("AI 助手", R.drawable.ic_action_description, BrowserPanels.DEBUG, null) {
+            startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
+        })
+        cells.add(NbSheet.Cell("AI 设置", R.drawable.ic_action_settings, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserAiActivity::class.java))
         })
         cells.add(NbSheet.Cell("首页定制", R.drawable.ic_baseline_home_24, BrowserPanels.SETTINGS, null) {

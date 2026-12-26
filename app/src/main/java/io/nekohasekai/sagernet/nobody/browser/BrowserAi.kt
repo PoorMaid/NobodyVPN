@@ -92,11 +92,37 @@ object BrowserAi {
         }
     }
 
+    fun channelName(): String = when {
+        ready() -> providerName()
+        BrowserStore.aiWebEnabled -> "内置免费通道"
+        else -> "未配置"
+    }
+
+    fun chat(history: List<Pair<String, String>>): String {
+        if (ready()) return chatRequest(history)
+        if (BrowserStore.aiWebEnabled) return BrowserAiWeb.chatSync(history)
+        throw IllegalStateException("没有可用的 AI 通道：填一个 API 密钥，或打开内置免费通道")
+    }
+
+    private fun chatRequest(history: List<Pair<String, String>>): String {
+        val base = baseUrl()
+        val url = if (base.endsWith("/chat/completions")) base else base + "/chat/completions"
+        val messages = JSONArray()
+        for ((role, content) in history) {
+            messages.put(JSONObject().put("role", role).put("content", content))
+        }
+        return postMessages(url, messages)
+    }
+
     private fun request(url: String, question: String, context: String): String {
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", prompt()))
         val user = if (context.isBlank()) question else "网页内容：\n" + context + "\n\n我的要求：" + question
         messages.put(JSONObject().put("role", "user").put("content", user))
+        return postMessages(url, messages)
+    }
+
+    private fun postMessages(url: String, messages: JSONArray): String {
         val payload = JSONObject()
             .put("model", modelName())
             .put("messages", messages)

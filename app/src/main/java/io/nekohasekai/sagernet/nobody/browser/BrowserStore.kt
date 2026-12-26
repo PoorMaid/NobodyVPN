@@ -119,6 +119,8 @@ object BrowserDefaults {
         ),
     )
 
+    const val AI_WEB_URL = "https://chagpt.ai"
+
     const val FALLBACK_UA =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 }
@@ -582,6 +584,18 @@ object BrowserStore {
     var aiPrompt: String
         get() = prefs.getString("ai_prompt", "") ?: ""
         set(value) = prefs.edit().putString("ai_prompt", value).apply()
+
+    var aiWebEnabled: Boolean
+        get() = prefs.getBoolean("ai_web_enabled", false)
+        set(value) = prefs.edit().putBoolean("ai_web_enabled", value).apply()
+
+    var aiWebUrl: String
+        get() = prefs.getString("ai_web_url", "")?.takeIf { it.isNotBlank() } ?: BrowserDefaults.AI_WEB_URL
+        set(value) = prefs.edit().putString("ai_web_url", value).apply()
+
+    var aiAllowDom: Boolean
+        get() = prefs.getBoolean("ai_allow_dom", false)
+        set(value) = prefs.edit().putBoolean("ai_allow_dom", value).apply()
 
     var translateLive: Boolean
         get() = prefs.getBoolean("translate_live", false)

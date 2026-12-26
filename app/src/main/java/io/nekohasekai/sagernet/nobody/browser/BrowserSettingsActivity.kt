@@ -268,6 +268,31 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) {
             startActivity(Intent(this, BrowserAiActivity::class.java))
         }
+        row(
+            "AI 助手",
+            "让 AI 读页面、点按钮、填表单（实验性）",
+            if (BrowserAiAgent.available()) "可用" else "没通道",
+        ) {
+            startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
+        }
+        switchRow(
+            "内置免费通道",
+            "没有密钥也能用：后台开隐藏网页替你提问",
+            BrowserStore.aiWebEnabled,
+        ) { checked ->
+            BrowserStore.aiWebEnabled = checked
+            render()
+        }
+        switchRow(
+            "允许 AI 操作页面",
+            "打开后 AI 才能点击与输入，关着只能读",
+            BrowserStore.aiAllowDom,
+        ) { checked ->
+            BrowserStore.aiAllowDom = checked
+        }
+        row("内置站点地址", "站点改版失效时换一个同类站点", BrowserStore.aiWebUrl) {
+            showAiWebUrl()
+        }
         switchRow(
             getString(R.string.nobody_browser_no_image),
             getString(R.string.nobody_browser_no_image_desc),
@@ -1181,6 +1206,25 @@ class BrowserSettingsActivity : ThemedActivity() {
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)
+    }
+
+    private fun showAiWebUrl() {
+        val box = android.widget.EditText(this)
+        box.setText(BrowserStore.aiWebUrl)
+        box.setSingleLine(true)
+        box.setPadding(NbB.dp(this, 16), NbB.dp(this, 12), NbB.dp(this, 16), NbB.dp(this, 12))
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("内置站点地址")
+            .setMessage("填一个能直接对话的 AI 网页地址")
+            .setView(box)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存") { _, _ ->
+                val text = box.text.toString().trim()
+                if (text.isBlank()) return@setPositiveButton
+                BrowserStore.aiWebUrl = if (text.startsWith("http")) text else "https://" + text
+                render()
+            }
+            .show()
     }
 
     private fun showEngines() {

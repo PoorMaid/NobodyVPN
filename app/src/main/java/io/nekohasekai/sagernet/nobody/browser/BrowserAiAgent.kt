@@ -1,0 +1,154 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbTask
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+object BrowserAiAgent {
+
+    private const val MAX_STEPS = 6
+
+    fun available(): Boolean = BrowserAi.ready() || BrowserStore.aiWebEnabled
+
+    fun run(instruction: String, onEvent: (String) -> Unit, onDone: (Boolean, String) -> Unit) {
+        val task = instruction.trim()
+        if (task.isEmpty()) {
+            onDone(false, "先写一句要让 AI 做什么")
+            return
+        }
+        if (!available()) {
+            onDone(false, "还没有可用的 AI：在设置里填 API 密钥，或打开内置免费通道")
+            return
+        }
+        NbTask.io {
+            val info = pageInfo()
+            if (info.first.isBlank() || info.first == "about:blank") {
+                onDone(false, "现在没有打开的网页，先在浏览器里打开一个页面")
+                return@io
+            }
+            val history = ArrayList<Pair<String, String>>()
+            history.add("system" to systemPrompt(info.first, info.second))
+            history.add("user" to task)
+            var steps = 0
+            var denied = 0
+            var answer = ""
+            var failure = ""
+            while (true) {
+                val reply = try {
+                    BrowserAi.chat(history)
+                } catch (error: Throwable) {
+                    failure = error.message ?: "AI 调用失败"
+                    break
+                }
+                val call = parseCall(reply)
+                if (call == null) {
+                    answer = reply.trim()
+                    break
+                }
+                val name = call.first
+                val args = call.second
+                if (name == "done") {
+                    answer = args.optString("answer").ifBlank { "完成" }
+                    break
+                }
+                if (steps >= MAX_STEPS) {
+                    answer = "走到步骤上限了，先把当前进展给你：\n" + reply.trim().take(800)
+                    break
+                }
+                if (name in BrowserAiTools.writable && !BrowserStore.aiAllowDom) {
+                    denied++
+                    if (denied > 3) {
+                        answer = "这一步要改页面，得先在 AI 助手里打开「允许 AI 操作页面」。"
+                        break
+                    }
+                    history.add("assistant" to reply)
+                    history.add(
+                        "user" to "用户没开启改页面权限，$name 不能执行。请只用只读工具，或者直接给答案。",
+                    )
+                    continue
+                }
+                onEvent("→ " + name + " " + args.toString().take(160))
+                val result = runTool(name, args)
+                onEvent("← " + result.take(220))
+                history.add("assistant" to reply)
+                history.add("user" to "工具结果（$name）：" + result)
+                steps++
+            }
+            if (answer.isNotBlank()) {
+                onDone(true, answer)
+            } else {
+                onDone(false, failure.ifBlank { "AI 没有给出答复" })
+            }
+        }
+    }
+
+    private fun systemPrompt(url: String, title: String) -> String {
+        val dom = if (BrowserStore.aiAllowDom) "已开启" else "未开启（只能读，不能点、不能输入）"
+        return "你是手机浏览器里的操作助手，可以用工具去读和改当前网页。\n" +
+            "可用工具：\n" + BrowserAiTools.spec() + "\n" +
+            "输出规则：\n" +
+            "1. 要用工具时只输出一行 JSON：{\"tool\":\"工具名\",\"args\":{...}}，不要解释、不要代码围栏。\n" +
+            "2. 一次只调用一个工具，等结果再决定下一步。\n" +
+            "3. 任务完成，或用户只是问信息，就用 {\"tool\":\"done\",\"args\":{\"answer\":\"答复\"}} 结束。\n" +
+            "4. 不要编造页面内容；不确定就先 read_page。\n" +
+            "5. 点按输入前先用 query 确认元素在，找不到就换文字匹配。\n" +
+            "6. 答复用中文，短、直接、分点，不要客套。\n" +
+            "当前页面：" + url + "\n页面标题：" + title + "\n改页面权限：" + dom
+    }
+
+    private fun pageInfo(): Pair<String, String> {
+        val view = DevtoolsAgent.web() ?: return "" to ""
+        var url = ""
+        var title = ""
+        val latch = CountDownLatch(1)
+        NbUi.post {
+            runCatching {
+                url = view.url.orEmpty()
+                title = view.title.orEmpty()
+            }
+            latch.countDown()
+        }
+        latch.await(3, TimeUnit.SECONDS)
+        return url to title
+    }
+
+    private fun runTool(name: String, args: JSONObject): String {
+        val latch = CountDownLatch(1)
+        var output = "{\"ok\":false,\"error\":\"没有结果\"}"
+        NbUi.post {
+            BrowserAiTools.run(DevtoolsAgent.web(), name, args) { text ->
+                output = text
+                latch.countDown()
+            }
+        }
+        if (!latch.await(10, TimeUnit.SECONDS)) return "{\"ok\":false,\"error\":\"工具执行超时\"}"
+        return output
+    }
+
+    private fun parseCall(reply: String): Pair<String, JSONObject>? {
+        val text = reply.trim()
+        val start = text.indexOf('{')
+        if (start < 0) return null
+        var depth = 0
+        var end = -1
+        for (index in start until text.length) {
+            when (text[index]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        end = index
+                        break
+                    }
+                }
+            }
+        }
+        if (end < 0) return null
+        val json = runCatching { JSONObject(text.substring(start, end + 1)) }.getOrNull() ?: return null
+        val tool = json.optString("tool")
+        if (tool.isBlank()) return null
+        return tool to (json.optJSONObject("args") ?: JSONObject())
+    }
+}
