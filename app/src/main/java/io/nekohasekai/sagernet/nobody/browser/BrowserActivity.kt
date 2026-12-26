@@ -23,6 +23,7 @@ import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -150,6 +151,7 @@ class BrowserActivity : ThemedActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.userAgentString = currentUserAgent()
         settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.blockNetworkImage = BrowserStore.noImage
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true
         }
@@ -166,6 +168,20 @@ class BrowserActivity : ThemedActivity() {
                 return handleUrl(url)
             }
 
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest,
+            ): WebResourceResponse? {
+                if (!BrowserStore.adBlock) return null
+                if (request.isForMainFrame) return null
+                val url = request.url
+                val host = url.host ?: return null
+                if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
+                    return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                }
+                return null
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (url != null) binding.addrInput.setText(url)
@@ -175,9 +191,12 @@ class BrowserActivity : ThemedActivity() {
                 super.onPageFinished(view, url)
                 if (url != null) {
                     binding.addrInput.setText(url)
-                    if (BrowserStore.browserProxy && url.startsWith("http")) {
+                    if (!BrowserStore.privacy && url.startsWith("http")) {
                         BrowserStore.recordHistory(currentTitle.ifBlank { url }, url)
                     }
+                }
+                if (BrowserStore.adBlock) {
+                    view.evaluateJavascript(BrowserAdBlock.script(), null)
                 }
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
@@ -551,14 +570,199 @@ class BrowserActivity : ThemedActivity() {
                     startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
                 }
             },
+            NbSheet.Action(getString(R.string.nobody_browser_find), R.drawable.ic_baseline_manage_search_24) {
+                showFind()
+            },
             NbSheet.Action(getString(R.string.nobody_browser_force_copy), R.drawable.ic_action_copyright) {
                 forceCopy()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_share), R.drawable.ic_baseline_link_24) {
+                sharePage()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_save_page), R.drawable.ic_baseline_save_24) {
+                savePage()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_view_source), R.drawable.ic_baseline_code_24) {
+                viewSource()
+            },
+            NbSheet.Action(
+                getString(
+                    if (isDesktopUa()) R.string.nobody_browser_mobile_site
+                    else R.string.nobody_browser_desktop_site
+                ),
+                R.drawable.ic_baseline_android_24
+            ) {
+                toggleDesktop()
+            },
+            NbSheet.Action(
+                getString(R.string.nobody_browser_adblock) + "：" + onOff(BrowserStore.adBlock),
+                R.drawable.ic_baseline_bug_report_24
+            ) {
+                BrowserStore.adBlock = !BrowserStore.adBlock
+                binding.web.reload()
+            },
+            NbSheet.Action(
+                getString(R.string.nobody_browser_no_image) + "：" + onOff(BrowserStore.noImage),
+                R.drawable.ic_baseline_layers_24
+            ) {
+                BrowserStore.noImage = !BrowserStore.noImage
+                binding.web.settings.blockNetworkImage = BrowserStore.noImage
+                binding.web.reload()
+            },
+            NbSheet.Action(
+                getString(R.string.nobody_browser_privacy) + "：" + onOff(BrowserStore.privacy),
+                R.drawable.ic_action_lock
+            ) {
+                BrowserStore.privacy = !BrowserStore.privacy
+                NbUi.toast(
+                    this,
+                    getString(
+                        if (BrowserStore.privacy) R.string.nobody_browser_privacy_on
+                        else R.string.nobody_browser_privacy_off
+                    )
+                )
             },
             NbSheet.Action(getString(R.string.nobody_browser_settings), R.drawable.ic_action_settings) {
                 startActivity(Intent(this, BrowserSettingsActivity::class.java))
             },
         )
         NbSheet.showMenu(this, getString(R.string.nobody_browser_menu), currentTitle.ifBlank { null }, actions)
+    }
+
+    private fun onOff(value: Boolean): String =
+        getString(if (value) R.string.nobody_on else R.string.nobody_off)
+
+    private fun isDesktopUa(): Boolean {
+        val ua = binding.web.settings.userAgentString ?: ""
+        return !ua.contains("Mobile") && !ua.contains("Android")
+    }
+
+    private fun toggleDesktop() {
+        BrowserStore.uaCustom = ""
+        BrowserStore.uaId = if (isDesktopUa()) "android" else "windows"
+        binding.web.settings.userAgentString = currentUserAgent()
+        binding.web.reload()
+    }
+
+    private fun showFind() {
+        val input = EditText(this)
+        input.hint = getString(R.string.nobody_browser_find_hint)
+        input.inputType = InputType.TYPE_CLASS_TEXT
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_find)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                binding.web.clearMatches()
+            }
+            .setNeutralButton(R.string.nobody_browser_find_next) { _, _ ->
+                binding.web.findNext(true)
+            }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                binding.web.findAllAsync(input.text.toString())
+            }
+            .create()
+        dialog.show()
+    }
+
+    private fun sharePage() {
+        val url = binding.web.url ?: return
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND)
+            intent.type = "text/plain"
+            intent.putExtra(Intent.EXTRA_SUBJECT, currentTitle)
+            intent.putExtra(Intent.EXTRA_TEXT, "$currentTitle\n$url")
+            startActivity(Intent.createChooser(intent, getString(R.string.nobody_browser_share)))
+        }
+    }
+
+    private fun savePage() {
+        val url = binding.web.url ?: return
+        binding.web.evaluateJavascript(
+            "(function(){return document.documentElement.outerHTML;})()"
+        ) { raw ->
+            val html = decodeJsString(raw)
+            if (html.isBlank()) {
+                NbUi.toast(this, getString(R.string.nobody_browser_save_failed))
+                return@evaluateJavascript
+            }
+            val name = "nobody-" + System.currentTimeMillis() + ".html"
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = android.content.ContentValues()
+                    values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/html")
+                    values.put(
+                        android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS
+                    )
+                    val uri = contentResolver.insert(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+                    ) ?: throw IllegalStateException("no uri")
+                    contentResolver.openOutputStream(uri)?.use { it.write(html.toByteArray()) }
+                } else {
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!dir.exists()) dir.mkdirs()
+                    java.io.File(dir, name).writeText(html)
+                }
+                NbUi.toast(this, getString(R.string.nobody_browser_save_done, name))
+            }.onFailure {
+                NbUi.toast(this, getString(R.string.nobody_browser_save_failed))
+            }
+        }
+    }
+
+    private fun decodeJsString(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return ""
+        return runCatching {
+            val trimmed = raw.removePrefix("\"").removeSuffix("\"")
+            val unescaped = trimmed
+                .replace("\\u003c", "<")
+                .replace("\\u003e", ">")
+                .replace("\\u0026", "&")
+                .replace("\\n", "\n")
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\")
+            unescaped
+        }.getOrElse { "" }
+    }
+
+    private fun viewSource() {
+        val url = binding.web.url ?: return
+        NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_loading))
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val text = runCatching {
+                val client = okhttp3.OkHttpClient.Builder()
+                    .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                val request = okhttp3.Request.Builder()
+                    .url(url)
+                    .header("User-Agent", currentUserAgent())
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    response.body?.string() ?: ""
+                }
+            }.getOrElse { "" }
+            NbUi.post {
+                if (text.isBlank()) {
+                    NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_source_failed))
+                    return@post
+                }
+                val view = TextView(this@BrowserActivity)
+                view.text = if (text.length > 200_000) text.substring(0, 200_000) else text
+                view.textSize = 11f
+                view.setTextIsSelectable(true)
+                view.setPadding(32, 24, 32, 24)
+                view.setTextColor(NbPalette.textPrimary(this@BrowserActivity))
+                val scroll = android.widget.ScrollView(this@BrowserActivity)
+                scroll.addView(view)
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle(R.string.nobody_browser_view_source)
+                    .setView(scroll)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+        }
     }
 
     private fun forceCopy() {

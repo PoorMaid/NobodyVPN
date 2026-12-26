@@ -92,6 +92,7 @@
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:exported="true"
             android:launchMode="singleTop"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity">
             <intent-filter>

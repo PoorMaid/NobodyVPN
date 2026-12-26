@@ -1177,4 +1177,26 @@
     <string name="nobody_browser_download_started">开始下载 %1$s</string>
     <string name="nobody_browser_entry">内置浏览器</string>
     <string name="nobody_browser_entry_desc">代理浏览 · 收藏分组 · 站点数据管理</string>
+
+    <string name="nobody_browser_find">页内查找</string>
+    <string name="nobody_browser_find_hint">要查找的文字</string>
+    <string name="nobody_browser_find_next">下一个</string>
+    <string name="nobody_browser_share">分享页面</string>
+    <string name="nobody_browser_save_page">保存网页</string>
+    <string name="nobody_browser_save_done">已保存 %1$s 到下载目录</string>
+    <string name="nobody_browser_save_failed">保存失败</string>
+    <string name="nobody_browser_view_source">查看网页源码</string>
+    <string name="nobody_browser_source_failed">拿不到网页源码</string>
+    <string name="nobody_browser_loading">正在读取…</string>
+    <string name="nobody_browser_desktop_site">请求桌面版网站</string>
+    <string name="nobody_browser_mobile_site">切回手机版网站</string>
+    <string name="nobody_browser_adblock">广告拦截</string>
+    <string name="nobody_browser_no_image">无图模式</string>
+    <string name="nobody_browser_privacy">隐私模式</string>
+    <string name="nobody_browser_privacy_on">隐私模式已开：不再记录历史</string>
+    <string name="nobody_browser_privacy_off">隐私模式已关：恢复记录历史</string>
+
+    <string name="nobody_browser_adblock_desc">拦截常见广告域名与广告位，规则随包内置</string>
+    <string name="nobody_browser_no_image_desc">不加载图片，省流量</string>
+    <string name="nobody_browser_privacy_desc">开启后不记录浏览历史</string>
 </resources>

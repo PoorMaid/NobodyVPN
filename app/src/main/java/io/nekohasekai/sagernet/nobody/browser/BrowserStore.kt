@@ -134,6 +134,9 @@ object BrowserStore {
     private const val KEY_UA_CUSTOM = "ua_custom"
     private const val KEY_FORCE_DARK = "force_dark"
     private const val KEY_BROWSER_PROXY = "browser_proxy"
+    private const val KEY_AD_BLOCK = "ad_block"
+    private const val KEY_NO_IMAGE = "no_image"
+    private const val KEY_PRIVACY = "privacy"
 
     private const val HISTORY_LIMIT = 3000
 
@@ -159,6 +162,18 @@ object BrowserStore {
     var browserProxy: Boolean
         get() = prefs.getBoolean(KEY_BROWSER_PROXY, true)
         set(value) = prefs.edit().putBoolean(KEY_BROWSER_PROXY, value).apply()
+
+    var adBlock: Boolean
+        get() = prefs.getBoolean(KEY_AD_BLOCK, true)
+        set(value) = prefs.edit().putBoolean(KEY_AD_BLOCK, value).apply()
+
+    var noImage: Boolean
+        get() = prefs.getBoolean(KEY_NO_IMAGE, false)
+        set(value) = prefs.edit().putBoolean(KEY_NO_IMAGE, value).apply()
+
+    var privacy: Boolean
+        get() = prefs.getBoolean(KEY_PRIVACY, false)
+        set(value) = prefs.edit().putBoolean(KEY_PRIVACY, value).apply()
 
     fun engines(): List<SearchEngine> {
         val raw = prefs.getString(KEY_ENGINES, null) ?: return BrowserDefaults.engines

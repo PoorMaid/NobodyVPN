@@ -89,6 +89,27 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.browserProxy = checked
         }
+        switchRow(
+            getString(R.string.nobody_browser_adblock),
+            getString(R.string.nobody_browser_adblock_desc),
+            BrowserStore.adBlock,
+        ) { checked ->
+            BrowserStore.adBlock = checked
+        }
+        switchRow(
+            getString(R.string.nobody_browser_no_image),
+            getString(R.string.nobody_browser_no_image_desc),
+            BrowserStore.noImage,
+        ) { checked ->
+            BrowserStore.noImage = checked
+        }
+        switchRow(
+            getString(R.string.nobody_browser_privacy),
+            getString(R.string.nobody_browser_privacy_desc),
+            BrowserStore.privacy,
+        ) { checked ->
+            BrowserStore.privacy = checked
+        }
         row(
             getString(R.string.nobody_browser_engine_manage),
             BrowserStore.engine().name,
