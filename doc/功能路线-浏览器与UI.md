@@ -320,3 +320,31 @@
 | DevTools 只能去电脑看 | 入口只弹一段说明文字 | 新增 `BrowserDevtoolsActivity`：手机端直接看控制台实时日志（1.5s 自动刷新、清空、复制全部），并在页内提供「允许电脑端调试」开关（接 `BrowserStore.allowDebug`） |
 
 另加：浏览器顶栏新增收藏星标（已收藏=金黄色实心，未收藏=空心，点一次收藏再点取消），刷新按钮加载期间旋转动画。
+
+## 第十二批（v1.55.0）主题与浏览器稳定性
+
+### 一、启动崩溃（P0）
+日志 12:51:59 主线程崩在 `MainActivity` inflate 第 24 行 `BottomNavigationView`，根因链：
+`NavigationBarMenuView.createDefaultColorStateList` → `MaterialResources.getColorStateList` → `Resources.getValue(0)` → `Resources$NotFoundException: Resource ID #0x0`。
+即 Material 组件按主题属性取 ColorStateList 时拿到 resourceId 0。
+
+修法三层：
+1. `layout_main_nobody.xml` 给 `BottomNavigationView` 显式 `app:itemIconTint` / `app:itemTextColor` 指向 `@color/nobody_bottom_nav`（新 selector，纯颜色资源），阻断 Material 默认解析链。
+2. `MainActivity.applyNavColors()` 用 `NbPalette.accent/textSecondary` 二次覆盖，跟随当前调色板。
+3. `Theme.SagerNet` 补 `colorSurface/colorOnSurface/colorOnSurfaceVariant/colorOutline/colorError/colorOnError` 全为颜色资源，避免其它 Material 组件重演。
+
+### 二、主题取色同源
+- 八套 `ThemeOverlay.Nobody.Palette.*` 的 `colorPrimary/colorPrimaryVariant/colorSecondary/nobodyAccent/nobodyAccentSoft` 全部由字面量改为 `@color/material_*` 资源引用（字面量会让 `TypedValue.resourceId == 0`，正是上面崩溃的温床）。
+- `NbPalette.accent/accentSoft` 改走 `NbGlass.colorOf`，可正确解析资源引用与字面量两种情况。
+- `NbPalette.onAccent` 按强调色亮度自适应：亮色（琥珀）自动用深字，其余用白字，解决"黄底白字看不见"。
+- 新增 `nobody_on_accent_dark`、`nobody_force_light_surface` 等不随夜间切换的固定色，供 Day overlay 使用。
+
+### 三、底栏留白自适应
+`pager` 原固定 `marginBottom=64dp`，字体缩放或标签换行时会被底栏压住。改为 `MainActivity` 监听底栏实际高度并同步 `pager` 底部间距。
+
+### 四、浏览器渲染进程崩溃自恢复
+- `WebViewClient.onRenderProcessGone` 返回 true 并走 `handleRenderCrash()`：先 `syncCurrentTab()` 保存现场，toast 提示，再 `recreate()` 重建，避免整应用被系统判为崩溃。
+- API 26+ 设置 `setRendererPriorityPolicy(RENDERER_PRIORITY_BOUND, true)`，降低后台被回收概率。
+
+### 五、页面注入收口
+原 `onPageFinished` 里 6 次独立 `evaluateJavascript`（广告拦截/视口/视频增强/自动填充/WebRTC/自定义 CSS）合并为 `injectPage()` 单次调用，减少跨进程往返；顺带修掉"用上一页 host 判定广告拦截"的旧 bug（先算 host 再注入）。
