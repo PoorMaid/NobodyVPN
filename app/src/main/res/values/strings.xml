@@ -659,6 +659,8 @@
     <string name="nobody_connect_started">正在连接 %1$s</string>
     <string name="nobody_test_choose">选择测速方式</string>
     <string name="nobody_quick_test">快速测速（16 个）</string>
+    <string name="nobody_dead_test">只重测失效节点</string>
+    <string name="nobody_dead_test_none">当前没有失效节点</string>
     <string name="nobody_deep_test">深度测速（全部）</string>
 
     <string name="nobody_connected">已连接</string>

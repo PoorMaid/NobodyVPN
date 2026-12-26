@@ -51,6 +51,14 @@ object NbSources {
             "cnnews-endgfw", "hello-world-1989 · end-gfw-free", "https://raw.githubusercontent.com/hello-world-1989/cn-news/main/end-gfw-free",
             true, false, "备用源，节点较少"
         ),
+        NbSource(
+            "wh352187", "352187 · 网页订阅", "https://www.352187.xyz/wh",
+            true, true, "自建网页订阅，格式按返回内容自动识别"
+        ),
+        NbSource(
+            "xiaotian352187", "352187 · 小天下 yaml", "https://www.352187.xyz/xiaotian.yaml",
+            true, true, "Clash yaml 订阅，含分组与规则"
+        ),
     )
 
     private fun enabled(): MutableSet<String> {

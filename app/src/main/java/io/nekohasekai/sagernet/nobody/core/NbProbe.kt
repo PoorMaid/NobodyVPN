@@ -37,11 +37,20 @@ object NbProbe {
                     async(Dispatchers.IO) {
                         sem.withPermit {
                             if (budgetMs > 0L && System.currentTimeMillis() - startedAt > budgetMs) return@withPermit
-                            val delayMs = try {
-                                UrlTest(NbPrefs.probeTimeoutMs).doTest(entity)
+                            val timeout = NbPrefs.probeTimeoutMs
+                            var delayMs = try {
+                                UrlTest(timeout).doTest(entity)
                             } catch (e: Throwable) {
                                 Logs.d("probe failed: ${e.message}")
                                 -1
+                            }
+                            if (delayMs < 0) {
+                                delayMs = try {
+                                    UrlTest(timeout, NbConfig.FALLBACK_PROBE_URL).doTest(entity)
+                                } catch (e: Throwable) {
+                                    Logs.d("probe retry failed: ${e.message}")
+                                    -1
+                                }
                             }
                             val alive = delayMs >= 0
                             val ping = if (alive) delayMs.coerceAtLeast(1) else 0

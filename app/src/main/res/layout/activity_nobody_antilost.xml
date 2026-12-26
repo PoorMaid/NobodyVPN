@@ -73,59 +73,49 @@
                 android:layout_height="wrap_content"
                 android:text="@string/nobody_antilost_sub_title" />
 
-            <LinearLayout
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_nekobox_dl"
+                style="@style/Widget.Nobody.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:orientation="horizontal">
+                android:minHeight="48dp"
+                android:maxLines="2"
+                android:gravity="center"
+                android:text="@string/nobody_antilost_nekobox" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_nekobox_dl"
-                    style="@style/Widget.Nobody.RowButtonOutlined"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:minHeight="48dp"
-                    android:text="@string/nobody_antilost_nekobox" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_v2rayng"
-                    style="@style/Widget.Nobody.RowButtonOutlined"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:minHeight="48dp"
-                    android:text="@string/nobody_antilost_v2rayng" />
-            </LinearLayout>
-
-            <LinearLayout
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_v2rayng"
+                style="@style/Widget.Nobody.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:orientation="horizontal">
+                android:minHeight="48dp"
+                android:maxLines="2"
+                android:gravity="center"
+                android:text="@string/nobody_antilost_v2rayng" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_clash_meta"
-                    style="@style/Widget.Nobody.RowButtonOutlined"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:minHeight="48dp"
-                    android:text="@string/nobody_antilost_clash_meta" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_clash_meta"
+                style="@style/Widget.Nobody.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:maxLines="2"
+                android:gravity="center"
+                android:text="@string/nobody_antilost_clash_meta" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_singbox"
-                    style="@style/Widget.Nobody.RowButtonOutlined"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:minHeight="48dp"
-                    android:text="@string/nobody_antilost_singbox" />
-            </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_singbox"
+                style="@style/Widget.Nobody.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:maxLines="2"
+                android:gravity="center"
+                android:text="@string/nobody_antilost_singbox" />
 
             <TextView
                 style="@style/Nobody.SectionTitle"

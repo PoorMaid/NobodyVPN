@@ -10,6 +10,7 @@ object NbConfig {
     const val MAIN_GROUP = "Nobody-主池"
     const val MAX_POOL = 1200
     const val DEAD_THRESHOLD = 3
+    const val FALLBACK_PROBE_URL = "https://cp.cloudflare.com/generate_204"
     const val DEAD_COOLDOWN_MS = 12L * 60L * 60L * 1000L
     const val DEAD_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
     const val EGRESS_BAD_WINDOW_MS = 30L * 60L * 1000L

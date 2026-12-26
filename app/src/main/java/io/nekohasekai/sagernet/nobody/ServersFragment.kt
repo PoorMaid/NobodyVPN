@@ -1503,10 +1503,16 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         val options = arrayOf(
             getString(R.string.nobody_quick_test),
             getString(R.string.nobody_deep_test),
+            getString(R.string.nobody_dead_test),
         )
         com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.nobody_test_choose)
-            .setItems(options) { _, which -> runPingTest(which == 1) }
+            .setItems(options) { _, which ->
+                when (which) {
+                    2 -> runPingTest(deep = false, onlyDead = true)
+                    else -> runPingTest(deep = which == 1)
+                }
+            }
             .show()
     }
 
@@ -1539,7 +1545,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
 
     private var lastConnectTapAt = 0L
 
-    private fun runPingTest(deep: Boolean, targets: List<ProxyEntity>? = null) {
+    private fun runPingTest(deep: Boolean, targets: List<ProxyEntity>? = null, onlyDead: Boolean = false) {
         if (DataStore.runningTest) return
         DataStore.runningTest = true
         binding.btnTestAll.isEnabled = false
@@ -1550,6 +1556,21 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                 val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
                 val list = when {
                     targets != null -> targets
+                    onlyDead -> {
+                        val dead = all.filter { it.status == NobodySubscriptions.STATUS_DEAD }
+                        if (dead.isEmpty()) {
+                            toast(getString(R.string.nobody_dead_test_none))
+                            return@launch
+                        }
+                        dead.forEach { entity ->
+                            runCatching {
+                                io.nekohasekai.sagernet.nobody.core.NbParser.key(entity.requireBean())
+                            }.getOrNull()?.let {
+                                io.nekohasekai.sagernet.nobody.core.NbHealthStore.clearDead(it)
+                            }
+                        }
+                        dead
+                    }
                     deep -> all
                     else -> all.take(NbConfig.QUICK_PLAN)
                 }

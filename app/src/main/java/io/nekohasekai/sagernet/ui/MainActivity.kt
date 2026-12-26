@@ -52,6 +52,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         pagerAdapter.onServersConnected = { binding.bottomNav.selectedItemId = R.id.nav_connect }
         binding.pager.adapter = pagerAdapter
         binding.pager.offscreenPageLimit = 3
+        binding.pager.isUserInputEnabled = false
 
         binding.pager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {

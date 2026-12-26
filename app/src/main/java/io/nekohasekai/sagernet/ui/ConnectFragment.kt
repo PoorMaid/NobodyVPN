@@ -64,6 +64,7 @@ class ConnectFragment : Fragment() {
         binding.btnConnect.setOnClickListener {
             onBigButton()
         }
+        attachPressFeedback()
         binding.batteryWarn.setOnClickListener {
             showBatteryDialog()
         }
@@ -415,6 +416,74 @@ class ConnectFragment : Fragment() {
         NobodySubscriptions.fullRefresh(force = true)
     }
 
+    private var pulseAnim: android.animation.AnimatorSet? = null
+
+    private var glowAnim: android.animation.ValueAnimator? = null
+
+    private fun startPulse() {
+        val binding = _binding ?: return
+        if (pulseAnim?.isRunning == true) return
+        if (NobodySubscriptions.phase != NobodySubscriptions.Phase.CONNECTED) return
+        val view = binding.pulseRing
+        val scaleX = android.animation.ObjectAnimator.ofFloat(view, "scaleX", 1f, 1.32f)
+        val scaleY = android.animation.ObjectAnimator.ofFloat(view, "scaleY", 1f, 1.32f)
+        val fade = android.animation.ObjectAnimator.ofFloat(view, "alpha", 0.5f, 0f)
+        val set = android.animation.AnimatorSet()
+        set.playTogether(scaleX, scaleY, fade)
+        set.duration = 1700L
+        set.interpolator = android.view.animation.DecelerateInterpolator()
+        set.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                if (pulseAnim === set && NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED) {
+                    set.start()
+                }
+            }
+        })
+        pulseAnim = set
+        set.start()
+    }
+
+    private fun startGlow() {
+        val binding = _binding ?: return
+        if (glowAnim?.isRunning == true) return
+        val view = binding.glowRing
+        val anim = android.animation.ValueAnimator.ofFloat(0.18f, 0.55f)
+        anim.duration = 2200L
+        anim.repeatMode = android.animation.ValueAnimator.REVERSE
+        anim.repeatCount = android.animation.ValueAnimator.INFINITE
+        anim.addUpdateListener { view.alpha = it.animatedValue as Float }
+        glowAnim = anim
+        anim.start()
+    }
+
+    private fun stopGlow() {
+        glowAnim?.cancel()
+        glowAnim = null
+        _binding?.glowRing?.alpha = 0.25f
+    }
+
+    private fun stopPulse() {
+        pulseAnim?.cancel()
+        pulseAnim = null
+        _binding?.pulseRing?.let {
+            it.alpha = 0f
+            it.scaleX = 1f
+            it.scaleY = 1f
+        }
+    }
+
+    private fun attachPressFeedback() {
+        val binding = _binding ?: return
+        binding.btnConnect.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start()
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
+    }
+
     private fun startSpin() {
         val anim = AnimationUtils.loadAnimation(requireContext(), R.anim.nobody_arc_rotate)
         binding.connectIcon.startAnimation(anim)
@@ -434,6 +503,8 @@ class ConnectFragment : Fragment() {
                 binding.connectLabel.text = getString(R.string.nobody_disconnect)
                 binding.connectIcon.setImageResource(R.drawable.nobody_ic_check)
                 binding.btnConnect.setBackgroundResource(R.drawable.nobody_circle_bg_on)
+                startPulse()
+                startGlow()
             }
             NobodySubscriptions.Phase.CONNECTING -> {
                 startSpin()
@@ -441,6 +512,8 @@ class ConnectFragment : Fragment() {
                 binding.connectLabel.text = getString(R.string.nobody_initializing)
                 binding.connectIcon.setImageResource(R.drawable.nobody_ic_sync)
                 binding.btnConnect.setBackgroundResource(R.drawable.nobody_circle_bg_loading)
+                stopPulse()
+                startGlow()
             }
             NobodySubscriptions.Phase.INIT, NobodySubscriptions.Phase.TESTING -> {
                 startSpin()
@@ -450,6 +523,8 @@ class ConnectFragment : Fragment() {
                 binding.btnConnect.setBackgroundResource(R.drawable.nobody_circle_bg_loading)
             }
             else -> {
+                stopPulse()
+                stopGlow()
                 connectedAt = 0L
                 io.nekohasekai.sagernet.nobody.core.NbUsage.flush()
                 stopSpin()
@@ -544,6 +619,8 @@ class ConnectFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        stopPulse()
+        stopGlow()
         io.nekohasekai.sagernet.nobody.core.NbUsage.flush()
         super.onDestroyView()
         connectedAt = 0L
