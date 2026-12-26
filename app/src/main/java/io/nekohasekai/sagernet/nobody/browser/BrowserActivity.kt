@@ -488,6 +488,13 @@ class BrowserActivity : ThemedActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
+                val target = url.host.orEmpty()
+                if (request.isForMainFrame && target.isNotBlank() && lastHost.isNotBlank() &&
+                    target != lastHost && !SiteOptions.redirect(this@BrowserActivity, lastHost)
+                ) {
+                    NbUi.toast(this@BrowserActivity, "本站已禁止页面重定向")
+                    return true
+                }
                 return handleUrl(url)
             }
 
@@ -531,8 +538,18 @@ class BrowserActivity : ThemedActivity() {
                         applyZoom(false)
                     }
                     val desktop = SiteOptions.desktop(this@BrowserActivity, host)
-                    view.settings.userAgentString = if (desktop) BrowserDefaults.ua.first { !it.mobile }.ua else currentUserAgent()
+                    val siteUa = SiteOptions.ua(this@BrowserActivity, host)
+                    view.settings.userAgentString = when {
+                        siteUa.isNotBlank() -> siteUa
+                        desktop -> BrowserDefaults.ua.first { !it.mobile }.ua
+                        else -> currentUserAgent()
+                    }
                     view.settings.blockNetworkImage = !SiteOptions.images(this@BrowserActivity, host)
+                    view.settings.javaScriptEnabled = SiteOptions.script(this@BrowserActivity, host)
+                    view.settings.domStorageEnabled = SiteOptions.script(this@BrowserActivity, host)
+                    view.settings.javaScriptCanOpenWindowsAutomatically = SiteOptions.popup(this@BrowserActivity, host)
+                    view.settings.setSupportMultipleWindows(SiteOptions.popup(this@BrowserActivity, host))
+                    CookieManager.getInstance().setAcceptCookie(SiteOptions.cookies(this@BrowserActivity, host))
                 }
             }
 
@@ -801,6 +818,30 @@ class BrowserActivity : ThemedActivity() {
             NbUi.toast(this, getString(R.string.nobody_browser_external_blocked))
             return true
         }
+        val siteHost = lastHost
+        val direct = siteHost.isNotBlank() && SiteOptions.openApp(this, siteHost)
+        if (!direct) {
+            val target = BrowserApps.labelOf(this, url.scheme?.let { schemeHint(it) }.orEmpty())
+            val appName = runCatching {
+                val info = packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, url), 0)
+                info?.loadLabel(packageManager)?.toString().orEmpty()
+            }.getOrDefault("")
+            val label = appName.ifBlank { target.ifBlank { "外部应用" } }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("要离开浏览器")
+                .setMessage("这个链接要用「" + label + "」打开。\n\n" + url.toString())
+                .setNegativeButton("留在浏览器", null)
+                .setNeutralButton("总是允许本站", { _, _ ->
+                    if (siteHost.isNotBlank()) SiteOptions.setOpenApp(this, siteHost, true)
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                })
+                .setPositiveButton("打开") { _, _ ->
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                        .onFailure { NbUi.toast(this, getString(R.string.nobody_browser_no_app)) }
+                }
+                .show()
+            return true
+        }
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, url))
             true
@@ -808,6 +849,14 @@ class BrowserActivity : ThemedActivity() {
             NbUi.toast(this, getString(R.string.nobody_browser_no_app))
             true
         }
+    }
+
+    private fun schemeHint(scheme: String): String = when (scheme) {
+        "weixin" -> "com.tencent.mm"
+        "alipays" -> "com.eg.android.AlipayGphone"
+        "taobao" -> "com.taobao.taobao"
+        "mailto" -> ""
+        else -> ""
     }
 
     private fun currentUserAgent(): String {

@@ -167,6 +167,48 @@ object SiteOptions {
         prefs(context).edit().putBoolean(key(host, "images"), value).apply()
     }
 
+    fun bool(context: android.content.Context, host: String, name: String, fallback: Boolean): Boolean =
+        prefs(context).getBoolean(key(host, name), fallback)
+
+    fun setBool(context: android.content.Context, host: String, name: String, value: Boolean) {
+        prefs(context).edit().putBoolean(key(host, name), value).apply()
+    }
+
+    fun text(context: android.content.Context, host: String, name: String): String =
+        prefs(context).getString(key(host, name), "") ?: ""
+
+    fun setText(context: android.content.Context, host: String, name: String, value: String) {
+        prefs(context).edit().putString(key(host, name), value).apply()
+    }
+
+    fun script(context: android.content.Context, host: String): Boolean = bool(context, host, "js", true)
+
+    fun setScript(context: android.content.Context, host: String, value: Boolean) = setBool(context, host, "js", value)
+
+    fun cookies(context: android.content.Context, host: String): Boolean = bool(context, host, "cookie", true)
+
+    fun setCookies(context: android.content.Context, host: String, value: Boolean) = setBool(context, host, "cookie", value)
+
+    fun popup(context: android.content.Context, host: String): Boolean = bool(context, host, "popup", true)
+
+    fun setPopup(context: android.content.Context, host: String, value: Boolean) = setBool(context, host, "popup", value)
+
+    fun redirect(context: android.content.Context, host: String): Boolean = bool(context, host, "redirect", true)
+
+    fun setRedirect(context: android.content.Context, host: String, value: Boolean) = setBool(context, host, "redirect", value)
+
+    fun openApp(context: android.content.Context, host: String): Boolean = bool(context, host, "openapp", false)
+
+    fun setOpenApp(context: android.content.Context, host: String, value: Boolean) = setBool(context, host, "openapp", value)
+
+    fun backKeep(context: android.content.Context, host: String): Boolean = bool(context, host, "backkeep", true)
+
+    fun setBackKeep(context: android.content.Context, host: String, value: Boolean) = setBool(context, host, "backkeep", value)
+
+    fun ua(context: android.content.Context, host: String): String = text(context, host, "ua")
+
+    fun setUa(context: android.content.Context, host: String, value: String) = setText(context, host, "ua", value)
+
     fun lastVisit(context: android.content.Context, host: String): Long =
         prefs(context).getLong(key(host, "last"), 0L)
 

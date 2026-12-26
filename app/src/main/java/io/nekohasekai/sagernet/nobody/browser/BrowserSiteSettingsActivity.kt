@@ -153,6 +153,34 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
                 SiteOptions.setImages(this, host, !SiteOptions.images(this, host))
                 renderPerms()
             }
+            row("本站 JavaScript", if (SiteOptions.script(this, host)) "允许" else "禁止") {
+                SiteOptions.setScript(this, host, !SiteOptions.script(this, host))
+                renderPerms()
+            }
+            row("本站 Cookies", if (SiteOptions.cookies(this, host)) "允许" else "禁止") {
+                SiteOptions.setCookies(this, host, !SiteOptions.cookies(this, host))
+                renderPerms()
+            }
+            row("弹出式窗口", if (SiteOptions.popup(this, host)) "允许" else "禁止") {
+                SiteOptions.setPopup(this, host, !SiteOptions.popup(this, host))
+                renderPerms()
+            }
+            row("页面重定向", if (SiteOptions.redirect(this, host)) "允许" else "禁止") {
+                SiteOptions.setRedirect(this, host, !SiteOptions.redirect(this, host))
+                renderPerms()
+            }
+            row("打开应用", if (SiteOptions.openApp(this, host)) "直接打开" else "优先询问") {
+                SiteOptions.setOpenApp(this, host, !SiteOptions.openApp(this, host))
+                renderPerms()
+            }
+            row("返回不重载", if (SiteOptions.backKeep(this, host)) "打开" else "关闭") {
+                SiteOptions.setBackKeep(this, host, !SiteOptions.backKeep(this, host))
+                renderPerms()
+            }
+            row(
+                "本站浏览器标识",
+                SiteOptions.ua(this, host).ifBlank { "跟随全局" }.let { if (it.length > 28) it.take(28) + "…" else it },
+            ) { editSiteUa(host) }
         }
         section(getString(R.string.nobody_browser_all_sites))
         row(getString(R.string.nobody_browser_all_sites), getString(R.string.nobody_browser_all_sites_desc)) {
@@ -172,6 +200,44 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(12)
         binding.sitesContainer.addView(hint, params)
+    }
+
+    private fun editSiteUa(host: String) {
+        val options = arrayListOf("跟随全局", "Android 手机", "电脑 Chrome", "iPhone Safari", "自定义")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("本站浏览器标识")
+            .setItems(options.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> SiteOptions.setUa(this, host, "")
+                    1 -> SiteOptions.setUa(this, host, BrowserDefaults.ua.firstOrNull { it.id == "android" }?.ua.orEmpty())
+                    2 -> SiteOptions.setUa(this, host, BrowserDefaults.ua.firstOrNull { it.id == "windows" }?.ua.orEmpty())
+                    3 -> SiteOptions.setUa(this, host, BrowserDefaults.ua.firstOrNull { it.id == "iphone" }?.ua.orEmpty())
+                    else -> showCustomUa(host)
+                }
+                renderPerms()
+                NbUi.toast(this, "刷新网页后生效")
+            }
+            .show()
+    }
+
+    private fun showCustomUa(host: String) {
+        val input = EditText(this)
+        input.setText(SiteOptions.ua(this, host))
+        input.hint = "Mozilla/5.0 ..."
+        input.setTextColor(NbPalette.textPrimary(this))
+        input.setHintTextColor(NbPalette.textSecondary(this))
+        input.textSize = 12.5f
+        input.minLines = 2
+        input.maxLines = 4
+        MaterialAlertDialogBuilder(this)
+            .setTitle("自定义浏览器标识")
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("保存") { _, _ ->
+                SiteOptions.setUa(this, host, input.text.toString().trim())
+                renderPerms()
+            }
+            .show()
     }
 
     private fun permTitle(key: String): String = when (key) {
