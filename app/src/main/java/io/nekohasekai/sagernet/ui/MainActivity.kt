@@ -101,8 +101,6 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
             io.nekohasekai.sagernet.nobody.core.NbAutoSync.tick()
         }
 
-        showNobodyNotice()
-
         onBackPressedDispatcher.addCallback(this) {
             val position = binding.pager.currentItem
             if (position == 2 && (pagerAdapter.servers()?.handleBack() == true)) {
@@ -194,6 +192,11 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     fun openServers() = selectNav(2, true)
 
     fun openKeepAlive() = selectNav(3, true)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) showNobodyNotice()
+    }
 
     private fun showNobodyNotice() {
         io.nekohasekai.sagernet.nobody.NbNotice.showIfNeeded(this)

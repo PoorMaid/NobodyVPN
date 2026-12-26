@@ -375,3 +375,34 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 4. `NbPalette.applySystemBars(activity)` 统一状态栏/导航栏底色与图标明暗，浅色下状态栏图标转深。
 5. `NbPalette.isDark` 改为三级优先：`nightTheme` 明确值 → `AppCompatDelegate.getDefaultNightMode()` → Activity 的 uiMode；并把 context 逐层解包到 Activity，避免拿到 Application 的旧配置。
 6. 补 `ThemeOverlay.Nobody.Palette.Black`，`Theme.BLACK`/`Theme.GREY` 不再错落到青色，主题色只影响按钮。
+
+## 增量路线（v1.55.6 – v1.60.0）
+
+### v1.55.6 – v1.57.0：能力补齐
+- 双主题基底与页面底色同源，卡片/弹窗/状态栏统一取 `?attr`。
+- 四面板控制台（日志/网络/元素/存储）与调试入口收口。
+- 翻译重做：微软 Edge 通道优先、Google 兜底、token 缓存、持续翻译轮询。
+- 规则订阅改造：EasyList 五系内建源 + 自动更新三档 + 每源规则行数与更新时间回显。
+- 广告拦截页：拦截统计、内建规则、自定义规则、自动展开全文。
+- AI 设置：六家服务商（无/DeepSeek/OpenAI/Moonshot/智谱/自定义）+ 提示词。
+- 菜单定制：`BrowserMenuConfig` 53 项，主菜单与长按菜单分三页签网格勾选与排序。
+- 以图搜图 11 源；外部应用枚举与「用其它应用打开」。
+- 站点级高级选项：脚本、Cookie、弹窗、重定向、打开应用、返回不重载、UA 例外、浏览器标识例外网站。
+
+### v1.58.0：保活页可见性与订阅源接入
+- 保活页「只显示上半屏、下半空」根因是 `ScrollView` 用 `match_parent` 被工具条顶出屏幕，改 `0dp + weight=1` 后可完整滚动。
+- `NbSources` 内置源扩到 17 条，保活页动态渲染，点击复制、长按加入/关闭订阅；`SourceManagerActivity` 支持长按复制链接。
+- 主菜单 +4（其它应用打开、打印 PDF、游戏模式、清除浏览数据），长按菜单 +10（新标签打开、复制链接文字、二维码、看图模式、分享图片、复制图片、保存图片等）。
+- 通用设置 +字体大小、操作设定、退出时清除数据。
+
+### v1.59.0：多入口去重与抽屉手势
+- 抽屉手势从 `BottomSheetBehavior` 拆出：可见拖动条独立跟手，超 96dp 关闭、否则回弹；内容滚到顶后继续上滑才关闭；点空白关闭；180ms 位移动画保留。
+- 两个菜单键只留顶栏一个（58 项 + 搜索 + 六段分组标题）；底栏第四格改为「快捷板」，`bottom_quick_v1` 一次性迁移旧配置。
+- 快捷板与工作台改用同一套抽屉网格（分组标题 + 每行四格 + 角标），工作台原 21 项全保留。
+- 订阅源精简：默认只开 4 个小池约 77 节点（freefq 15 / ripaojiedian 22 / ermaozi01 20 / pawdroid 20），其余默认关；`migrateDefaultsV4` 处理旧标记与已失效源。
+
+### v1.60.0：框架收口与体检中心
+- 规则引擎：`WildPattern` 预编译、host 后缀建索引、`LinkedHashMap` LRU（1536）命中缓存，`shouldBlockUrl` 不再逐条线性扫 6000 条通配。
+- 线程收口：7 处裸 `Thread {}`（一言、AI、规则 reload/bootstrap/autoUpdate/download、规则页全量更新、翻译批次）并入 `NbTask`；`nobody` 包内不再自建线程。
+- 新增体检中心 `BrowserCheckupActivity`：五段判定（内容拦截 / 订阅与节点 / 隐私 / 翻译与 AI / 运行环境），逐项标「正常 / 要注意 / 异常」并给跳转，另提供重载规则、恢复被自动关闭的源、清临时文件。
+- 文档补齐：线程模型、规则缓存模型、存储键位表（见 `doc/架构与分类.md` 第十节）、代码索引增量表。

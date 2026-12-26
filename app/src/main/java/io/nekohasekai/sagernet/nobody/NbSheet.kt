@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -45,69 +46,134 @@ object NbSheet {
     }
 
     private fun configureSheet(activity: Activity, dialog: BottomSheetDialog, sheet: View) {
-        val handle = sheet.findViewById<View>(R.id.sheet_handle)
         try {
             val behavior = BottomSheetBehavior.from(sheet)
             behavior.isHideable = true
             behavior.skipCollapsed = true
-            behavior.isDraggable = handle == null
+            behavior.isDraggable = false
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         } catch (e: Throwable) {
         }
         val density = activity.resources.displayMetrics.density
-        val closeDistance = 96f * density
+        val slop = ViewConfiguration.get(activity).scaledTouchSlop
+        val minDistance = 96f * density
+
+        fun threshold(): Float {
+            val height = if (sheet.height > 0) sheet.height.toFloat() else activity.resources.displayMetrics.heightPixels.toFloat()
+            return minOf(minDistance, height * 0.22f)
+        }
+
+        fun close() {
+            sheet.animate().cancel()
+            val target = sheet.height.toFloat().let { if (it > 0f) it else threshold() * 4f }
+            sheet.animate().translationY(target).setDuration(180)
+                .withEndAction { runCatching { if (dialog.isShowing) dialog.dismiss() } }
+                .start()
+        }
+
+        fun springBack() {
+            sheet.animate().cancel()
+            sheet.animate().translationY(0f).setDuration(160).start()
+        }
+
+        fun settle() {
+            if (sheet.translationY > threshold()) close() else springBack()
+        }
+
+        val handle = sheet.findViewById<View>(R.id.sheet_handle)
+        val scroll = sheet.findViewById<NestedScrollView>(R.id.sheet_scroll)
+
+        var downY = 0f
+        var dragging = false
+        var fired = false
+        var skip = false
+
         if (handle != null) {
-            var downY = 0f
-            var maxDown = 0f
             handle.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downY = event.rawY
-                        maxDown = 0f
+                        dragging = false
+                        fired = false
                         sheet.animate().cancel()
                         sheet.translationY = 0f
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val delta = event.rawY - downY
-                        if (delta > 0) {
-                            maxDown = maxOf(maxDown, delta)
-                            sheet.translationY = delta
-                        } else {
-                            sheet.translationY = 0f
-                        }
+                        sheet.translationY = if (delta > 0f) delta else 0f
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (maxDown > closeDistance) {
-                            sheet.animate().translationY(sheet.height.toFloat()).setDuration(180)
-                                .withEndAction { runCatching { dialog.dismiss() } }.start()
-                        } else {
-                            sheet.animate().translationY(0f).setDuration(160).start()
-                        }
+                        settle()
                         true
                     }
                     else -> false
                 }
             }
         }
-        val scroll = sheet.findViewById<NestedScrollView>(R.id.sheet_scroll)
-        if (scroll != null) {
-            var pullStart = 0f
-            scroll.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> pullStart = event.rawY
-                    MotionEvent.ACTION_MOVE -> {
-                        if (!scroll.canScrollVertically(-1)) {
-                            val up = pullStart - event.rawY
-                            if (up > closeDistance) {
-                                runCatching { dialog.dismiss() }
-                            }
+
+        val root = sheet.findViewById<View>(R.id.sheet_root) ?: sheet
+        root.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    skip = handle != null && event.y < handle.height + 4 * density
+                    downY = event.rawY
+                    dragging = false
+                    fired = false
+                    if (!skip) sheet.animate().cancel()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!skip) {
+                        val delta = event.rawY - downY
+                        val atTop = scroll == null || !scroll.canScrollVertically(-1)
+                        val atBottom = scroll == null || !scroll.canScrollVertically(1)
+                        if (!dragging && atTop && delta > slop) {
+                            dragging = true
+                            sheet.translationY = delta
+                        } else if (dragging) {
+                            sheet.translationY = if (delta > 0f) delta else 0f
+                        } else if (!fired && atBottom && -delta > threshold() * 1.5f) {
+                            fired = true
+                            if (scroll != null) scroll.stopNestedScroll()
+                            close()
                         }
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pullStart = 0f
                 }
-                false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!skip) {
+                        if (dragging) settle()
+                        dragging = false
+                    }
+                }
+            }
+            false
+        }
+
+        val scrim = dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)
+        if (scrim != null) {
+            var scrimDown = 0f
+            var moved = false
+            scrim.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        scrimDown = event.rawY
+                        moved = false
+                        sheet.animate().cancel()
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val delta = event.rawY - scrimDown
+                        if (!moved && kotlin.math.abs(delta) > slop) moved = true
+                        if (moved) sheet.translationY = if (delta > 0f) delta else 0f
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (!moved) close() else settle()
+                        true
+                    }
+                    else -> false
+                }
             }
         }
     }

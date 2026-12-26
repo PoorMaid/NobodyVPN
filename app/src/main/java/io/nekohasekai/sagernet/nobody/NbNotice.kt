@@ -30,13 +30,25 @@ object NbNotice {
     fun showIfNeeded(activity: Activity) {
         if (shownThisProcess) return
         if (acknowledged(activity)) return
-        show(activity)
+        if (activity.isFinishing) return
+        if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return
+        val anchor = activity.window?.decorView ?: return
+        anchor.postDelayed({
+            if (shownThisProcess) return@postDelayed
+            if (acknowledged(activity)) return@postDelayed
+            if (activity.isFinishing) return@postDelayed
+            if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return@postDelayed
+            if (!anchor.isAttachedToWindow) return@postDelayed
+            show(activity)
+        }, 320L)
     }
 
     fun show(activity: Activity) {
         if (activity.isFinishing) return
         if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return
         shownThisProcess = true
+        var handled = false
+        var prepared = false
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_nobody_notice, null)
         val dialog = MaterialAlertDialogBuilder(activity)
             .setView(view)
@@ -64,6 +76,7 @@ object NbNotice {
             }
         }
         dialog.setOnShowListener {
+            prepared = true
             try {
                 dialog.window?.setBackgroundDrawableResource(R.drawable.bg_nobody_dialog)
                 val width = (activity.resources.displayMetrics.widthPixels * 0.9f).toInt()
@@ -74,18 +87,22 @@ object NbNotice {
         }
         dialog.setOnDismissListener {
             handler.removeCallbacksAndMessages(null)
+            if (!handled) shownThisProcess = false
         }
         known.setOnClickListener {
+            handled = true
             dialog.dismiss()
         }
         nomore.setOnClickListener {
             if (!nomore.isEnabled) return@setOnClickListener
+            handled = true
             prefs(activity).edit().putBoolean(KEY_DONT_SHOW, true).apply()
             dialog.dismiss()
         }
         try {
             dialog.show()
         } catch (e: Throwable) {
+            if (!prepared) shownThisProcess = false
         }
     }
 }
