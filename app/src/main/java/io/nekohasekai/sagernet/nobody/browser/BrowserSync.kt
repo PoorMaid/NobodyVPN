@@ -74,6 +74,9 @@ object BrowserSync {
     }
 
     fun upload(token: String, repo: String, zip: File): Int {
+        if (zip.length() > BrowserLimits.SYNC_PAYLOAD) {
+            throw SyncException("备份包超过 " + (BrowserLimits.SYNC_PAYLOAD / 1024 / 1024) + " MB，建议在「同步内容」里关掉网页缓存后重试")
+        }
         val owner = ensureRepo(token, repo)
         val sha = remoteSha(token, owner, repo)
         val content = Base64.encodeToString(zip.readBytes(), Base64.NO_WRAP)
@@ -94,7 +97,10 @@ object BrowserSync {
         val connection = open("/repos/$owner/$repo/contents/$FILE", "GET", token)
         if (connection.responseCode == 404) throw SyncException("云端还没有备份文件")
         val body = read(connection)
-        val content = JSONObject(body).optString("content").replace("\n", "")
+        val json = JSONObject(body)
+        val size = json.optLong("size", 0L)
+        if (size > BrowserLimits.SYNC_PAYLOAD) throw SyncException("云端备份过大，无法在本机安全还原")
+        val content = json.optString("content").replace("\n", "")
         if (content.isBlank()) throw SyncException("云端备份为空")
         val bytes = Base64.decode(content, Base64.DEFAULT)
         target.parentFile?.mkdirs()
