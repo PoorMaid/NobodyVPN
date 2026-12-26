@@ -603,7 +603,7 @@ class BrowserActivity : ThemedActivity() {
                 val target = wwwRetryTo
                 NbUi.post {
                     if (isFinishing || isDestroyed) return@post
-                    NbUi.toast(this, getString(R.string.nobody_browser_www_retry))
+                    NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_www_retry))
                     binding.web.loadUrl(target)
                     binding.addrInput.setText(target)
                 }

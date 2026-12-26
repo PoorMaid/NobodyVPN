@@ -84,7 +84,7 @@ object BrowserAiAgent {
         }
     }
 
-    private fun systemPrompt(url: String, title: String) -> String {
+    private fun systemPrompt(url: String, title: String): String {
         val dom = if (BrowserStore.aiAllowDom) "已开启" else "未开启（只能读，不能点、不能输入）"
         return "你是手机浏览器里的操作助手，可以用工具去读和改当前网页。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
