@@ -61,7 +61,6 @@ object NbSheet {
             behavior.isHideable = true
             behavior.skipCollapsed = true
             behavior.isDraggable = true
-            behavior.fitToContents = false
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         } catch (e: Throwable) {
         }
