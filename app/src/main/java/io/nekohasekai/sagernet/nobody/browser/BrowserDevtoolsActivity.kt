@@ -7,6 +7,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.ScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,6 +31,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
     private var tabIndex = 1
     private var tabBar: LinearLayout? = null
     private var consoleInput: EditText? = null
+    private var domLimit = 300
 
     private val tick = object : Runnable {
         override fun run() {
@@ -38,6 +41,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
     }
 
     override fun onPageCreate() {
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val url = intent.getStringExtra(EXTRA_URL).orEmpty()
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         section("当前页面", title.ifBlank { if (url.isBlank()) "还没有打开网页" else url })
@@ -139,17 +143,23 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         input.hint = "输入 JavaScript，点执行"
         input.textSize = 13f
         input.typeface = Typeface.MONOSPACE
-        input.maxLines = 3
+        input.minLines = 1
+        input.maxLines = 4
+        input.isVerticalScrollBarEnabled = true
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         input.setTextColor(NbPalette.textPrimary(this))
         input.setHintTextColor(NbPalette.textSecondary(this))
         input.setBackgroundColor(0x00000000)
         val frame = NbB.card(panel)
         frame.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        input.setText(ConsoleDraft.text)
+        input.setSelection(input.text.length)
         consoleInput = input
 
         val toolbar = newToolbar(panel)
         toolbar.addView(actionText("执行") { runInput() })
+        toolbar.addView(actionText("历史") { showHistory() })
+        toolbar.addView(actionText("跳到最新") { scrollToTail() })
         toolbar.addView(actionText("清空") {
             BrowserConsole.clear()
             stamps[1] = ""
@@ -255,7 +265,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             list.addView(textHint("还没有抓取。点上面的「抓取元素树」，会读取当前网页的 DOM 结构。"))
             return
         }
-        for (node in nodes) {
+        for (node in nodes.take(domLimit)) {
             val row = TextView(this)
             val id = if (node.id.isBlank()) "" else "#" + node.id
             val cls = if (node.classes.isBlank()) "" else "." + node.classes.trim().replace(" ", ".")
@@ -267,6 +277,14 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             row.setPadding(dp(node.depth * 10), dp(3), 0, dp(3))
             row.setOnClickListener { showNode(node) }
             list.addView(row)
+        }
+        if (nodes.size > domLimit) {
+            val more = actionText("显示更多（还有 " + (nodes.size - domLimit) + " 个）") {
+                domLimit += 300
+                stamps[0] = ""
+                refresh()
+            }
+            list.addView(more)
         }
     }
 
@@ -308,10 +326,10 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             row.typeface = Typeface.MONOSPACE
             row.maxLines = 3
             row.setTextColor(
-                if (item.failed || item.status >= 400) {
-                    NbPalette.danger(this)
-                } else {
-                    NbPalette.textPrimary(this)
+                when {
+                    item.failed || item.status >= 400 -> NbPalette.danger(this)
+                    item.kind == "resource" -> NbPalette.textSecondary(this)
+                    else -> NbPalette.textPrimary(this)
                 }
             )
             row.setPadding(0, dp(4), 0, dp(4))
@@ -352,12 +370,36 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         }
     }
 
+    private fun showHistory() {
+        if (ConsoleDraft.history.isEmpty()) {
+            toast("还没有执行过脚本")
+            return
+        }
+        val items = ConsoleDraft.history.toTypedArray()
+        NbUi.show(
+            this,
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("命令历史")
+                .setItems(items) { _, which ->
+                    consoleInput?.setText(items[which])
+                    consoleInput?.setSelection(items[which].length)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+        )
+    }
+
+    private fun scrollToTail() {
+        val scroll = pageBody.parent as? ScrollView ?: return
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
     private fun grabDom() {
         if (DevtoolsAgent.web() == null) {
             toast("请先在浏览器打开一个网页")
             return
         }
         DevtoolsAgent.collectDom()
+        domLimit = 300
         handler.postDelayed({
             if (DevtoolsStore.dom().isEmpty()) {
                 toast("没有拿到元素，请在网页上刷新一次再试")
@@ -388,15 +430,20 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             toast("请先在浏览器打开一个网页")
             return
         }
+        val startAt = System.currentTimeMillis()
         val script = "(function(){try{var r=eval(" + JSONObject.quote(code) + ");" +
             "if(r===undefined)return 'undefined';" +
             "if(typeof r==='object')return JSON.stringify(r);" +
             "return String(r);}catch(e){return 'Error: '+e.message;}})()"
         DevtoolsAgent.evaluate(script) { result ->
+            ConsoleDraft.push(code)
             BrowserConsole.add("INFO", "> " + code, "", 0)
-            BrowserConsole.add("INFO", result, "", 0)
+            BrowserConsole.add("INFO", result + "  (" + (System.currentTimeMillis() - startAt) + "ms)", "", 0)
             stamps[1] = ""
-            if (NbUi.alive(this)) refresh()
+            if (NbUi.alive(this)) {
+                refresh()
+                scrollToTail()
+            }
         }
     }
 
@@ -414,6 +461,10 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
                 .setTitle("节点详情")
                 .setMessage(body.toString())
                 .setPositiveButton("关闭", null)
+                .setNeutralButton("在页面高亮") { _, _ ->
+                    DevtoolsAgent.highlight(node.index)
+                    toast("已在页面标出该节点")
+                }
         )
     }
 
@@ -465,11 +516,13 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
     }
 
     override fun onPause() {
+        ConsoleDraft.text = consoleInput?.text?.toString().orEmpty()
         handler.removeCallbacks(tick)
         super.onPause()
     }
 
     override fun onDestroy() {
+        ConsoleDraft.text = consoleInput?.text?.toString().orEmpty()
         handler.removeCallbacksAndMessages(null)
         consoleInput = null
         tabBar = null

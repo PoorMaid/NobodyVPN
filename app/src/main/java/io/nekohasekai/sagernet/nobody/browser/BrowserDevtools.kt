@@ -33,6 +33,7 @@ class StoreRecord(
 )
 
 class DomNode(
+    val index: Int,
     val depth: Int,
     val tag: String,
     val id: String,
@@ -130,6 +131,7 @@ object DevtoolsStore {
                 val item = array.optJSONObject(index) ?: continue
                 list.add(
                     DomNode(
+                        item.optInt("i", list.size),
                         item.optInt("d", 0),
                         item.optString("t"),
                         item.optString("id"),
@@ -188,6 +190,17 @@ class DevBridge {
     }
 }
 
+object ConsoleDraft {
+    var text: String = ""
+    val history = ArrayList<String>()
+
+    fun push(command: String) {
+        history.remove(command)
+        history.add(0, command)
+        while (history.size > 20) history.removeAt(history.size - 1)
+    }
+}
+
 object DevtoolsAgent {
 
     private var current: WeakReference<WebView>? = null
@@ -227,6 +240,17 @@ object DevtoolsAgent {
         evaluate(DOM_JS, null)
     }
 
+    fun highlight(index: Int) {
+        evaluate(
+            "(function(){try{var all=document.querySelectorAll('[data-nbdev]');" +
+                "for(var i=0;i<all.length;i++){all[i].style.outline='';}" +
+                "var t=document.querySelector('[data-nbdev=\"$index\"]');" +
+                "if(t){t.style.outline='3px solid #FF3B30';t.scrollIntoView({block:'center'});}" +
+                "}catch(e){}})()",
+            null,
+        )
+    }
+
     fun collectStore() {
         evaluate(STORE_JS, null)
     }
@@ -252,7 +276,8 @@ function walk(el,d){
   try{for(var i=0;i<el.attributes.length&&i<8;i++){var a=el.attributes[i];attrs+=a.name+'="'+String(a.value).slice(0,40)+'" ';}}catch(e){}
   var text='';
   try{for(var j=0;j<el.childNodes.length;j++){var n=el.childNodes[j];if(n.nodeType===3){text+=n.nodeValue;}}text=text.replace(/\s+/g,' ').trim().slice(0,90);}catch(e){}
-  out.push({d:d,t:el.tagName?el.tagName.toLowerCase():'',id:el.id||'',c:(el.className&&el.className.toString)?el.className.toString().slice(0,60):'',x:text,a:attrs,w:r?Math.round(r.width):0,h:r?Math.round(r.height):0});
+  try{el.setAttribute('data-nbdev',String(out.length));}catch(e){}
+  out.push({i:out.length,d:d,t:el.tagName?el.tagName.toLowerCase():'',id:el.id||'',c:(el.className&&el.className.toString)?el.className.toString().slice(0,60):'',x:text,a:attrs,w:r?Math.round(r.width):0,h:r?Math.round(r.height):0});
   var kids=el.children||[];
   for(var k=0;k<kids.length;k++)walk(kids[k],d+1);
 }
