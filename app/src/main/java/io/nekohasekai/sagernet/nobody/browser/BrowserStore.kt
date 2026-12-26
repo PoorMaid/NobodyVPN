@@ -403,7 +403,7 @@ object BrowserStore {
 
 
     var bottomItems: String
-        get() = prefs.getString("bottom_items", "home,tabs,workbench,menu") ?: "home,tabs,workbench,menu"
+        get() = prefs.getString("bottom_items", "home,tabs,workbench,quick") ?: "home,tabs,workbench,quick"
         set(value) = prefs.edit().putString("bottom_items", value).apply()
 
     var showZoomInMenu: Boolean
@@ -493,6 +493,17 @@ object BrowserStore {
     var devtoolsIntercept: Boolean
         get() = prefs.getBoolean("devtools_intercept", false)
         set(value) = prefs.edit().putBoolean("devtools_intercept", value).apply()
+
+    fun ensureBottomQuick() {
+        if (prefs.getBoolean("bottom_quick_v1", false)) return
+        val current = bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        if (current.isEmpty()) {
+            bottomItems = "home,tabs,workbench,quick"
+        } else if ("quick" !in current && "menu" in current) {
+            bottomItems = current.joinToString(",") { if (it == "menu") "quick" else it }
+        }
+        prefs.edit().putBoolean("bottom_quick_v1", true).apply()
+    }
 
     var clearOnExit: Boolean
         get() = prefs.getBoolean("clear_on_exit", false)

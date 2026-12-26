@@ -58,9 +58,26 @@ class AntiLostFragment : androidx.fragment.app.Fragment() {
 
     private fun renderSources() {
         binding.sourceList.removeAllViews()
-        for (source in io.nekohasekai.sagernet.nobody.core.NbSources.all()) {
-            binding.sourceList.addView(sourceRow(source))
+        val sources = io.nekohasekai.sagernet.nobody.core.NbSources.all()
+        val active = sources.filter { io.nekohasekai.sagernet.nobody.core.NbSources.isEnabled(it.id) }
+        val rest = sources.filterNot { io.nekohasekai.sagernet.nobody.core.NbSources.isEnabled(it.id) }
+        if (active.isNotEmpty()) {
+            binding.sourceList.addView(groupTitle("默认开启 · 点一下复制链接"))
+            active.forEach { binding.sourceList.addView(sourceRow(it)) }
         }
+        if (rest.isNotEmpty()) {
+            binding.sourceList.addView(groupTitle("备用与其它 · 长按可加入订阅"))
+            rest.forEach { binding.sourceList.addView(sourceRow(it)) }
+        }
+    }
+
+    private fun groupTitle(text: String): android.view.View {
+        val view = android.widget.TextView(requireContext())
+        view.text = text
+        view.textSize = 11f
+        view.setTextColor(io.nekohasekai.sagernet.nobody.NbPalette.textSecondary(requireContext()))
+        view.setPadding(dp(4), dp(12), dp(4), dp(2))
+        return view
     }
 
     private fun sourceRow(source: io.nekohasekai.sagernet.nobody.core.NbSource): android.view.View {

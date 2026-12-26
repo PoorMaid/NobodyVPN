@@ -20,6 +20,7 @@ class BrowserBottomBarActivity : ThemedActivity() {
         "home" to "主页",
         "tabs" to "标签页",
         "workbench" to "工作台",
+        "quick" to "快捷板",
         "menu" to "菜单",
         "refresh" to "刷新",
         "share" to "分享",

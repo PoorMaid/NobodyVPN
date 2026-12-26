@@ -6,20 +6,26 @@
     android:orientation="vertical"
     android:paddingBottom="16dp">
 
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="6dp"
-        android:background="@drawable/bg_nobody_sheet_handle" />
+    <LinearLayout
+        android:id="@+id/sheet_handle"
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:background="?attr/selectableItemBackground"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="44dp"
+            android:layout_height="5dp"
+            android:background="@drawable/bg_nobody_sheet_handle" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/sheet_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingStart="22dp"
-        android:paddingTop="10dp"
+        android:paddingTop="4dp"
         android:paddingEnd="22dp"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="18sp"
@@ -41,10 +47,12 @@
         android:layout_height="1dp"
         android:background="#14000000" />
 
-    <ScrollView
-        android:scrollbars="none"
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/sheet_scroll"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/sheet_items"
@@ -53,6 +61,6 @@
             android:orientation="vertical"
             android:paddingTop="6dp"
             android:paddingBottom="6dp" />
-    </ScrollView>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>

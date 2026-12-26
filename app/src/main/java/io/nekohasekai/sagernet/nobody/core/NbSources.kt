@@ -30,84 +30,98 @@ object NbSources {
         NbSource(
             "freefq", "freefq · free",
             "https://raw.githubusercontent.com/freefq/free/master/v2",
-            true, true, "老牌免费池，base64 订阅，vmess 为主"
-        ),
-        NbSource(
-            "ermaozi", "ermaozi · get_subscribe",
-            "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-            true, true, "日更池，明文分享链接，节点量大"
+            true, true, "约 15 节点 · base64，小而稳，测速快"
         ),
         NbSource(
             "ripaojiedian", "ripaojiedian · freenode",
             "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
-            true, true, "小而精，走量少但连通率高"
+            true, true, "约 22 节点 · base64，连通率高"
+        ),
+        NbSource(
+            "ermaozi01", "ermaozi01 · free_clash_vpn",
+            "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/v2ray.txt",
+            true, true, "约 20 节点 · 明文，日更小池"
+        ),
+        NbSource(
+            "pawdroid", "Pawdroid Free-servers",
+            "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+            true, true, "约 20 节点 · base64，更新最勤"
+        ),
+        NbSource(
+            "proxy-v2ray2", "snakem982 proxypool · v2ray-2",
+            "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
+            false, false, "约 61 节点 · 社区聚合池"
+        ),
+        NbSource(
+            "cnnews-endgfw", "hello-world-1989 · end-gfw-free",
+            "https://raw.githubusercontent.com/hello-world-1989/cn-news/main/end-gfw-free",
+            false, false, "约 3 节点 · 备用小池"
+        ),
+        NbSource(
+            "ermaozi", "ermaozi · get_subscribe",
+            "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+            false, false, "约 370 节点 · 大池，测速慢"
         ),
         NbSource(
             "tssffly", "ts-sf · fly",
             "https://raw.githubusercontent.com/ts-sf/fly/main/v2",
-            true, true, "日更机场池，base64 订阅"
+            false, false, "约 200 节点 · 日更大池"
         ),
         NbSource(
             "mahdibland", "mahdibland · ShadowsocksAggregator",
             "https://raw.githubusercontent.com/mahdibland/ShadowsocksAggregator/master/Eternity.txt",
-            true, true, "高星聚合器，ss 协议为主"
+            false, false, "约 200 节点 · ss 聚合"
         ),
         NbSource(
             "roosterkid", "roosterkid · openproxylist",
             "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_BASE64.txt",
-            true, true, "base64 聚合，vless 多"
+            false, false, "约 150 节点 · base64 聚合"
         ),
         NbSource(
-            "barryfar", "barry-far · V2ray-Config 超大池",
+            "barryfar", "barry-far · V2ray-Config",
             "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
-            true, false, "近 2MB 超大池，协议杂，建议测速后用"
+            false, false, "近 2MB 超大池，协议杂，测速很慢"
         ),
         NbSource(
             "aliilapro", "ALIILAPRO · v2rayNG-Config",
             "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
-            true, false, "海外大池，解析率一般，备用"
+            false, false, "海外大池，解析率一般"
+        ),
+        NbSource(
+            "proxy-clashmeta2", "snakem982 proxypool · clash-meta-2",
+            "https://raw.githubusercontent.com/snakem982/proxypool/main/source/clash-meta-2.yaml",
+            false, false, "Clash yaml，本体解析不了，留给 Clash 客户端"
+        ),
+        NbSource(
+            "cnnews-clash", "hello-world-1989 · clash-free",
+            "https://raw.githubusercontent.com/hello-world-1989/cn-news/main/clash-free.yaml",
+            false, false, "Clash yaml，本体解析不了，留给 Clash 客户端"
         ),
         NbSource(
             "anaersub", "anaer · Sub（Clash）",
             "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml",
-            true, false, "Clash yaml 格式，给 Clash 内核用"
+            false, false, "Clash yaml，本体解析不了，留给 Clash 客户端"
         ),
         NbSource(
-            "pawdroid", "Pawdroid Free-servers", "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-            true, true, "更新最勤，节点量大"
+            "xiaotian352187", "352187 · 小天下 yaml",
+            "https://www.352187.xyz/xiaotian.yaml",
+            false, false, "Clash yaml，本体解析不了"
         ),
         NbSource(
-            "proxy-v2ray2", "snakem982 proxypool · v2ray-2", "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
-            true, true, "社区聚合池，vmess/vless 为主"
+            "wh352187", "352187 · 网页订阅",
+            "https://www.352187.xyz/wh",
+            false, false, "原地址已 404，保留备查"
         ),
         NbSource(
-            "cnnews-clash", "hello-world-1989 · clash-free", "https://raw.githubusercontent.com/hello-world-1989/cn-news/main/clash-free.yaml",
-            true, true, "Clash 订阅，含 hy2/tuic"
-        ),
-        NbSource(
-            "proxy-clashmeta2", "snakem982 proxypool · clash-meta-2", "https://raw.githubusercontent.com/snakem982/proxypool/main/source/clash-meta-2.yaml",
-            true, true, "Clash Meta 订阅，协议更全"
-        ),
-        NbSource(
-            "wlget", "WLget V2Ray_configs_64", "https://raw.githubusercontent.com/WLget/V2Ray_configs_64/refs/heads/master/ConfigSub_list.txt",
-            true, false, "旧内置源，可手动开启"
-        ),
-        NbSource(
-            "cnnews-endgfw", "hello-world-1989 · end-gfw-free", "https://raw.githubusercontent.com/hello-world-1989/cn-news/main/end-gfw-free",
-            true, false, "备用源，节点较少"
-        ),
-        NbSource(
-            "wh352187", "352187 · 网页订阅", "https://www.352187.xyz/wh",
-            true, true, "自建网页订阅，格式按返回内容自动识别"
-        ),
-        NbSource(
-            "xiaotian352187", "352187 · 小天下 yaml", "https://www.352187.xyz/xiaotian.yaml",
-            true, true, "Clash yaml 订阅，含分组与规则"
+            "wlget", "WLget V2Ray_configs_64",
+            "https://raw.githubusercontent.com/WLget/V2Ray_configs_64/refs/heads/master/ConfigSub_list.txt",
+            false, false, "旧内置源，可手动开启"
         ),
     )
 
     init {
         runCatching { migrateDefaults() }
+        runCatching { migrateDefaultsV4() }
     }
 
     private fun migrateDefaults() {
@@ -116,6 +130,15 @@ object NbSources {
         builtIn.filter { it.defaultEnabled }.forEach { set.add(it.id) }
         saveEnabled(set)
         prefs.edit().putBoolean("merged_defaults_v3", true).apply()
+    }
+
+    private fun migrateDefaultsV4() {
+        if (prefs.getBoolean("merged_defaults_v4", false)) return
+        val set = enabled()
+        set.add("ermaozi01")
+        listOf("proxy-clashmeta2", "cnnews-clash", "anaersub", "xiaotian352187", "wh352187").forEach { set.remove(it) }
+        saveEnabled(set)
+        prefs.edit().putBoolean("merged_defaults_v4", true).apply()
     }
 
     private fun enabled(): MutableSet<String> {

@@ -2,10 +2,14 @@ package io.nekohasekai.sagernet.nobody
 
 import android.app.Activity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.nekohasekai.sagernet.R
 
@@ -15,6 +19,15 @@ object NbSheet {
         val label: CharSequence,
         val icon: Int = 0,
         val danger: Boolean = false,
+        val section: String? = null,
+        val onClick: () -> Unit,
+    )
+
+    data class Cell(
+        val label: CharSequence,
+        val icon: Int = 0,
+        val section: String? = null,
+        val badge: String? = null,
         val onClick: () -> Unit,
     )
 
@@ -26,11 +39,86 @@ object NbSheet {
                 sheet?.setBackgroundResource(R.drawable.bg_nobody_sheet)
             } catch (e: Throwable) {
             }
+            if (sheet != null) configureSheet(activity, dialog, sheet)
         }
         return dialog
     }
 
-    fun showMenu(activity: Activity, title: CharSequence, subtitle: CharSequence?, actions: List<Action>) {
+    private fun configureSheet(activity: Activity, dialog: BottomSheetDialog, sheet: View) {
+        val handle = sheet.findViewById<View>(R.id.sheet_handle)
+        try {
+            val behavior = BottomSheetBehavior.from(sheet)
+            behavior.isHideable = true
+            behavior.skipCollapsed = true
+            behavior.isDraggable = handle == null
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        } catch (e: Throwable) {
+        }
+        val density = activity.resources.displayMetrics.density
+        val closeDistance = 96f * density
+        if (handle != null) {
+            var downY = 0f
+            var maxDown = 0f
+            handle.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downY = event.rawY
+                        maxDown = 0f
+                        sheet.animate().cancel()
+                        sheet.translationY = 0f
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val delta = event.rawY - downY
+                        if (delta > 0) {
+                            maxDown = maxOf(maxDown, delta)
+                            sheet.translationY = delta
+                        } else {
+                            sheet.translationY = 0f
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (maxDown > closeDistance) {
+                            sheet.animate().translationY(sheet.height.toFloat()).setDuration(180)
+                                .withEndAction { runCatching { dialog.dismiss() } }.start()
+                        } else {
+                            sheet.animate().translationY(0f).setDuration(160).start()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        val scroll = sheet.findViewById<NestedScrollView>(R.id.sheet_scroll)
+        if (scroll != null) {
+            var pullStart = 0f
+            scroll.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> pullStart = event.rawY
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!scroll.canScrollVertically(-1)) {
+                            val up = pullStart - event.rawY
+                            if (up > closeDistance) {
+                                runCatching { dialog.dismiss() }
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pullStart = 0f
+                }
+                false
+            }
+        }
+    }
+
+    fun showMenu(
+        activity: Activity,
+        title: CharSequence,
+        subtitle: CharSequence?,
+        actions: List<Action>,
+        searchable: Boolean = false,
+    ) {
         if (!NbUi.alive(activity)) return
         val dialog = newSheet(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_menu, null)
@@ -43,7 +131,48 @@ object NbSheet {
         }
         val list = root.findViewById<LinearLayout>(R.id.sheet_items)
         val inflater = LayoutInflater.from(activity)
+        val rowHolder = ArrayList<Pair<View, String>>()
+        val headerHolder = ArrayList<View>()
+        if (searchable) {
+            val density = activity.resources.displayMetrics.density
+            val input = android.widget.EditText(activity)
+            input.hint = "搜索功能"
+            input.textSize = 14f
+            input.singleLine = true
+            input.setBackgroundResource(R.drawable.bg_nobody_row)
+            input.setPadding(
+                (14 * density).toInt(), (10 * density).toInt(),
+                (14 * density).toInt(), (10 * density).toInt(),
+            )
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            params.setMargins((18 * density).toInt(), (6 * density).toInt(), (18 * density).toInt(), (2 * density).toInt())
+            list.addView(input, params)
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    val key = s?.toString()?.trim().orEmpty()
+                    for ((view, label) in rowHolder) {
+                        view.visibility = if (key.isEmpty() || label.contains(key, true)) View.VISIBLE else View.GONE
+                    }
+                    for (header in headerHolder) {
+                        header.visibility = if (key.isEmpty()) View.VISIBLE else View.GONE
+                    }
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        var lastSection: String? = null
         for (action in actions) {
+            val section = action.section
+            if (!section.isNullOrBlank() && section != lastSection) {
+                val header = sectionHeader(activity, section)
+                headerHolder.add(header)
+                list.addView(header)
+                lastSection = section
+            }
             val row = inflater.inflate(R.layout.item_sheet_action, list, false)
             val icon = row.findViewById<ImageView>(R.id.action_icon)
             val text = row.findViewById<TextView>(R.id.action_text)
@@ -61,6 +190,7 @@ object NbSheet {
                 } catch (e: Throwable) {
                 }
             }
+            if (searchable) rowHolder.add(row to action.label.toString())
             list.addView(row)
         }
         dialog.setContentView(root)
@@ -68,6 +198,125 @@ object NbSheet {
             dialog.show()
         } catch (e: Throwable) {
         }
+    }
+
+    fun showGrid(
+        activity: Activity,
+        title: CharSequence,
+        subtitle: CharSequence?,
+        cells: List<Cell>,
+        footer: CharSequence? = null,
+    ) {
+        if (!NbUi.alive(activity)) return
+        val dialog = newSheet(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_menu, null)
+        root.findViewById<TextView>(R.id.sheet_title).text = title
+        val sub = root.findViewById<TextView>(R.id.sheet_subtitle)
+        if (subtitle.isNullOrBlank()) {
+            sub.visibility = View.GONE
+        } else {
+            sub.text = subtitle
+        }
+        val list = root.findViewById<LinearLayout>(R.id.sheet_items)
+        val density = activity.resources.displayMetrics.density
+        var currentRow: LinearLayout? = null
+        var columnInRow = 0
+        var lastSection: String? = null
+        for (cell in cells) {
+            val section = cell.section
+            if (!section.isNullOrBlank() && section != lastSection) {
+                list.addView(sectionHeader(activity, section))
+                currentRow = null
+                columnInRow = 0
+                lastSection = section
+            }
+            if (currentRow == null || columnInRow >= 4) {
+                val row = LinearLayout(activity)
+                row.orientation = LinearLayout.HORIZONTAL
+                val params = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                params.setMargins((12 * density).toInt(), 0, (12 * density).toInt(), 0)
+                list.addView(row, params)
+                currentRow = row
+                columnInRow = 0
+            }
+            currentRow.addView(cellView(activity, cell, dialog))
+            columnInRow++
+        }
+        if (!footer.isNullOrBlank()) {
+            list.addView(footerView(activity, footer))
+        }
+        dialog.setContentView(root)
+        try {
+            dialog.show()
+        } catch (e: Throwable) {
+        }
+    }
+
+    private fun cellView(activity: Activity, cell: Cell, dialog: BottomSheetDialog): View {
+        val density = activity.resources.displayMetrics.density
+        val box = LinearLayout(activity)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = android.view.Gravity.CENTER
+        box.setPadding(0, (10 * density).toInt(), 0, (10 * density).toInt())
+        box.background = activity.getDrawable(R.drawable.bg_nobody_ripple_round)
+        if (cell.icon != 0) {
+            val icon = ImageView(activity)
+            icon.setImageResource(cell.icon)
+            icon.setColorFilter(NbPalette.accent(activity))
+            box.addView(icon, LinearLayout.LayoutParams((25 * density).toInt(), (25 * density).toInt()))
+        }
+        val label = TextView(activity)
+        label.text = cell.label
+        label.setTextColor(NbPalette.textPrimary(activity))
+        label.textSize = 11f
+        label.gravity = android.view.Gravity.CENTER
+        label.maxLines = 2
+        val labelParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        labelParams.topMargin = (6 * density).toInt()
+        box.addView(label, labelParams)
+        if (!cell.badge.isNullOrBlank()) {
+            val badge = TextView(activity)
+            badge.text = cell.badge
+            badge.setTextColor(NbPalette.textSecondary(activity))
+            badge.textSize = 9f
+            badge.gravity = android.view.Gravity.CENTER
+            badge.maxLines = 1
+            box.addView(badge)
+        }
+        val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        params.setMargins((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
+        box.layoutParams = params
+        box.setOnClickListener {
+            runCatching { dialog.dismiss() }
+            runCatching { cell.onClick() }
+        }
+        return box
+    }
+
+    private fun sectionHeader(activity: Activity, text: String): View {
+        val density = activity.resources.displayMetrics.density
+        val view = TextView(activity)
+        view.text = text
+        view.textSize = 11f
+        view.setTextColor(NbPalette.textSecondary(activity))
+        view.setPadding((22 * density).toInt(), (12 * density).toInt(), (22 * density).toInt(), (4 * density).toInt())
+        return view
+    }
+
+    private fun footerView(activity: Activity, text: CharSequence): View {
+        val density = activity.resources.displayMetrics.density
+        val view = TextView(activity)
+        view.text = text
+        view.textSize = 11f
+        view.setTextColor(NbPalette.textSecondary(activity))
+        view.setPadding((22 * density).toInt(), (10 * density).toInt(), (22 * density).toInt(), (6 * density).toInt())
+        return view
     }
 
     fun showDetail(
