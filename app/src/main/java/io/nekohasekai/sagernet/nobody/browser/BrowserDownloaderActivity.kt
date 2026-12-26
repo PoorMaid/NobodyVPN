@@ -143,17 +143,7 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
         return card
     }
 
-    private fun formatSize(bytes: Long): String {
-        if (bytes <= 0) return "0 B"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        var value = bytes.toDouble()
-        var index = 0
-        while (value >= 1024 && index < units.size - 1) {
-            value /= 1024
-            index++
-        }
-        return String.format(java.util.Locale.US, "%.1f %s", value, units[index])
-    }
+    private fun formatSize(bytes: Long): String = io.nekohasekai.sagernet.nobody.core.NbFmt.compactSize(bytes)
 
     override fun onResume() {
         super.onResume()

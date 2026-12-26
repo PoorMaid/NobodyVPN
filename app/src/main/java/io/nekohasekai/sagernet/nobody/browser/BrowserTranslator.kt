@@ -31,7 +31,7 @@ object BrowserTranslator {
                 live = false
                 return
             }
-            step(true)
+            runCatching { step(true) }
             handler.postDelayed(this, 2200L)
         }
     }
@@ -187,6 +187,7 @@ return hits;
                     val result = BrowserTranslate.translateAll(texts, target)
                     handler.post {
                         busy = false
+                        if (!view.isAttachedToWindow) return@post
                         if (result == null) {
                             done(false, "翻译服务连不上，已试过微软与谷歌两条通道，请检查网络后重试")
                             return@post

@@ -37,6 +37,7 @@ class WildPattern(pattern: String) {
     private val raw = pattern
     private val parts: Array<String>
     val hostKey: String?
+    val text: String get() = raw
 
     init {
         var body = pattern
@@ -247,16 +248,32 @@ object RuleEngine {
         reload()
     }
 
+    private val pendingDone = ArrayList<(Int) -> Unit>()
+
     fun reload(onDone: ((Int) -> Unit)? = null) {
-        if (loading) return
+        if (loading) {
+            if (onDone != null) synchronized(pendingDone) { pendingDone.add(onDone) }
+            return
+        }
         loading = true
         io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
             val result = runCatching { compileAll() }.getOrElse {
                 CompiledRules(emptySet(), emptyList(), emptySet(), emptyList(), "", 0)
             }
             data = result
+            synchronized(decisionCache) { decisionCache.clear() }
             loading = false
-            handler.post { onDone?.invoke(result.total) }
+            val waiting = synchronized(pendingDone) {
+                val copy = ArrayList(pendingDone)
+                pendingDone.clear()
+                copy
+            }
+            handler.post {
+                runCatching {
+                    onDone?.invoke(result.total)
+                    for (callback in waiting) callback(result.total)
+                }
+            }
         }
     }
 
@@ -583,6 +600,62 @@ object RuleEngine {
         val colon = rest.indexOf(':')
         if (colon >= 0) rest = rest.substring(0, colon)
         return rest.trim().lowercase()
+    }
+
+    fun explain(url: String): String {
+        val compiled = data ?: return "规则还没加载完，稍等再试"
+        if (compiled.total == 0) return "当前没有启用任何规则，所有请求都不会被拦"
+        val raw = url.trim()
+        if (raw.isEmpty()) return "先填一个网址"
+        val target = if (raw.contains("://")) raw else "https://" + raw
+        val lower = target.lowercase()
+        val host = hostOf(lower)
+        if (host.isBlank()) return "这个地址里没解析出域名"
+        val chain = hostChain(host)
+        val static = isStatic(lower)
+        if (!static) {
+            val exception = findWildIn(compiled.exceptionIndex, compiled.genericException, chain, lower)
+            if (exception != null) return "命中例外规则，放行\n@@ " + exception
+        }
+        val exceptionHost = firstMatchHost(compiled.exceptions, host)
+        if (exceptionHost != null) return "命中例外域名，放行\n@@||" + exceptionHost + "^"
+        val suffix = firstMatchHost(compiled.suffixes, host)
+        if (suffix != null) return "命中域名规则，拦截\n||" + suffix + "^"
+        if (!static) {
+            val wild = findWildIn(compiled.wildIndex, compiled.genericWild, chain, lower)
+            if (wild != null) return "命中通配规则，拦截\n" + wild
+        }
+        if (static) return "这是图片/脚本/样式这类静态资源，默认不套通配规则\n所以没被拦"
+        return "没有命中任何规则，这个地址不会被拦\n想拦它就把规则加进自定义规则"
+    }
+
+    private fun findWildIn(
+        index: Map<String, List<WildPattern>>,
+        generic: List<WildPattern>,
+        chain: List<String>,
+        url: String,
+    ): String? {
+        for (item in chain) {
+            val list = index[item] ?: continue
+            for (wild in list) {
+                if (wild.matches(url)) return wild.text
+            }
+        }
+        for (wild in generic) {
+            if (wild.matches(url)) return wild.text
+        }
+        return null
+    }
+
+    private fun firstMatchHost(set: Set<String>, host: String): String? {
+        if (set.isEmpty()) return null
+        var rest = host
+        while (true) {
+            if (set.contains(rest)) return rest
+            val dot = rest.indexOf('.')
+            if (dot < 0) return null
+            rest = rest.substring(dot + 1)
+        }
     }
 
     private fun matchHost(set: Set<String>, host: String): Boolean {

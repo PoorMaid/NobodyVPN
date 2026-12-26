@@ -63,15 +63,18 @@ object NbNotice {
         nomore.text = activity.getString(R.string.nobody_notice_countdown, left)
         val tick = object : Runnable {
             override fun run() {
-                if (!dialog.isShowing) return
-                left -= 1
-                if (left <= 0) {
-                    nomore.isEnabled = true
-                    nomore.alpha = 1f
-                    nomore.text = activity.getString(R.string.nobody_notice_nomore)
-                } else {
-                    nomore.text = activity.getString(R.string.nobody_notice_countdown, left)
-                    handler.postDelayed(this, 1_000L)
+                try {
+                    if (!dialog.isShowing) return
+                    left -= 1
+                    if (left <= 0) {
+                        nomore.isEnabled = true
+                        nomore.alpha = 1f
+                        nomore.text = activity.getString(R.string.nobody_notice_nomore)
+                    } else {
+                        nomore.text = activity.getString(R.string.nobody_notice_countdown, left)
+                        handler.postDelayed(this, 1_000L)
+                    }
+                } catch (e: Throwable) {
                 }
             }
         }

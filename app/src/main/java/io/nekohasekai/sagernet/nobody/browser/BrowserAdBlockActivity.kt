@@ -45,6 +45,33 @@ class BrowserAdBlockActivity : BrowserPageActivity() {
             BrowserStore.autoExpand = enabled
             toast(if (enabled) "下次打开网页会自动展开" else "已关闭自动展开")
         }
+        val tops = AdBlockStats.topHosts(5)
+        if (tops.isEmpty()) {
+            row("拦截最多的站点", "这里会按域名统计，谁最吵一眼看出来", "还没有数据")
+        } else {
+            for ((host, value) in tops) {
+                val item = row(host, "点一下复制域名，长按看它的判定", value.toString() + " 次") { copyHost(host) }
+                item.setOnLongClickListener {
+                    showExplain(host)
+                    true
+                }
+            }
+        }
+        button("为什么没拦住某个网址") {
+            io.nekohasekai.sagernet.nobody.NbDialogs.input(
+                this,
+                "测试规则命中",
+                "填网址或域名，比如 cpro.baidu.com/h.js",
+                300,
+                "",
+            ) { text ->
+                if (text.isNullOrBlank()) {
+                    toast("没填网址")
+                } else {
+                    showExplain(text.trim())
+                }
+            }
+        }
         if (AdBlockStats.total() > 0) {
             button("把拦截计数归零", danger = true) {
                 AdBlockStats.reset()
@@ -53,5 +80,48 @@ class BrowserAdBlockActivity : BrowserPageActivity() {
             }
         }
         hint("拦截在请求层完成，被拦掉的广告根本不会下载，所以能省流量。订阅规则越多越准，但首次解析会慢一点。")
+    }
+
+    private fun copyHost(host: String) {
+        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("域名", host))
+        toast("已复制 " + host)
+    }
+
+    private fun hostOf(target: String): String {
+        val full = if (target.contains("://")) target else "https://" + target
+        return runCatching { android.net.Uri.parse(full).host.orEmpty() }.getOrDefault("")
+    }
+
+    private fun showExplain(target: String) {
+        val result = RuleEngine.explain(target)
+        val body = target + "\n\n" + result
+        val host = hostOf(target)
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("规则判定")
+            .setMessage(body)
+            .setPositiveButton("复制结果") { _, _ ->
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("规则判定", body))
+                toast("已复制")
+            }
+            .setNegativeButton("关闭", null)
+        if (host.isNotBlank()) {
+            builder.setNeutralButton("拦下 " + host) { _, _ -> blockHost(host) }
+        }
+        builder.show()
+    }
+
+    private fun blockHost(host: String) {
+        val existing = RuleStore.custom()
+        val line = "||" + host + "^"
+        if (existing.lineSequence().any { it.trim() == line }) {
+            toast("这条规则已经有了")
+            return
+        }
+        val merged = if (existing.isBlank()) line else existing.trimEnd() + "\n" + line
+        RuleStore.setCustom(merged)
+        toast("已加进自定义规则，正在重载")
+        RuleEngine.reload { count -> toast("规则已生效，共 " + count + " 行") }
     }
 }

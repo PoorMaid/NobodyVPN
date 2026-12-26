@@ -533,6 +533,18 @@ object BrowserStore {
         get() = prefs.getLong("adblock_bytes", 0L)
         set(value) = prefs.edit().putLong("adblock_bytes", value).apply()
 
+    var readLater: String
+        get() = prefs.getString("read_later", "") ?: ""
+        set(value) = prefs.edit().putString("read_later", value).apply()
+
+    var restoreUrl: String
+        get() = prefs.getString("restore_url", "") ?: ""
+        set(value) = prefs.edit().putString("restore_url", value).apply()
+
+    var adblockHosts: String
+        get() = prefs.getString("adblock_hosts", "") ?: ""
+        set(value) = prefs.edit().putString("adblock_hosts", value).apply()
+
     var aiProvider: String
         get() = prefs.getString("ai_provider", "") ?: ""
         set(value) = prefs.edit().putString("ai_provider", value).apply()

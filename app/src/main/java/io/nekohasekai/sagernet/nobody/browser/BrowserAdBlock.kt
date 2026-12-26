@@ -2,19 +2,63 @@ package io.nekohasekai.sagernet.nobody.browser
 
 object AdBlockStats {
 
+    private const val HOST_LIMIT = 200
+
     @Volatile private var count = -1
 
     @Volatile private var bytes = -1L
 
+    @Volatile private var hostsLoaded = false
+
+    private val hostCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     private fun ensure() {
         if (count < 0) count = BrowserStore.adblockCount
         if (bytes < 0) bytes = BrowserStore.adblockBytes
+        if (!hostsLoaded) loadHosts()
+    }
+
+    private fun loadHosts() {
+        hostsLoaded = true
+        val raw = BrowserStore.adblockHosts
+        if (raw.isBlank()) return
+        for (part in raw.split(';')) {
+            val index = part.lastIndexOf('=')
+            if (index <= 0) continue
+            val host = part.substring(0, index)
+            val value = part.substring(index + 1).toIntOrNull() ?: continue
+            if (host.isNotBlank() && value > 0) hostCounts[host] = value
+        }
     }
 
     fun hit(weight: Long) {
         ensure()
         count += 1
         bytes += weight
+    }
+
+    fun hitHost(host: String) {
+        if (host.isBlank()) return
+        if (!hostsLoaded) ensure()
+        val key = host.lowercase()
+        val current = hostCounts[key]
+        if (current == null && hostCounts.size >= HOST_LIMIT) return
+        hostCounts[key] = (current ?: 0) + 1
+    }
+
+    fun hostCount(host: String): Int {
+        if (!hostsLoaded) ensure()
+        return hostCounts[host.lowercase()] ?: 0
+    }
+
+    fun hostTotal(): Int {
+        if (!hostsLoaded) ensure()
+        return hostCounts.values.sum()
+    }
+
+    fun topHosts(limit: Int = 5): List<Pair<String, Int>> {
+        if (!hostsLoaded) ensure()
+        return hostCounts.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
     }
 
     fun total(): Int {
@@ -31,13 +75,25 @@ object AdBlockStats {
         if (count < 0) return
         BrowserStore.adblockCount = count
         BrowserStore.adblockBytes = bytes
+        if (hostsLoaded) {
+            val builder = StringBuilder()
+            for ((host, value) in hostCounts) {
+                if (value <= 0) continue
+                if (builder.isNotEmpty()) builder.append(';')
+                builder.append(host).append('=').append(value)
+            }
+            BrowserStore.adblockHosts = builder.toString()
+        }
     }
 
     fun reset() {
         count = 0
         bytes = 0L
+        hostCounts.clear()
+        hostsLoaded = true
         BrowserStore.adblockCount = 0
         BrowserStore.adblockBytes = 0L
+        BrowserStore.adblockHosts = ""
     }
 
     fun weightOf(url: String): Long {
@@ -131,12 +187,18 @@ object BrowserAdBlock {
         "adsense",
     )
 
+    private val suffixSet: Set<String> = hosts.mapTo(HashSet(hosts.size * 2)) { "." + it }
+
     fun shouldBlock(host: String, path: String): Boolean {
         if (RuleEngine.ready && RuleEngine.shouldBlockUrl("https://" + host + path)) return true
         if (!BrowserStore.adblockBuiltin) return false
         val lower = host.lowercase()
         if (hosts.contains(lower)) return true
-        if (hosts.any { lower.endsWith("." + it) }) return true
+        var dot = lower.indexOf('.')
+        while (dot >= 0) {
+            if (suffixSet.contains(lower.substring(dot))) return true
+            dot = lower.indexOf('.', dot + 1)
+        }
         val p = path.lowercase()
         return markers.any { p.contains(it) }
     }

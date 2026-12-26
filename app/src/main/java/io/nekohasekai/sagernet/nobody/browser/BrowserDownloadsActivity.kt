@@ -72,17 +72,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
         )
     }
 
-    private fun formatSize(bytes: Long): String {
-        if (bytes <= 0) return "0 B"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        var value = bytes.toDouble()
-        var index = 0
-        while (value >= 1024 && index < units.size - 1) {
-            value /= 1024
-            index++
-        }
-        return if (index == 0) "${bytes} B" else String.format(Locale.getDefault(), "%.2f %s", value, units[index])
-    }
+    private fun formatSize(bytes: Long): String = io.nekohasekai.sagernet.nobody.core.NbFmt.size(bytes)
 
     data class DownloadItem(
         val id: Long,

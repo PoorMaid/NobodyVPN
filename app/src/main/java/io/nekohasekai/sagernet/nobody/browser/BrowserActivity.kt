@@ -178,6 +178,7 @@ class BrowserActivity : ThemedActivity() {
         RuleEngine.bootstrapIfNeeded()
         CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
         handleIntent(intent)
+        restoreAfterCrash()
         if (intent.getBooleanExtra(EXTRA_EDIT_QUICK, false)) {
             loadHome()
             quickAdapter.editMode = true
@@ -185,6 +186,30 @@ class BrowserActivity : ThemedActivity() {
         }
         BrowserLock.show(this) {
             if (!isFinishing) BrowserStartup.show(this)
+        }
+    }
+
+    private fun restoreAfterCrash() {
+        val pending = BrowserStore.restoreUrl
+        if (pending.isBlank()) return
+        BrowserStore.restoreUrl = ""
+        val current = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (current.isNotBlank() && !current.startsWith("about:")) return
+        binding.web.post {
+            if (isFinishing) return@post
+            binding.web.loadUrl(pending)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!::binding.isInitialized) return
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { binding.web.freeMemory() }
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { binding.web.clearCache(false) }
+            AdBlockStats.flush()
         }
     }
 
@@ -525,6 +550,7 @@ class BrowserActivity : ThemedActivity() {
                 if (BrowserStore.sniffEnabled) BrowserSniff.record(request.url.toString(), null)
                 if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
                     AdBlockStats.hit(AdBlockStats.weightOf(request.url.toString()))
+                    AdBlockStats.hitHost(host)
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 return null
@@ -2378,6 +2404,8 @@ class BrowserActivity : ThemedActivity() {
     private fun handleRenderCrash() {
         if (renderCrashed) return
         renderCrashed = true
+        val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (url.isNotBlank() && !url.startsWith("about:")) BrowserStore.restoreUrl = url
         syncCurrentTab()
         NbUi.toast(this, "页面渲染进程崩溃，正在恢复")
         NbUi.post { if (!isFinishing) recreate() }
@@ -2521,6 +2549,19 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, "常用", null) {
             startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
+        cells.add(NbSheet.Cell("存稍后读", R.drawable.ic_nobody_star, "常用", null) {
+            val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+            if (url.isBlank() || url.startsWith("about:")) {
+                NbUi.toast(this, "先打开一个网页再存")
+            } else if (BrowserReadLater.add(url, currentTitle)) {
+                NbUi.toast(this, "已存到稍后读")
+            } else {
+                NbUi.toast(this, "这个页面已经在稍后读里了")
+            }
+        })
+        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, "常用", null) {
+            startActivity(Intent(this, BrowserReadLaterActivity::class.java))
+        })
         cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, "开发", null) { showDevtools() })
         cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, "开发", null) {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
@@ -2578,6 +2619,9 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("缩放", R.drawable.ic_baseline_manage_search_24, "页面", null) { showZoomDialog() })
         cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, "页面", null) { captureFullPage() })
         cells.add(NbSheet.Cell("新标签", R.drawable.ic_baseline_layers_24, "页面", null) { newTab() })
+        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, "页面", null) {
+            startActivity(Intent(this, BrowserReadLaterActivity::class.java))
+        })
         cells.add(NbSheet.Cell("网站设定", R.drawable.ic_action_lock, "页面", null) {
             BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost)
         })

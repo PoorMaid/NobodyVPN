@@ -4,6 +4,7 @@ import android.content.Intent
 import android.webkit.WebSettings
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.core.NbSourceMap
+import io.nekohasekai.sagernet.nobody.core.NbFmt
 import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File
@@ -64,6 +65,12 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             enabledRuleSources.toString() + " 个启用",
         ) { startActivity(Intent(this, BrowserRulesActivity::class.java).putExtra(BrowserRulesActivity.EXTRA_TAB, 0)) }
         row("累计拦截", "从装上到现在拦下的次数与省下的流量", AdBlockStats.text())
+        val top = AdBlockStats.topHosts(1).firstOrNull()
+        row(
+            "最吵的站点",
+            "按域名统计谁被拦得最多",
+            if (top == null) "还没有数据" else top.first + " · " + top.second + " 次",
+        )
         row(
             "自动更新规则",
             "规则会过期，长期不更新会漏拦新广告",
@@ -137,7 +144,8 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             if (BrowserAi.ready()) BrowserAi.providerName() else warn(),
         ) { startActivity(Intent(this, BrowserAiActivity::class.java)) }
 
-        section("运行环境", "内核、缓存与外观")
+        section("运行环境", "内核、缓存、调度与外观")
+        row("后台调度", "轻通道管界面短任务，重通道管规则解析与抓取", NbTask.snapshot())
         row("WebView 内核", "系统 WebView 决定网页兼容性", webViewVersion())
         row("缓存占用", "临时文件、翻译缓存与图片缓存", cacheText)
         row(
@@ -225,21 +233,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         }
     }
 
-    private fun dirSize(dir: File): Long {
-        var total = 0L
-        val files = dir.listFiles() ?: return 0L
-        for (file in files) {
-            total += if (file.isDirectory) dirSize(file) else file.length()
-        }
-        return total
-    }
+    private fun dirSize(dir: File): Long = NbFmt.dirSize(dir)
 
-    private fun formatSize(bytes: Long): String {
-        if (bytes < 1024) return bytes.toString() + " B"
-        val kb = bytes / 1024.0
-        if (kb < 1024) return String.format("%.1f KB", kb)
-        val mb = kb / 1024.0
-        if (mb < 1024) return String.format("%.1f MB", mb)
-        return String.format("%.2f GB", mb / 1024.0)
-    }
+    private fun formatSize(bytes: Long): String = NbFmt.size(bytes)
 }
