@@ -67,23 +67,38 @@ object BrowserMenuConfig {
     )
 
     val DEFAULT_MAIN = listOf(
-        "workbench",
-        "new_tab",
-        "incognito",
-        "tabs",
-        "refresh",
-        "find",
+        "add_bookmark",
         "bookmarks",
         "history",
         "downloads",
-        "translate",
-        "reader",
-        "desktop",
+        "site",
+        "tabs",
+        "new_tab",
+        "incognito",
+        "refresh",
         "share",
-        "capture",
-        "adblock_toggle",
-        "privacy",
+        "clear",
+        "clear_history",
+        "workbench",
     )
+
+    val DEFAULT_SECTION = mapOf(
+        "add_bookmark" to "收藏",
+        "bookmarks" to "收藏",
+        "history" to "历史",
+        "downloads" to "下载",
+        "site" to "网站管理",
+        "tabs" to "窗口",
+        "new_tab" to "窗口",
+        "incognito" to "窗口",
+        "refresh" to "页面",
+        "share" to "页面",
+        "clear" to "数据清理",
+        "clear_history" to "数据清理",
+        "workbench" to "工具与设置",
+    )
+
+    fun isCustomized(): Boolean = parse(BrowserStore.menuMain).isNotEmpty()
 
     val longItems: List<Entry> = listOf(
         Entry("open_link", "打开链接", R.drawable.ic_baseline_link_24),

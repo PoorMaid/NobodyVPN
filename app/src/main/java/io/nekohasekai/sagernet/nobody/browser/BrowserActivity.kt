@@ -442,6 +442,17 @@ class BrowserActivity : ThemedActivity() {
             }
         }
         binding.btnFav.setOnClickListener { toggleFav() }
+        binding.btnGo.setOnClickListener { submitAddress() }
+        binding.addrInput.setOnFocusChangeListener { _, _ -> updateGoButton() }
+        binding.addrInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                updateGoButton()
+            }
+
+            override fun afterTextChanged(text: android.text.Editable?) = Unit
+        })
         binding.btnMenu.setOnClickListener { showMenu() }
         binding.addrInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) {
@@ -499,6 +510,8 @@ class BrowserActivity : ThemedActivity() {
         if (BrowserStore.allowDebug) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
@@ -573,6 +586,27 @@ class BrowserActivity : ThemedActivity() {
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 return this@BrowserActivity.serveFromPreview(request)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                errorCode: Int,
+                description: String?,
+                failingUrl: String?,
+            ) {
+                super.onReceivedError(view, errorCode, description, failingUrl)
+                if (view == null || failingUrl == null) return
+                if (wwwRetried) return
+                if (failingUrl != wwwRetryFrom || wwwRetryTo.isBlank()) return
+                if (!BrowserUrl.shouldRetryWithWww(errorCode)) return
+                wwwRetried = true
+                val target = wwwRetryTo
+                NbUi.post {
+                    if (isFinishing || isDestroyed) return@post
+                    NbUi.toast(this, getString(R.string.nobody_browser_www_retry))
+                    binding.web.loadUrl(target)
+                    binding.addrInput.setText(target)
+                }
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -1006,6 +1040,15 @@ class BrowserActivity : ThemedActivity() {
     internal var lastPreviewReload = 0L
     internal var pendingPreviewUrl = ""
 
+    internal var wwwRetryFrom = ""
+    internal var wwwRetryTo = ""
+    internal var wwwRetried = false
+
+    private val localHtmlLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) loadLocalHtml(uri)
+        }
+
     private fun setupStartPage() {
         quickAdapter = QuickAdapter(
             onOpen = { openUrl(it.url) },
@@ -1188,27 +1231,73 @@ class BrowserActivity : ThemedActivity() {
     internal fun openInput(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
-        val target = normalize(text)
-        openUrl(target)
+        openUrl(normalize(text))
     }
 
-    private fun normalize(text: String): String {
-        val lower = text.lowercase()
-        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file://")) {
-            return text
-        }
-        if (text.contains(" ") || !text.contains(".")) {
-            return searchUrl(text)
-        }
-        return "https://$text"
+    private fun normalize(text: String): String =
+        BrowserUrl.normalize(text, BrowserStore.engine()).url
+
+    private fun searchUrl(text: String): String =
+        BrowserStore.engine().template.replace("%s", Uri.encode(text))
+
+    private fun updateGoButton() {
+        val ready = binding.addrInput.hasFocus() && binding.addrInput.text?.toString().orEmpty().isNotBlank()
+        binding.btnGo.visibility = if (ready) View.VISIBLE else View.GONE
     }
 
-    private fun searchUrl(text: String): String {
-        val engine = BrowserStore.engine()
-        return engine.template.replace("%s", Uri.encode(text))
+    private fun submitAddress() {
+        val text = binding.addrInput.text?.toString().orEmpty().trim()
+        if (text.isEmpty()) {
+            updateGoButton()
+            return
+        }
+        hideIme()
+        binding.addrInput.clearFocus()
+        updateGoButton()
+        val current = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (text == current) binding.web.reload() else openInput(text)
+    }
+
+    private fun hideIme() {
+        runCatching {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.hideSoftInputFromWindow(binding.addrInput.windowToken, 0)
+        }
+    }
+
+    private fun openLocalHtml() {
+        runCatching {
+            localHtmlLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain", "*/*"))
+        }.onFailure { NbUi.toast(this, "打不开文件选择器：" + (it.message ?: "")) }
+    }
+
+    private fun loadLocalHtml(uri: Uri) {
+        NbTask.io {
+            val dir = java.io.File(cacheDir, "nb_local")
+            if (!dir.exists()) dir.mkdirs()
+            val dest = java.io.File(dir, "local_" + System.currentTimeMillis() + ".html")
+            val done = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                } ?: false
+                dest.length() > 0L
+            }.getOrDefault(false)
+            NbUi.post {
+                if (done) {
+                    openUrl("file://" + dest.absolutePath)
+                    NbUi.toast(this, getString(R.string.nobody_browser_local_copied))
+                } else {
+                    NbUi.toast(this, getString(R.string.nobody_browser_local_failed))
+                }
+            }
+        }
     }
 
     private fun openUrl(url: String) {
+        val wwwCandidate = BrowserUrl.withWww(url)
+        wwwRetryFrom = if (wwwCandidate != null) url else ""
+        wwwRetryTo = wwwCandidate.orEmpty()
+        wwwRetried = false
         binding.startPage.visibility = View.GONE
         binding.webRefresh.visibility = View.VISIBLE
         binding.web.visibility = View.VISIBLE
@@ -1802,9 +1891,11 @@ class BrowserActivity : ThemedActivity() {
                 picked
             }
             val list = ArrayList<NbSheet.Action>()
+            val custom = BrowserMenuConfig.isCustomized()
             for ((id, action) in source) {
                 if (id == "settings") continue
-                list.add(action.copy(section = menuSectionOf(id)))
+                val section = if (custom) menuSectionOf(id) else BrowserMenuConfig.DEFAULT_SECTION[id]
+                list.add(action.copy(section = section))
             }
             list.add(
                 NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = BrowserPanels.SETTINGS) {
@@ -2752,6 +2843,12 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("订阅源", R.drawable.ic_baseline_layers_24, BrowserPanels.DATA, null) {
             startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
         })
+        cells.add(NbSheet.Cell(
+            getString(R.string.nobody_browser_open_local),
+            R.drawable.ic_baseline_code_24,
+            BrowserPanels.DATA,
+            null,
+        ) { openLocalHtml() })
         cells.add(NbSheet.Cell("扫一扫", R.drawable.ic_nobody_scan, BrowserPanels.DATA, null) {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         })

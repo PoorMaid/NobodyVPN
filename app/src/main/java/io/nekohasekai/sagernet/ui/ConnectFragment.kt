@@ -77,6 +77,17 @@ class ConnectFragment : Fragment() {
             if (main != null) main.openServers()
             else startActivity(Intent(requireContext(), ServerListActivity::class.java))
         }
+        binding.rowNetPulse.setOnClickListener {
+            goNetPulse()
+        }
+        binding.rowNetPulse.setOnLongClickListener {
+            runCatching {
+                val cm = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", NET_PULSE_URL))
+            }
+            io.nekohasekai.sagernet.nobody.NbUi.toast(context, getString(R.string.nobody_node_copied))
+            true
+        }
         binding.btnAppProxy.setOnClickListener {
             startActivity(Intent(requireContext(), AppProxyActivity::class.java))
         }
@@ -473,6 +484,14 @@ class ConnectFragment : Fragment() {
         }
     }
 
+    private fun goNetPulse() {
+        val intent = Intent(requireContext(), io.nekohasekai.sagernet.nobody.browser.BrowserActivity::class.java)
+            .putExtra(io.nekohasekai.sagernet.nobody.browser.BrowserActivity.EXTRA_URL, NET_PULSE_URL)
+        runCatching { startActivity(intent) }.onFailure {
+            io.nekohasekai.sagernet.nobody.NbUi.toast(context, "打不开浏览器：" + (it.message ?: ""))
+        }
+    }
+
     private fun attachPressFeedback() {
         val binding = _binding ?: return
         binding.btnConnect.setOnTouchListener { view, event ->
@@ -655,5 +674,10 @@ class ConnectFragment : Fragment() {
                 b.serverCount.text = NobodySubscriptions.statsLine(stats)
             }
         }
+    }
+
+    private companion object {
+
+        const val NET_PULSE_URL = "https://jwze.github.io/net-pulse/"
     }
 }

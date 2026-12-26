@@ -1380,4 +1380,12 @@
     <string name="nobody_browser_advanced">高级</string>
     <string name="nobody_browser_privacy_group">隐私</string>
     <string name="nobody_browser_scan">扫一扫</string>
+    <string name="nobody_pulse_go">前往测速</string>
+    <string name="nobody_pulse_hint">net-pulse · 看延迟丢包</string>
+    <string name="nobody_browser_go">前往</string>
+    <string name="nobody_browser_open_local">打开本地网页</string>
+    <string name="nobody_browser_open_local_desc">选一个本地 HTML 文件用浏览器打开</string>
+    <string name="nobody_browser_local_copied">本地文件已载入</string>
+    <string name="nobody_browser_local_failed">这个文件读不出来</string>
+    <string name="nobody_browser_www_retry">打不开，换 www 试试</string>
 </resources>
