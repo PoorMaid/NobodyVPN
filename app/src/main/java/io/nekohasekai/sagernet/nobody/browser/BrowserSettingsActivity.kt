@@ -164,6 +164,15 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.adBlock = checked
         }
+        row("定制菜单", "决定主菜单显示哪些项、按什么顺序排") {
+            startActivity(Intent(this, BrowserMenuActivity::class.java).putExtra(BrowserMenuActivity.EXTRA_TAB, 0))
+        }
+        row("定制长按菜单", "长按链接或图片时弹出哪些操作") {
+            startActivity(Intent(this, BrowserMenuActivity::class.java).putExtra(BrowserMenuActivity.EXTRA_TAB, 1))
+        }
+        row("以图搜图", "长按图片搜图时用哪些站点", BrowserReverseImage.active().size.toString() + " 个站点") {
+            startActivity(Intent(this, BrowserMenuActivity::class.java).putExtra(BrowserMenuActivity.EXTRA_TAB, 2))
+        }
         row("广告拦截设置", "拦截统计、内建规则、自定义规则、规则订阅、自动展开全文") {
             startActivity(Intent(this, BrowserAdBlockActivity::class.java))
         }
@@ -729,7 +738,7 @@ class BrowserSettingsActivity : ThemedActivity() {
     private fun pickDownloaderApp() {
         val apps = BrowserApps.downloaders(this)
         if (apps.isEmpty()) {
-            toast("没检测到能接下载的应用，可以手动填包名")
+            NbUi.toast(this, "没检测到能接下载的应用，可以手动填包名")
             pickExternalPackage()
             return
         }
@@ -767,7 +776,7 @@ class BrowserSettingsActivity : ThemedActivity() {
     private fun pickPlayerApp() {
         val apps = BrowserApps.players(this)
         if (apps.isEmpty()) {
-            toast("没检测到视频播放器，先装一个再回来选")
+            NbUi.toast(this, "没检测到视频播放器，先装一个再回来选")
             return
         }
         val labels = ArrayList<String>()
@@ -830,6 +839,44 @@ class BrowserSettingsActivity : ThemedActivity() {
         params.topMargin = dp(18)
         params.bottomMargin = dp(4)
         binding.settingsContainer.addView(view, params)
+    }
+
+    private fun row(title: String, subtitle: String?, value: String?, onClick: () -> Unit) {
+        if (!active) return
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.HORIZONTAL
+        root.gravity = Gravity.CENTER_VERTICAL
+        root.setPadding(dp(14), dp(12), dp(14), dp(12))
+        root.background = getDrawable(R.drawable.bg_nobody_row)
+        val text = LinearLayout(this)
+        text.orientation = LinearLayout.VERTICAL
+        val name = TextView(this)
+        name.text = title
+        name.setTextColor(NbPalette.textPrimary(this))
+        name.textSize = 15f
+        text.addView(name)
+        if (!subtitle.isNullOrBlank()) {
+            val sub = TextView(this)
+            sub.text = subtitle
+            sub.setTextColor(NbPalette.textSecondary(this))
+            sub.textSize = 12f
+            text.addView(sub)
+        }
+        root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (!value.isNullOrBlank()) {
+            val badge = TextView(this)
+            badge.text = value
+            badge.setTextColor(NbPalette.accent(this))
+            badge.textSize = 12.5f
+            badge.maxLines = 1
+            badge.setPadding(dp(6), 0, dp(2), 0)
+            root.addView(badge)
+        }
+        root.setOnClickListener { onClick() }
+        root.tag = title
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.topMargin = dp(8)
+        binding.settingsContainer.addView(root, params)
     }
 
     private fun row(title: String, subtitle: String?, onClick: () -> Unit) {

@@ -17,7 +17,7 @@ class BrowserAdBlockActivity : BrowserPageActivity() {
 
     private fun render() {
         pageBody.removeAllViews()
-        row("广告拦截", AdBlockStats.text())
+        row("广告拦截", AdBlockStats.text(), null) { }
         switchRow(
             "启用内建规则",
             "内建规则只拦常见广告，订阅规则能补更多",

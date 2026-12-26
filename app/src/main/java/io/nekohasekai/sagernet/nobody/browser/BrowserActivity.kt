@@ -1385,6 +1385,17 @@ class BrowserActivity : ThemedActivity() {
             .show()
     }
 
+    private val MENU_IDS = listOf(
+        "workbench", "autofill", "password", "backup", "account", "bottombar", "home_custom",
+        "scripts", "about", "new_tab", "incognito", "tabs", "a11y", "refresh", "home",
+        "add_bookmark", "bookmarks", "history", "downloads", "capture", "archive", "copy_link",
+        "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
+        "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
+        "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
+        "desktop", "adblock_toggle", "no_image", "privacy", "clear_history", "back", "forward",
+        "settings",
+    )
+
     private fun showMenu() {
         val actions = arrayListOf(
             NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
@@ -1589,7 +1600,16 @@ class BrowserActivity : ThemedActivity() {
                 startActivity(Intent(this, BrowserSettingsActivity::class.java))
             },
         )
-        NbSheet.showMenu(this, getString(R.string.nobody_browser_menu), currentTitle.ifBlank { null }, actions)
+        val ids = MENU_IDS
+        val ordered = if (ids.size == actions.size) {
+            val byId = LinkedHashMap<String, NbSheet.Action>()
+            ids.forEachIndexed { index, id -> byId[id] = actions[index] }
+            val picked = BrowserMenuConfig.mainSelected().mapNotNull { byId[it] }
+            if (picked.isEmpty()) actions else ArrayList(picked)
+        } else {
+            actions
+        }
+        NbSheet.showMenu(this, getString(R.string.nobody_browser_menu), currentTitle.ifBlank { null }, ordered)
     }
 
     private fun onOff(value: Boolean): String =
@@ -1897,6 +1917,9 @@ class BrowserActivity : ThemedActivity() {
                             NbSheet.Action("用外置播放器播", R.drawable.ic_baseline_layers_24) {
                                 if (!BrowserOpen.media(this, extra, "")) NbUi.toast(this, "没找到视频播放器")
                             },
+                            NbSheet.Action("后台打开", R.drawable.ic_baseline_layers_24) {
+                                openInBackground(extra)
+                            },
                         )
                     )
                     true
@@ -1911,6 +1934,15 @@ class BrowserActivity : ThemedActivity() {
                             NbSheet.Action(getString(R.string.nobody_browser_open_image), R.drawable.ic_baseline_link_24) {
                                 openUrl(extra)
                             },
+                            NbSheet.Action("以图搜图", R.drawable.ic_baseline_manage_search_24) {
+                                reverseSearch(extra)
+                            },
+                            NbSheet.Action("用外置播放器播", R.drawable.ic_baseline_layers_24) {
+                                if (!BrowserOpen.media(this, extra, "")) NbUi.toast(this, "没找到视频播放器")
+                            },
+                            NbSheet.Action("用其他应用打开", R.drawable.ic_baseline_android_24) {
+                                if (!BrowserOpen.other(this, extra, "")) NbUi.toast(this, "没有能打开它的应用")
+                            },
                             NbSheet.Action(getString(R.string.nobody_browser_save_image), R.drawable.ic_baseline_download_24) {
                                 startDownload(extra, currentUserAgent(), "", "image/*")
                             },
@@ -1924,6 +1956,35 @@ class BrowserActivity : ThemedActivity() {
                 else -> false
             }
         }
+    }
+
+    private fun openInBackground(url: String) {
+        if (url.isBlank()) return
+        val tabs = TabStore.load().toMutableList()
+        tabs.add(TabStore.encode(url, BrowserIcons.host(url)))
+        TabStore.save(tabs, BrowserStore.activeTab)
+        NbUi.toast(this, "已在后台新标签打开，共 " + tabs.size + " 个")
+    }
+
+    private fun reverseSearch(imageUrl: String) {
+        if (imageUrl.isBlank() || imageUrl.startsWith("data:")) {
+            NbUi.toast(this, "这个图片是内嵌的，没法直接拿去搜")
+            return
+        }
+        val list = BrowserReverseImage.active()
+        if (list.isEmpty()) {
+            NbUi.toast(this, "去「定制菜单 - 以图搜图」里打开几个站点")
+            return
+        }
+        val labels = list.map { it.name }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("以图搜图")
+            .setItems(labels) { _, which ->
+                val source = list[which]
+                openUrl(BrowserReverseImage.buildUri(source, imageUrl))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showFontSize() {

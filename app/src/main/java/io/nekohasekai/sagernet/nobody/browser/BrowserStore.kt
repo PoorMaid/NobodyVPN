@@ -546,6 +546,18 @@ object BrowserStore {
         get() = prefs.getString("external_player_pkg", "") ?: ""
         set(value) = prefs.edit().putString("external_player_pkg", value).apply()
 
+    var reverseSources: String
+        get() = prefs.getString("reverse_sources", "") ?: ""
+        set(value) = prefs.edit().putString("reverse_sources", value).apply()
+
+    var menuMain: String
+        get() = prefs.getString("menu_main", "") ?: ""
+        set(value) = prefs.edit().putString("menu_main", value).apply()
+
+    var menuLong: String
+        get() = prefs.getString("menu_long", "") ?: ""
+        set(value) = prefs.edit().putString("menu_long", value).apply()
+
     var homeHitokoto: Boolean
         get() = prefs.getBoolean("home_hitokoto", true)
         set(value) = prefs.edit().putBoolean("home_hitokoto", value).apply()

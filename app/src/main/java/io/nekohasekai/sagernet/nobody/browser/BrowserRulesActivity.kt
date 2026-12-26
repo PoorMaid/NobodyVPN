@@ -60,9 +60,9 @@ class BrowserRulesActivity : BrowserPageActivity() {
             else -> (RuleStore.totalSize() / 1024).toString() + " KB"
         }
         if (busy) {
-            row("正在更新规则", "请保持网络畅通，更新完会自动生效")
+            row("正在更新规则", "请保持网络畅通，更新完会自动生效", null) { }
         }
-        row("已启用", "共 " + sources.size + " 个源，已下载 " + withData + " 个，占用 " + sizeText)
+        row("已启用", "共 " + sources.size + " 个源，已下载 " + withData + " 个，占用 " + sizeText, null) { }
         row(
             "自动更新",
             autoLabel(),
