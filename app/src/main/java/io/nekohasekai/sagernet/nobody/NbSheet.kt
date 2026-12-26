@@ -138,7 +138,7 @@ object NbSheet {
             val input = android.widget.EditText(activity)
             input.hint = "搜索功能"
             input.textSize = 14f
-            input.singleLine = true
+            input.isSingleLine = true
             input.setBackgroundResource(R.drawable.bg_nobody_row)
             input.setPadding(
                 (14 * density).toInt(), (10 * density).toInt(),
