@@ -366,3 +366,12 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 3. 删除 `NbPalette.apply` 里运行时叠加 `ThemeOverlay.Nobody.Day` 的整段逻辑——日夜切换统一交给 `AppCompatDelegate.setDefaultNightMode` + `values/values-night` 资源，避免"文字变了底没变"。
 4. `NbPalette.isNight()` 改为委托 `isDark()`，浏览器那批 `isNight` 调用点自动同源。
 5. 主题选择对话框：外观（跟随/深色/浅色）移到最上面，并加说明「外观决定黑白底色，主题色只用于按钮和强调元素」。
+
+### 八、浅色即白底（v1.55.3）
+再收一层，让"浅色 = 白底"成为不可争的事实：
+1. `NbGlass.apply()` 不再画深色渐变：浅色直接铺 `#FFFFFF` 实心，深色铺 `#0E1116`，只在顶部叠一层 7%/16% 的主题色柔光。
+2. `NbPalette.lightBase` 与 `nobody_glass_surface` 都改纯白，卡片在白底上靠 `#22000000` 描边区分。
+3. `ThemedActivity.onCreate` 统一 `window.setBackgroundDrawable(pageBackground)`，窗口层兜底，页面即使透明也不会透出黑。
+4. `NbPalette.applySystemBars(activity)` 统一状态栏/导航栏底色与图标明暗，浅色下状态栏图标转深。
+5. `NbPalette.isDark` 改为三级优先：`nightTheme` 明确值 → `AppCompatDelegate.getDefaultNightMode()` → Activity 的 uiMode；并把 context 逐层解包到 Activity，避免拿到 Application 的旧配置。
+6. 补 `ThemeOverlay.Nobody.Palette.Black`，`Theme.BLACK`/`Theme.GREY` 不再错落到青色，主题色只影响按钮。
