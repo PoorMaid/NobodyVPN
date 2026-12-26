@@ -99,9 +99,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val list = ArrayList<DownloadItem>()
         runCatching {
-            val cursor = manager.query(
-                DownloadManager.Query().setSortingOrder(DownloadManager.Query.SORT_BY_DATE_DESCENDING)
-            )
+            val cursor = manager.query(DownloadManager.Query())
             cursor?.use { c ->
                 val idxId = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
                 val idxTitle = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE)
@@ -129,7 +127,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 }
             }
         }
-        return list
+        return list.sortedByDescending { it.time }
     }
 
     private fun openDownload(item: DownloadItem) {
@@ -275,7 +273,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val row = rows[position]
             if (row is String && holder is HeaderHolder) {
-                holder.view.text = row
+                holder.text = row
                 return
             }
             if (row !is DownloadItem || holder !is RowHolder) return
@@ -299,7 +297,9 @@ class BrowserDownloadsActivity : ThemedActivity() {
             }
         }
 
-        inner class HeaderHolder(val view: TextView) : RecyclerView.ViewHolder(view)
+        inner class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val text: TextView = view as TextView
+        }
         inner class RowHolder(view: View) : RecyclerView.ViewHolder(view) {
             val icon: ImageView = view.findViewById(R.id.dl_icon)
             val name: TextView = view.findViewById(R.id.dl_name)

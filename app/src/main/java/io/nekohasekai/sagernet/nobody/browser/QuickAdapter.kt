@@ -47,7 +47,7 @@ class QuickAdapter(
             h.remove.visibility = View.GONE
             h.title.text = h.itemView.context.getString(R.string.nobody_browser_quick_add)
             h.itemView.setOnClickListener { onAdd() }
-            h.itemView.setOnLongClickListener { null }
+            h.itemView.setOnLongClickListener { false }
             return
         }
         val item = items[position]

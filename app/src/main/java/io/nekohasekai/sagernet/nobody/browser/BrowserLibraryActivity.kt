@@ -43,7 +43,7 @@ class BrowserLibraryActivity : ThemedActivity() {
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_HISTORY
-        binding.libTitle.setText(
+        binding.libTitle.text = getString(
             if (mode == MODE_HISTORY) R.string.nobody_browser_history else R.string.nobody_browser_bookmarks
         )
         binding.groupBar.visibility = if (mode == MODE_BOOKMARKS) View.VISIBLE else View.GONE
