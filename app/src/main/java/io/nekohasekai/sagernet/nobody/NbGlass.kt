@@ -37,15 +37,7 @@ object NbGlass {
 
     fun background(context: Context): Int = colorOf(context, android.R.attr.colorBackground, 0xFF111318.toInt())
 
-    fun isLight(context: Context): Boolean {
-        val mode = runCatching { io.nekohasekai.sagernet.database.DataStore.nightTheme }.getOrDefault(0)
-        if (mode == 2) return true
-        if (mode == 1) return false
-        val cardLight = luminance(fill(context)) > 0.55f
-        val textLight = luminance(NbPalette.textPrimary(context)) > 0.5f
-        if (textLight && cardLight) return true
-        return !textLight
-    }
+    fun isLight(context: Context): Boolean = NbPalette.isLight(context)
 
     fun luminance(color: Int): Float {
         val r = ((color shr 16) and 0xFF) / 255f

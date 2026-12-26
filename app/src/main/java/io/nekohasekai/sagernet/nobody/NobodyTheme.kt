@@ -97,10 +97,17 @@ object NobodyTheme {
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
         }
+        val appearanceHint = android.widget.TextView(activity).apply {
+            text = "外观决定黑白底色，主题色只用于按钮和强调元素"
+            textSize = 12f
+            setTextColor(NbPalette.textSecondary(activity))
+            setPadding((density * 20).toInt(), (density * 12).toInt(), (density * 20).toInt(), (density * 4).toInt())
+        }
         val container = android.widget.ScrollView(activity).apply {
             addView(android.widget.LinearLayout(activity).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
-                for (row in rows) addView(row)
+                addView(appearanceHint)
+                addView(appearanceRow)
                 addView(android.view.View(activity).apply {
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
@@ -108,7 +115,7 @@ object NobodyTheme {
                     )
                     setBackgroundColor(0x1F000000)
                 })
-                addView(appearanceRow)
+                for (row in rows) addView(row)
             })
         }
         val dialog = MaterialAlertDialogBuilder(activity)

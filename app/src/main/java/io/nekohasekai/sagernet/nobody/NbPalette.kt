@@ -22,23 +22,27 @@ object NbPalette {
 
     fun apply(activity: Activity) {
         activity.theme.applyStyle(styleOf(DataStore.appTheme), true)
-        if (NbGlass.isLight(activity)) {
-            activity.theme.applyStyle(R.style.ThemeOverlay_Nobody_Day, true)
-        }
     }
+
+    fun isDark(context: Context): Boolean =
+        (context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    fun isLight(context: Context): Boolean = !isDark(context)
 
     fun darkBase(context: Context): Int = 0xFF0E1116.toInt()
 
     fun lightBase(context: Context): Int = 0xFFF4F7FC.toInt()
 
     fun pageBackground(context: Context): Int =
-        if (NbGlass.isLight(context)) lightBase(context) else darkBase(context)
+        if (isLight(context)) lightBase(context) else darkBase(context)
 
     fun textOn(context: Context): Int =
-        if (NbGlass.isLight(context)) 0xFF12151A.toInt() else 0xFFEDF1F5.toInt()
+        if (isLight(context)) 0xFF12151A.toInt() else 0xFFEDF1F5.toInt()
 
     fun subOn(context: Context): Int =
-        if (NbGlass.isLight(context)) 0xFF5A6472.toInt() else 0xFFA7B0BB.toInt()
+        if (isLight(context)) 0xFF5A6472.toInt() else 0xFFA7B0BB.toInt()
 
     fun onAccent(context: Context): Int =
         if (NbGlass.luminance(accent(context)) > 0.62f) 0xFF10141A.toInt() else 0xFFFFFFFF.toInt()
@@ -47,32 +51,18 @@ object NbPalette {
 
     fun accentSoft(context: Context): Int = NbGlass.colorOf(context, R.attr.nobodyAccentSoft, 0xFF00897B.toInt())
 
-    fun textPrimary(context: Context): Int {
-        val value = TypedValue()
-        if (context.theme.resolveAttribute(android.R.attr.textColorPrimary, value, true)) {
-            val color = resolveColor(context, value)
-            if (!isTransparentOrBlank(color)) return color
-        }
-        return if (isNight(context)) 0xFFEDF1F5.toInt() else 0xFF12151A.toInt()
-    }
+    fun textPrimary(context: Context): Int =
+        if (isLight(context)) 0xFF12151A.toInt() else 0xFFECF1F7.toInt()
 
-    fun textSecondary(context: Context): Int {
-        val value = TypedValue()
-        if (context.theme.resolveAttribute(android.R.attr.textColorSecondary, value, true)) {
-            val color = resolveColor(context, value)
-            if (!isTransparentOrBlank(color)) return color
-        }
-        return if (isNight(context)) 0xFFA7B0BB.toInt() else 0xFF5A6472.toInt()
-    }
+    fun textSecondary(context: Context): Int =
+        if (isLight(context)) 0xFF5A6472.toInt() else 0xFFA7B0BB.toInt()
 
     private fun isTransparentOrBlank(color: Int): Boolean = (color ushr 24) < 0x30
 
     fun danger(context: Context): Int =
-        if (NbGlass.isLight(context)) 0xFFC62828.toInt() else 0xFFFF8A80.toInt()
+        if (isLight(context)) 0xFFC62828.toInt() else 0xFFFF8A80.toInt()
 
-    fun isNight(context: Context): Boolean =
-        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    fun isNight(context: Context): Boolean = isDark(context)
 
     private fun resolveColor(context: Context, value: TypedValue): Int {
         if (value.resourceId != 0) {
