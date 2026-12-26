@@ -91,7 +91,7 @@ class BrowserScanActivity : ThemedActivity() {
         button("手动输入链接") { manual() }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun button(text: String, action: () -> Unit) {
         val view = MaterialButton(this)

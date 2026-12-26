@@ -92,7 +92,7 @@ class BrowserBackupActivity : ThemedActivity() {
         container.addView(importButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun selected(): Set<String> = checks.filter { it.value.isChecked }.keys.toSet()
 

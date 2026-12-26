@@ -116,7 +116,7 @@ class BrowserAccountActivity : ThemedActivity() {
         tokenInput.setText(BrowserStore.githubToken)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun buildProfile() {
         val card = LinearLayout(this)
@@ -309,6 +309,11 @@ class BrowserAccountActivity : ThemedActivity() {
         }
     }
 
+    private fun syncKinds(): Set<String> {
+        val picked = BrowserStore.syncKinds.split(",").filter { it.isNotBlank() }.toSet()
+        return if (picked.isEmpty()) BrowserBackup.allKinds.toSet() else picked
+    }
+
     private fun upload(overwrite: Boolean) {
         if (!saveInputs()) return
         val run = {
@@ -318,8 +323,7 @@ class BrowserAccountActivity : ThemedActivity() {
             NbUi.toast(this, "开始上传")
             NbTask.io {
                 val result = runCatching {
-                    val kinds = BrowserBackup.allKinds.toSet()
-                    BrowserBackup.export(this@BrowserAccountActivity, file, kinds)
+                    BrowserBackup.export(this@BrowserAccountActivity, file, syncKinds())
                     BrowserSync.upload(token, repo, file)
                 }
                 NbUi.post {
@@ -355,7 +359,7 @@ class BrowserAccountActivity : ThemedActivity() {
             NbTask.io {
                 val result = runCatching {
                     BrowserSync.download(token, repo, file)
-                    BrowserBackup.import(this@BrowserAccountActivity, file, BrowserBackup.allKinds.toSet(), overwrite)
+                    BrowserBackup.import(this@BrowserAccountActivity, file, syncKinds(), overwrite)
                 }
                 NbUi.post {
                     val value = result.getOrNull()

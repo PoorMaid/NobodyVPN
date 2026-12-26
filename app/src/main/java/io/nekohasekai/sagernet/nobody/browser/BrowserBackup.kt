@@ -39,6 +39,62 @@ object BrowserBackup {
 
     data class CookieEntry(val url: String, val value: String)
 
+    data class CookieRecord(
+        val name: String,
+        val value: String,
+        val domain: String,
+        val path: String = "/",
+        val secure: Boolean = true,
+        val httpOnly: Boolean = false,
+        val session: Boolean = true,
+    )
+
+    private fun cookiesFor(urls: Collection<String>): List<CookieRecord> {
+        val manager = CookieManager.getInstance()
+        val result = LinkedHashMap<String, CookieRecord>()
+        for (url in urls) {
+            if (!url.startsWith("http")) continue
+            val host = runCatching { android.net.Uri.parse(url).host ?: "" }.getOrElse { "" }
+            if (host.isBlank()) continue
+            val raw = runCatching { manager.getCookie(url) }.getOrNull() ?: continue
+            if (raw.isBlank()) continue
+            for (pair in raw.split(";")) {
+                val name = pair.substringBefore("=").trim()
+                val value = pair.substringAfter("=", "").trim()
+                if (name.isBlank()) continue
+                result[host + "|" + name] = CookieRecord(name, value, host)
+            }
+        }
+        return result.values.toList()
+    }
+
+    private fun applyCookies(records: List<CookieRecord>) {
+        val manager = CookieManager.getInstance()
+        manager.setAcceptCookie(true)
+        for (item in records) {
+            if (item.name.isBlank() || item.domain.isBlank()) continue
+            val scheme = if (item.secure) "https" else "http"
+            val path = item.path.ifBlank { "/" }
+            val builder = StringBuilder()
+            builder.append(item.name).append("=").append(item.value)
+            builder.append("; Path=").append(path)
+            builder.append("; Domain=").append(item.domain)
+            if (item.secure) builder.append("; Secure")
+            if (item.httpOnly) builder.append("; HttpOnly")
+            runCatching { manager.setCookie("$scheme://${item.domain}$path", builder.toString()) }
+        }
+        runCatching { manager.flush() }
+    }
+
+    fun cookieHosts(context: android.content.Context): List<String> {
+        val urls = LinkedHashSet<String>()
+        BrowserStore.history().forEach { urls.add(it.url) }
+        BrowserStore.bookmarks().forEach { urls.add(it.url) }
+        BrowserStore.quick().forEach { urls.add(it.url) }
+        SiteOptions.hosts(context).forEach { urls.add("https://" + it + "/") }
+        return urls.toList()
+    }
+
     fun export(context: Context, target: File, kinds: Set<String>): Int {
         val gson = Gson()
         var count = 0
@@ -64,18 +120,7 @@ object BrowserBackup {
             }
             if (DATA_SCRIPTS in kinds) put("scripts.json", gson.toJson(ScriptStore.list()))
             if (DATA_COOKIES in kinds) {
-                val urls = LinkedHashSet<String>()
-                BrowserStore.history().forEach { urls.add(it.url) }
-                BrowserStore.bookmarks().forEach { urls.add(it.url) }
-                BrowserStore.quick().forEach { urls.add(it.url) }
-                val cookies = ArrayList<CookieEntry>()
-                val manager = CookieManager.getInstance()
-                for (url in urls) {
-                    if (!url.startsWith("http")) continue
-                    val value = runCatching { manager.getCookie(url) }.getOrNull()
-                    if (!value.isNullOrBlank()) cookies.add(CookieEntry(url, value))
-                }
-                put("cookies.json", gson.toJson(cookies))
+                put("cookies.json", gson.toJson(cookiesFor(cookieHosts(context))))
             }
             if (DATA_CACHE in kinds) {
                 val cacheDir = File(context.cacheDir, "WebView")
@@ -129,22 +174,55 @@ object BrowserBackup {
         var cache = false
         var settings = false
         val entries = HashMap<String, String>()
+        val cacheRoot = context.cacheDir.canonicalFile
+        var total = 0L
         ZipInputStream(source.inputStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 val name = entry.name
                 if (name.startsWith("cache/")) {
-                    if (DATA_CACHE in kinds) {
+                    if (DATA_CACHE in kinds && !entry.isDirectory) {
                         val relative = name.removePrefix("cache/")
-                        val out = File(context.cacheDir, relative)
-                        out.parentFile?.mkdirs()
-                        runCatching { out.outputStream().use { zip.copyTo(it) } }
-                        cache = true
+                        val target = File(cacheRoot, relative).canonicalFile
+                        val inside = target.path.startsWith(cacheRoot.path + File.separator)
+                        if (inside) {
+                            target.parentFile?.mkdirs()
+                            runCatching {
+                                target.outputStream().use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    var written = 0L
+                                    while (true) {
+                                        val read = zip.read(buffer)
+                                        if (read <= 0) break
+                                        written += read
+                                        total += read
+                                        if (written > BrowserLimits.IMPORT_ENTRY || total > BrowserLimits.IMPORT_TOTAL) {
+                                            throw IllegalStateException("备份包过大")
+                                        }
+                                        output.write(buffer, 0, read)
+                                    }
+                                }
+                            }
+                            cache = true
+                        }
                     }
                 } else if (!entry.isDirectory) {
-                    entries[name] = zip.readBytes().toString(Charsets.UTF_8)
+                    val buffer = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(64 * 1024)
+                    var overflow = false
+                    while (true) {
+                        val read = zip.read(chunk)
+                        if (read <= 0) break
+                        total += read
+                        if (buffer.size() > BrowserLimits.IMPORT_ENTRY || total > BrowserLimits.IMPORT_TOTAL) {
+                            overflow = true
+                            break
+                        }
+                        buffer.write(chunk, 0, read)
+                    }
+                    if (!overflow) entries[name] = buffer.toString("UTF-8")
                 }
-                zip.closeEntry()
+                runCatching { zip.closeEntry() }
                 entry = zip.nextEntry
             }
         }
@@ -229,20 +307,60 @@ object BrowserBackup {
             }
         }
         if (DATA_COOKIES in kinds && entries["cookies.json"] != null) {
-            val imported: List<CookieEntry> = gson.fromJson(
-                entries["cookies.json"],
-                object : TypeToken<List<CookieEntry>>() {}.type,
-            ) ?: emptyList()
-            val manager = CookieManager.getInstance()
-            manager.setAcceptCookie(true)
-            for (item in imported) {
-                if (!item.url.startsWith("http") || item.value.isBlank()) continue
-                runCatching { manager.setCookie(item.url, item.value) }
-                cookies++
-            }
-            runCatching { manager.flush() }
+            val rewritten = importCookies(gson, entries["cookies.json"]!!)
+            cookies = rewritten
         }
         return ImportResult(history, bookmarks, cookies, scripts, cache, settings)
+    }
+
+    private fun importCookies(gson: Gson, raw: String): Int {
+        val rawRows = runCatching {
+            val parsed: List<Map<String, String>> = gson.fromJson(
+                raw,
+                object : TypeToken<List<Map<String, String>>>() {}.type,
+            )
+            parsed
+        }.getOrNull()
+        val records = ArrayList<CookieRecord>()
+        if (!rawRows.isNullOrEmpty()) {
+            for (row in rawRows) {
+                val name = row["name"] ?: continue
+                val domain = row["domain"] ?: continue
+                if (name.isBlank() || domain.isBlank()) continue
+                records.add(
+                    CookieRecord(
+                        name = name,
+                        value = row["value"] ?: "",
+                        domain = domain,
+                        path = row["path"] ?: "/",
+                        secure = row["secure"]?.toBoolean() ?: true,
+                        httpOnly = row["httpOnly"]?.toBoolean() ?: false,
+                    )
+                )
+            }
+        }
+        if (records.isNotEmpty()) {
+            applyCookies(records)
+            return records.size
+        }
+        val legacy = runCatching {
+            val parsed: List<CookieEntry> = gson.fromJson(raw, object : TypeToken<List<CookieEntry>>() {}.type)
+            parsed
+        }.getOrNull() ?: return 0
+        val converted = ArrayList<CookieRecord>()
+        for (item in legacy) {
+            if (!item.url.startsWith("http") || item.value.isBlank()) continue
+            val host = runCatching { android.net.Uri.parse(item.url).host ?: "" }.getOrElse { "" }
+            if (host.isBlank()) continue
+            for (pair in item.value.split(";")) {
+                val name = pair.substringBefore("=").trim()
+                val value = pair.substringAfter("=", "").trim()
+                if (name.isBlank()) continue
+                converted.add(CookieRecord(name, value, host))
+            }
+        }
+        applyCookies(converted)
+        return converted.size
     }
 
     fun describe(result: ImportResult): String {

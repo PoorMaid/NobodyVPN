@@ -384,6 +384,10 @@ object BrowserStore {
         get() = prefs.getBoolean("show_zoom_menu", true)
         set(value) = prefs.edit().putBoolean("show_zoom_menu", value).apply()
 
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("keep_screen_on", false)
+        set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
+
     var readerHint: Boolean
         get() = prefs.getBoolean("reader_hint", false)
         set(value) = prefs.edit().putBoolean("reader_hint", value).apply()
@@ -565,7 +569,7 @@ object BrowserStore {
     }
 
     fun saveHistory(list: List<HistoryEntry>) {
-        prefs.edit().putString(KEY_HISTORY, gson.toJson(list)).apply()
+        prefs.edit().putString(KEY_HISTORY, gson.toJson(list.take(BrowserLimits.HISTORY))).apply()
     }
 
     fun groups(): List<BookmarkGroup> {

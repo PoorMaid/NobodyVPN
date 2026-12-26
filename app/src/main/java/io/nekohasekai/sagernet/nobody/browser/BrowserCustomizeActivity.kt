@@ -86,7 +86,7 @@ class BrowserCustomizeActivity : ThemedActivity() {
         refreshPreview()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun sectionTitle(text: String) {
         val view = TextView(this)

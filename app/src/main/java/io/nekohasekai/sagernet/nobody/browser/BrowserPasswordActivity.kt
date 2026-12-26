@@ -73,7 +73,7 @@ class BrowserPasswordActivity : ThemedActivity() {
         refresh()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun refresh() {
         container.removeAllViews()

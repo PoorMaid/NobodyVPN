@@ -156,6 +156,7 @@ class BrowserActivity : ThemedActivity() {
                 false
             }
         }
+        if (BrowserStore.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         loadTabs()
         CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
         handleIntent(intent)
@@ -363,8 +364,8 @@ class BrowserActivity : ThemedActivity() {
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
         settings.loadsImagesAutomatically = true
-        settings.setSupportZoom(true)
-        settings.builtInZoomControls = true
+        settings.setSupportZoom(BrowserStore.forceZoom)
+        settings.builtInZoomControls = BrowserStore.forceZoom
         settings.displayZoomControls = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
@@ -375,8 +376,8 @@ class BrowserActivity : ThemedActivity() {
         settings.userAgentString = currentUserAgent()
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.blockNetworkImage = BrowserStore.noImage
-        settings.setSupportZoom(true)
-        settings.builtInZoomControls = true
+        settings.setSupportZoom(BrowserStore.forceZoom)
+        settings.builtInZoomControls = BrowserStore.forceZoom
         settings.displayZoomControls = false
         settings.textZoom = 100
         if (BrowserStore.allowDebug) {
@@ -391,6 +392,7 @@ class BrowserActivity : ThemedActivity() {
 
         web.addJavascriptInterface(SaveBridge(), "NBSave")
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            BrowserSniff.record(url, mimeType)
             startDownload(url, userAgent, contentDisposition, mimeType)
         }
         web.setFindListener { activeMatchOrdinal, matchesCount, _ ->
@@ -424,6 +426,7 @@ class BrowserActivity : ThemedActivity() {
                 val url = request.url
                 val host = url.host ?: return null
                 if (!SiteOptions.adblock(this@BrowserActivity, host)) return null
+                BrowserSniff.record(request.url.toString(), null)
                 if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
@@ -485,6 +488,14 @@ class BrowserActivity : ThemedActivity() {
                 }
                 lastHost = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
                 if (!url.isNullOrBlank() && url.startsWith("http")) {
+                    if (BrowserStore.forceZoom) {
+                        view.evaluateJavascript(
+                            "(function(){var m=document.querySelector('meta[name=viewport]');" +
+                                "if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}" +
+                                "if(m)m.content='width=device-width, initial-scale=1, maximum-scale=5, minimum-scale=0.5, user-scalable=yes';})()",
+                            null,
+                        )
+                    }
                     if (BrowserStore.readerHint) {
                         view.evaluateJavascript(
                             "(function(){return document.querySelector('article,main,[role=main]')?'1':'0';})()"
@@ -546,6 +557,16 @@ class BrowserActivity : ThemedActivity() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 binding.webProgress.progress = newProgress
                 binding.webProgress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            }
+
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                BrowserConsole.add(
+                    message.messageLevel().name,
+                    message.message() ?: "",
+                    message.sourceId() ?: "",
+                    message.lineNumber(),
+                )
+                return true
             }
 
             override fun onReceivedTitle(view: WebView, title: String?) {
@@ -1183,6 +1204,12 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_devtools), R.drawable.ic_baseline_code_24) {
                 showDevtools()
             },
+            NbSheet.Action("控制台日志", R.drawable.ic_baseline_code_24) {
+                showConsole()
+            },
+            NbSheet.Action("资源嗅探", R.drawable.ic_baseline_layers_24) {
+                startActivity(Intent(this, BrowserSniffActivity::class.java))
+            },
             NbSheet.Action(
                 getString(
                     if (isDesktopUa()) R.string.nobody_browser_mobile_site
@@ -1282,7 +1309,7 @@ class BrowserActivity : ThemedActivity() {
         val web = binding.web
         web.settings.useWideViewPort = BrowserStore.adaptWidth
         web.settings.loadWithOverviewMode = BrowserStore.adaptWidth
-        web.settings.textZoom = 100 + (BrowserStore.zoomPercent - 100) / 2
+        web.settings.textZoom = BrowserA11y.textZoom()
         web.setInitialScale(BrowserStore.zoomPercent)
         if (reload && binding.startPage.visibility != View.VISIBLE) {
             web.reload()
@@ -1617,24 +1644,7 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun applyA11y(view: WebView) {
-        view.settings.textZoom = (BrowserStore.a11yFontScale * (100 + (BrowserStore.zoomPercent - 100) / 2)) / 100
-        val css = StringBuilder()
-        if (BrowserStore.a11yHighContrast) {
-            css.append("html{filter:contrast(1.25) saturate(1.1)!important;}")
-        }
-        if (BrowserStore.a11yBoldText) {
-            css.append("body,body *{font-weight:600!important;}")
-        }
-        if (BrowserStore.a11yReduceMotion) {
-            css.append("*{transition:none!important;animation:none!important;scroll-behavior:auto!important;}")
-        }
-        if (css.isNotEmpty()) {
-            view.evaluateJavascript(
-                "(function(){var s=document.getElementById('nb_a11y');if(!s){s=document.createElement('style');s.id='nb_a11y';(document.head||document.documentElement).appendChild(s);}s.textContent=" +
-                    org.json.JSONObject.quote(css.toString()) + ";})()",
-                null
-            )
-        }
+        BrowserA11y.apply(view)
     }
 
     private fun readPage() {
@@ -1761,7 +1771,7 @@ class BrowserActivity : ThemedActivity() {
 
     private var dialogRef: android.app.AlertDialog? = null
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun speak(text: String) {
         val clean = text.trim()
@@ -1920,6 +1930,45 @@ class BrowserActivity : ThemedActivity() {
         BrowserStore.saveQuick(list)
         refreshStartPage()
         NbUi.toast(this, getString(R.string.nobody_browser_add_quick_done))
+    }
+
+    private fun showConsole() {
+        val entries = BrowserConsole.list()
+        val builder = android.widget.ScrollView(this)
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(28, 20, 28, 20)
+        builder.addView(box)
+        if (entries.isEmpty()) {
+            val empty = TextView(this)
+            empty.text = "还没有日志。打开网页后，网页的 console 输出和脚本错误会记录在这里。"
+            empty.textSize = 12f
+            empty.setTextColor(NbPalette.textSecondary(this))
+            box.addView(empty)
+        }
+        val formatter = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        for (item in entries.takeLast(120)) {
+            val view = TextView(this)
+            view.text = formatter.format(java.util.Date(item.at)) + "  [" + item.level + "]  " + item.message
+            view.textSize = 11f
+            view.typeface = android.graphics.Typeface.MONOSPACE
+            view.setTextColor(
+                when (item.level) {
+                    "ERROR" -> NbPalette.danger(this)
+                    "WARNING" -> 0xFFE0A030.toInt()
+                    else -> NbPalette.textSecondary(this)
+                }
+            )
+            view.setPadding(0, 4, 0, 4)
+            box.addView(view)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("控制台（" + entries.size + "）")
+            .setView(builder)
+            .setNeutralButton("清空") { _, _ -> BrowserConsole.clear() }
+            .setNegativeButton("关闭", null)
+            .setPositiveButton("复制") { _, _ -> copyText(BrowserConsole.dump()) }
+            .show()
     }
 
     private fun showDevtools() {

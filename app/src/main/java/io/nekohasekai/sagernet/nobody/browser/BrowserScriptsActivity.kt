@@ -48,7 +48,7 @@ class BrowserScriptsActivity : ThemedActivity() {
 
     private fun background(): Int = if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt()
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun buildBar() {
         val bar = LinearLayout(this)

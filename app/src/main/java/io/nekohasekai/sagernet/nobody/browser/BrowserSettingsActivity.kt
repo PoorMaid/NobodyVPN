@@ -91,6 +91,9 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
 
         section("浏览")
+        row("资源嗅探", "收集页面里的图片、音视频和文件地址") {
+            startActivity(Intent(this, BrowserSniffActivity::class.java))
+        }
         row("扫一扫", "拍照 / 相册识别二维码") {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         }
@@ -560,7 +563,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         return BrowserSiteData.format(size)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun currentUaName(): String {
         if (BrowserStore.uaCustom.isNotBlank()) return getString(R.string.nobody_browser_ua_custom_value)

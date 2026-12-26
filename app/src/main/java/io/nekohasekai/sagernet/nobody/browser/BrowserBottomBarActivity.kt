@@ -119,7 +119,7 @@ class BrowserBottomBarActivity : ThemedActivity() {
         root.addView(save)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun nameOf(id: String): String = all.firstOrNull { it.first == id }?.second ?: id
 

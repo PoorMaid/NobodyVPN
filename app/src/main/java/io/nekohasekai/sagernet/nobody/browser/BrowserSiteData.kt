@@ -183,6 +183,20 @@ object SiteOptions {
     fun lastVisit(context: android.content.Context, host: String): Long =
         prefs(context).getLong(key(host, "last"), 0L)
 
+    fun hosts(context: android.content.Context): List<String> =
+        prefs(context).all.keys.mapNotNull { it.substringBefore('|').takeIf { host -> host.isNotBlank() } }
+            .distinct()
+            .take(BrowserLimits.SITE_HOSTS)
+
+    fun remove(context: android.content.Context, host: String) {
+        val all = prefs(context).all
+        val editor = prefs(context).edit()
+        for (key in all.keys) {
+            if (key.startsWith(host.lowercase() + "|")) editor.remove(key)
+        }
+        editor.apply()
+    }
+
     fun touchVisit(context: android.content.Context, host: String) {
         if (host.isBlank()) return
         prefs(context).edit().putLong(key(host, "last"), System.currentTimeMillis()).apply()

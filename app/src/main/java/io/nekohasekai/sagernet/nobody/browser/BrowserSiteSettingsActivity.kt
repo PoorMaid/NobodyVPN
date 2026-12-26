@@ -46,7 +46,7 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun section(title: String) {
         val view = TextView(this)
@@ -103,9 +103,20 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
                     .setPositiveButton("清除") { _, _ ->
                         runCatching {
                             val manager = android.webkit.CookieManager.getInstance()
-                            manager.setCookie("https://" + host, "nb_clear=1; Max-Age=0; path=/")
+                            for (scheme in arrayOf("https", "http")) {
+                                val raw = manager.getCookie(scheme + "://" + host) ?: continue
+                                for (pair in raw.split(";")) {
+                                    val name = pair.substringBefore("=").trim()
+                                    if (name.isBlank()) continue
+                                    manager.setCookie(scheme + "://" + host, name + "=; Path=/; Max-Age=0")
+                                    manager.setCookie(scheme + "://" + host, name + "=; Path=/; Max-Age=0; Domain=" + host)
+                                }
+                                manager.setCookie(scheme + "://" + host, "nb_purge=; Path=/; Max-Age=0")
+                            }
                             manager.flush()
                             android.webkit.WebStorage.getInstance().deleteOrigin("https://" + host)
+                            android.webkit.WebStorage.getInstance().deleteOrigin("http://" + host)
+                            SiteOptions.remove(this, host)
                         }
                         NbUi.toast(this, "已清除")
                         renderPerms()
