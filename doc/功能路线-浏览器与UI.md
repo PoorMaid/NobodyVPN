@@ -348,3 +348,10 @@
 
 ### 五、页面注入收口
 原 `onPageFinished` 里 6 次独立 `evaluateJavascript`（广告拦截/视口/视频增强/自动填充/WebRTC/自定义 CSS）合并为 `injectPage()` 单次调用，减少跨进程往返；顺带修掉"用上一页 host 判定广告拦截"的旧 bug（先算 host 再注入）。
+
+### 六、底栏彻底去 Material（v1.55.1）
+v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colorOnSurface`，用户实测仍在 inflate 第 26 行崩同一处。
+原因：`NavigationBarMenuView` 在**构造函数内部**就调用 `createDefaultColorStateList()`，读的是主题属性，与 XML 上的 itemIconTint 无关，因此外层修法无效。
+
+改法：删除 `BottomNavigationView`，`layout_main_nobody.xml` 换成自绘 `LinearLayout` 四等分（`nav_home/nav_connect/nav_servers/nav_keepalive`，各含 `icon_*` + `label_*`），选中态由 `MainActivity.selectNav()` 用 `NbPalette.accent/textSecondary` 直接上色。
+连带简化：`pagerIds` 删除，所有 `selectedItemId` 赋值改为 `selectNav(index, move)`；底栏高度监听挂到 `nav_bar`。
