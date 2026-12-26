@@ -90,6 +90,14 @@ class BrowserActivity : ThemedActivity() {
 
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
+    private var imageCallback: ((Uri?) -> Unit)? = null
+
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val callback = imageCallback
+        imageCallback = null
+        callback?.invoke(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NbPalette.apply(this)
@@ -99,6 +107,7 @@ class BrowserActivity : ThemedActivity() {
         setupToolbar()
         setupWebView()
         setupStartPage()
+        applyHomeSkin()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 goBack()
@@ -127,6 +136,11 @@ class BrowserActivity : ThemedActivity() {
         loadTabs()
         CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
         handleIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_EDIT_QUICK, false)) {
+            loadHome()
+            quickAdapter.editMode = true
+            binding.btnEditQuick.text = getString(R.string.nobody_browser_quick_done)
+        }
     }
 
     private fun loadTabs() {
@@ -244,6 +258,13 @@ class BrowserActivity : ThemedActivity() {
         settings.userAgentString = currentUserAgent()
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.blockNetworkImage = BrowserStore.noImage
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+        settings.textZoom = 100
+        if (BrowserStore.allowDebug) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true
         }
@@ -295,6 +316,30 @@ class BrowserActivity : ThemedActivity() {
                 if (url != null) binding.addrInput.setText(url)
             }
 
+            override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                if (BrowserStore.ignoreSsl) {
+                    val key = when (error.primaryError) {
+                        3 -> "untrusted"
+                        4 -> "date"
+                        5 -> "expired"
+                        6 -> "hostname"
+                        7 -> "notyet"
+                        else -> "invalid"
+                    }
+                    val allowed = BrowserStore.sslTypes.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                    if (allowed.contains(key)) {
+                        handler.proceed()
+                        return
+                    }
+                }
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle("证书不安全")
+                    .setMessage(error.url + "\n\n" + (error.errorCode?.toString() ?: ""))
+                    .setNegativeButton("返回") { _, _ -> handler.cancel() }
+                    .setPositiveButton("继续访问") { _, _ -> handler.proceed() }
+                    .show()
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 if (url != null) {
@@ -305,6 +350,22 @@ class BrowserActivity : ThemedActivity() {
                 }
                 if (BrowserStore.adBlock) {
                     view.evaluateJavascript(BrowserAdBlock.script(), null)
+                }
+                if (!url.isNullOrBlank() && url.startsWith("http")) {
+                    ScriptStore.inject(view, url)
+                }
+                if (!BrowserStore.webRtc) {
+                    view.evaluateJavascript(
+                        "(function(){try{if(window.RTCPeerConnection){window.RTCPeerConnection=function(){throw new Error('webrtc disabled');};window.webkitRTCPeerConnection=window.RTCPeerConnection;}}catch(e){}})()",
+                        null
+                    )
+                }
+                if (BrowserStore.homeCss.isNotBlank()) {
+                    view.evaluateJavascript(
+                        "(function(){var s=document.getElementById('nb_custom_css');if(!s){s=document.createElement('style');s.id='nb_custom_css';(document.head||document.documentElement).appendChild(s);}s.textContent=" +
+                            org.json.JSONObject.quote(BrowserStore.homeCss) + ";})()",
+                        null
+                    )
                 }
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
@@ -317,6 +378,18 @@ class BrowserActivity : ThemedActivity() {
             when (action) {
                 "speak" -> speak(text)
                 "translate" -> translateText(text)
+                "search" -> openInput(text)
+                "share" -> {
+                    val intent = Intent(Intent.ACTION_SEND)
+                    intent.type = "text/plain"
+                    intent.putExtra(Intent.EXTRA_TEXT, text)
+                    runCatching { startActivity(Intent.createChooser(intent, "分享")) }
+                }
+                "copy" -> {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
+                    NbUi.toast(this, "已复制")
+                }
                 "bigger" -> web.evaluateJavascript(
                     "(function(){var s=getComputedStyle(document.body).fontSize;var n=parseFloat(s)||16;document.body.style.fontSize=(n+2)+'px';return 'ok';})()",
                     null
@@ -483,6 +556,116 @@ class BrowserActivity : ThemedActivity() {
     private fun refreshStartPage() {
         quickAdapter.submit(BrowserStore.quick())
         binding.btnEngine.text = BrowserStore.engine().name
+        applyHomeSkin()
+    }
+
+    private fun applyHomeSkin() {
+        applyGlass()
+        val bgPath = BrowserStore.homeBg
+        if (bgPath.isNotBlank()) {
+            val bitmap = runCatching { android.graphics.BitmapFactory.decodeFile(bgPath) }.getOrNull()
+            if (bitmap != null && !bitmap.isRecycled) {
+                binding.startBg.setImageBitmap(bitmap)
+                binding.startBg.visibility = View.VISIBLE
+                binding.startBg.alpha = BrowserStore.homeBgAlpha / 100f
+            } else {
+                binding.startBg.setImageDrawable(null)
+                binding.startBg.visibility = View.GONE
+            }
+        } else {
+            binding.startBg.setImageDrawable(null)
+            binding.startBg.visibility = View.GONE
+        }
+        val logoPath = BrowserStore.homeLogo
+        val logoBitmap = if (logoPath.isNotBlank()) {
+            runCatching { android.graphics.BitmapFactory.decodeFile(logoPath) }.getOrNull()
+        } else {
+            null
+        }
+        if (logoBitmap != null && !logoBitmap.isRecycled) {
+            binding.startLogo.setImageBitmap(logoBitmap)
+            binding.startLogo.visibility = View.VISIBLE
+            val params = binding.startLogo.layoutParams
+            params.width = dp(BrowserStore.logoWidth)
+            params.height = dp(BrowserStore.logoHeight)
+            binding.startLogo.layoutParams = params
+            val radius = BrowserStore.logoRadius / 100f * (minOf(BrowserStore.logoWidth, BrowserStore.logoHeight) / 2f)
+            binding.startLogo.clipToOutline = true
+            binding.startLogo.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radius * resources.displayMetrics.density)
+                }
+            }
+            binding.startLogo.invalidateOutline()
+        } else {
+            binding.startLogo.setImageResource(R.drawable.ic_nobody_browser_logo)
+            binding.startLogo.visibility = View.VISIBLE
+            val params = binding.startLogo.layoutParams
+            params.width = dp(BrowserStore.logoWidth)
+            params.height = dp(BrowserStore.logoHeight)
+            binding.startLogo.layoutParams = params
+        }
+        val strokeColor = if (NbPalette.isNight(this)) 0x3DFFFFFF else 0x3D000000
+        val fillColor = if (NbPalette.isNight(this)) {
+            android.graphics.Color.argb((255 * BrowserStore.searchAlpha / 100), 255, 255, 255)
+        } else {
+            android.graphics.Color.argb((255 * BrowserStore.searchAlpha / 100), 0, 0, 0)
+        }
+        val drawable = android.graphics.drawable.GradientDrawable()
+        drawable.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        drawable.setColor(fillColor)
+        drawable.cornerRadius = dp(26).toFloat() * BrowserStore.searchRadius / 50f
+        drawable.setStroke(dp(BrowserStore.searchStroke), strokeColor)
+        binding.searchRow.background = drawable
+        val rowParams = binding.searchRow.layoutParams as ViewGroup.MarginLayoutParams
+        val screenWidth = resources.displayMetrics.widthPixels - dp(36)
+        rowParams.width = (screenWidth * BrowserStore.searchWidth / 100f).toInt()
+        binding.searchRow.layoutParams = rowParams
+    }
+
+    private fun applyGlass() {
+        val dark = NbPalette.isNight(this)
+        binding.topBar.background = glassDrawable(dark, 0.90f, 22, top = true)
+        binding.bottomBar.background = glassDrawable(dark, 0.92f, 22, top = false)
+    }
+
+    private fun glassDrawable(dark: Boolean, alpha: Float, radiusDp: Int, top: Boolean): android.graphics.drawable.GradientDrawable {
+        val base = if (dark) android.graphics.Color.parseColor("#15161A") else android.graphics.Color.parseColor("#F6F7FA")
+        val color = android.graphics.Color.argb((255 * alpha).toInt(), android.graphics.Color.red(base), android.graphics.Color.green(base), android.graphics.Color.blue(base))
+        val stroke = if (dark) 0x2EFFFFFF else 0x22000000
+        val drawable = android.graphics.drawable.GradientDrawable()
+        drawable.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        drawable.setColor(color)
+        drawable.setStroke(dp(1), stroke)
+        val r = dp(radiusDp).toFloat()
+        drawable.cornerRadii = if (top) {
+            floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+        } else {
+            floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
+        return drawable
+    }
+
+    private fun pickImage(target: String) {
+        imageCallback = { uri ->
+            if (uri != null) runCatching {
+                val dir = java.io.File(filesDir, "home")
+                if (!dir.exists()) dir.mkdirs()
+                val file = java.io.File(dir, if (target == "bg") "bg_${System.currentTimeMillis()}.img" else "logo_${System.currentTimeMillis()}.img")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (target == "bg") BrowserStore.homeBg = file.absolutePath else BrowserStore.homeLogo = file.absolutePath
+                applyHomeSkin()
+                NbUi.toast(this, "已应用")
+            }.onFailure {
+                NbUi.toast(this, "图片读取失败：" + (it.message ?: ""))
+            }
+        }
+        runCatching { imagePicker.launch("image/*") }.onFailure {
+            imageCallback = null
+            NbUi.toast(this, "无法打开图片选择器")
+        }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -529,7 +712,14 @@ class BrowserActivity : ThemedActivity() {
         binding.startPage.visibility = View.GONE
         binding.webRefresh.visibility = View.VISIBLE
         binding.web.visibility = View.VISIBLE
-        binding.web.loadUrl(url)
+        val headers = HashMap<String, String>()
+        if (BrowserStore.doNotTrack) headers["DNT"] = "1"
+        if (BrowserStore.doNotSell) headers["Sec-GPC"] = "1"
+        if (headers.isEmpty()) {
+            binding.web.loadUrl(url)
+        } else {
+            binding.web.loadUrl(url, headers)
+        }
         binding.addrInput.setText(url)
     }
 
@@ -714,6 +904,15 @@ class BrowserActivity : ThemedActivity() {
         val actions = arrayListOf(
             NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
                 showWorkbench()
+            },
+            NbSheet.Action("首页定制", R.drawable.ic_baseline_home_24) {
+                startActivity(Intent(this, BrowserCustomizeActivity::class.java))
+            },
+            NbSheet.Action("脚本", R.drawable.ic_baseline_code_24) {
+                startActivity(Intent(this, BrowserScriptsActivity::class.java))
+            },
+            NbSheet.Action("关于", R.drawable.ic_action_description) {
+                startActivity(Intent(this, BrowserAboutActivity::class.java))
             },
             NbSheet.Action(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) {
                 newTab()
@@ -1590,6 +1789,8 @@ class BrowserActivity : ThemedActivity() {
 
         private const val TRANSLATE_APPLY_JS = "var els=window.__nbTrans||[];for(var i=0;i<els.length&&i<arr.length;i++){if(arr[i])els[i].innerText=arr[i];}return 'ok';"
         const val EXTRA_URL = "nobody_browser_url"
+
+        const val EXTRA_EDIT_QUICK = "nobody_browser_edit_quick"
 
         fun open(context: Context, url: String? = null) {
             val intent = Intent(context, BrowserActivity::class.java)

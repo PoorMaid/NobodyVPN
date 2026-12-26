@@ -26,6 +26,9 @@ class NbWebView @JvmOverloads constructor(
                     runCatching {
                         menu.add(Menu.NONE, MENU_SPEAK, Menu.NONE, "朗读")
                         menu.add(Menu.NONE, MENU_TRANSLATE, Menu.NONE, "翻译")
+                        menu.add(Menu.NONE, MENU_SEARCH, Menu.NONE, "搜索")
+                        menu.add(Menu.NONE, MENU_COPY, Menu.NONE, "复制")
+                        menu.add(Menu.NONE, MENU_SHARE, Menu.NONE, "分享")
                         menu.add(Menu.NONE, MENU_BIGGER, Menu.NONE, "放大字号")
                     }
                 }
@@ -37,10 +40,13 @@ class NbWebView @JvmOverloads constructor(
 
             override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean {
                 when (item?.itemId) {
-                    MENU_SPEAK, MENU_TRANSLATE, MENU_BIGGER -> {
+                    MENU_SPEAK, MENU_TRANSLATE, MENU_BIGGER, MENU_SEARCH, MENU_COPY, MENU_SHARE -> {
                         val action = when (item.itemId) {
                             MENU_SPEAK -> "speak"
                             MENU_TRANSLATE -> "translate"
+                            MENU_SEARCH -> "search"
+                            MENU_COPY -> "copy"
+                            MENU_SHARE -> "share"
                             else -> "bigger"
                         }
                         evaluateJavascript(
@@ -86,5 +92,8 @@ class NbWebView @JvmOverloads constructor(
         private const val MENU_SPEAK = 0x4E4201
         private const val MENU_TRANSLATE = 0x4E4202
         private const val MENU_BIGGER = 0x4E4203
+        private const val MENU_SEARCH = 0x4E4204
+        private const val MENU_COPY = 0x4E4205
+        private const val MENU_SHARE = 0x4E4206
     }
 }

@@ -1351,4 +1351,16 @@
     <string name="nobody_browser_devtools_desc">已开启网页调试。用电脑 Chrome 打开 chrome://inspect 即可连上这台手机检查页面、看控制台与网络请求（需同一网络，Chrome 可先走系统代理）。</string>
     <string name="nobody_browser_video_enhanced">已开启视频增强</string>
     <string name="nobody_browser_clear_confirm">清除后网页需要重新加载并可能重新登录，确定继续？</string>
+    <string name="nobody_route_app_only">仅本软件（只有本软件与内置浏览器、订阅更新走代理，其他应用全部直连）</string>
+    <string name="nobody_browser_start_bg">首页背景图</string>
+    <string name="nobody_browser_start_logo">首页图标</string>
+    <string name="nobody_browser_customize">定制</string>
+    <string name="nobody_browser_customize_home">首页定制</string>
+    <string name="nobody_browser_logo_pick">选择图标图片</string>
+    <string name="nobody_browser_logo_reset">恢复默认图标</string>
+    <string name="nobody_browser_bg_pick">选择背景图片</string>
+    <string name="nobody_browser_bg_clear">清除背景</string>
+    <string name="nobody_browser_scripts">脚本</string>
+    <string name="nobody_browser_advanced">高级</string>
+    <string name="nobody_browser_privacy_group">隐私</string>
 </resources>

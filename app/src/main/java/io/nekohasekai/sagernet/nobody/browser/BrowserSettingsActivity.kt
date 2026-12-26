@@ -213,6 +213,16 @@ class BrowserSettingsActivity : ThemedActivity() {
             getString(R.string.nobody_browser_dark_site_desc),
             BrowserStore.forceDark,
         ) { checked -> BrowserStore.forceDark = checked }
+        switchRow(
+            "禁用 WebRTC",
+            "防止网站通过 WebRTC 获取真实 IP",
+            !BrowserStore.webRtc,
+        ) { checked -> BrowserStore.webRtc = !checked }
+        switchRow(
+            "不出售或分享数据",
+            "向网站发送 Global Privacy Control 请求（实验性）",
+            BrowserStore.doNotSell,
+        ) { checked -> BrowserStore.doNotSell = checked }
         row(getString(R.string.nobody_browser_privacy_terms), null) {
             NbUi.toast(this, getString(R.string.nobody_browser_settings_footer))
         }
@@ -277,7 +287,40 @@ class BrowserSettingsActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
 
+        section("高级")
+        switchRow("强制缩放", "允许对任意网页双指与控件缩放", BrowserStore.forceZoom) {
+            BrowserStore.forceZoom = it
+        }
+        switchRow("允许调试网页", "开启 WebView 远程调试", BrowserStore.allowDebug) {
+            BrowserStore.allowDebug = it
+            android.webkit.WebView.setWebContentsDebuggingEnabled(it)
+        }
+        switchRow("禁用 Custom Tabs", "站外链接用内置浏览器打开", BrowserStore.disableCustomTabs) {
+            BrowserStore.disableCustomTabs = it
+        }
+        switchRow(
+            "忽略 SSL 证书警告",
+            "请小心，忽略证书警告可能让连接不安全",
+            BrowserStore.ignoreSsl,
+        ) { checked -> confirmSsl(checked) }
+        if (BrowserStore.ignoreSsl) {
+            row("忽略 SSL 的具体类型", sslText()) { showSslTypes() }
+        }
+
+        section("脚本")
+        row("脚本管理", "新建、下载、导入、编辑用户脚本") {
+            startActivity(Intent(this, BrowserScriptsActivity::class.java))
+        }
+
+        section("定制")
+        row("首页定制", "图标、搜索框、背景、主页收藏、自定义 CSS") {
+            startActivity(Intent(this, BrowserCustomizeActivity::class.java))
+        }
+
         section(getString(R.string.nobody_browser_section_about))
+        row("关于浏览器", null) {
+            startActivity(Intent(this, BrowserAboutActivity::class.java))
+        }
         val hint = TextView(this)
         hint.text = getString(R.string.nobody_browser_settings_footer)
         hint.setTextColor(NbPalette.textSecondary(this))
@@ -285,6 +328,63 @@ class BrowserSettingsActivity : ThemedActivity() {
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         box.addView(hint, params)
+    }
+
+    private fun sslText(): String {
+        val keys = BrowserStore.sslTypes.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val labels = keys.map {
+            when (it) {
+                "untrusted" -> "证书不受信任"
+                "date" -> "证书日期无效"
+                "expired" -> "证书已过期"
+                "hostname" -> "证书域名不匹配"
+                "notyet" -> "证书尚未生效"
+                else -> "证书无效"
+            }
+        }
+        return if (labels.isEmpty()) "未选择" else labels.joinToString("、")
+    }
+
+    private fun confirmSsl(checked: Boolean) {
+        if (!checked) {
+            BrowserStore.ignoreSsl = false
+            render()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("忽略 SSL 证书警告")
+            .setMessage(
+                "SSL 证书用于验证网站身份和加密连接。一旦忽略 SSL 警告，与网站的连接可能不安全，" +
+                    "传输的数据可能被人窃取，伪造证书的人可以打开它。"
+            )
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                BrowserStore.ignoreSsl = false
+                render()
+            }
+            .setPositiveButton("确定") { _, _ ->
+                BrowserStore.ignoreSsl = true
+                render()
+            }
+            .show()
+    }
+
+    private fun showSslTypes() {
+        val keys = arrayOf("untrusted", "date", "expired", "hostname", "notyet", "invalid")
+        val labels = arrayOf("证书不受信任", "证书日期无效", "证书已过期", "证书域名与网站域名不匹配", "证书尚未生效", "证书无效")
+        val current = BrowserStore.sslTypes.split(",").map { it.trim() }.toMutableList()
+        val checked = BooleanArray(keys.size) { current.contains(keys[it]) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("忽略 SSL 证书警告")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("确定") { _, _ ->
+                val picked = keys.filterIndexed { index, _ -> checked[index] }
+                BrowserStore.sslTypes = picked.joinToString(",")
+                render()
+            }
+            .show()
     }
 
     private fun showZoomPick() {

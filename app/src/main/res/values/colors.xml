@@ -301,4 +301,8 @@
     <color name="nobody_on_accent">#FFFFFF</color>
     <color name="nobody_on_warn">#FFFFFF</color>
     <color name="nobody_ripple">#33000000</color>
+    <color name="nobody_glass_dark">#E6141519</color>
+    <color name="nobody_glass_light">#E6F7F8FA</color>
+    <color name="nobody_glass_stroke_dark">#33FFFFFF</color>
+    <color name="nobody_glass_stroke_light">#33000000</color>
 </resources>

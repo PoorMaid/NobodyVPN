@@ -27,6 +27,8 @@
         <item name="whiteOrTextPrimary">@color/white</item>
         <item name="nobodyAccent">@color/nobody_accent_fill</item>
         <item name="nobodyAccentSoft">@color/nobody_accent_text</item>
+        <item name="nobodyGlass">@color/nobody_glass_dark</item>
+        <item name="nobodyGlassStroke">@color/nobody_glass_stroke_dark</item>
 
         <item name="windowActionModeOverlay">true</item>
 
@@ -483,6 +485,8 @@
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
         <item name="nobodyAccent">@color/nobody_accent_fill</item>
         <item name="nobodyAccentSoft">@color/nobody_accent_text</item>
+        <item name="nobodyGlass">@color/nobody_glass_dark</item>
+        <item name="nobodyGlassStroke">@color/nobody_glass_stroke_dark</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Nobody.Dialog</item>
         <item name="colorPrimaryDark">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>

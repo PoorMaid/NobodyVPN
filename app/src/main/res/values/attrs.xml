@@ -12,4 +12,6 @@
     <attr name="whiteOrTextPrimary" format="color" />
     <attr name="nobodyAccent" format="color" />
     <attr name="nobodyAccentSoft" format="color" />
+    <attr name="nobodyGlass" format="color" />
+    <attr name="nobodyGlassStroke" format="color" />
 </resources>

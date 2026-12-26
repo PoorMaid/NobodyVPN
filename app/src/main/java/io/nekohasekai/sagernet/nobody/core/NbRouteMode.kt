@@ -10,12 +10,13 @@ object NbRouteMode {
     const val RULE = 0
     const val GLOBAL = 1
     const val DIRECT = 2
+    const val APP_ONLY = 3
 
     private const val TAG_PROXY = "proxy"
     private const val TAG_DIRECT = "direct"
 
     fun sanitize(mode: Int): Int = when (mode) {
-        GLOBAL, DIRECT -> mode
+        GLOBAL, DIRECT, APP_ONLY -> mode
         else -> RULE
     }
 
@@ -24,8 +25,13 @@ object NbRouteMode {
     fun label(mode: Int): String = when (sanitize(mode)) {
         GLOBAL -> "全局代理"
         DIRECT -> "直连"
+        APP_ONLY -> "仅本软件"
         else -> "规则分流"
     }
+
+    private fun appPackages(): List<String> = runCatching {
+        listOf(io.nekohasekai.sagernet.SagerNet.application.packageName)
+    }.getOrElse { listOf("com.nobodyvpn.tyxyfree") }
 
     private fun mustKeep(rule: JsonObject): Boolean {
         val action = rule.get("action")?.takeIf { it.isJsonPrimitive }?.asString
@@ -67,6 +73,18 @@ object NbRouteMode {
             }
             if (mode == DIRECT) {
                 root.getAsJsonObject("dns")?.addProperty("final", "dns-direct")
+            }
+            if (mode == APP_ONLY && route != null) {
+                val appRule = JsonObject()
+                val packages = JsonArray()
+                appPackages().forEach { packages.add(it) }
+                appRule.add("process_name", packages)
+                appRule.addProperty("outbound", TAG_PROXY)
+                val rules = JsonArray()
+                rules.add(appRule)
+                route.getAsJsonArray("rules")?.forEach { rules.add(it) }
+                route.add("rules", rules)
+                route.addProperty("final", TAG_DIRECT)
             }
             gson.toJson(root)
         } catch (e: Throwable) {

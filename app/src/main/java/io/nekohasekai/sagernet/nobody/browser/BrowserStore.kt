@@ -292,6 +292,78 @@ object BrowserStore {
         get() = prefs.getBoolean(KEY_DARK_SITE, false)
         set(value) = prefs.edit().putBoolean(KEY_DARK_SITE, value).apply()
 
+    var homeBg: String
+        get() = prefs.getString("home_bg", "") ?: ""
+        set(value) = prefs.edit().putString("home_bg", value).apply()
+
+    var homeBgAlpha: Int
+        get() = prefs.getInt("home_bg_alpha", 100)
+        set(value) = prefs.edit().putInt("home_bg_alpha", value.coerceIn(0, 100)).apply()
+
+    var homeLogo: String
+        get() = prefs.getString("home_logo", "") ?: ""
+        set(value) = prefs.edit().putString("home_logo", value).apply()
+
+    var logoWidth: Int
+        get() = prefs.getInt("logo_width", 72)
+        set(value) = prefs.edit().putInt("logo_width", value.coerceIn(16, 320)).apply()
+
+    var logoHeight: Int
+        get() = prefs.getInt("logo_height", 72)
+        set(value) = prefs.edit().putInt("logo_height", value.coerceIn(16, 320)).apply()
+
+    var logoRadius: Int
+        get() = prefs.getInt("logo_radius", 0)
+        set(value) = prefs.edit().putInt("logo_radius", value.coerceIn(0, 100)).apply()
+
+    var searchRadius: Int
+        get() = prefs.getInt("search_radius", 50)
+        set(value) = prefs.edit().putInt("search_radius", value.coerceIn(0, 100)).apply()
+
+    var searchAlpha: Int
+        get() = prefs.getInt("search_alpha", 10)
+        set(value) = prefs.edit().putInt("search_alpha", value.coerceIn(0, 100)).apply()
+
+    var searchStroke: Int
+        get() = prefs.getInt("search_stroke", 1)
+        set(value) = prefs.edit().putInt("search_stroke", value.coerceIn(0, 8)).apply()
+
+    var searchWidth: Int
+        get() = prefs.getInt("search_width", 100)
+        set(value) = prefs.edit().putInt("search_width", value.coerceIn(40, 100)).apply()
+
+    var homeCss: String
+        get() = prefs.getString("home_css", "") ?: ""
+        set(value) = prefs.edit().putString("home_css", value).apply()
+
+    var forceZoom: Boolean
+        get() = prefs.getBoolean("force_zoom", true)
+        set(value) = prefs.edit().putBoolean("force_zoom", value).apply()
+
+    var allowDebug: Boolean
+        get() = prefs.getBoolean("allow_debug", false)
+        set(value) = prefs.edit().putBoolean("allow_debug", value).apply()
+
+    var disableCustomTabs: Boolean
+        get() = prefs.getBoolean("disable_custom_tabs", false)
+        set(value) = prefs.edit().putBoolean("disable_custom_tabs", value).apply()
+
+    var ignoreSsl: Boolean
+        get() = prefs.getBoolean("ignore_ssl", false)
+        set(value) = prefs.edit().putBoolean("ignore_ssl", value).apply()
+
+    var sslTypes: String
+        get() = prefs.getString("ssl_types", "untrusted,date,expired") ?: ""
+        set(value) = prefs.edit().putString("ssl_types", value).apply()
+
+    var webRtc: Boolean
+        get() = prefs.getBoolean("webrtc", true)
+        set(value) = prefs.edit().putBoolean("webrtc", value).apply()
+
+    var doNotSell: Boolean
+        get() = prefs.getBoolean("do_not_sell", false)
+        set(value) = prefs.edit().putBoolean("do_not_sell", value).apply()
+
     fun tabs(): List<String> =
         prefs.getString(KEY_TABS, "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
 

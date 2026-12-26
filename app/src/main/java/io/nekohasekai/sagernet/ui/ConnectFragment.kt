@@ -145,11 +145,13 @@ class ConnectFragment : Fragment() {
         val modes = intArrayOf(
             io.nekohasekai.sagernet.nobody.core.NbRouteMode.RULE,
             io.nekohasekai.sagernet.nobody.core.NbRouteMode.GLOBAL,
+            io.nekohasekai.sagernet.nobody.core.NbRouteMode.APP_ONLY,
             io.nekohasekai.sagernet.nobody.core.NbRouteMode.DIRECT,
         )
         val labels = arrayOf(
             getString(R.string.nobody_route_rule),
             getString(R.string.nobody_route_global),
+            getString(R.string.nobody_route_app_only),
             getString(R.string.nobody_route_direct),
         )
         val current = modes.indexOf(io.nekohasekai.sagernet.nobody.core.NbRouteMode.sanitize(NbPrefs.routeMode))
