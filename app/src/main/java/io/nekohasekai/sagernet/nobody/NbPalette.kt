@@ -41,7 +41,7 @@ object NbPalette {
         if (NbGlass.isLight(context)) 0xFF5A6472.toInt() else 0xFFA7B0BB.toInt()
 
     fun onAccent(context: Context): Int =
-        if (luminance(accent(context)) > 0.62f) 0xFF10141A.toInt() else 0xFFFFFFFF.toInt()
+        if (NbGlass.luminance(accent(context)) > 0.62f) 0xFF10141A.toInt() else 0xFFFFFFFF.toInt()
 
     fun accent(context: Context): Int = NbGlass.colorOf(context, R.attr.nobodyAccent, 0xFF00796B.toInt())
 
