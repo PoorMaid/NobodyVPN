@@ -140,6 +140,28 @@ object BrowserStore {
     private const val KEY_ASK_SAVE = "ask_save"
     private const val KEY_AUTO_PDF = "auto_pdf"
     private const val KEY_EXTERNAL_DL = "external_dl"
+    private const val KEY_TABS = "tabs"
+    private const val KEY_ACTIVE_TAB = "active_tab"
+    private const val KEY_RESTORE = "restore_session"
+    private const val KEY_TAB_ZERO_NEW = "tab_zero_new"
+    private const val KEY_TAB_MODE = "tab_mode"
+    private const val KEY_CLOSE_UNDO = "close_undo"
+    private const val KEY_ZOOM = "zoom_percent"
+    private const val KEY_ADAPT = "adapt_width"
+    private const val KEY_THIRD_COOKIE = "third_cookie"
+    private const val KEY_DNT = "dnt"
+    private const val KEY_HTTPS_ONLY = "https_only"
+    private const val KEY_ADDR_BOTTOM = "addr_bottom"
+    private const val KEY_HIDE_STATUS = "hide_status"
+    private const val KEY_MAX_REFRESH = "max_refresh"
+    private const val KEY_KEEP_INCOGNITO = "keep_incognito"
+    private const val KEY_BLOCK_EXTERNAL = "block_external"
+    private const val KEY_BG_VIDEO = "bg_video"
+    private const val KEY_GESTURE_BACK = "gesture_back"
+    private const val KEY_HIDE_TOOLBAR = "hide_toolbar"
+    private const val KEY_PULL_REFRESH = "pull_refresh"
+    private const val KEY_PRELOAD = "preload"
+    private const val KEY_DARK_SITE = "dark_site"
 
     private const val HISTORY_LIMIT = 3000
 
@@ -189,6 +211,97 @@ object BrowserStore {
     var externalDownload: Boolean
         get() = prefs.getBoolean(KEY_EXTERNAL_DL, false)
         set(value) = prefs.edit().putBoolean(KEY_EXTERNAL_DL, value).apply()
+
+    var restoreSession: Boolean
+        get() = prefs.getBoolean(KEY_RESTORE, true)
+        set(value) = prefs.edit().putBoolean(KEY_RESTORE, value).apply()
+
+    var tabZeroNew: Boolean
+        get() = prefs.getBoolean(KEY_TAB_ZERO_NEW, true)
+        set(value) = prefs.edit().putBoolean(KEY_TAB_ZERO_NEW, value).apply()
+
+    var tabMode: String
+        get() = prefs.getString(KEY_TAB_MODE, "grid") ?: "grid"
+        set(value) = prefs.edit().putString(KEY_TAB_MODE, value).apply()
+
+    var closeUndo: Boolean
+        get() = prefs.getBoolean(KEY_CLOSE_UNDO, true)
+        set(value) = prefs.edit().putBoolean(KEY_CLOSE_UNDO, value).apply()
+
+    var zoomPercent: Int
+        get() = prefs.getInt(KEY_ZOOM, 100)
+        set(value) = prefs.edit().putInt(KEY_ZOOM, value.coerceIn(50, 200)).apply()
+
+    var adaptWidth: Boolean
+        get() = prefs.getBoolean(KEY_ADAPT, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADAPT, value).apply()
+
+    var thirdPartyCookie: Boolean
+        get() = prefs.getBoolean(KEY_THIRD_COOKIE, true)
+        set(value) = prefs.edit().putBoolean(KEY_THIRD_COOKIE, value).apply()
+
+    var doNotTrack: Boolean
+        get() = prefs.getBoolean(KEY_DNT, false)
+        set(value) = prefs.edit().putBoolean(KEY_DNT, value).apply()
+
+    var httpsOnly: Boolean
+        get() = prefs.getBoolean(KEY_HTTPS_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_HTTPS_ONLY, value).apply()
+
+    var addrBottom: Boolean
+        get() = prefs.getBoolean(KEY_ADDR_BOTTOM, false)
+        set(value) = prefs.edit().putBoolean(KEY_ADDR_BOTTOM, value).apply()
+
+    var hideStatus: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_STATUS, false)
+        set(value) = prefs.edit().putBoolean(KEY_HIDE_STATUS, value).apply()
+
+    var maxRefresh: Boolean
+        get() = prefs.getBoolean(KEY_MAX_REFRESH, false)
+        set(value) = prefs.edit().putBoolean(KEY_MAX_REFRESH, value).apply()
+
+    var keepIncognito: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_INCOGNITO, false)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_INCOGNITO, value).apply()
+
+    var blockExternal: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_EXTERNAL, true)
+        set(value) = prefs.edit().putBoolean(KEY_BLOCK_EXTERNAL, value).apply()
+
+    var bgVideo: Boolean
+        get() = prefs.getBoolean(KEY_BG_VIDEO, true)
+        set(value) = prefs.edit().putBoolean(KEY_BG_VIDEO, value).apply()
+
+    var gestureBack: Boolean
+        get() = prefs.getBoolean(KEY_GESTURE_BACK, true)
+        set(value) = prefs.edit().putBoolean(KEY_GESTURE_BACK, value).apply()
+
+    var hideToolbar: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_TOOLBAR, false)
+        set(value) = prefs.edit().putBoolean(KEY_HIDE_TOOLBAR, value).apply()
+
+    var pullRefresh: Boolean
+        get() = prefs.getBoolean(KEY_PULL_REFRESH, true)
+        set(value) = prefs.edit().putBoolean(KEY_PULL_REFRESH, value).apply()
+
+    var preload: Boolean
+        get() = prefs.getBoolean(KEY_PRELOAD, false)
+        set(value) = prefs.edit().putBoolean(KEY_PRELOAD, value).apply()
+
+    var darkSite: Boolean
+        get() = prefs.getBoolean(KEY_DARK_SITE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DARK_SITE, value).apply()
+
+    fun tabs(): List<String> =
+        prefs.getString(KEY_TABS, "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+
+    fun saveTabs(tabs: List<String>) {
+        prefs.edit().putString(KEY_TABS, tabs.filter { it.isNotBlank() }.joinToString("\n")).apply()
+    }
+
+    var activeTab: Int
+        get() = prefs.getInt(KEY_ACTIVE_TAB, 0)
+        set(value) = prefs.edit().putInt(KEY_ACTIVE_TAB, value).apply()
 
     fun downloadDir(): String =
         android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath

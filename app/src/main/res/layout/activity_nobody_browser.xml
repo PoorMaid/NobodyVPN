@@ -65,6 +65,14 @@
             android:textSize="14sp" />
 
         <ImageButton
+            android:id="@+id/btn_tabs"
+            android:layout_width="36dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nobody_browser_tabs"
+            android:src="@drawable/ic_baseline_layers_24" />
+
+        <ImageButton
             android:id="@+id/btn_menu"
             android:layout_width="40dp"
             android:layout_height="40dp"
@@ -83,6 +91,67 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/top_bar" />
+
+    <LinearLayout
+        android:id="@+id/find_bar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:background="?android:attr/colorBackground"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/find_input"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nobody_row"
+            android:hint="@string/nobody_browser_find_hint"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="8dp"
+            android:singleLine="true"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/find_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="44dp"
+            android:gravity="center"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp" />
+
+        <ImageButton
+            android:id="@+id/find_prev"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nobody_browser_find_prev"
+            android:src="@drawable/baseline_arrow_back_24" />
+
+        <ImageButton
+            android:id="@+id/find_next"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nobody_browser_find_next"
+            android:src="@drawable/baseline_arrow_forward_24" />
+
+        <ImageButton
+            android:id="@+id/find_close"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nobody_browser_close"
+            android:src="@drawable/ic_navigation_close" />
+    </LinearLayout>
 
     <WebView
         android:id="@+id/web"

@@ -119,6 +119,96 @@ class BrowserSettingsActivity : ThemedActivity() {
             currentUaName(),
         ) { showUaPicker() }
 
+        section(getString(R.string.nobody_browser_section_habit))
+        switchRow(
+            getString(R.string.nobody_browser_restore_session),
+            getString(R.string.nobody_browser_restore_session_desc),
+            BrowserStore.restoreSession,
+        ) { checked -> BrowserStore.restoreSession = checked }
+        switchRow(
+            getString(R.string.nobody_browser_tab_zero_new),
+            getString(R.string.nobody_browser_tab_zero_new_desc),
+            BrowserStore.tabZeroNew,
+        ) { checked -> BrowserStore.tabZeroNew = checked }
+        switchRow(
+            getString(R.string.nobody_browser_tab_mode),
+            getString(if (BrowserStore.tabMode == "grid") R.string.nobody_browser_tab_mode_grid else R.string.nobody_browser_tab_mode_list),
+            BrowserStore.tabMode == "grid",
+        ) { checked -> BrowserStore.tabMode = if (checked) "grid" else "list" }
+        switchRow(
+            getString(R.string.nobody_browser_close_undo),
+            null,
+            BrowserStore.closeUndo,
+        ) { checked -> BrowserStore.closeUndo = checked }
+        switchRow(
+            getString(R.string.nobody_browser_bg_video),
+            getString(R.string.nobody_browser_bg_video_desc),
+            BrowserStore.bgVideo,
+        ) { checked -> BrowserStore.bgVideo = checked }
+        switchRow(
+            getString(R.string.nobody_browser_block_external),
+            getString(R.string.nobody_browser_block_external_desc),
+            BrowserStore.blockExternal,
+        ) { checked -> BrowserStore.blockExternal = checked }
+        switchRow(
+            getString(R.string.nobody_browser_hide_toolbar),
+            getString(R.string.nobody_browser_hide_toolbar_desc),
+            BrowserStore.hideToolbar,
+        ) { checked -> BrowserStore.hideToolbar = checked }
+        switchRow(
+            getString(R.string.nobody_browser_pull_refresh),
+            null,
+            BrowserStore.pullRefresh,
+        ) { checked -> BrowserStore.pullRefresh = checked }
+        switchRow(
+            getString(R.string.nobody_browser_hide_status),
+            null,
+            BrowserStore.hideStatus,
+        ) { checked -> BrowserStore.hideStatus = checked }
+        switchRow(
+            getString(R.string.nobody_browser_max_refresh),
+            getString(R.string.nobody_browser_max_refresh_desc),
+            BrowserStore.maxRefresh,
+        ) { checked -> BrowserStore.maxRefresh = checked }
+        row(getString(R.string.nobody_browser_zoom), getString(R.string.nobody_browser_zoom_current, BrowserStore.zoomPercent)) {
+            showZoomPick()
+        }
+        switchRow(
+            getString(R.string.nobody_browser_adapt_width),
+            getString(R.string.nobody_browser_adapt_width_desc),
+            BrowserStore.adaptWidth,
+        ) { checked -> BrowserStore.adaptWidth = checked }
+
+        section(getString(R.string.nobody_browser_section_privacy))
+        switchRow(
+            getString(R.string.nobody_browser_third_cookie),
+            null,
+            BrowserStore.thirdPartyCookie,
+        ) { checked -> BrowserStore.thirdPartyCookie = checked }
+        switchRow(
+            getString(R.string.nobody_browser_dnt),
+            null,
+            BrowserStore.doNotTrack,
+        ) { checked -> BrowserStore.doNotTrack = checked }
+        switchRow(
+            getString(R.string.nobody_browser_https_only),
+            getString(R.string.nobody_browser_https_only_desc),
+            BrowserStore.httpsOnly,
+        ) { checked -> BrowserStore.httpsOnly = checked }
+        switchRow(
+            getString(R.string.nobody_browser_preload),
+            getString(R.string.nobody_browser_preload_desc),
+            BrowserStore.preload,
+        ) { checked -> BrowserStore.preload = checked }
+        switchRow(
+            getString(R.string.nobody_browser_dark_site),
+            getString(R.string.nobody_browser_dark_site_desc),
+            BrowserStore.forceDark,
+        ) { checked -> BrowserStore.forceDark = checked }
+        row(getString(R.string.nobody_browser_privacy_terms), null) {
+            NbUi.toast(this, getString(R.string.nobody_browser_settings_footer))
+        }
+
         section(getString(R.string.nobody_browser_section_data))
         row(getString(R.string.nobody_browser_clear_title), getString(R.string.nobody_browser_clear_desc)) { showClear() }
         row(getString(R.string.nobody_browser_site_data), getString(R.string.nobody_browser_site_data_desc)) { showSiteData() }
@@ -163,6 +253,37 @@ class BrowserSettingsActivity : ThemedActivity() {
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         box.addView(hint, params)
+    }
+
+    private fun showZoomPick() {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        container.setPadding(48, 32, 48, 8)
+        val label = TextView(this)
+        label.text = getString(R.string.nobody_browser_zoom_current, BrowserStore.zoomPercent)
+        label.setTextColor(NbPalette.textSecondary(this))
+        container.addView(label)
+        val seek = android.widget.SeekBar(this)
+        seek.max = 150
+        seek.progress = BrowserStore.zoomPercent - 50
+        container.addView(seek)
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                label.text = getString(R.string.nobody_browser_zoom_current, progress + 50)
+            }
+
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+        })
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_zoom)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                BrowserStore.zoomPercent = seek.progress + 50
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

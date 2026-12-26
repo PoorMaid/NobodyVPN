@@ -58,6 +58,9 @@ class BrowserActivity : ThemedActivity() {
 
     private var currentTitle: String = ""
 
+    private val tabs = ArrayList<String>()
+    private var activeIndex = 0
+
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileChooserCallback
         fileChooserCallback = null
@@ -94,7 +97,75 @@ class BrowserActivity : ThemedActivity() {
                 goBack()
             }
         })
+        binding.btnTabs.setOnClickListener {
+            startActivity(Intent(this, BrowserTabsActivity::class.java))
+        }
+        binding.findClose.setOnClickListener { hideFind() }
+        binding.findPrev.setOnClickListener { binding.web.findNext(false) }
+        binding.findNext.setOnClickListener { binding.web.findNext(true) }
+        binding.findInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_GO) {
+                binding.web.findAllAsync(binding.findInput.text.toString())
+                true
+            } else {
+                false
+            }
+        }
+        loadTabs()
+        CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
         handleIntent(intent)
+    }
+
+    private fun loadTabs() {
+        tabs.clear()
+        tabs.addAll(TabStore.load())
+        activeIndex = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
+        if (!BrowserStore.restoreSession) {
+            tabs.clear()
+            tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+            activeIndex = 0
+            loadHome()
+            return
+        }
+        val url = TabStore.urlOf(tabs[activeIndex])
+        if (url == TabStore.TAB_HOME || url.isBlank()) {
+            loadHome()
+        } else {
+            binding.web.loadUrl(url)
+        }
+    }
+
+    private fun syncCurrentTab() {
+        if (tabs.isEmpty()) tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+        if (activeIndex !in tabs.indices) activeIndex = 0
+        val url = binding.web.url
+        val real = if (url.isNullOrBlank() || binding.startPage.visibility == View.VISIBLE) {
+            TabStore.TAB_HOME
+        } else {
+            url
+        }
+        tabs[activeIndex] = TabStore.encode(real, currentTitle)
+        TabStore.save(tabs, activeIndex)
+    }
+
+    private fun openTabAt(index: Int) {
+        if (index !in tabs.indices) return
+        activeIndex = index
+        TabStore.save(tabs, activeIndex)
+        val url = TabStore.urlOf(tabs[index])
+        if (url == TabStore.TAB_HOME || url.isBlank()) {
+            loadHome()
+        } else {
+            binding.web.loadUrl(url)
+        }
+    }
+
+    private fun newTab() {
+        syncCurrentTab()
+        tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+        activeIndex = tabs.size - 1
+        TabStore.save(tabs, activeIndex)
+        loadHome()
     }
 
     private fun setupToolbar() {
@@ -164,11 +235,15 @@ class BrowserActivity : ThemedActivity() {
         }
         applyDarkMode()
         CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, BrowserStore.thirdPartyCookie)
 
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             startDownload(url, userAgent, contentDisposition, mimeType)
         }
+        web.setFindListener { activeMatchOrdinal, matchesCount, _ ->
+            binding.findCount.text = if (matchesCount <= 0) "0/0" else "$activeMatchOrdinal/$matchesCount"
+        }
+        applyZoom(false)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -207,6 +282,7 @@ class BrowserActivity : ThemedActivity() {
                 }
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
+                syncCurrentTab()
             }
         }
         installLongPress()
@@ -386,6 +462,7 @@ class BrowserActivity : ThemedActivity() {
         binding.addrInput.setText("")
         binding.searchInput.setText("")
         refreshStartPage()
+        syncCurrentTab()
     }
 
     private fun goBack() {
@@ -555,6 +632,15 @@ class BrowserActivity : ThemedActivity() {
 
     private fun showMenu() {
         val actions = arrayListOf(
+            NbSheet.Action(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) {
+                newTab()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_tabs), R.drawable.ic_baseline_layers_24) {
+                startActivity(Intent(this, BrowserTabsActivity::class.java))
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_zoom), R.drawable.ic_baseline_manage_search_24) {
+                showZoomDialog()
+            },
             NbSheet.Action(getString(R.string.nobody_browser_reload), R.drawable.ic_baseline_refresh_24) {
                 if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
             },
@@ -665,23 +751,88 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun showFind() {
-        val input = EditText(this)
-        input.hint = getString(R.string.nobody_browser_find_hint)
-        input.inputType = InputType.TYPE_CLASS_TEXT
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.nobody_browser_find)
-            .setView(input)
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                binding.web.clearMatches()
+        if (binding.startPage.visibility == View.VISIBLE) {
+            NbUi.toast(this, getString(R.string.nobody_browser_find_hint))
+            return
+        }
+        binding.findBar.visibility = View.VISIBLE
+        binding.findInput.requestFocus()
+        binding.findInput.postDelayed({
+            runCatching {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.showSoftInput(binding.findInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
             }
-            .setNeutralButton(R.string.nobody_browser_find_next) { _, _ ->
-                binding.web.findNext(true)
+        }, 120)
+        val query = binding.findInput.text.toString()
+        if (query.isNotBlank()) binding.web.findAllAsync(query)
+    }
+
+    private fun hideFind() {
+        binding.findBar.visibility = View.GONE
+        binding.web.clearMatches()
+        binding.findCount.text = ""
+        runCatching {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.hideSoftInputFromWindow(binding.findInput.windowToken, 0)
+        }
+    }
+
+    private fun applyZoom(reload: Boolean) {
+        val web = binding.web
+        web.settings.useWideViewPort = BrowserStore.adaptWidth
+        web.settings.loadWithOverviewMode = BrowserStore.adaptWidth
+        web.settings.textZoom = 100 + (BrowserStore.zoomPercent - 100) / 2
+        web.setInitialScale(BrowserStore.zoomPercent)
+        if (reload && binding.startPage.visibility != View.VISIBLE) {
+            web.reload()
+        }
+    }
+
+    private fun showZoomDialog() {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        container.setPadding(48, 32, 48, 8)
+        val label = TextView(this)
+        label.text = getString(R.string.nobody_browser_zoom_current, BrowserStore.zoomPercent)
+        label.setTextColor(NbPalette.textSecondary(this))
+        label.textSize = 13f
+        container.addView(label)
+        val seek = android.widget.SeekBar(this)
+        seek.max = 150
+        seek.progress = BrowserStore.zoomPercent - 50
+        container.addView(seek)
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                label.text = getString(R.string.nobody_browser_zoom_current, progress + 50)
             }
+
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
+                BrowserStore.zoomPercent = (bar?.progress ?: 50) + 50
+                applyZoom(true)
+            }
+        })
+        val adapt = com.google.android.material.switchmaterial.SwitchMaterial(this)
+        adapt.text = getString(R.string.nobody_browser_adapt_width)
+        adapt.isChecked = BrowserStore.adaptWidth
+        adapt.setTextColor(NbPalette.textPrimary(this))
+        adapt.setOnCheckedChangeListener { _, checked ->
+            BrowserStore.adaptWidth = checked
+            applyZoom(true)
+        }
+        container.addView(adapt)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_zoom)
+            .setView(container)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                binding.web.findAllAsync(input.text.toString())
+                BrowserStore.zoomPercent = seek.progress + 50
+                BrowserStore.adaptWidth = adapt.isChecked
+                applyZoom(true)
             }
-            .create()
-        dialog.show()
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                applyZoom(false)
+            }
+            .show()
     }
 
     private fun sharePage() {
@@ -983,7 +1134,34 @@ class BrowserActivity : ThemedActivity() {
         }
         refreshStartPage()
         applyDarkMode()
+        applyStatusBar()
         binding.web.settings.userAgentString = currentUserAgent()
+        val stored = TabStore.load()
+        val storedActive = BrowserStore.activeTab.coerceIn(0, stored.size - 1)
+        if (stored != tabs) {
+            tabs.clear()
+            tabs.addAll(stored)
+            activeIndex = activeIndex.coerceIn(0, tabs.size - 1)
+        }
+        if (storedActive != activeIndex && storedActive in tabs.indices) {
+            openTabAt(storedActive)
+        }
+    }
+
+    private fun applyStatusBar() {
+        runCatching {
+            if (BrowserStore.hideStatus) {
+                window.decorView.systemUiVisibility =
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            } else {
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            }
+            if (BrowserStore.maxRefresh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = 0
+                }
+            }
+        }
     }
 
     override fun onPause() {
