@@ -375,6 +375,87 @@ object BrowserStore {
         get() = prefs.getInt(KEY_ACTIVE_TAB, 0)
         set(value) = prefs.edit().putInt(KEY_ACTIVE_TAB, value).apply()
 
+
+    var bottomItems: String
+        get() = prefs.getString("bottom_items", "home,tabs,workbench,menu") ?: "home,tabs,workbench,menu"
+        set(value) = prefs.edit().putString("bottom_items", value).apply()
+
+    var autofill: Boolean
+        get() = prefs.getBoolean("autofill", true)
+        set(value) = prefs.edit().putBoolean("autofill", value).apply()
+
+    var savePrompt: Boolean
+        get() = prefs.getBoolean("save_prompt", true)
+        set(value) = prefs.edit().putBoolean("save_prompt", value).apply()
+
+    var siteNotify: Boolean
+        get() = prefs.getBoolean("site_notify", true)
+        set(value) = prefs.edit().putBoolean("site_notify", value).apply()
+
+    var language: String
+        get() = prefs.getString("language", "system") ?: "system"
+        set(value) = prefs.edit().putString("language", value).apply()
+
+    var a11yFontScale: Int
+        get() = prefs.getInt("a11y_font_scale", 100)
+        set(value) = prefs.edit().putInt("a11y_font_scale", value.coerceIn(70, 200)).apply()
+
+    var a11yHighContrast: Boolean
+        get() = prefs.getBoolean("a11y_high_contrast", false)
+        set(value) = prefs.edit().putBoolean("a11y_high_contrast", value).apply()
+
+    var a11yReduceMotion: Boolean
+        get() = prefs.getBoolean("a11y_reduce_motion", false)
+        set(value) = prefs.edit().putBoolean("a11y_reduce_motion", value).apply()
+
+    var a11yBoldText: Boolean
+        get() = prefs.getBoolean("a11y_bold", false)
+        set(value) = prefs.edit().putBoolean("a11y_bold", value).apply()
+
+    var githubToken: String
+        get() = prefs.getString("github_token", "") ?: ""
+        set(value) = prefs.edit().putString("github_token", value).apply()
+
+    var githubRepo: String
+        get() = prefs.getString("github_repo", "nobody-browser-backup") ?: "nobody-browser-backup"
+        set(value) = prefs.edit().putString("github_repo", value).apply()
+
+    var syncAt: Long
+        get() = prefs.getLong("sync_at", 0L)
+        set(value) = prefs.edit().putLong("sync_at", value).apply()
+
+    var pendingTabsRestore: Boolean
+        get() = prefs.getBoolean("pending_tabs_restore", false)
+        set(value) = prefs.edit().putBoolean("pending_tabs_restore", value).apply()
+
+    fun snapshot(): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        prefs.all.forEach { (key, value) ->
+            if (key == "github_token") return@forEach
+            if (value is String) out[key] = "s:" + value
+            if (value is Boolean) out[key] = "b:" + value
+            if (value is Int) out[key] = "i:" + value
+            if (value is Long) out[key] = "l:" + value
+        }
+        return out
+    }
+
+    fun restore(map: Map<String, String>, overwrite: Boolean) {
+        val editor = prefs.edit()
+        map.forEach { (key, raw) ->
+            if (key == "github_token") return@forEach
+            if (!overwrite && prefs.contains(key)) return@forEach
+            val value = raw.substringAfter(":", "")
+            when {
+                raw.startsWith("s:") -> editor.putString(key, value)
+                raw.startsWith("b:") -> editor.putBoolean(key, value.toBoolean())
+                raw.startsWith("i:") -> value.toIntOrNull()?.let { editor.putInt(key, it) }
+                raw.startsWith("l:") -> value.toLongOrNull()?.let { editor.putLong(key, it) }
+            }
+        }
+        editor.apply()
+    }
+
     fun downloadDir(): String =
         android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
 

@@ -317,6 +317,42 @@ class BrowserSettingsActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserCustomizeActivity::class.java))
         }
 
+        section("账号与数据")
+        switchRow("自动填充账号", "登录页可一键填充已保存密码", BrowserStore.autofill) {
+            BrowserStore.autofill = it
+        }
+        switchRow("保存密码提示", "提交登录表单时询问是否保存", BrowserStore.savePrompt) {
+            BrowserStore.savePrompt = it
+        }
+        row("密码管理", PasswordStore.list().size.toString() + " 个账号") {
+            startActivity(Intent(this, BrowserPasswordActivity::class.java))
+        }
+        row("导入 / 导出", "zip 包，可勾选历史、收藏、Cookie、缓存、设置、脚本") {
+            startActivity(Intent(this, BrowserBackupActivity::class.java))
+        }
+        row("账号与同步", "GitHub 私人仓库备份，支持补充与覆盖") {
+            startActivity(Intent(this, BrowserAccountActivity::class.java))
+        }
+        row("底部栏定制", "长按拖动调整顺序") {
+            startActivity(Intent(this, BrowserBottomBarActivity::class.java))
+        }
+
+        section("无障碍与语言")
+        row("字体缩放", BrowserStore.a11yFontScale.toString() + "%") { showFontScale() }
+        switchRow("高对比度", "提升网页文字与背景对比", BrowserStore.a11yHighContrast) {
+            BrowserStore.a11yHighContrast = it
+        }
+        switchRow("粗体文字", "网页文字加粗显示", BrowserStore.a11yBoldText) {
+            BrowserStore.a11yBoldText = it
+        }
+        switchRow("减少动画", "关闭网页动画与平滑滚动", BrowserStore.a11yReduceMotion) {
+            BrowserStore.a11yReduceMotion = it
+        }
+        switchRow("网站通知", "允许网页下载完成等通知", BrowserStore.siteNotify) {
+            BrowserStore.siteNotify = it
+        }
+        row("语言", languageText()) { showLanguage() }
+
         section(getString(R.string.nobody_browser_section_about))
         row("关于浏览器", null) {
             startActivity(Intent(this, BrowserAboutActivity::class.java))
@@ -328,6 +364,70 @@ class BrowserSettingsActivity : ThemedActivity() {
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         box.addView(hint, params)
+    }
+
+    private fun languageText(): String = when (BrowserStore.language) {
+        "zh" -> "简体中文"
+        "en" -> "English"
+        else -> "跟随系统"
+    }
+
+    private fun showLanguage() {
+        val labels = arrayOf("跟随系统", "简体中文", "English")
+        val codes = arrayOf("system", "zh", "en")
+        val current = codes.indexOf(BrowserStore.language).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("语言")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                BrowserStore.language = codes[which]
+                dialog.dismiss()
+                applyLanguage()
+            }
+            .show()
+    }
+
+    private fun applyLanguage() {
+        val code = BrowserStore.language
+        if (code == "system") {
+            recreate()
+            return
+        }
+        val locale = java.util.Locale(code)
+        java.util.Locale.setDefault(locale)
+        val config = android.content.res.Configuration(resources.configuration)
+        config.setLocale(locale)
+        resources.updateConfiguration(config, resources.displayMetrics)
+        recreate()
+    }
+
+    private fun showFontScale() {
+        val seek = android.widget.SeekBar(this)
+        seek.max = 130
+        seek.progress = BrowserStore.a11yFontScale - 70
+        val label = TextView(this)
+        label.text = BrowserStore.a11yFontScale.toString() + "%"
+        label.setTextColor(NbPalette.textSecondary(this))
+        val wrapper = LinearLayout(this)
+        wrapper.orientation = LinearLayout.VERTICAL
+        wrapper.setPadding(dp(24), dp(12), dp(24), 0)
+        wrapper.addView(label)
+        wrapper.addView(seek)
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                label.text = (70 + progress).toString() + "%"
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = Unit
+        })
+        MaterialAlertDialogBuilder(this)
+            .setTitle("字体缩放")
+            .setView(wrapper)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("保存") { _, _ ->
+                BrowserStore.a11yFontScale = 70 + seek.progress
+                render()
+            }
+            .show()
     }
 
     private fun sslText(): String {

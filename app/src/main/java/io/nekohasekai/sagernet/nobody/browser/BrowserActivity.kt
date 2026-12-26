@@ -67,6 +67,31 @@ class BrowserActivity : ThemedActivity() {
     private var tts: TextToSpeech? = null
     private var readerOn = false
     private var incognito = false
+    private var tabsBadge: TextView? = null
+
+    private var lastHost: String = ""
+
+    inner class SaveBridge {
+        @android.webkit.JavascriptInterface
+        fun save(host: String, username: String, password: String) {
+            if (!BrowserStore.savePrompt || username.isBlank() || password.isBlank()) return
+            NbUi.post {
+                if (!NbUi.alive(this@BrowserActivity)) return@post
+                if (PasswordStore.find(host)?.password == password) return@post
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle("保存账号？")
+                    .setMessage(host + "\n" + username)
+                    .setNegativeButton("不用", null)
+                    .setPositiveButton("保存") { _, _ ->
+                        PasswordStore.upsert(
+                            Credential(java.util.UUID.randomUUID().toString(), host, username, password)
+                        )
+                        NbUi.toast(this@BrowserActivity, "已保存到密码管理")
+                    }
+                    .show()
+            }
+        }
+    }
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileChooserCallback
@@ -116,12 +141,7 @@ class BrowserActivity : ThemedActivity() {
         binding.btnTabs.setOnClickListener {
             startActivity(Intent(this, BrowserTabsActivity::class.java))
         }
-        binding.bottomHome.setOnClickListener { loadHome() }
-        binding.bottomTabs.setOnClickListener {
-            startActivity(Intent(this, BrowserTabsActivity::class.java))
-        }
-        binding.bottomWorkbench.setOnClickListener { showWorkbench() }
-        binding.bottomMenu.setOnClickListener { showMenu() }
+        renderBottomBar()
         binding.findClose.setOnClickListener { hideFind() }
         binding.findPrev.setOnClickListener { binding.web.findNext(false) }
         binding.findNext.setOnClickListener { binding.web.findNext(true) }
@@ -140,6 +160,100 @@ class BrowserActivity : ThemedActivity() {
             loadHome()
             quickAdapter.editMode = true
             binding.btnEditQuick.text = getString(R.string.nobody_browser_quick_done)
+        }
+    }
+
+    private fun renderBottomBar() {
+        val bar = binding.bottomBar
+        bar.removeAllViews()
+        tabsBadge = null
+        val ids = BrowserStore.bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            .ifEmpty { listOf("home", "tabs", "workbench", "menu") }
+        for (id in ids) {
+            val item = LinearLayout(this)
+            item.orientation = LinearLayout.VERTICAL
+            item.gravity = android.view.Gravity.CENTER
+            item.background = ContextCompat.getDrawable(this, android.R.attr.selectableItemBackgroundBorderless)
+            val icon = android.widget.ImageView(this)
+            val label = TextView(this)
+            label.textSize = 10f
+            label.setTextColor(NbPalette.textSecondary(this))
+            label.gravity = android.view.Gravity.CENTER
+            val iconSize = dp(22)
+            when (id) {
+                "home" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_home_24)
+                    label.text = getString(R.string.nobody_browser_home)
+                    item.setOnClickListener { loadHome() }
+                }
+                "tabs" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_layers_24)
+                    label.text = "标签"
+                    item.setOnClickListener { startActivity(Intent(this, BrowserTabsActivity::class.java)) }
+                    tabsBadge = label
+                }
+                "workbench" -> {
+                    icon.setImageResource(R.drawable.ic_action_settings)
+                    label.text = "工作台"
+                    item.setOnClickListener { showWorkbench() }
+                }
+                "menu" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_more_vert_24)
+                    label.text = "菜单"
+                    item.setOnClickListener { showMenu() }
+                }
+                "refresh" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_refresh_24)
+                    label.text = "刷新"
+                    item.setOnClickListener {
+                        if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
+                    }
+                }
+                "share" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_link_24)
+                    label.text = "分享"
+                    item.setOnClickListener { sharePage() }
+                }
+                "bookmark" -> {
+                    icon.setImageResource(R.drawable.ic_nobody_star)
+                    label.text = "收藏"
+                    item.setOnClickListener {
+                        val url = binding.web.url
+                        if (url.isNullOrBlank()) {
+                            NbUi.toast(this, "当前没有网页")
+                        } else {
+                            BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
+                            NbUi.toast(this, "已添加书签")
+                        }
+                    }
+                }
+                "find" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_manage_search_24)
+                    label.text = "查找"
+                    item.setOnClickListener { showFind() }
+                }
+                "settings" -> {
+                    icon.setImageResource(R.drawable.ic_action_settings)
+                    label.text = "设置"
+                    item.setOnClickListener { startActivity(Intent(this, BrowserSettingsActivity::class.java)) }
+                }
+                "back" -> {
+                    icon.setImageResource(R.drawable.baseline_arrow_back_24)
+                    label.text = "后退"
+                    item.setOnClickListener { goBack() }
+                }
+                "forward" -> {
+                    icon.setImageResource(R.drawable.baseline_arrow_forward_24)
+                    label.text = "前进"
+                    item.setOnClickListener { if (binding.web.canGoForward()) binding.web.goForward() }
+                }
+                else -> continue
+            }
+            item.addView(icon, LinearLayout.LayoutParams(iconSize, iconSize))
+            val labelParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            labelParams.topMargin = dp(2)
+            item.addView(label, labelParams)
+            bar.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
     }
 
@@ -173,7 +287,7 @@ class BrowserActivity : ThemedActivity() {
         }
         tabs[activeIndex] = TabStore.encode(real, currentTitle)
         TabStore.save(tabs, activeIndex)
-        binding.bottomTabsLabel.text = tabs.size.toString()
+        tabsBadge?.text = "标签 " + tabs.size
     }
 
     private fun openTabAt(index: Int) {
@@ -272,6 +386,7 @@ class BrowserActivity : ThemedActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, BrowserStore.thirdPartyCookie)
 
+        web.addJavascriptInterface(SaveBridge(), "NBSave")
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             startDownload(url, userAgent, contentDisposition, mimeType)
         }
@@ -351,8 +466,13 @@ class BrowserActivity : ThemedActivity() {
                 if (BrowserStore.adBlock) {
                     view.evaluateJavascript(BrowserAdBlock.script(), null)
                 }
+                lastHost = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
                 if (!url.isNullOrBlank() && url.startsWith("http")) {
                     ScriptStore.inject(view, url)
+                    if (BrowserStore.autofill && BrowserStore.savePrompt) {
+                        view.evaluateJavascript(AUTOSAVE_JS, null)
+                    }
+                    applyA11y(view)
                 }
                 if (!BrowserStore.webRtc) {
                     view.evaluateJavascript(
@@ -890,7 +1010,10 @@ class BrowserActivity : ThemedActivity() {
             request.setMimeType(mimeType)
             request.addRequestHeader("User-Agent", userAgent)
             request.setTitle(name)
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            request.setNotificationVisibility(
+                if (BrowserStore.siteNotify) DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                else DownloadManager.Request.VISIBILITY_VISIBLE
+            )
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NobodyBrowser/$name")
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.enqueue(request)
@@ -904,6 +1027,19 @@ class BrowserActivity : ThemedActivity() {
         val actions = arrayListOf(
             NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
                 showWorkbench()
+            },
+            NbSheet.Action("自动填充账号", R.drawable.ic_action_lock) { autofill() },
+            NbSheet.Action("密码管理", R.drawable.ic_action_lock) {
+                startActivity(Intent(this, BrowserPasswordActivity::class.java))
+            },
+            NbSheet.Action("导入 / 导出", R.drawable.ic_baseline_save_24) {
+                startActivity(Intent(this, BrowserBackupActivity::class.java))
+            },
+            NbSheet.Action("账号与同步", R.drawable.ic_action_copyright) {
+                startActivity(Intent(this, BrowserAccountActivity::class.java))
+            },
+            NbSheet.Action("底部栏定制", R.drawable.ic_baseline_layers_24) {
+                startActivity(Intent(this, BrowserBottomBarActivity::class.java))
             },
             NbSheet.Action("首页定制", R.drawable.ic_baseline_home_24) {
                 startActivity(Intent(this, BrowserCustomizeActivity::class.java))
@@ -1414,6 +1550,64 @@ class BrowserActivity : ThemedActivity() {
             .show()
     }
 
+    private fun autofill() {
+        val host = lastHost
+        if (host.isBlank()) {
+            NbUi.toast(this, "当前页面没有可填充的网站")
+            return
+        }
+        val items = PasswordStore.matches(host)
+        if (items.isEmpty()) {
+            NbUi.toast(this, "密码管理里没有 " + host + " 的账号")
+            return
+        }
+        val labels = items.map { it.username }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("自动填充")
+            .setItems(labels) { _, which ->
+                val item = items[which]
+                val js = "(function(u,p){var f=document.querySelectorAll('input[type=password]');" +
+                    "if(!f.length)return 'no';var pass=f[0];var scope=pass.form||document;" +
+                    "var inputs=scope.querySelectorAll('input');var user=null;" +
+                    "for(var i=0;i<inputs.length;i++){var t=(inputs[i].type||'').toLowerCase();" +
+                    "if(t==='text'||t==='email'||t==='tel'){if(inputs[i].compareDocumentPosition(pass)&4){user=inputs[i];}}}" +
+                    "if(user){user.focus();user.value=u;user.dispatchEvent(new Event('input',{bubbles:true}));}" +
+                    "pass.focus();pass.value=p;pass.dispatchEvent(new Event('input',{bubbles:true}));return 'ok';})(" +
+                    org.json.JSONObject.quote(item.username) + "," + org.json.JSONObject.quote(item.password) + ")"
+                binding.web.evaluateJavascript(js) { result ->
+                    if (result != null && result.contains("ok")) {
+                        NbUi.toast(this, "已填充")
+                    } else {
+                        NbUi.toast(this, "页面没有密码框，已复制密码")
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("password", item.password))
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun applyA11y(view: WebView) {
+        view.settings.textZoom = (BrowserStore.a11yFontScale * (100 + (BrowserStore.zoomPercent - 100) / 2)) / 100
+        val css = StringBuilder()
+        if (BrowserStore.a11yHighContrast) {
+            css.append("html{filter:contrast(1.25) saturate(1.1)!important;}")
+        }
+        if (BrowserStore.a11yBoldText) {
+            css.append("body,body *{font-weight:600!important;}")
+        }
+        if (BrowserStore.a11yReduceMotion) {
+            css.append("*{transition:none!important;animation:none!important;scroll-behavior:auto!important;}")
+        }
+        if (css.isNotEmpty()) {
+            view.evaluateJavascript(
+                "(function(){var s=document.getElementById('nb_a11y');if(!s){s=document.createElement('style');s.id='nb_a11y';(document.head||document.documentElement).appendChild(s);}s.textContent=" +
+                    org.json.JSONObject.quote(css.toString()) + ";})()",
+                null
+            )
+        }
+    }
+
     private fun readPage() {
         binding.web.evaluateJavascript(
             "(function(){var t=document.body?document.body.innerText:'';return t.replace(/\s+/g,' ').slice(0,6000);})()"
@@ -1850,6 +2044,13 @@ class BrowserActivity : ThemedActivity() {
         const val EXTRA_URL = "nobody_browser_url"
 
         const val EXTRA_EDIT_QUICK = "nobody_browser_edit_quick"
+
+        private const val AUTOSAVE_JS = "(function(){if(window.__nbSaveHooked)return;window.__nbSaveHooked=true;" +
+            "document.addEventListener('submit',function(e){try{var f=e.target;if(!f||!f.querySelector)return;" +
+            "var p=f.querySelector('input[type=password]');if(!p||!p.value)return;var u='';" +
+            "var inputs=f.querySelectorAll('input');for(var i=0;i<inputs.length;i++){var t=(inputs[i].type||'').toLowerCase();" +
+            "if(t==='text'||t==='email'||t==='tel'){u=inputs[i].value;break;}}" +
+            "if(u&&window.NBSave){window.NBSave.save(location.hostname,u,p.value);}}catch(err){}},true);})()"
 
         fun open(context: Context, url: String? = null) {
             val intent = Intent(context, BrowserActivity::class.java)
