@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.nobody
 
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,7 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
-class NbPerm(private val activity: Activity) {
+class NbPerm(private val activity: androidx.activity.ComponentActivity) {
 
     private class Waiter(val permission: String, val onResult: (Boolean) -> Unit)
 
