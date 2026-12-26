@@ -61,25 +61,9 @@ object NbGlass {
     }
 
     fun apply(root: View) {
-        val context = root.context
-        val light = isLight(context)
-        val base = NbPalette.pageBackground(context)
-        val accent = NbPalette.accent(context) and 0x00FFFFFF
-        val glow = ShapeDrawable().apply {
-            shaderFactory = object : ShapeDrawable.ShaderFactory() {
-                override fun resize(width: Int, height: Int): Shader = RadialGradient(
-                    width * 0.5f,
-                    height * 0.02f,
-                    (width * 0.9f).coerceAtLeast(1f),
-                    intArrayOf(accent or ((if (light) 0x12 else 0x2A) shl 24), 0x00000000),
-                    floatArrayOf(0f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-            }
-        }
-        val solid = GradientDrawable().apply { setColor(base) }
-        root.background = LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(solid, glow))
+        root.setBackgroundColor(NbPalette.pageBackground(root.context))
     }
+
 }
 
 class NbGlassCard @JvmOverloads constructor(

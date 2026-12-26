@@ -3,28 +3,4 @@
     <color name="fab_color_progress">@color/material_light_white</color>
     <color name="preference_simple_menu_background">#303030</color>
 
-    <color name="nobody_btn_text">#EDEDED</color>
-    <color name="nobody_btn_stroke">#7A7A7A</color>
-    <color name="nobody_btn_bg">#2A2A2A</color>
-    <color name="nobody_text_primary">#EDEDED</color>
-    <color name="nobody_text_secondary">#A0A0A0</color>
-    <color name="nobody_accent_text">#4DD0C4</color>
-    <color name="nobody_accent_fill">#26A69A</color>
-    <color name="nobody_on_accent">#101010</color>
-    <color name="nobody_on_warn">#101010</color>
-    <color name="nobody_ripple">#33FFFFFF</color>
-    <color name="nobody_mode_toggle_text">#EDEDED</color>
-    <color name="nobody_mode_toggle_bg">#2A2A2A</color>
-    <color name="nobody_glass_fill">#14FFFFFF</color>
-    <color name="nobody_glass_surface">#21FFFFFF</color>
-    <color name="nobody_glass_outline">#38FFFFFF</color>
-    <color name="nobody_glass_line">#1FFFFFFF</color>
-    <color name="nobody_bottom_nav_active">#4DD0C4</color>
-    <color name="nobody_bottom_nav_idle">#9AA3AE</color>
-    <color name="nobody_surface_color">#0E1116</color>
-    <color name="nobody_on_surface_color">#ECEFF4</color>
-    <color name="nobody_on_surface_variant_color">#A6B0BC</color>
-    <color name="nobody_outline_color">#2A313A</color>
-    <color name="nobody_error_color">#FF8A80</color>
-    <color name="nobody_on_accent_dark">#101010</color>
 </resources>

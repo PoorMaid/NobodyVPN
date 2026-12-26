@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nobody_page_light">#FFFFFFFF</color>
+    <color name="nobody_page_dark">#FF0E1116</color>
+    <color name="nobody_text_light">#FF12151A</color>
+    <color name="nobody_text_dark">#FFEDF1F5</color>
+    <color name="nobody_sub_light">#FF5A6472</color>
+    <color name="nobody_sub_dark">#FFA7B0BB</color>
+    <color name="nobody_surface_light">#FFFFFFFF</color>
+    <color name="nobody_surface_dark">#FF161A21</color>
+    <color name="nobody_outline_light">#FFC7D0DC</color>
+    <color name="nobody_outline_dark">#FF2A313A</color>
+</resources>

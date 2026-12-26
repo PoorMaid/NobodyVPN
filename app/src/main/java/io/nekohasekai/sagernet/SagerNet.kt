@@ -89,7 +89,7 @@ class SagerNet : Application(),
 
         if (isMainProcess) {
             Theme.apply(this)
-            Theme.applyNightTheme()
+            Theme.applyNightTheme(2)
             try {
                 io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
             } catch (_: Throwable) {

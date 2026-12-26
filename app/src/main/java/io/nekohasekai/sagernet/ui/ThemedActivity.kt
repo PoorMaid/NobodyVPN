@@ -25,11 +25,17 @@ abstract class ThemedActivity : AppCompatActivity {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (!isDialog) {
-            Theme.apply(this)
+            setTheme(
+                if (io.nekohasekai.sagernet.nobody.NbPalette.isDark(this)) {
+                    R.style.Theme_Nobody_Dark
+                } else {
+                    R.style.Theme_Nobody_Light
+                }
+            )
+            io.nekohasekai.sagernet.nobody.NbPalette.apply(this)
         } else {
             Theme.applyDialog(this)
         }
-        Theme.applyNightTheme()
 
         super.onCreate(savedInstanceState)
 

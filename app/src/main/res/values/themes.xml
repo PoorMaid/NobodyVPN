@@ -1,6 +1,6 @@
 <resources>
     <!-- Base application theme. -->
-    <style name="Theme.SagerNet" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.SagerNet" parent="Theme.MaterialComponents.NoActionBar">
         <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
         <item name="actionModeCloseDrawable">@drawable/ic_navigation_close</item>
         <item name="colorButtonNormal">?colorAccent</item>
@@ -269,6 +269,48 @@
         <item name="colorAccent">@color/material_purple_accent_200</item>
         <item name="colorMaterial100">@color/material_purple_100</item>
         <item name="colorMaterial300">@color/material_purple_300</item>
+    </style>
+
+    <style name="Theme.Nobody.Light" parent="Theme.SagerNet">
+        <item name="android:colorBackground">@color/nobody_page_light</item>
+        <item name="colorBackground">@color/nobody_page_light</item>
+        <item name="android:windowBackground">@color/nobody_page_light</item>
+        <item name="colorSurface">@color/nobody_surface_light</item>
+        <item name="colorOnSurface">@color/nobody_text_light</item>
+        <item name="colorOnBackground">@color/nobody_text_light</item>
+        <item name="colorSurfaceVariant">@color/nobody_surface_light</item>
+        <item name="colorOnSurfaceVariant">@color/nobody_sub_light</item>
+        <item name="colorOutline">@color/nobody_outline_light</item>
+        <item name="android:textColorPrimary">@color/nobody_text_light</item>
+        <item name="android:textColorSecondary">@color/nobody_sub_light</item>
+        <item name="android:textColorTertiary">@color/nobody_sub_light</item>
+        <item name="android:textColorHint">@color/nobody_sub_light</item>
+        <item name="nobodyGlass">@color/nobody_surface_light</item>
+        <item name="nobodyGlassStroke">@color/nobody_outline_light</item>
+        <item name="android:statusBarColor">@color/nobody_page_light</item>
+        <item name="android:navigationBarColor">@color/nobody_page_light</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+
+    <style name="Theme.Nobody.Dark" parent="Theme.SagerNet">
+        <item name="android:colorBackground">@color/nobody_page_dark</item>
+        <item name="colorBackground">@color/nobody_page_dark</item>
+        <item name="android:windowBackground">@color/nobody_page_dark</item>
+        <item name="colorSurface">@color/nobody_surface_dark</item>
+        <item name="colorOnSurface">@color/nobody_text_dark</item>
+        <item name="colorOnBackground">@color/nobody_text_dark</item>
+        <item name="colorSurfaceVariant">@color/nobody_surface_dark</item>
+        <item name="colorOnSurfaceVariant">@color/nobody_sub_dark</item>
+        <item name="colorOutline">@color/nobody_outline_dark</item>
+        <item name="android:textColorPrimary">@color/nobody_text_dark</item>
+        <item name="android:textColorSecondary">@color/nobody_sub_dark</item>
+        <item name="android:textColorTertiary">@color/nobody_sub_dark</item>
+        <item name="android:textColorHint">@color/nobody_sub_dark</item>
+        <item name="nobodyGlass">@color/nobody_surface_dark</item>
+        <item name="nobodyGlassStroke">@color/nobody_outline_dark</item>
+        <item name="android:statusBarColor">@color/nobody_page_dark</item>
+        <item name="android:navigationBarColor">@color/nobody_page_dark</item>
+        <item name="elevationOverlayEnabled">false</item>
     </style>
 
     <style name="Theme.SagerNet.Red">
@@ -621,18 +663,7 @@
         <item name="android:layout_marginBottom">10dp</item>
     </style>
 
-    <style name="ThemeOverlay.Nobody.Day" parent="">
-        <item name="android:colorBackground">#F4F7FC</item>
-        <item name="android:windowBackground">#F4F7FC</item>
-        <item name="android:textColorPrimary">#12151A</item>
-        <item name="android:textColorSecondary">#5A6472</item>
-        <item name="android:textColorHint">#8A94A4</item>
-        <item name="nobodyGlass">@color/nobody_glass_surface</item>
-        <item name="nobodyGlassStroke">@color/nobody_glass_outline</item>
-        <item name="colorSurface">@color/nobody_force_light_surface</item>
-        <item name="colorOnSurface">@color/nobody_force_light_on_surface</item>
-        <item name="colorOnSurfaceVariant">@color/nobody_force_light_on_surface_variant</item>
-    </style>
+    
 
     <style name="ThemeOverlay.Nobody.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="colorPrimary">?attr/nobodyAccent</item>
