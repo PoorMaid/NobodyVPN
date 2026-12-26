@@ -48,7 +48,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
             NavBar(binding.navHome, binding.iconHome, binding.labelHome),
             NavBar(binding.navConnect, binding.iconConnect, binding.labelConnect),
             NavBar(binding.navServers, binding.iconServers, binding.labelServers),
-            NavBar(binding.navKeepAlive, binding.iconKeepalive, binding.labelKeepalive),
+            NavBar(binding.navKeepalive, binding.iconKeepalive, binding.labelKeepalive),
         )
 
     private lateinit var pagerAdapter: NbPagerAdapter
@@ -87,7 +87,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         binding.navHome.setOnClickListener { selectNav(0, true) }
         binding.navConnect.setOnClickListener { selectNav(1, true) }
         binding.navServers.setOnClickListener { selectNav(2, true) }
-        binding.navKeepAlive.setOnClickListener { selectNav(3, true) }
+        binding.navKeepalive.setOnClickListener { selectNav(3, true) }
 
         if (savedInstanceState == null) {
             binding.pager.setCurrentItem(0, false)
