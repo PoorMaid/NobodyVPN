@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.nobody.browser
 import android.content.Intent
 import android.webkit.WebSettings
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbSourceMap
 import io.nekohasekai.sagernet.nobody.core.NbFmt
 import io.nekohasekai.sagernet.nobody.core.NbSources
@@ -135,14 +136,49 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
 
         section("翻译与 AI", "这两个都靠外部服务，没配好就是摆设")
-        row("翻译目标语言", "整页翻译与持续翻译都用这个语言", BrowserStore.translateTo)
+        row("翻译目标语言", "整页翻译与持续翻译都用这个语言", BrowserTranslate.targetLabel(BrowserStore.translateTo))
+        row("翻译源语言", "自动判断或指定，同语言段落会跳过", if (BrowserStore.translateFrom == "auto") "自动判断" else BrowserTranslate.targetLabel(BrowserStore.translateFrom))
         row("翻译通道", "上次实际用上的翻译服务", BrowserTranslate.engineName())
-        if (!BrowserAi.ready()) problems.add("AI 还没配置")
+        val autoHosts = BrowserStore.autoTranslateHosts()
+        row(
+            "按站点自动翻译",
+            "打开这些网站时直接翻，不用再点",
+            if (autoHosts.isEmpty()) "还没设置" else autoHosts.size.toString() + " 个站点",
+        ) { startActivity(Intent(this, BrowserTranslateActivity::class.java)) }
+        row(
+            "AI 助手",
+            "内置免费通道或自填密钥，能读页面也能改页面",
+            when {
+                BrowserAi.ready() -> "密钥通道：" + BrowserAi.providerName()
+                BrowserStore.aiWebEnabled -> "内置网页通道"
+                else -> warn()
+            },
+        ) { startActivity(Intent(this, BrowserAiAssistantActivity::class.java)) }
+        row(
+            "内置免费通道",
+            "在后台隐藏网页里替你提问，站点改版可换地址",
+            if (!BrowserStore.aiWebEnabled) "未开启" else if (BrowserStore.aiAllowDom) "已开启 · 允许改页面" else "已开启 · 只读",
+        ) { startActivity(Intent(this, BrowserAiActivity::class.java)) }
+        if (!BrowserAi.ready() && !BrowserStore.aiWebEnabled) problems.add("AI 没有可用通道")
         row(
             "AI 服务",
             if (BrowserAi.ready()) "已配置，可以用来总结和解读网页" else "没填密钥就用不了",
             if (BrowserAi.ready()) BrowserAi.providerName() else warn(),
         ) { startActivity(Intent(this, BrowserAiActivity::class.java)) }
+
+        section("代理路由", "分应用代理是否真的生效，看这里的落地记录")
+        row(
+            "当前模式",
+            "全局、仅代理所选、或绕过所选",
+            when {
+                !io.nekohasekai.sagernet.database.DataStore.proxyApps -> "全部应用走代理"
+                io.nekohasekai.sagernet.database.DataStore.bypass -> "绕过所选应用"
+                else -> "仅代理所选应用"
+            },
+        ) { startActivity(Intent(this, io.nekohasekai.sagernet.nobody.AppProxyActivity::class.java)) }
+        row("上次生效", "建连时真正写进系统的应用列表", io.nekohasekai.sagernet.nobody.NbAppRoute.summary()) {
+            NbUi.toastLong(this, io.nekohasekai.sagernet.nobody.NbAppRoute.detail())
+        }
 
         section("运行环境", "内核、缓存、调度与外观")
         row("后台调度", "轻通道管界面短任务，重通道管规则解析与抓取", NbTask.snapshot())
