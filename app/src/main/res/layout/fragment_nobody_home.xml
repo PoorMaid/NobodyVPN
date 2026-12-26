@@ -200,29 +200,31 @@
             android:textSize="10sp"
             tools:text="订阅源 6 个 · 节点 184 个 · 上次测速 2 分钟前" />
 
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/row_browser"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:layout_height="96dp"
+            android:layout_marginTop="14dp"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardBackgroundColor="?attr/nobodyAccent"
+            app:cardCornerRadius="22dp"
+            app:cardElevation="0dp"
+            app:rippleColor="#40FFFFFF"
+            app:strokeWidth="0dp">
 
-            <io.nekohasekai.sagernet.nobody.NbGlassCard
-                android:id="@+id/row_browser"
-                android:layout_width="0dp"
-                android:layout_height="58dp"
-                android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingTop="9dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="9dp"
-                app:cornerDp="16">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingEnd="18dp">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center_vertical"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
@@ -231,117 +233,65 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="@string/nobody_browser_entry"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="14sp"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="@string/nobody_browser_entry_desc"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="10sp" />
-                </LinearLayout>
-            </io.nekohasekai.sagernet.nobody.NbGlassCard>
+                        android:textColor="#D9FFFFFF"
+                        android:textSize="11sp" />
 
-            <io.nekohasekai.sagernet.nobody.NbGlassCard
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/nobody_browser_entry_tap"
+                        android:textColor="#A6FFFFFF"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:text="→"
+                    android:textColor="#F2FFFFFF"
+                    android:textSize="24sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/row_website"
+                style="@style/Widget.Nobody.RowButtonOutlined"
                 android:layout_width="0dp"
-                android:layout_height="58dp"
-                android:layout_marginStart="8dp"
+                android:layout_height="46dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingTop="9dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="9dp"
-                app:cornerDp="16">
+                android:text="@string/nobody_home_website"
+                android:textSize="12.5sp" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center_vertical"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/nobody_home_website"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/nobody_home_website_desc"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="10sp" />
-                </LinearLayout>
-            </io.nekohasekai.sagernet.nobody.NbGlassCard>
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <io.nekohasekai.sagernet.nobody.NbGlassCard
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/row_github"
+                style="@style/Widget.Nobody.RowButtonOutlined"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="8dp"
-                app:cornerDp="16">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:ellipsize="end"
-                    android:gravity="center_vertical"
-                    android:maxLines="1"
-                    android:text="@string/nobody_home_github"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13sp" />
-            </io.nekohasekai.sagernet.nobody.NbGlassCard>
-
-            <io.nekohasekai.sagernet.nobody.NbGlassCard
-                android:id="@+id/row_email"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
+                android:layout_height="46dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="8dp"
-                app:cornerDp="16">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:ellipsize="end"
-                    android:gravity="center_vertical"
-                    android:maxLines="1"
-                    android:text="@string/nobody_home_email"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13sp" />
-            </io.nekohasekai.sagernet.nobody.NbGlassCard>
+                android:text="@string/nobody_home_github"
+                android:textSize="12.5sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -349,35 +299,52 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/row_email"
+                style="@style/Widget.Nobody.RowButtonOutlined"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:text="@string/nobody_home_email"
+                android:textSize="12.5sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_nekobox"
                 style="@style/Widget.Nobody.RowButtonOutlined"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:text="@string/nobody_nekobox_btn"
-                android:textSize="11sp" />
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_nobody_log"
                 style="@style/Widget.Nobody.RowButtonOutlined"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_height="46dp"
                 android:layout_weight="1"
                 android:text="@string/nobody_log_btn"
-                android:textSize="11sp" />
-        </LinearLayout>
+                android:textSize="12.5sp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_antilost"
-            style="@style/Widget.Nobody.Button"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
-            android:text="@string/nobody_antilost_btn"
-            android:textSize="13sp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_antilost"
+                style="@style/Widget.Nobody.RowButtonOutlined"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="@string/nobody_antilost_btn"
+                android:textSize="12.5sp" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"

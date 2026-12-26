@@ -1413,6 +1413,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     }
 
     private fun connectAndVerify(entity: ProxyEntity) {
+        stopTesting()
         adapter.setSelected(entity.id)
         binding.toolbar.subtitle = entity.displayName()
         toast(getString(R.string.nobody_verify_started, entity.displayName()))
@@ -1531,6 +1532,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastConnectTapAt < 500L) return
         lastConnectTapAt = now
+        stopTesting()
         adapter.setSelected(entity.id)
         binding.toolbar.subtitle = getString(R.string.nobody_connect_started, entity.displayName())
         toast(getString(R.string.nobody_connect_started, entity.displayName()))
@@ -1544,6 +1546,23 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     }
 
     private var lastConnectTapAt = 0L
+
+    private fun stopTesting() {
+        val wasTesting = DataStore.runningTest
+        testJob?.cancel()
+        testJob = null
+        DataStore.runningTest = false
+        runCatching {
+            testAnim?.cancel()
+            testAnim?.end()
+            binding.btnTestAll.alpha = 1f
+            binding.btnTestAll.text = getString(R.string.nobody_test_speed)
+            binding.btnTestAll.isEnabled = true
+        }
+        if (wasTesting) {
+            toast(getString(R.string.nobody_test_interrupted))
+        }
+    }
 
     private fun runPingTest(deep: Boolean, targets: List<ProxyEntity>? = null, onlyDead: Boolean = false) {
         if (DataStore.runningTest) return

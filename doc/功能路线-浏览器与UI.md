@@ -306,3 +306,17 @@
 | 右侧灰条像网页套壳 | ScrollView 默认显示滚动条 | 全部布局 `scrollbars="none"` + `overScrollMode="never"` |
 
 `NbPerm` 约定：`ask(permission, onResult)`、`askAll(list, onResult)`、`askOnce(key, permission)`、`granted(permission)`；永久拒绝时弹「去设置」，不再静默失败。
+
+## 第十一批（v1.54.0）扫码鲁棒性、主题同源、首页主入口、连接打断、DevTools
+
+用户验收 v1.53 后反馈五类问题，逐条对应修法：
+
+| 反馈 | 真实原因 | 修法 |
+| --- | --- | --- |
+| 本地二维码照片识别不出来 | 只做一次 `HybridBinarizer` 解码，无旋转、无裁剪、无对比增强、无放大、无反色 | 新增 `QrDecoder`：先按最大边 1600 规整，再依次尝试原图、对比增强、旋转 90/180/270、中心裁剪 72%、小图放大、反色；每个候选先 Hybrid 再 GlobalHistogram；格式覆盖 QR/DataMatrix/Aztec/PDF417/一维码 |
+| 白昼模式仍是黑底、白卡配黑底 | 卡片取色读 `nobodyGlass` 资源，背景取色读 `colorBackground` 亮度，两者可能相反；`ThemeOverlay.Nobody.Day` 只在 `nightTheme==2` 时叠加 | `NbGlass.isLight` 改为「卡片亮度 + 文字亮度」双判定，冲突时按浅色处理；`NbPalette.apply` 在 `isLight` 为真时叠加 Day overlay；新增 `NbPalette.darkBase/lightBase/pageBackground/textOn/subOn/onAccent` 统一取色出口 |
+| 首页看不见内置浏览器入口 | 入口与官网并排 58dp 小卡，与普通功能同权重 | 内置浏览器改为全宽 96dp、主题色实心大卡（白字 + 箭头 + 引导语），其余六个入口（官网 / GitHub / 反馈邮箱 / NEKOBOX / 开启日志 / 防失联）改为 2×3 等宽按钮 |
+| 测速中选节点不连接、一直"少女祈祷中" | `switchAndConnect` 未取消正在跑的 `fullRefresh` / 自动优化任务，测速结束后又把节点切回去 | `switchAndConnect` 开头 `cancelBackgroundWork()` 取消 `running`、`autoJob` 并复位 `runningTest`；节点页新增 `stopTesting()`，点节点或长按验证前先停测速并恢复按钮态 |
+| DevTools 只能去电脑看 | 入口只弹一段说明文字 | 新增 `BrowserDevtoolsActivity`：手机端直接看控制台实时日志（1.5s 自动刷新、清空、复制全部），并在页内提供「允许电脑端调试」开关（接 `BrowserStore.allowDebug`） |
+
+另加：浏览器顶栏新增收藏星标（已收藏=金黄色实心，未收藏=空心，点一次收藏再点取消），刷新按钮加载期间旋转动画。

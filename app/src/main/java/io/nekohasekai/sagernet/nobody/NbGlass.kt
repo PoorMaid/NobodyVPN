@@ -41,7 +41,10 @@ object NbGlass {
         val mode = runCatching { io.nekohasekai.sagernet.database.DataStore.nightTheme }.getOrDefault(0)
         if (mode == 2) return true
         if (mode == 1) return false
-        return luminance(background(context)) > 0.5f
+        val cardLight = luminance(fill(context)) > 0.55f
+        val textLight = luminance(NbPalette.textPrimary(context)) > 0.5f
+        if (textLight && cardLight) return true
+        return !textLight
     }
 
     fun luminance(color: Int): Float {
@@ -68,7 +71,7 @@ object NbGlass {
     fun apply(root: View) {
         val context = root.context
         val light = isLight(context)
-        val base = if (light) 0xFFF4F7FC.toInt() else background(context)
+        val base = if (light) 0xFFF4F7FC.toInt() else NbPalette.darkBase(context)
         val accent = NbPalette.accent(context) and 0x00FFFFFF
         val top = blend(base, accent, if (light) 0.07f else 0.16f)
         val bottom = blend(base, if (light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), if (light) 0.05f else 0.04f)

@@ -327,6 +327,49 @@ class BrowserActivity : ThemedActivity() {
         loadHome()
     }
 
+    private var reloadAnim: android.animation.ObjectAnimator? = null
+
+    private fun spinReload(start: Boolean) {
+        if (start) {
+            if (reloadAnim?.isRunning == true) return
+            val anim = android.animation.ObjectAnimator.ofFloat(binding.btnReload, "rotation", 0f, 360f)
+            anim.duration = 700L
+            anim.repeatCount = android.animation.ValueAnimator.INFINITE
+            anim.interpolator = android.view.animation.LinearInterpolator()
+            reloadAnim = anim
+            anim.start()
+        } else {
+            reloadAnim?.cancel()
+            reloadAnim = null
+            binding.btnReload.rotation = 0f
+        }
+    }
+
+    private fun syncFavIcon() {
+        val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        val saved = url.isNotBlank() && BrowserStore.bookmarks().any { it.url == url }
+        binding.btnFav.setImageResource(if (saved) R.drawable.ic_nobody_star else R.drawable.ic_nobody_star_outline)
+        val tint = if (saved) 0xFFFFC107.toInt() else NbPalette.textSecondary(this)
+        binding.btnFav.imageTintList = android.content.res.ColorStateList.valueOf(tint)
+    }
+
+    private fun toggleFav() {
+        val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (url.isBlank() || url == "about:blank") {
+            NbUi.toast(this, "当前没有网页")
+            return
+        }
+        val hit = BrowserStore.bookmarks().firstOrNull { it.url == url }
+        if (hit != null) {
+            BrowserStore.deleteBookmarks(setOf(hit.id))
+            NbUi.toast(this, "已取消收藏")
+        } else {
+            BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
+            NbUi.toast(this, "已收藏，再点一次取消")
+        }
+        syncFavIcon()
+    }
+
     private fun setupToolbar() {
         binding.btnBack.setOnClickListener { goBack() }
         binding.btnClose.setOnClickListener { finishBrowser() }
@@ -338,8 +381,10 @@ class BrowserActivity : ThemedActivity() {
                 loadHome()
             } else {
                 binding.web.reload()
+                spinReload(true)
             }
         }
+        binding.btnFav.setOnClickListener { toggleFav() }
         binding.btnMenu.setOnClickListener { showMenu() }
         binding.addrInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) {
@@ -450,6 +495,7 @@ class BrowserActivity : ThemedActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (url != null) binding.addrInput.setText(url)
+                spinReload(true)
                 val host = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
                 if (host.isNotBlank()) {
                     SiteOptions.touchVisit(this@BrowserActivity, host)
@@ -491,6 +537,8 @@ class BrowserActivity : ThemedActivity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                spinReload(false)
+                syncFavIcon()
                 if (url != null) {
                     binding.addrInput.setText(url)
                     if (!BrowserStore.privacy && !incognito && url.startsWith("http")) {
@@ -647,6 +695,7 @@ class BrowserActivity : ThemedActivity() {
 
             override fun onReceivedTitle(view: WebView, title: String?) {
                 currentTitle = title ?: ""
+                syncFavIcon()
                 if (!title.isNullOrBlank()) binding.addrInput.setText(view.url ?: "")
             }
 
@@ -2195,12 +2244,11 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun showDevtools() {
-        WebView.setWebContentsDebuggingEnabled(true)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.nobody_browser_devtools)
-            .setMessage(getString(R.string.nobody_browser_devtools_desc))
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
+        val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        val intent = Intent(this, BrowserDevtoolsActivity::class.java)
+            .putExtra(BrowserDevtoolsActivity.EXTRA_URL, url)
+            .putExtra(BrowserDevtoolsActivity.EXTRA_TITLE, currentTitle)
+        startActivity(intent)
     }
 
     private fun clearHistoryNow() {

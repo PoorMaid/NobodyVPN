@@ -609,6 +609,7 @@
     <string name="nobody_connect_stop">断开</string>
     <string name="nobody_connect_init">初始化</string>
     <string name="nobody_server_list">服务器列表</string>
+    <string name="nobody_test_interrupted">已停止测速，正在连接</string>
     <string name="nobody_test_speed">测速</string>
     <string name="nobody_no_servers">暂无可用节点</string>
     <string name="nobody_status_idle">未连接</string>
@@ -1177,7 +1178,8 @@
     <string name="nobody_browser_download_permission">需要存储权限才能下载文件</string>
     <string name="nobody_browser_download_started">开始下载 %1$s</string>
     <string name="nobody_browser_entry">内置浏览器</string>
-    <string name="nobody_browser_entry_desc">代理浏览 · 收藏分组 · 站点数据管理</string>
+    <string name="nobody_browser_entry_desc">代理浏览 · 多标签 · 视频嗅探 · 收藏</string>
+    <string name="nobody_browser_entry_tap">点这里进入浏览器</string>
 
     <string name="nobody_browser_find">页内查找</string>
     <string name="nobody_browser_find_hint">要查找的文字</string>
@@ -1237,6 +1239,7 @@
     <string name="nobody_browser_rename_unsupported">该文件由系统管理，暂不支持重命名</string>
     <string name="nobody_browser_open_with">打开</string>
 
+    <string name="nobody_browser_fav">收藏本页</string>
     <string name="nobody_browser_tabs">标签页</string>
     <string name="nobody_browser_new_tab">新建标签页</string>
     <string name="nobody_browser_close_all">关闭全部</string>

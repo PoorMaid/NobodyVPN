@@ -338,6 +338,14 @@ object NobodySubscriptions {
         autoJob = null
     }
 
+    private fun cancelBackgroundWork() {
+        running?.cancel()
+        running = null
+        autoJob?.cancel()
+        autoJob = null
+        runCatching { DataStore.runningTest = false }
+    }
+
     suspend fun testUrlBatch(list: List<ProxyEntity>): List<UrlTestResult> {
         val total = list.size
         val counter = java.util.concurrent.atomic.AtomicInteger(0)
@@ -378,6 +386,7 @@ object NobodySubscriptions {
     }
 
     suspend fun switchAndConnect(entity: ProxyEntity) {
+        cancelBackgroundWork()
         if (DataStore.selectedProxy == entity.id && DataStore.serviceState.canStop) {
             NbUi.toast(io.nekohasekai.sagernet.ktx.app, io.nekohasekai.sagernet.ktx.app.getString(io.nekohasekai.sagernet.R.string.nobody_same_node, entity.displayName()))
             NbGuard.onUserConnect(entity)

@@ -25,6 +25,40 @@ import io.nekohasekai.sagernet.ui.ThemedActivity
 
 class BrowserSettingsActivity : ThemedActivity() {
 
+    private val group: String by lazy { intent.getStringExtra(EXTRA_GROUP).orEmpty() }
+
+    private fun renderIndex() {
+        active = true
+        section("index", "设置分类")
+        entry(GENERAL, "通用", "账户、默认浏览器、搜索引擎、主页、浏览习惯")
+        entry(PRIVACY, "隐私与安全", "隐私开关、清除浏览数据、站点数据")
+        entry(MEDIA, "下载与媒体", "下载目录、外置播放器、视频增强与倍速")
+        entry(PRO, "高级", "内核调试、强制缩放、忽略证书、实验开关")
+        entry(SCRIPT, "脚本与定制", "用户脚本、脚本库、主题背景、工具栏与菜单")
+        entry(ACCOUNT, "账号与关于", "同步、无障碍、语言、关于与协议")
+        active = true
+        hintLine("每个分类都是独立子页面，返回即可切换。")
+    }
+
+    private fun entry(key: String, title: String, desc: String) {
+        active = true
+        row(title, desc) {
+            startActivity(Intent(this@BrowserSettingsActivity, BrowserSettingsActivity::class.java).putExtra(EXTRA_GROUP, key))
+        }
+        active = true
+    }
+
+    private fun hintLine(text: String) {
+        active = true
+        val view = TextView(this)
+        view.text = text
+        view.textSize = 12f
+        view.setTextColor(NbPalette.textSecondary(this))
+        view.setPadding(dp(4), dp(12), dp(4), dp(4))
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        binding.settingsContainer.addView(view, params)
+    }
+
     private lateinit var binding: ActivityNobodyBrowserSettingsBinding
 
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -82,7 +116,12 @@ class BrowserSettingsActivity : ThemedActivity() {
     private fun render() {
         val box = binding.settingsContainer
         box.removeAllViews()
-        section("账户")
+        active = true
+        if (group.isBlank()) {
+            renderIndex()
+            return
+        }
+        section(GENERAL, "账户")
         row("个人资料", if (BrowserStore.profileName.isBlank()) "未设置" else BrowserStore.profileName) {
             startActivity(Intent(this, BrowserAccountActivity::class.java))
         }
@@ -90,7 +129,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserAccountActivity::class.java))
         }
 
-        section("浏览")
+        section(GENERAL, "浏览")
         row("增强功能", "启动图、启动音乐、隐私锁、护眼、截屏防护") {
             startActivity(Intent(this, BrowserExtrasActivity::class.java))
         }
@@ -148,7 +187,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             currentUaName(),
         ) { showUaPicker() }
 
-        section(getString(R.string.nobody_browser_section_habit))
+        section(GENERAL, getString(R.string.nobody_browser_section_habit))
         switchRow(
             getString(R.string.nobody_browser_restore_session),
             getString(R.string.nobody_browser_restore_session_desc),
@@ -208,7 +247,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.adaptWidth,
         ) { checked -> BrowserStore.adaptWidth = checked }
 
-        section(getString(R.string.nobody_browser_section_privacy))
+        section(PRIVACY, getString(R.string.nobody_browser_section_privacy))
         switchRow(
             getString(R.string.nobody_browser_third_cookie),
             null,
@@ -248,7 +287,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             NbUi.toast(this, getString(R.string.nobody_browser_settings_footer))
         }
 
-        section(getString(R.string.nobody_browser_section_data))
+        section(PRIVACY, getString(R.string.nobody_browser_section_data))
         row(getString(R.string.nobody_browser_clear_title), getString(R.string.nobody_browser_clear_desc)) { showClear() }
         row(getString(R.string.nobody_browser_site_settings), getString(R.string.nobody_browser_site_data_desc)) {
             BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
@@ -285,7 +324,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.resetQuick()
             NbUi.toast(this, getString(R.string.nobody_browser_quick_reset_done))
         }
-        section(getString(R.string.nobody_browser_section_download))
+        section(MEDIA, getString(R.string.nobody_browser_section_download))
         row(getString(R.string.nobody_browser_download_dir), BrowserStore.downloadDir() + "/NobodyBrowser") {
             NbUi.toast(this, BrowserStore.downloadDir())
         }
@@ -308,7 +347,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
 
-        section("高级")
+        section(PRO, "高级")
         switchRow("强制缩放", "允许对任意网页双指与控件缩放", BrowserStore.forceZoom) {
             BrowserStore.forceZoom = it
         }
@@ -328,17 +367,17 @@ class BrowserSettingsActivity : ThemedActivity() {
             row("忽略 SSL 的具体类型", sslText()) { showSslTypes() }
         }
 
-        section("脚本")
+        section(SCRIPT, "脚本")
         row("脚本管理", "新建、下载、导入、编辑用户脚本") {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
         }
 
-        section("定制")
+        section(SCRIPT, "定制")
         row("首页定制", "图标、搜索框、背景、主页收藏、自定义 CSS") {
             startActivity(Intent(this, BrowserCustomizeActivity::class.java))
         }
 
-        section("账号与数据")
+        section(ACCOUNT, "账号与数据")
         switchRow("自动填充账号", "登录页可一键填充已保存密码", BrowserStore.autofill) {
             BrowserStore.autofill = it
         }
@@ -358,7 +397,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserBottomBarActivity::class.java))
         }
 
-        section("媒体与视频")
+        section(MEDIA, "媒体与视频")
         switchRow("视频增强", "全屏铺满、记住倍速、自动重设播放速率", BrowserStore.videoEnhance) {
             BrowserStore.videoEnhance = it
         }
@@ -395,7 +434,7 @@ class BrowserSettingsActivity : ThemedActivity() {
                 .show()
         }
 
-        section("功能开关")
+        section(PRO, "功能开关")
         switchRow("用户脚本", "关闭后所有脚本停止注入，脚本本身不会被删除", BrowserStore.scriptMaster) {
             BrowserStore.scriptMaster = it
         }
@@ -406,7 +445,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.consoleEnabled = it
         }
 
-        section("无障碍与语言")
+        section(ACCOUNT, "无障碍与语言")
         row("无障碍设置", "默认缩放、预览、简化视图") {
             startActivity(Intent(this, BrowserA11yActivity::class.java))
         }
@@ -425,7 +464,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         row("语言", languageText()) { showLanguage() }
 
-        section(getString(R.string.nobody_browser_section_about))
+        section(ACCOUNT, getString(R.string.nobody_browser_section_about))
         row("关于浏览器", null) {
             startActivity(Intent(this, BrowserAboutActivity::class.java))
         }
@@ -624,7 +663,11 @@ class BrowserSettingsActivity : ThemedActivity() {
         return BrowserDefaults.ua.firstOrNull { it.id == BrowserStore.uaId }?.name ?: "Android"
     }
 
-    private fun section(title: String) {
+    private var active = true
+
+    private fun section(key: String, title: String) {
+        active = group.isBlank() || group == key
+        if (!active) return
         val view = TextView(this)
         view.text = title
         view.setTextColor(NbPalette.accent(this))
@@ -637,6 +680,7 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private fun row(title: String, subtitle: String?, onClick: () -> Unit) {
+        if (!active) return
         val root = LinearLayout(this)
         root.orientation = LinearLayout.HORIZONTAL
         root.gravity = Gravity.CENTER_VERTICAL
@@ -665,6 +709,7 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private fun switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+        if (!active) return
         val root = LinearLayout(this)
         root.orientation = LinearLayout.HORIZONTAL
         root.gravity = Gravity.CENTER_VERTICAL
@@ -870,5 +915,15 @@ class BrowserSettingsActivity : ThemedActivity() {
             getString(if (ok) R.string.nobody_browser_import_done else R.string.nobody_browser_import_failed)
         )
         render()
+    }
+
+    companion object {
+        const val EXTRA_GROUP = "group"
+        private const val GENERAL = "general"
+        private const val PRIVACY = "privacy"
+        private const val MEDIA = "media"
+        private const val PRO = "pro"
+        private const val SCRIPT = "script"
+        private const val ACCOUNT = "account"
     }
 }

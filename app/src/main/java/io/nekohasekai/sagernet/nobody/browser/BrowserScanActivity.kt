@@ -16,12 +16,6 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -133,7 +127,7 @@ class BrowserScanActivity : ThemedActivity() {
     private fun decodeFromUri(uri: Uri) {
         NbTask.io {
             val bitmap = runCatching {
-                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                contentResolver.openInputStream(uri)?.use { loadBitmap(it.readBytes()) }
             }.getOrNull()
             NbUi.post {
                 if (bitmap == null) {
@@ -148,7 +142,7 @@ class BrowserScanActivity : ThemedActivity() {
 
     private fun decode(file: File) {
         NbTask.io {
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+            val bitmap = runCatching { loadBitmap(file.readBytes()) }.getOrNull()
             NbUi.post {
                 if (bitmap != null) {
                     preview.setImageBitmap(bitmap)
@@ -160,24 +154,44 @@ class BrowserScanActivity : ThemedActivity() {
         }
     }
 
+    private fun loadBitmap(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options()
+        bounds.inJustDecodeBounds = true
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val options = BitmapFactory.Options()
+        options.inSampleSize = sampleFor(bounds.outWidth, bounds.outHeight)
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (bitmap != null) return bitmap
+        options.inSampleSize = 1
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    private fun sampleFor(width: Int, height: Int): Int {
+        var sample = 1
+        var edge = maxOf(width, height)
+        while (edge / sample > 2600) sample *= 2
+        return sample
+    }
+
     private fun decodeBitmap(bitmap: Bitmap) {
-        val width = bitmap.width
-        val height = bitmap.height
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        val source = RGBLuminanceSource(width, height, pixels)
-        val binary = BinaryBitmap(HybridBinarizer(source))
-        val reader = MultiFormatReader()
-        val hints = HashMap<DecodeHintType, Any>()
-        hints[DecodeHintType.POSSIBLE_FORMATS] = listOf(BarcodeFormat.QR_CODE, BarcodeFormat.CODE_128, BarcodeFormat.EAN_13)
-        hints[DecodeHintType.TRY_HARDER] = true
-        val result = runCatching { reader.decode(binary, hints) }.getOrNull()
-        if (result == null) {
-            resultText.text = "没有识别到二维码，换个角度或换张图再试"
-            resultText.setTextColor(NbPalette.danger(this))
-            return
+        resultText.setTextColor(NbPalette.textSecondary(this))
+        resultText.text = "正在识别…"
+        NbTask.io {
+            val text = runCatching { QrDecoder.decode(bitmap) }.getOrNull()
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                if (text.isNullOrBlank()) {
+                    resultText.text = "没有识别到二维码，可以裁剪到只剩二维码再试"
+                    resultText.setTextColor(NbPalette.danger(this))
+                } else {
+                    showResult(text)
+                }
+            }
         }
-        val text = result.text
+    }
+
+    private fun showResult(text: String) {
         resultText.setTextColor(NbPalette.accent(this))
         resultText.text = text
         MaterialAlertDialogBuilder(this)
