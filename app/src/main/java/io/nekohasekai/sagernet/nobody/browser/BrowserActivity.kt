@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.text.InputType
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -33,6 +34,8 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Bitmap
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.graphics.Canvas
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +63,10 @@ class BrowserActivity : ThemedActivity() {
 
     private val tabs = ArrayList<String>()
     private var activeIndex = 0
+    private var immersive = false
+    private var tts: TextToSpeech? = null
+    private var readerOn = false
+    private var incognito = false
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileChooserCallback
@@ -100,6 +107,12 @@ class BrowserActivity : ThemedActivity() {
         binding.btnTabs.setOnClickListener {
             startActivity(Intent(this, BrowserTabsActivity::class.java))
         }
+        binding.bottomHome.setOnClickListener { loadHome() }
+        binding.bottomTabs.setOnClickListener {
+            startActivity(Intent(this, BrowserTabsActivity::class.java))
+        }
+        binding.bottomWorkbench.setOnClickListener { showWorkbench() }
+        binding.bottomMenu.setOnClickListener { showMenu() }
         binding.findClose.setOnClickListener { hideFind() }
         binding.findPrev.setOnClickListener { binding.web.findNext(false) }
         binding.findNext.setOnClickListener { binding.web.findNext(true) }
@@ -146,6 +159,7 @@ class BrowserActivity : ThemedActivity() {
         }
         tabs[activeIndex] = TabStore.encode(real, currentTitle)
         TabStore.save(tabs, activeIndex)
+        binding.bottomTabsLabel.text = tabs.size.toString()
     }
 
     private fun openTabAt(index: Int) {
@@ -244,6 +258,18 @@ class BrowserActivity : ThemedActivity() {
             binding.findCount.text = if (matchesCount <= 0) "0/0" else "$activeMatchOrdinal/$matchesCount"
         }
         applyZoom(false)
+        binding.webRefresh.isEnabled = BrowserStore.pullRefresh
+        binding.webRefresh.setOnRefreshListener {
+            if (binding.webRefresh.isEnabled) binding.web.reload()
+        }
+        web.setOnScrollChangeListener { _, _, y, _, oldY ->
+            if (!BrowserStore.hideToolbar || immersive) return@setOnScrollChangeListener
+            if (y - oldY > 28 && y > 220) {
+                binding.topBar.visibility = View.GONE
+            } else if (oldY - y > 28) {
+                binding.topBar.visibility = View.VISIBLE
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -273,7 +299,7 @@ class BrowserActivity : ThemedActivity() {
                 super.onPageFinished(view, url)
                 if (url != null) {
                     binding.addrInput.setText(url)
-                    if (!BrowserStore.privacy && url.startsWith("http")) {
+                    if (!BrowserStore.privacy && !incognito && url.startsWith("http")) {
                         BrowserStore.recordHistory(currentTitle.ifBlank { url }, url)
                     }
                 }
@@ -283,9 +309,20 @@ class BrowserActivity : ThemedActivity() {
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
                 syncCurrentTab()
+                binding.webRefresh.isRefreshing = false
             }
         }
         installLongPress()
+        web.onSelectionAction = { action, text ->
+            when (action) {
+                "speak" -> speak(text)
+                "translate" -> translateText(text)
+                "bigger" -> web.evaluateJavascript(
+                    "(function(){var s=getComputedStyle(document.body).fontSize;var n=parseFloat(s)||16;document.body.style.fontSize=(n+2)+'px';return 'ok';})()",
+                    null
+                )
+            }
+        }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 binding.webProgress.progress = newProgress
@@ -315,6 +352,23 @@ class BrowserActivity : ThemedActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
+                val host = runCatching { Uri.parse(request.origin.toString()).host ?: "" }.getOrElse { "" }
+                if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                    when (SitePerms.getFor(this@BrowserActivity, SitePerms.CAMERA, host)) {
+                        SitePerms.DENY -> {
+                            request.deny()
+                            return
+                        }
+                    }
+                }
+                if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                    when (SitePerms.getFor(this@BrowserActivity, SitePerms.MIC, host)) {
+                        SitePerms.DENY -> {
+                            request.deny()
+                            return
+                        }
+                    }
+                }
                 val needed = ArrayList<String>()
                 if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
                     needed.add(Manifest.permission.CAMERA)
@@ -337,6 +391,17 @@ class BrowserActivity : ThemedActivity() {
                 origin: String,
                 callback: GeolocationPermissions.Callback,
             ) {
+                val host = runCatching { Uri.parse(origin).host ?: "" }.getOrElse { "" }
+                when (SitePerms.getFor(this@BrowserActivity, SitePerms.LOCATION, host)) {
+                    SitePerms.ALLOW -> {
+                        callback.invoke(origin, true, false)
+                        return
+                    }
+                    SitePerms.DENY -> {
+                        callback.invoke(origin, false, false)
+                        return
+                    }
+                }
                 MaterialAlertDialogBuilder(this@BrowserActivity)
                     .setTitle(R.string.nobody_browser_geo_title)
                     .setMessage(getString(R.string.nobody_browser_geo_message, origin))
@@ -363,7 +428,20 @@ class BrowserActivity : ThemedActivity() {
 
     private fun handleUrl(url: Uri): Boolean {
         val scheme = url.scheme?.lowercase() ?: return false
-        if (scheme == "http" || scheme == "https") return false
+        if (scheme == "http" || scheme == "https") {
+            if (BrowserStore.httpsOnly && scheme == "http" && !url.host.isNullOrBlank()) {
+                runCatching {
+                    val https = url.buildUpon().scheme("https").build()
+                    binding.web.loadUrl(https.toString())
+                }
+                return true
+            }
+            return false
+        }
+        if (BrowserStore.blockExternal) {
+            NbUi.toast(this, getString(R.string.nobody_browser_external_blocked))
+            return true
+        }
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, url))
             true
@@ -449,6 +527,7 @@ class BrowserActivity : ThemedActivity() {
 
     private fun openUrl(url: String) {
         binding.startPage.visibility = View.GONE
+        binding.webRefresh.visibility = View.VISIBLE
         binding.web.visibility = View.VISIBLE
         binding.web.loadUrl(url)
         binding.addrInput.setText(url)
@@ -458,6 +537,7 @@ class BrowserActivity : ThemedActivity() {
         binding.web.stopLoading()
         binding.web.loadUrl("about:blank")
         binding.web.visibility = View.GONE
+        binding.webRefresh.visibility = View.GONE
         binding.startPage.visibility = View.VISIBLE
         binding.addrInput.setText("")
         binding.searchInput.setText("")
@@ -632,8 +712,16 @@ class BrowserActivity : ThemedActivity() {
 
     private fun showMenu() {
         val actions = arrayListOf(
+            NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
+                showWorkbench()
+            },
             NbSheet.Action(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) {
                 newTab()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_open_incognito), R.drawable.ic_action_lock) {
+                incognito = true
+                newTab()
+                NbUi.toast(this, getString(R.string.nobody_browser_incognito))
             },
             NbSheet.Action(getString(R.string.nobody_browser_tabs), R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserTabsActivity::class.java))
@@ -647,17 +735,23 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_home), R.drawable.ic_baseline_home_24) { loadHome() },
             NbSheet.Action(getString(R.string.nobody_browser_bookmark_this), R.drawable.ic_baseline_favorite_24) {
                 val url = binding.web.url ?: return@Action
-                val ok = BrowserStore.addBookmark(currentTitle, url)
+                val ok = BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
                 NbUi.toast(
                     this,
                     getString(if (ok) R.string.nobody_browser_bookmark_added else R.string.nobody_browser_bookmark_exists)
                 )
             },
             NbSheet.Action(getString(R.string.nobody_browser_bookmarks), R.drawable.ic_nobody_star) {
-                startActivity(Intent(this, BrowserLibraryActivity::class.java).putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS))
+                startActivity(
+                    Intent(this, BrowserLibraryActivity::class.java)
+                        .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
+                )
             },
             NbSheet.Action(getString(R.string.nobody_browser_history), R.drawable.ic_action_description) {
-                startActivity(Intent(this, BrowserLibraryActivity::class.java).putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY))
+                startActivity(
+                    Intent(this, BrowserLibraryActivity::class.java)
+                        .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
+                )
             },
             NbSheet.Action(getString(R.string.nobody_browser_downloads), R.drawable.ic_baseline_download_24) {
                 startActivity(Intent(this, BrowserDownloadsActivity::class.java))
@@ -690,6 +784,40 @@ class BrowserActivity : ThemedActivity() {
             },
             NbSheet.Action(getString(R.string.nobody_browser_view_source), R.drawable.ic_baseline_code_24) {
                 viewSource()
+            },
+            NbSheet.Action(
+                getString(if (readerOn) R.string.nobody_browser_reader_off else R.string.nobody_browser_reader),
+                R.drawable.ic_action_description
+            ) {
+                toggleReader()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_translate), R.drawable.ic_baseline_code_24) {
+                translatePage()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_add_quick), R.drawable.ic_baseline_home_24) {
+                addToQuick()
+            },
+            NbSheet.Action(
+                getString(R.string.nobody_browser_immersive) + "：" + onOff(immersive),
+                R.drawable.ic_baseline_layers_24
+            ) {
+                toggleImmersive()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_video_enhance), R.drawable.ic_baseline_layers_24) {
+                binding.web.evaluateJavascript(VIDEO_ENHANCE_JS, null)
+                NbUi.toast(this, getString(R.string.nobody_browser_video_enhanced))
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_window_manager), R.drawable.ic_baseline_layers_24) {
+                startActivity(Intent(this, BrowserTabsActivity::class.java))
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_site_settings), R.drawable.ic_action_settings) {
+                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_add_home), R.drawable.ic_baseline_home_24) {
+                addShortcut()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_devtools), R.drawable.ic_baseline_code_24) {
+                showDevtools()
             },
             NbSheet.Action(
                 getString(
@@ -727,6 +855,15 @@ class BrowserActivity : ThemedActivity() {
                         else R.string.nobody_browser_privacy_off
                     )
                 )
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_clear_history), R.drawable.ic_action_description) {
+                clearHistoryNow()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_back), R.drawable.baseline_arrow_back_24) {
+                goBack()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_forward), R.drawable.baseline_arrow_forward_24) {
+                if (binding.web.canGoForward()) binding.web.goForward()
             },
             NbSheet.Action(getString(R.string.nobody_browser_settings), R.drawable.ic_action_settings) {
                 startActivity(Intent(this, BrowserSettingsActivity::class.java))
@@ -1063,6 +1200,259 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+    private fun showWorkbench() {
+        val items = listOf(
+            Triple(getString(R.string.nobody_browser_bookmarks), R.drawable.ic_nobody_star) {
+                startActivity(
+                    Intent(this, BrowserLibraryActivity::class.java)
+                        .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
+                )
+            },
+            Triple(getString(R.string.nobody_browser_history), R.drawable.ic_action_description) {
+                startActivity(
+                    Intent(this, BrowserLibraryActivity::class.java)
+                        .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
+                )
+            },
+            Triple(getString(R.string.nobody_browser_downloads), R.drawable.ic_baseline_download_24) {
+                startActivity(Intent(this, BrowserDownloadsActivity::class.java))
+            },
+            Triple(getString(R.string.nobody_browser_settings), R.drawable.ic_action_settings) {
+                startActivity(Intent(this, BrowserSettingsActivity::class.java))
+            },
+            Triple(
+                getString(
+                    if (isDesktopUa()) R.string.nobody_browser_mobile_site
+                    else R.string.nobody_browser_desktop_site
+                ),
+                R.drawable.ic_baseline_android_24
+            ) { toggleDesktop() },
+            Triple(getString(R.string.nobody_browser_translate), R.drawable.ic_baseline_code_24) { translatePage() },
+            Triple(getString(R.string.nobody_browser_find), R.drawable.ic_baseline_manage_search_24) { showFind() },
+            Triple(getString(R.string.nobody_browser_zoom), R.drawable.ic_baseline_manage_search_24) { showZoomDialog() },
+            Triple(getString(R.string.nobody_browser_capture), R.drawable.ic_baseline_layers_24) { captureFullPage() },
+            Triple(getString(R.string.nobody_browser_reader), R.drawable.ic_action_description) { toggleReader() },
+            Triple(getString(R.string.nobody_browser_site_settings), R.drawable.ic_action_lock) {
+                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
+            },
+            Triple(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) { newTab() },
+        )
+        val grid = android.widget.GridLayout(this)
+        grid.columnCount = 4
+        grid.setPadding(24, 24, 24, 8)
+        for (item in items) {
+            val cell = LinearLayout(this)
+            cell.orientation = LinearLayout.VERTICAL
+            cell.gravity = android.view.Gravity.CENTER
+            cell.setPadding(8, 16, 8, 16)
+            val icon = android.widget.ImageView(this)
+            icon.setImageResource(item.second)
+            icon.setColorFilter(NbPalette.accent(this))
+            val lp = LinearLayout.LayoutParams(dp(26), dp(26))
+            cell.addView(icon, lp)
+            val label = TextView(this)
+            label.text = item.first
+            label.setTextColor(NbPalette.textSecondary(this))
+            label.textSize = 11f
+            label.gravity = android.view.Gravity.CENTER
+            label.maxLines = 2
+            val lp2 = LinearLayout.LayoutParams(dp(70), ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp2.topMargin = dp(8)
+            cell.addView(label, lp2)
+            val params = android.widget.GridLayout.LayoutParams()
+            params.width = dp(78)
+            params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            params.setMargins(dp(4), dp(4), dp(4), dp(4))
+            grid.addView(cell, params)
+            cell.setOnClickListener {
+                dialogRef?.dismiss()
+                item.third()
+            }
+        }
+        dialogRef = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_workbench)
+            .setView(grid)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private var dialogRef: android.app.AlertDialog? = null
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun speak(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val chinese = clean.any { it.code in 0x4E00..0x9FFF }
+        if (tts == null) {
+            tts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.language = if (chinese) Locale.CHINA else Locale.US
+                    tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nobody")
+                } else {
+                    NbUi.toast(this, getString(R.string.nobody_browser_tts_failed))
+                }
+            }
+        } else {
+            tts?.stop()
+            tts?.language = if (chinese) Locale.CHINA else Locale.US
+            tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nobody")
+        }
+    }
+
+    private fun translateText(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        NbUi.toast(this, getString(R.string.nobody_browser_translating))
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val result = BrowserTranslate.translateBatch(listOf(clean)).firstOrNull() ?: clean
+            NbUi.post {
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle(R.string.nobody_browser_translate_result)
+                    .setMessage(result)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.nobody_browser_tts) { _, _ -> speak(clean) }
+                    .show()
+            }
+        }
+    }
+
+    private fun translatePage() {
+        if (binding.startPage.visibility == View.VISIBLE) return
+        NbUi.toast(this, getString(R.string.nobody_browser_translating))
+        binding.web.evaluateJavascript(TRANSLATE_COLLECT_JS) { raw ->
+            val texts = parseJsonArray(raw)
+            if (texts.isEmpty()) {
+                NbUi.toast(this, getString(R.string.nobody_browser_translate_failed))
+                return@evaluateJavascript
+            }
+            io.nekohasekai.sagernet.nobody.core.NbTask.io {
+                val translated = BrowserTranslate.translateAll(texts)
+                val json = org.json.JSONArray(translated).toString()
+                NbUi.post {
+                    binding.web.evaluateJavascript("(function(arr){" + TRANSLATE_APPLY_JS + "})($json)", null)
+                    NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_translated))
+                }
+            }
+        }
+    }
+
+    private fun parseJsonArray(raw: String?): List<String> {
+        if (raw.isNullOrBlank() || raw == "null") return emptyList()
+        return runCatching {
+            var value: Any? = org.json.JSONTokener(raw).nextValue()
+            if (value is String) value = org.json.JSONTokener(value).nextValue()
+            val array = value as? org.json.JSONArray ?: return emptyList()
+            val out = ArrayList<String>()
+            for (i in 0 until array.length()) {
+                val item = array.opt(i)
+                if (item is String) out.add(item)
+            }
+            out
+        }.getOrElse { emptyList() }
+    }
+
+    private fun toggleReader() {
+        if (binding.startPage.visibility == View.VISIBLE) return
+        readerOn = !readerOn
+        if (readerOn) {
+            binding.web.evaluateJavascript(BrowserReader.script()) { raw ->
+                if (raw?.contains("fail") == true) {
+                    readerOn = false
+                    NbUi.toast(this, getString(R.string.nobody_browser_reader_failed))
+                } else {
+                    NbUi.toast(this, getString(R.string.nobody_browser_reader))
+                }
+            }
+        } else {
+            binding.web.reload()
+        }
+    }
+
+    private fun toggleImmersive() {
+        immersive = !immersive
+        binding.topBar.visibility = if (immersive) View.GONE else View.VISIBLE
+        binding.findBar.visibility = View.GONE
+        if (immersive) {
+            runCatching {
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            }
+        } else {
+            applyStatusBar()
+        }
+        NbUi.toast(
+            this,
+            getString(if (immersive) R.string.nobody_browser_immersive_on else R.string.nobody_browser_immersive_off)
+        )
+    }
+
+    private fun addShortcut() {
+        val url = binding.web.url ?: return
+        val title = currentTitle.ifBlank { BrowserIcons.host(url) }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = getSystemService(android.content.pm.ShortcutManager::class.java)
+                val shortcut = android.content.pm.ShortcutInfo.Builder(this, "nb_" + System.currentTimeMillis())
+                    .setShortLabel(title.take(10))
+                    .setLongLabel(title)
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(
+                        Intent(this, BrowserActivity::class.java)
+                            .setAction(Intent.ACTION_VIEW)
+                            .putExtra(EXTRA_URL, url)
+                    )
+                    .build()
+                manager?.requestPinShortcut(shortcut, null)
+            } else {
+                val intent = Intent("com.android.launcher.action.INSTALL_SHORTCUT")
+                intent.putExtra(Intent.EXTRA_SHORTCUT_NAME, title)
+                intent.putExtra(
+                    Intent.EXTRA_SHORTCUT_INTENT,
+                    Intent(this, BrowserActivity::class.java).putExtra(EXTRA_URL, url)
+                )
+                intent.putExtra(
+                    Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
+                    Intent.ShortcutIconResource.fromContext(this, R.mipmap.ic_launcher)
+                )
+                sendBroadcast(intent)
+            }
+            NbUi.toast(this, getString(R.string.nobody_browser_add_home_done))
+        }.onFailure {
+            NbUi.toast(this, getString(R.string.nobody_action_failed, it.message ?: ""))
+        }
+    }
+
+    private fun addToQuick() {
+        val url = binding.web.url ?: return
+        val title = currentTitle.ifBlank { BrowserIcons.host(url) }
+        val list = BrowserStore.quick().toMutableList()
+        if (list.any { it.url == url }) {
+            NbUi.toast(this, getString(R.string.nobody_browser_quick_exists))
+            return
+        }
+        list.add(QuickItem(System.currentTimeMillis().toString(), title, url, ""))
+        BrowserStore.saveQuick(list)
+        refreshStartPage()
+        NbUi.toast(this, getString(R.string.nobody_browser_add_quick_done))
+    }
+
+    private fun showDevtools() {
+        WebView.setWebContentsDebuggingEnabled(true)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_devtools)
+            .setMessage(getString(R.string.nobody_browser_devtools_desc))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun clearHistoryNow() {
+        BrowserStore.clearHistoryBefore(System.currentTimeMillis() + 1000)
+        NbUi.toast(this, getString(R.string.nobody_browser_history_cleared))
+    }
+
     private fun decodeJsString(raw: String?): String {
         if (raw.isNullOrBlank() || raw == "null") return ""
         return runCatching {
@@ -1135,6 +1525,7 @@ class BrowserActivity : ThemedActivity() {
         refreshStartPage()
         applyDarkMode()
         applyStatusBar()
+        binding.webRefresh.isEnabled = BrowserStore.pullRefresh
         binding.web.settings.userAgentString = currentUserAgent()
         val stored = TabStore.load()
         val storedActive = BrowserStore.activeTab.coerceIn(0, stored.size - 1)
@@ -1157,8 +1548,13 @@ class BrowserActivity : ThemedActivity() {
                 window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
             }
             if (BrowserStore.maxRefresh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                window.attributes = window.attributes.apply {
-                    preferredDisplayModeId = 0
+                val display = windowManager.defaultDisplay
+                val modes = display.supportedModes
+                if (modes.isNotEmpty()) {
+                    val best = modes.maxByOrNull { it.refreshRate } ?: modes[0]
+                    window.attributes = window.attributes.apply {
+                        preferredDisplayModeId = best.modeId
+                    }
                 }
             }
         }
@@ -1181,11 +1577,18 @@ class BrowserActivity : ThemedActivity() {
             binding.web.loadUrl("about:blank")
             binding.web.destroy()
         }
+        runCatching { tts?.shutdown() }
         super.onDestroy()
     }
 
     companion object {
         private const val MAX_CAPTURE_HEIGHT = 16000
+
+        private const val TRANSLATE_COLLECT_JS = "(function(){var els=[];var all=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th,div,span,a');for(var i=0;i<all.length;i++){var e=all[i];if(e.children.length>0)continue;var t=e.innerText||'';t=t.trim();if(t.length<2)continue;if(!/[a-zA-Z\u00C0-\u024F]/.test(t))continue;els.push(e);if(els.length>=120)break;}window.__nbTrans=els;var out=[];for(var j=0;j<els.length;j++){out.push(els[j].innerText);}return JSON.stringify(out);})()"
+
+        private const val VIDEO_ENHANCE_JS = "(function(){var vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++){var v=vs[i];v.setAttribute('playsinline','');v.style.maxWidth='100%';v.style.background='#000';}return 'ok';})()"
+
+        private const val TRANSLATE_APPLY_JS = "var els=window.__nbTrans||[];for(var i=0;i<els.length&&i<arr.length;i++){if(arr[i])els[i].innerText=arr[i];}return 'ok';"
         const val EXTRA_URL = "nobody_browser_url"
 
         fun open(context: Context, url: String? = null) {

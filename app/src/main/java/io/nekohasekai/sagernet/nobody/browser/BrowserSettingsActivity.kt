@@ -16,7 +16,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.switchmaterial.SwitchMaterial
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserSettingsBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
@@ -63,6 +63,14 @@ class BrowserSettingsActivity : ThemedActivity() {
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
         binding.btnSettingsBack.setOnClickListener { finish() }
+        binding.settingsSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                filter(s?.toString() ?: "")
+            }
+
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
         render()
     }
 
@@ -211,7 +219,31 @@ class BrowserSettingsActivity : ThemedActivity() {
 
         section(getString(R.string.nobody_browser_section_data))
         row(getString(R.string.nobody_browser_clear_title), getString(R.string.nobody_browser_clear_desc)) { showClear() }
-        row(getString(R.string.nobody_browser_site_data), getString(R.string.nobody_browser_site_data_desc)) { showSiteData() }
+        row(getString(R.string.nobody_browser_site_settings), getString(R.string.nobody_browser_site_data_desc)) {
+            BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
+        }
+        row(getString(R.string.nobody_browser_all_sites), getString(R.string.nobody_browser_all_sites_desc)) {
+            BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_LIST)
+        }
+        row(getString(R.string.nobody_browser_cache_size), cacheText()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.nobody_browser_cache_size)
+                .setMessage(R.string.nobody_browser_clear_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    android.webkit.WebView(this).clearCache(true)
+                    NbUi.toast(this, getString(R.string.nobody_browser_cache_cleared))
+                    render()
+                }
+                .show()
+        }
+        row(getString(R.string.nobody_browser_default_browser), null) {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }.onFailure {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) }
+            }
+        }
         row(getString(R.string.nobody_browser_export), getString(R.string.nobody_browser_export_desc)) {
             runCatching { exportLauncher.launch("nobody-browser-backup.json") }
         }
@@ -286,6 +318,33 @@ class BrowserSettingsActivity : ThemedActivity() {
             .show()
     }
 
+    private fun filter(query: String) {
+        val q = query.trim()
+        val container = binding.settingsContainer
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            val tag = child.tag as? String
+            if (tag == null) {
+                child.visibility = if (q.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+            } else {
+                child.visibility = if (q.isEmpty() || tag.contains(q, true)) {
+                    android.view.View.VISIBLE
+                } else {
+                    android.view.View.GONE
+                }
+            }
+        }
+    }
+
+    private fun cacheText(): String {
+        val dir = cacheDir
+        var size = 0L
+        runCatching {
+            dir.walkTopDown().forEach { file -> if (file.isFile) size += file.length() }
+        }
+        return BrowserSiteData.format(size)
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun currentUaName(): String {
@@ -327,6 +386,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.setOnClickListener { onClick() }
+        root.tag = title
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)
@@ -357,6 +417,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         switch.isChecked = checked
         switch.setOnCheckedChangeListener { _, value -> onChange(value) }
         root.addView(switch)
+        root.tag = title
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)

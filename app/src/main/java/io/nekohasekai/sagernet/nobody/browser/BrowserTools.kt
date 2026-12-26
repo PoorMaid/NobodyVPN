@@ -1,0 +1,123 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+object BrowserReader {
+
+    fun script(): String = """
+(function(){
+try{
+var cands=['article','main','[role=main]'];
+var best=null,bestLen=0;
+for(var i=0;i<cands.length;i++){
+  var list=document.querySelectorAll(cands[i]);
+  for(var j=0;j<list.length;j++){
+    var t=list[j].innerText||'';
+    if(t.length>bestLen){best=list[j];bestLen=t.length;}
+  }
+}
+if(!best||bestLen<400){
+  var divs=document.querySelectorAll('div,section');
+  for(var k=0;k<divs.length;k++){
+    var d=divs[k];
+    if(d.children.length>12)continue;
+    var t2=d.innerText||'';
+    if(t2.length>bestLen){best=d;bestLen=t2.length;}
+  }
+}
+if(!best||bestLen<200){return 'fail';}
+var title=document.title||'';
+var nodes=best.querySelectorAll('h1,h2,h3,p,li,blockquote,pre');
+var html='';
+for(var n=0;n<nodes.length;n++){
+  var el=nodes[n];
+  var txt=(el.innerText||'').trim();
+  if(!txt)continue;
+  var tag=el.tagName.toLowerCase();
+  if(tag==='li'){html+='<li>'+escapeHtml(txt)+'</li>';continue;}
+  if(tag==='pre'){html+='<pre>'+escapeHtml(txt)+'</pre>';continue;}
+  if(tag==='blockquote'){html+='<blockquote>'+escapeHtml(txt)+'</blockquote>';continue;}
+  html+='<'+tag+'>'+escapeHtml(txt)+'</'+tag+'>';
+}
+if(html.length<200){html='<p>'+escapeHtml(best.innerText).replace(/\n/g,'</p><p>')+'</p>';}
+var dark=document.documentElement.getAttribute('data-nb-reader-dark')==='1';
+var bg=dark?'#111315':'#ffffff';
+var fg=dark?'#e8eaed':'#1a1a1a';
+var out='<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+
+'body{margin:0;padding:18px 16px 60px;background:'+bg+';color:'+fg+';font:17px/1.8 -apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;}'+
+'h1{font-size:24px;line-height:1.4;margin:0 0 6px;}h2{font-size:20px;margin:22px 0 8px;}h3{font-size:18px;margin:18px 0 6px;}'+
+'p{margin:0 0 14px;text-align:justify;}li{margin:0 0 8px 20px;}pre{background:rgba(128,128,128,.14);padding:12px;border-radius:8px;overflow:auto;font-size:13px;}'+
+'blockquote{margin:0 0 14px;padding-left:12px;border-left:3px solid #888;color:#888;}'+
+'a{color:#4c8bf5;}.nb-meta{font-size:12px;color:#888;margin-bottom:18px}'+
+'</style></head><body><h1>'+escapeHtml(title)+'</h1><div class="nb-meta">'+escapeHtml(location.href)+'</div>'+html+'</body></html>';
+document.open();document.write(out);document.close();
+return 'ok';
+}catch(e){return 'fail';}
+function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+})()
+    """.trimIndent()
+}
+
+object BrowserTranslate {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    private fun authToken(): String? = runCatching {
+        val request = Request.Builder()
+            .url("https://edge.microsoft.com/translate/auth")
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            response.body?.string()?.trim()
+        }
+    }.getOrNull()
+
+    fun translateBatch(texts: List<String>, to: String = "zh-Hans"): List<String> {
+        if (texts.isEmpty()) return texts
+        val token = authToken() ?: return texts
+        val payload = JSONArray()
+        for (text in texts) payload.put(JSONObject().put("Text", text))
+        val request = Request.Builder()
+            .url("https://api-edge.cognitive.microsofttranslator.com/translate?from=&to=$to&api-version=3.0")
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return texts
+                val body = response.body?.string() ?: return texts
+                val array = JSONArray(body)
+                val out = ArrayList<String>(texts.size)
+                for (i in texts.indices) {
+                    val item = array.optJSONObject(i)
+                    val translated = item?.optJSONArray("translations")?.optJSONObject(0)?.optString("text")
+                    out.add(translated ?: texts[i])
+                }
+                out
+            }
+        }.getOrElse { texts }
+    }
+
+    fun translateAll(texts: List<String>): List<String> {
+        val result = ArrayList<String>(texts.size)
+        var index = 0
+        while (index < texts.size) {
+            val chunk = texts.subList(index, minOf(index + 20, texts.size))
+            val filtered = chunk.map { if (it.length > 1800) it.take(1800) else it }
+            result.addAll(translateBatch(filtered))
+            index += 20
+        }
+        return result
+    }
+}
