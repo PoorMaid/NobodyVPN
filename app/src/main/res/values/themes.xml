@@ -273,7 +273,6 @@
 
     <style name="Theme.Nobody.Light" parent="Theme.SagerNet">
         <item name="android:colorBackground">@color/nobody_page_light</item>
-        <item name="colorBackground">@color/nobody_page_light</item>
         <item name="android:windowBackground">@color/nobody_page_light</item>
         <item name="colorSurface">@color/nobody_surface_light</item>
         <item name="colorOnSurface">@color/nobody_text_light</item>
@@ -294,7 +293,6 @@
 
     <style name="Theme.Nobody.Dark" parent="Theme.SagerNet">
         <item name="android:colorBackground">@color/nobody_page_dark</item>
-        <item name="colorBackground">@color/nobody_page_dark</item>
         <item name="android:windowBackground">@color/nobody_page_dark</item>
         <item name="colorSurface">@color/nobody_surface_dark</item>
         <item name="colorOnSurface">@color/nobody_text_dark</item>
