@@ -1,0 +1,248 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebView
+import io.nekohasekai.sagernet.nobody.NbUi
+import org.json.JSONObject
+
+object BrowserTranslator {
+
+    const val MAX_NODES = 4000
+    private const val BATCH_NODES = 300
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    @Volatile private var running = false
+
+    @Volatile private var busy = false
+
+    @Volatile private var live = false
+
+    @Volatile private var translated = 0
+
+    private var progress: ((String) -> Unit)? = null
+
+    private var finish: ((Boolean, String) -> Unit)? = null
+
+    private val liveTask = object : Runnable {
+        override fun run() {
+            if (!BrowserStore.translateLive) {
+                live = false
+                return
+            }
+            step(true)
+            handler.postDelayed(this, 2200L)
+        }
+    }
+
+    private const val COLLECT_JS = """(function(){
+if(!window.__nbT){window.__nbT={list:[],orig:[],seen:new Set(),lang:document.documentElement.lang||''};}
+var t=window.__nbT;
+var out=[];
+var start=t.list.length;
+if(start>=4000)return JSON.stringify({done:true,texts:[]});
+var walker=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,{acceptNode:function(node){
+var v=node.nodeValue;
+if(!v)return NodeFilter.FILTER_REJECT;
+var s=v.trim();
+if(s.length<2)return NodeFilter.FILTER_REJECT;
+var p=node.parentNode;
+if(!p||p.nodeType!==1)return NodeFilter.FILTER_REJECT;
+var tag=p.nodeName;
+if(tag==='SCRIPT'||tag==='STYLE'||tag==='NOSCRIPT'||tag==='TEXTAREA'||tag==='CODE'||tag==='PRE')return NodeFilter.FILTER_REJECT;
+if(p.isContentEditable)return NodeFilter.FILTER_REJECT;
+if(t.seen.has(node))return NodeFilter.FILTER_REJECT;
+var r=p.getBoundingClientRect();
+if(r&&r.width===0&&r.height===0)return NodeFilter.FILTER_REJECT;
+return NodeFilter.FILTER_ACCEPT;
+}});
+var n;
+while((n=walker.nextNode())&&out.length<300){
+t.seen.add(n);
+t.list.push(n);
+t.orig.push(n.nodeValue);
+out.push(n.nodeValue.trim());
+}
+return JSON.stringify({start:start,texts:out,total:t.list.length});
+})()"""
+
+    private const val APPLY_JS = """(function(start,texts){
+var t=window.__nbT;
+if(!t)return 0;
+var hits=0;
+for(var i=0;i<texts.length;i++){
+var node=t.list[start+i];
+if(!node)continue;
+var origin=t.orig[start+i]||'';
+var lead=origin.match(/^\s*/)[0];
+var tail=origin.match(/\s*$/)[0];
+node.nodeValue=lead+texts[i]+tail;
+hits++;
+}
+return hits;
+})"""
+
+    private const val RESTORE_JS = """(function(){
+var t=window.__nbT;
+if(!t)return 0;
+var hits=0;
+for(var i=0;i<t.list.length;i++){
+var node=t.list[i];
+if(!node)continue;
+if(t.orig[i]!==undefined){node.nodeValue=t.orig[i];hits++;}
+}
+t.seen=new Set();
+t.list=[];
+t.orig=[];
+return hits;
+})()"""
+
+    fun isRunning(): Boolean = running
+
+    fun translatedCount(): Int = translated
+
+    fun start(
+        view: WebView?,
+        to: String,
+        onProgress: ((String) -> Unit)?,
+        onFinish: ((Boolean, String) -> Unit)?,
+    ) {
+        if (view == null) {
+            onFinish?.invoke(false, "请先在浏览器里打开一个网页")
+            return
+        }
+        if (running) {
+            onFinish?.invoke(false, "正在翻译中，请稍候")
+            return
+        }
+        running = true
+        translated = 0
+        progress = onProgress
+        finish = onFinish
+        step(false)
+    }
+
+    fun stopLive() {
+        live = false
+        handler.removeCallbacks(liveTask)
+    }
+
+    fun startLiveLoop() {
+        if (!BrowserStore.translateLive) return
+        live = true
+        handler.removeCallbacks(liveTask)
+        handler.postDelayed(liveTask, 1800L)
+    }
+
+    fun restore(view: WebView?) {
+        stopLive()
+        if (view == null) return
+        runCatching { view.evaluateJavascript(RESTORE_JS + "();", null) }
+        translated = 0
+    }
+
+    private fun step(incremental: Boolean) {
+        if (busy) return
+        busy = true
+        val view = DevtoolsAgent.web()
+        if (view == null) {
+            busy = false
+            if (!incremental) done(false, "请先在浏览器里打开一个网页")
+            return
+        }
+        if (running && !incremental) {
+            progress?.invoke("正在收集页面文字…")
+        }
+        runCatching {
+            view.evaluateJavascript(COLLECT_JS, { raw ->
+                val payload = decodeString(raw)
+                if (payload.isBlank()) {
+                    busy = false
+                    if (!incremental) done(false, "没能读取页面文字，页面可能还没加载完")
+                    return@evaluateJavascript
+                }
+                val json = runCatching { JSONObject(payload) }.getOrNull()
+                if (json == null) {
+                    if (!incremental) done(false, "页面结构异常，读不到文字")
+                    return@evaluateJavascript
+                }
+                val start = json.optInt("start", 0)
+                val texts = ArrayList<String>()
+                val array = json.optJSONArray("texts")
+                if (array != null) {
+                    for (i in 0 until array.length()) {
+                        val item = array.optString(i)
+                        if (item.isNotBlank()) texts.add(item)
+                    }
+                }
+                if (texts.isEmpty()) {
+                    busy = false
+                    if (!incremental) done(true, "整页已经翻译完了，共 " + translated + " 段")
+                    return@evaluateJavascript
+                }
+                progress?.invoke("正在翻译第 " + (start + 1) + " 段，共 " + (start + texts.size) + " 段…")
+                val target = BrowserStore.translateTo
+                Thread {
+                    val result = BrowserTranslate.translateAll(texts, target)
+                    handler.post {
+                        busy = false
+                        if (result == null) {
+                            done(false, "翻译服务连不上，已试过微软与谷歌两条通道，请检查网络后重试")
+                            return@post
+                        }
+                        applyBatch(view, start, result)
+                        translated += result.size
+                        progress?.invoke("已翻译 " + translated + " 段")
+                        if (translated >= MAX_NODES) {
+                            done(true, "已翻译 " + translated + " 段，长页面到上限了")
+                            return@post
+                        }
+                        if (result.size < BATCH_NODES && json.optInt("total", 0) <= start + texts.size) {
+                            done(true, "整页翻译完成，共 " + translated + " 段")
+                        } else {
+                            step(incremental)
+                        }
+                    }
+                }.apply { isDaemon = true }.start()
+            })
+        }.onFailure {
+            busy = false
+            if (!incremental) done(false, "页面还没准备好，等加载完再试")
+        }
+    }
+
+    private fun applyBatch(view: WebView, start: Int, texts: List<String>) {
+        val array = org.json.JSONArray()
+        for (text in texts) array.put(text)
+        val script = APPLY_JS + "(" + start + "," + array.toString() + ");"
+        runCatching { view.evaluateJavascript(script, null) }
+    }
+
+    private fun done(success: Boolean, message: String) {
+        running = false
+        val callback = finish
+        finish = null
+        val reporter = progress
+        progress = null
+        if (success && BrowserStore.translateLive) startLiveLoop()
+        handler.post {
+            reporter?.invoke(message)
+            callback?.invoke(success, message)
+        }
+    }
+
+    private fun decodeString(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return ""
+        val text = if (raw.startsWith("\"") && raw.endsWith("\"") && raw.length > 1) {
+            runCatching { JSONObject("{\"v\":" + raw + "}").optString("v") }.getOrElse { raw }
+        } else {
+            raw
+        }
+        return text
+    }
+
+    fun toast(activity: android.app.Activity, text: String) {
+        if (NbUi.alive(activity)) NbUi.toast(activity, text)
+    }
+}

@@ -15,13 +15,39 @@ import java.util.Locale
 
 class BrowserRulesActivity : BrowserPageActivity() {
 
-    override val pageTitle: String = "广告拦截规则"
+    override val pageTitle: String = "规则订阅"
 
     private var busy = false
 
     override fun onPageCreate() {
         RuleEngine.ensureLoaded()
         render()
+        if (intent.getIntExtra(EXTRA_TAB, 0) == 2) NbUi.post { editCustom() }
+    }
+
+    override fun onBarExtra(bar: LinearLayout) {
+        val plus = TextView(this)
+        plus.text = "＋"
+        plus.textSize = 20f
+        plus.gravity = Gravity.CENTER
+        plus.setTextColor(NbPalette.textPrimary(this))
+        plus.setPadding(dp(12), dp(4), dp(12), dp(4))
+        plus.setOnClickListener { showMore() }
+        bar.addView(plus)
+        val update = TextView(this)
+        update.text = "更新"
+        update.textSize = 14f
+        update.gravity = Gravity.CENTER
+        update.setTextColor(NbPalette.accent(this))
+        update.setPadding(dp(8), dp(4), dp(12), dp(4))
+        update.setOnClickListener {
+            if (busy) {
+                toast("正在更新，请稍候")
+                return@setOnClickListener
+            }
+            updateAll()
+        }
+        bar.addView(update)
     }
 
     private fun render() {
@@ -33,25 +59,15 @@ class BrowserRulesActivity : BrowserPageActivity() {
             RuleStore.totalSize() > 1024 * 1024 -> String.format(Locale.getDefault(), "%.1f MB", RuleStore.totalSize() / 1048576.0)
             else -> (RuleStore.totalSize() / 1024).toString() + " KB"
         }
-        section("当前状态", "规则在后台解析，不占用页面加载时间")
-        row("已启用规则源", null, enabled.toString() + " / " + sources.size)
-        row("已下载规则", null, withData.toString() + " 个源")
-        row("生效规则行数", null, if (RuleEngine.ready) RuleEngine.total.toString() else "解析中")
-        row("占用空间", null, sizeText)
-        if (withData == 0) {
-            hint("还没有下载任何规则。点下面的「全部更新」拉取已启用的源，之后打开任意网页就会自动拦截。")
+        if (busy) {
+            row("正在更新规则", "请保持网络畅通，更新完会自动生效")
         }
-
-        section("操作")
-        button(if (busy) "正在更新，请稍候" else "全部更新已启用的源") {
-            if (busy) return@button
-            updateAll()
-        }
-        button("编辑自定义规则") { editCustom() }
-        button("添加订阅源") { addSource() }
-        button("清空已下载规则", danger = true) { clearAll() }
-
-        section("订阅源", "开关决定是否参与拦截；点标题可查看详情与单独更新")
+        row("已启用", "共 " + sources.size + " 个源，已下载 " + withData + " 个，占用 " + sizeText)
+        row(
+            "自动更新",
+            autoLabel(),
+        ) { pickAuto() }
+        section("规则订阅", "开关决定这个源参不参与拦截，点标题看详情")
         for (item in sources) {
             NbB.toggleRow(
                 pageBody,
@@ -65,21 +81,73 @@ class BrowserRulesActivity : BrowserPageActivity() {
                 render()
             }
         }
-        hint("规则来自各自开源项目，按需启用。规则的准确度取决于源本身，误杀时可以关掉对应源，或在自定义规则里写 @@||域名 放行。")
+        if (enabled == 0) hint("一个源都没开，广告拦截不会生效。至少打开 EasyList 与 EasyList China。")
+        hint("规则行的数字是本地规则文件的行数。第一次使用请点右上「更新」把规则拉下来。误杀时可以在自定义规则里写 @@||域名^ 放行，或直接关掉某个源。")
+        button("编辑自定义规则") { editCustom() }
+    }
+
+    private fun autoLabel(): String = when (BrowserStore.ruleAutoDays) {
+        1 -> "每天"
+        3 -> "每 3 天"
+        7 -> "每周"
+        else -> "关闭"
+    }
+
+    private fun pickAuto() {
+        val labels = arrayOf("关闭", "每天", "每 3 天", "每周")
+        val values = intArrayOf(0, 1, 3, 7)
+        val current = values.indexOf(BrowserStore.ruleAutoDays).coerceAtLeast(0)
+        NbUi.show(
+            this,
+            MaterialAlertDialogBuilder(this)
+                .setTitle("自动更新")
+                .setSingleChoiceItems(labels, current) { dialog, which ->
+                    BrowserStore.ruleAutoDays = values[which]
+                    dialog.dismiss()
+                    render()
+                    toast("自动更新：" + labels[which])
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+        )
+    }
+
+    private fun showMore() {
+        NbUi.show(
+            this,
+            MaterialAlertDialogBuilder(this)
+                .setTitle("规则管理")
+                .setItems(arrayOf("添加订阅源", "编辑自定义规则", "清空已下载规则", "重新解析规则")) { _, which ->
+                    when (which) {
+                        0 -> addSource()
+                        1 -> editCustom()
+                        2 -> clearAll()
+                        3 -> {
+                            RuleEngine.reload { count -> toast("已重新解析，共 " + count + " 行") }
+                            toast("正在解析")
+                        }
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+        )
     }
 
     private fun metaOf(item: RuleSource): String {
-        val builder = StringBuilder(item.desc)
-        if (item.count > 0) {
-            builder.append(" · ").append(item.count).append(" 行")
-            if (item.at > 0) {
-                val formatter = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-                builder.append(" · ").append(formatter.format(Date(item.at)))
-            }
-        } else if (item.enabled) {
-            builder.append(" · 还没下载")
-        }
-        return builder.toString()
+        val count = if (item.count > 0) item.count else 0
+        val head = count.toString() + " 条规则"
+        if (item.at <= 0L) return head + "，从未更新"
+        return head + "，" + agoText(item.at) + "更新"
+    }
+
+    private fun agoText(at: Long): String {
+        val gap = System.currentTimeMillis() - at
+        if (gap < 60_000L) return "刚刚"
+        val minutes = gap / 60_000L
+        if (minutes < 60) return minutes.toString() + " 分钟前"
+        val hours = minutes / 60
+        if (hours < 24) return hours.toString() + " 小时前"
+        val days = hours / 24
+        if (days < 30) return days.toString() + " 天前"
+        return SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(at)) + " "
     }
 
     private fun updateAll() {
@@ -248,5 +316,9 @@ class BrowserRulesActivity : BrowserPageActivity() {
                     toast("已清空")
                 }
         )
+    }
+
+    companion object {
+        const val EXTRA_TAB = "rules_tab"
     }
 }

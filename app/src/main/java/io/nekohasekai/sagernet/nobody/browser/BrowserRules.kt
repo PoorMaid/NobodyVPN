@@ -37,6 +37,11 @@ object RuleStore {
     private const val MAX_FILE = 8 * 1024 * 1024
 
     val builtIn: List<RuleSource> = listOf(
+        RuleSource("easylist", "EasyList", "国际主规则，最通用的广告拦截列表", "https://easylist-downloads.adblockplus.org/easylist.txt", true),
+        RuleSource("easylist_china", "EasyList China", "中文站点专用主规则，国内网站必备", "https://easylist-downloads.adblockplus.org/easylistchina.txt", true),
+        RuleSource("cjx_annoyance", "CJX's Annoyance List", "中文站点的牛皮癣、浮层、推广位清理", "https://raw.githubusercontent.com/cjx82630/cjxlist/master/cjx-annoyance.txt", true),
+        RuleSource("easylist_privacy", "EasyList Privacy", "拦统计、追踪、点击埋点等隐私脚本", "https://easylist-downloads.adblockplus.org/easyprivacy.txt", true),
+        RuleSource("easylist_warning", "EasyList Warning Removal", "去掉「请关闭广告拦截器」这类提示", "https://filters.adtidy.org/extension/ublock/filters/4.txt", true),
         RuleSource("ad_filter_j", "Ad Filter J", "400+ 规则，小巧精悍，日常够用", "https://raw.githubusercontent.com/jk278/Ad-J/main/Ad-J.txt", true),
         RuleSource("no_app_download", "去除 APP 下载提醒", "800+ 规则，专治「打开 APP 阅读全文」", "https://raw.githubusercontent.com/Noyllopa/NoAppDownload/master/NoAppDownload.txt", true),
         RuleSource("lightweight", "轻量广告拦截规则", "5K+ 规则，多数大型规则的上游", "https://raw.githubusercontent.com/damengzhu/banad/main/jiekouAD.txt", true),
@@ -141,6 +146,12 @@ object RuleStore {
         prefs().edit().putBoolean(KEY_BOOTSTRAP, true).apply()
     }
 
+    fun autoAt(): Long = prefs().getLong("rule_auto_at", 0L)
+
+    fun markAuto() {
+        prefs().edit().putLong("rule_auto_at", System.currentTimeMillis()).apply()
+    }
+
     fun totalSize(): Long {
         var size = 0L
         for (item in sources()) {
@@ -232,6 +243,31 @@ object RuleEngine {
         }.apply {
             isDaemon = true
             name = "nb-rules-boot"
+        }.start()
+    }
+
+    fun autoUpdateIfDue() {
+        val days = BrowserStore.ruleAutoDays
+        if (days <= 0) return
+        val last = RuleStore.autoAt()
+        val gap = System.currentTimeMillis() - last
+        if (last > 0 && gap < days * 24L * 60L * 60L * 1000L) return
+        RuleStore.markAuto()
+        Thread {
+            var changed = false
+            for (item in RuleStore.sources()) {
+                if (!item.enabled) continue
+                val text = runCatching { BrowserMedia.fetchText(item.url, 25000) }.getOrNull()
+                if (text.isNullOrBlank()) continue
+                if (RuleStore.write(item.id, text)) {
+                    updateMeta(item.id, text)
+                    changed = true
+                }
+            }
+            if (changed) reload()
+        }.apply {
+            isDaemon = true
+            name = "nb-rules-auto"
         }.start()
     }
 

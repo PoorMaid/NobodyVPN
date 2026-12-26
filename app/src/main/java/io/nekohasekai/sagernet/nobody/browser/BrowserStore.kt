@@ -498,6 +498,54 @@ object BrowserStore {
         get() = prefs.getString("translate_to", "zh-Hans") ?: "zh-Hans"
         set(value) = prefs.edit().putString("translate_to", value).apply()
 
+    var adblockBuiltin: Boolean
+        get() = prefs.getBoolean("adblock_builtin", true)
+        set(value) = prefs.edit().putBoolean("adblock_builtin", value).apply()
+
+    var autoExpand: Boolean
+        get() = prefs.getBoolean("auto_expand", false)
+        set(value) = prefs.edit().putBoolean("auto_expand", value).apply()
+
+    var ruleAutoDays: Int
+        get() = prefs.getInt("rule_auto_days", 1)
+        set(value) = prefs.edit().putInt("rule_auto_days", value).apply()
+
+    var adblockCount: Int
+        get() = prefs.getInt("adblock_count", 0)
+        set(value) = prefs.edit().putInt("adblock_count", value).apply()
+
+    var adblockBytes: Long
+        get() = prefs.getLong("adblock_bytes", 0L)
+        set(value) = prefs.edit().putLong("adblock_bytes", value).apply()
+
+    var aiProvider: String
+        get() = prefs.getString("ai_provider", "") ?: ""
+        set(value) = prefs.edit().putString("ai_provider", value).apply()
+
+    var aiBaseUrl: String
+        get() = prefs.getString("ai_base_url", "") ?: ""
+        set(value) = prefs.edit().putString("ai_base_url", value).apply()
+
+    var aiKey: String
+        get() = prefs.getString("ai_key", "") ?: ""
+        set(value) = prefs.edit().putString("ai_key", value).apply()
+
+    var aiModel: String
+        get() = prefs.getString("ai_model", "") ?: ""
+        set(value) = prefs.edit().putString("ai_model", value).apply()
+
+    var aiPrompt: String
+        get() = prefs.getString("ai_prompt", "") ?: ""
+        set(value) = prefs.edit().putString("ai_prompt", value).apply()
+
+    var translateLive: Boolean
+        get() = prefs.getBoolean("translate_live", false)
+        set(value) = prefs.edit().putBoolean("translate_live", value).apply()
+
+    var externalPlayerPkg: String
+        get() = prefs.getString("external_player_pkg", "") ?: ""
+        set(value) = prefs.edit().putString("external_player_pkg", value).apply()
+
     var homeHitokoto: Boolean
         get() = prefs.getBoolean("home_hitokoto", true)
         set(value) = prefs.edit().putBoolean("home_hitokoto", value).apply()

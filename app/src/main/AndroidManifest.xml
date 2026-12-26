@@ -51,6 +51,26 @@
         <intent>
             <action android:name="io.nekohasekai.sagernet.plugin.ACTION_NATIVE_PLUGIN" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/octet-stream" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="application/octet-stream" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
     </queries>
 
     <application
@@ -175,6 +195,18 @@
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserRulesActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserTranslateActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAdBlockActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAiActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity

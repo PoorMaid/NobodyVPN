@@ -510,6 +510,7 @@ class BrowserActivity : ThemedActivity() {
                 if (!SiteOptions.adblock(this@BrowserActivity, host)) return null
                 if (BrowserStore.sniffEnabled) BrowserSniff.record(request.url.toString(), null)
                 if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
+                    AdBlockStats.hit(AdBlockStats.weightOf(request.url.toString()))
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 return null
@@ -569,6 +570,10 @@ class BrowserActivity : ThemedActivity() {
                     }
                 }
                 injectPage(view, url)
+                if (BrowserStore.autoExpand) NbUi.post { BrowserPageOps.expand(view) }
+                if (BrowserStore.translateLive && !url.isNullOrBlank() && url.startsWith("http")) {
+                    NbUi.post { liveTranslateStep(true) }
+                }
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
                 syncCurrentTab()
@@ -844,6 +849,11 @@ class BrowserActivity : ThemedActivity() {
         binding.btnEngine.text = BrowserStore.engine().name
         applyHomeSkin()
         refreshHomeHint()
+    }
+
+    private fun liveTranslateStep(reset: Boolean) {
+        if (!BrowserStore.translateLive) return
+        if (reset) BrowserTranslator.startLiveLoop()
     }
 
     private fun refreshHomeHint() {
@@ -1510,8 +1520,11 @@ class BrowserActivity : ThemedActivity() {
                 showDevtools()
             },
             NbSheet.Action("自动刷新", R.drawable.ic_baseline_refresh_24) { showAutoRefresh() },
-            NbSheet.Action("广告拦截规则", R.drawable.ic_action_settings) {
-                startActivity(Intent(this, BrowserRulesActivity::class.java))
+            NbSheet.Action("广告拦截", R.drawable.ic_baseline_bug_report_24) {
+                startActivity(Intent(this, BrowserAdBlockActivity::class.java))
+            },
+            NbSheet.Action("AI", R.drawable.ic_action_description) {
+                startActivity(Intent(this, BrowserAiActivity::class.java))
             },
 
             NbSheet.Action("资源嗅探", R.drawable.ic_baseline_layers_24) {
@@ -1877,6 +1890,12 @@ class BrowserActivity : ThemedActivity() {
                             },
                             NbSheet.Action(getString(R.string.nobody_browser_share), R.drawable.ic_baseline_link_24) {
                                 shareText(extra)
+                            },
+                            NbSheet.Action("用其他应用打开", R.drawable.ic_baseline_android_24) {
+                                if (!BrowserOpen.other(this, extra, "")) NbUi.toast(this, "没有能打开它的应用")
+                            },
+                            NbSheet.Action("用外置播放器播", R.drawable.ic_baseline_layers_24) {
+                                if (!BrowserOpen.media(this, extra, "")) NbUi.toast(this, "没找到视频播放器")
                             },
                         )
                     )
@@ -2255,6 +2274,18 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun translatePage() {
+        if (binding.startPage.visibility == View.VISIBLE) {
+            NbUi.toast(this, "先打开一个网页再翻译")
+            return
+        }
+        startActivity(
+            Intent(this, BrowserTranslateActivity::class.java)
+                .putExtra(BrowserTranslateActivity.EXTRA_URL, binding.web.url.orEmpty())
+                .putExtra(BrowserTranslateActivity.EXTRA_TITLE, currentTitle)
+        )
+    }
+
+    private fun legacyTranslatePage() {
         if (binding.startPage.visibility == View.VISIBLE) return
         pickTranslateTarget { to ->
             NbUi.toast(this, getString(R.string.nobody_browser_translating))
@@ -2548,6 +2579,7 @@ class BrowserActivity : ThemedActivity() {
     override fun onPause() {
         super.onPause()
         stopAutoRefreshLoop()
+        AdBlockStats.flush()
         runCatching { unregisterReceiver(downloadReceiver) }
         CookieManager.getInstance().flush()
     }

@@ -1,5 +1,68 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+object AdBlockStats {
+
+    @Volatile private var count = -1
+
+    @Volatile private var bytes = -1L
+
+    private fun ensure() {
+        if (count < 0) count = BrowserStore.adblockCount
+        if (bytes < 0) bytes = BrowserStore.adblockBytes
+    }
+
+    fun hit(weight: Long) {
+        ensure()
+        count += 1
+        bytes += weight
+    }
+
+    fun total(): Int {
+        ensure()
+        return count
+    }
+
+    fun saved(): Long {
+        ensure()
+        return bytes
+    }
+
+    fun flush() {
+        if (count < 0) return
+        BrowserStore.adblockCount = count
+        BrowserStore.adblockBytes = bytes
+    }
+
+    fun reset() {
+        count = 0
+        bytes = 0L
+        BrowserStore.adblockCount = 0
+        BrowserStore.adblockBytes = 0L
+    }
+
+    fun weightOf(url: String): Long {
+        val lower = url.lowercase().substringBefore('?')
+        return when {
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") ||
+                lower.endsWith(".gif") || lower.endsWith(".webp") -> 18 * 1024L
+            lower.endsWith(".js") -> 32 * 1024L
+            lower.endsWith(".css") -> 8 * 1024L
+            lower.endsWith(".mp4") || lower.endsWith(".m3u8") -> 512 * 1024L
+            else -> 6 * 1024L
+        }
+    }
+
+    fun text(): String {
+        val size = saved()
+        val human = when {
+            size >= 1024 * 1024 -> String.format(java.util.Locale.getDefault(), "%.1f MB", size / 1048576.0)
+            size >= 1024 -> (size / 1024).toString() + " KB"
+            else -> size.toString() + " B"
+        }
+        return "已拦截 " + total() + " 个请求，约省下 " + human
+    }
+}
+
 object BrowserAdBlock {
 
     val hosts: Set<String> = setOf(
@@ -70,6 +133,7 @@ object BrowserAdBlock {
 
     fun shouldBlock(host: String, path: String): Boolean {
         if (RuleEngine.ready && RuleEngine.shouldBlockUrl("https://" + host + path)) return true
+        if (!BrowserStore.adblockBuiltin) return false
         val lower = host.lowercase()
         if (hosts.contains(lower)) return true
         if (hosts.any { lower.endsWith("." + it) }) return true
@@ -86,7 +150,7 @@ object BrowserAdBlock {
             "{display:none!important;height:0!important;width:0!important;overflow:hidden!important}"
 
     fun script(): String {
-        val base = "(function(){var s=document.getElementById('nb-adblock');" +
+        val base = if (!BrowserStore.adblockBuiltin) "''" else "(function(){var s=document.getElementById('nb-adblock');" +
             "if(!s){s=document.createElement('style');s.id='nb-adblock';" +
             "(document.head||document.documentElement).appendChild(s);}" +
             "s.textContent=\"" + CSS.replace("\"", "\\\"") + "\";return 'ok';})()"

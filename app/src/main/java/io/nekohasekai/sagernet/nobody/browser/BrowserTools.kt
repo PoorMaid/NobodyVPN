@@ -71,7 +71,23 @@ object BrowserTranslate {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    private fun authToken(): String? = runCatching {
+    @Volatile private var cachedToken: String? = null
+
+    @Volatile private var tokenAt = 0L
+
+    private fun authToken(): String? {
+        val now = System.currentTimeMillis()
+        val cached = cachedToken
+        if (!cached.isNullOrBlank() && now - tokenAt < 8 * 60 * 1000L) return cached
+        val fresh = fetchToken()
+        if (!fresh.isNullOrBlank()) {
+            cachedToken = fresh
+            tokenAt = now
+        }
+        return fresh
+    }
+
+    private fun fetchToken(): String? = runCatching {
         val request = Request.Builder()
             .url("https://edge.microsoft.com/translate/auth")
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
@@ -100,6 +116,7 @@ object BrowserTranslate {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
+                lastEngine = "微软 Edge 通道"
                 val array = JSONArray(body)
                 val out = ArrayList<String>(texts.size)
                 for (i in texts.indices) {
@@ -113,17 +130,65 @@ object BrowserTranslate {
     }
 
     fun translateAll(texts: List<String>, to: String = "zh-Hans"): List<String>? {
+        if (texts.isEmpty()) return emptyList()
         val result = ArrayList<String>(texts.size)
         var index = 0
         while (index < texts.size) {
             val chunk = texts.subList(index, minOf(index + 20, texts.size))
             val filtered = chunk.map { if (it.length > 1800) it.take(1800) else it }
-            val part = translateBatchOrNull(filtered, to) ?: return null
+            val part = translateBatchOrNull(filtered, to) ?: googleBatch(filtered, to)
+            if (part == null) {
+                if (result.isEmpty()) return null
+                result.addAll(filtered)
+                index += 20
+                continue
+            }
             result.addAll(part)
             index += 20
         }
         return result
     }
+
+    @Volatile private var lastEngine = ""
+
+    fun engineName(): String = lastEngine.ifBlank { "还没翻译过" }
+
+    private fun googleBatch(texts: List<String>, to: String): List<String>? {
+        val out = ArrayList<String>(texts.size)
+        for (text in texts) {
+            val translated = googleOne(text, to) ?: return if (out.isEmpty()) null else out
+            out.add(translated)
+        }
+        return out
+    }
+
+    private fun googleOne(text: String, to: String): String? = runCatching {
+        val lang = when (to) {
+            "zh-Hans" -> "zh-CN"
+            "zh-Hant" -> "zh-TW"
+            else -> to
+        }
+        val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" +
+            lang + "&dt=t&q=" + encoded
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body?.string() ?: return null
+            val root = JSONArray(body)
+            val segments = root.optJSONArray(0) ?: return null
+            val builder = StringBuilder()
+            for (i in 0 until segments.length()) {
+                val piece = segments.optJSONArray(i)?.optString(0).orEmpty()
+                builder.append(piece)
+            }
+            lastEngine = "Google 备用通道"
+            builder.toString().ifBlank { null }
+        }
+    }.getOrNull()
 
     val targets: List<Pair<String, String>> = listOf(
         "zh-Hans" to "中文（简体）",

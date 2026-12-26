@@ -164,8 +164,18 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.adBlock = checked
         }
-        row("广告拦截规则", "订阅开源规则库：域名拦截、通配路径、元素隐藏") {
-            startActivity(Intent(this, BrowserRulesActivity::class.java))
+        row("广告拦截设置", "拦截统计、内建规则、自定义规则、规则订阅、自动展开全文") {
+            startActivity(Intent(this, BrowserAdBlockActivity::class.java))
+        }
+        row("网页翻译", "选目标语言、整页翻译、持续翻译开关") {
+            startActivity(Intent(this, BrowserTranslateActivity::class.java))
+        }
+        row(
+            "AI 设置",
+            "选服务提供商、填密钥与提示词，用来总结和解读网页",
+            if (BrowserAi.ready()) BrowserAi.providerName() else "未配置",
+        ) {
+            startActivity(Intent(this, BrowserAiActivity::class.java))
         }
         switchRow(
             getString(R.string.nobody_browser_no_image),
@@ -353,9 +363,20 @@ class BrowserSettingsActivity : ThemedActivity() {
         switchRow("仅 Wi-Fi 下载", "移动数据下不启动内建下载", BrowserStore.downloadWifiOnly) {
             BrowserStore.downloadWifiOnly = it
         }
-        row("外部下载器包名", BrowserStore.downloadExternalPkg.ifBlank { "留空则弹出应用选择" }) {
-            pickExternalPackage()
-        }
+        row(
+            "外部下载器",
+            "从手机里已安装的下载类应用里选，选完下载就交给它",
+            BrowserStore.downloadExternalPkg.ifBlank { "每次弹出选择" }.let { pkg ->
+                if (pkg == "每次弹出选择") pkg else BrowserApps.labelOf(this, BrowserStore.downloadExternalPkg)
+            },
+        ) { pickDownloaderApp() }
+        row(
+            "外置视频播放器",
+            "网页里的视频交给本机播放器打开，支持投屏与硬解",
+            BrowserStore.externalPlayerPkg.ifBlank { "跟随系统分享" }.let { pkg ->
+                if (pkg == "跟随系统分享") pkg else BrowserApps.labelOf(this, BrowserStore.externalPlayerPkg)
+            },
+        ) { pickPlayerApp() }
         row("内建下载任务", "查看进度、取消、打开已下载的文件") {
             startActivity(Intent(this, BrowserDownloaderActivity::class.java))
         }
@@ -698,6 +719,72 @@ class BrowserSettingsActivity : ThemedActivity() {
             .setTitle("内建分片线程数")
             .setSingleChoiceItems(values, BrowserStore.downloadThreads - 1) { dialog, which ->
                 BrowserStore.downloadThreads = which + 1
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickDownloaderApp() {
+        val apps = BrowserApps.downloaders(this)
+        if (apps.isEmpty()) {
+            toast("没检测到能接下载的应用，可以手动填包名")
+            pickExternalPackage()
+            return
+        }
+        val labels = ArrayList<String>()
+        labels.add("每次弹出选择")
+        labels.add("内建下载器（多线程）")
+        apps.forEach { labels.add(it.label + if (it.system) " · 系统" else "") }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("选择外部下载器（已检测 " + apps.size + " 个）")
+            .setItems(labels.toTypedArray()) { dialog, which ->
+                when (which) {
+                    0 -> {
+                        BrowserStore.downloadExternalPkg = ""
+                        NbUi.toast(this, "下载时每次都会弹应用选择")
+                    }
+                    1 -> {
+                        BrowserStore.downloaderKind = BrowserStore.DOWNLOAD_BUILTIN
+                        NbUi.toast(this, "改用内建下载器")
+                    }
+                    else -> {
+                        val app = apps[which - 2]
+                        BrowserStore.downloadExternalPkg = app.pkg
+                        BrowserStore.downloaderKind = BrowserStore.DOWNLOAD_EXTERNAL
+                        NbUi.toast(this, "下载交给 " + app.label)
+                    }
+                }
+                dialog.dismiss()
+                render()
+            }
+            .setNeutralButton("手动填包名") { _, _ -> pickExternalPackage() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickPlayerApp() {
+        val apps = BrowserApps.players(this)
+        if (apps.isEmpty()) {
+            toast("没检测到视频播放器，先装一个再回来选")
+            return
+        }
+        val labels = ArrayList<String>()
+        labels.add("跟随系统分享")
+        apps.forEach { labels.add(it.label + if (it.system) " · 系统" else "") }
+        val current = apps.indexOfFirst { it.pkg == BrowserStore.externalPlayerPkg }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("选择外置视频播放器（已检测 " + apps.size + " 个）")
+            .setSingleChoiceItems(labels.toTypedArray(), current + 1) { dialog, which ->
+                if (which == 0) {
+                    BrowserStore.externalPlayerPkg = ""
+                    NbUi.toast(this, "跟随时系统分享打开")
+                } else {
+                    val app = apps[which - 1]
+                    BrowserStore.externalPlayerPkg = app.pkg
+                    NbUi.toast(this, "视频交给 " + app.label)
+                }
                 dialog.dismiss()
                 render()
             }
