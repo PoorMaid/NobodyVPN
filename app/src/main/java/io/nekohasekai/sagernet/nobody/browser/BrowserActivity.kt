@@ -1675,8 +1675,8 @@ class BrowserActivity : ThemedActivity() {
         "settings", "otherapp", "print", "game", "clear",
     )
 
-    private fun showMenu() {
-        val actions = arrayListOf(
+    private fun menuActionList(): List<NbSheet.Action> {
+        return arrayListOf(
             NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
                 showWorkbench()
             },
@@ -1885,21 +1885,65 @@ class BrowserActivity : ThemedActivity() {
             },
             NbSheet.Action("清除浏览数据", R.drawable.ic_action_description) { confirmClearData() },
         )
+    }
+
+    private fun showMenu() {
+        val actions = menuActionList()
         val ids = MENU_IDS
         val ordered = if (ids.size == actions.size) {
             val byId = LinkedHashMap<String, NbSheet.Action>()
             ids.forEachIndexed { index, id -> byId[id] = actions[index] }
             val picked = BrowserMenuConfig.mainSelected().mapNotNull { id -> byId[id]?.let { id to it } }
-            if (picked.isEmpty()) {
-                actions
-            } else {
-                ArrayList(picked.map { (id, action) -> action.copy(section = menuSectionOf(id)) })
-            }
+            val source = if (picked.isEmpty()) ids.map { id -> id to byId.getValue(id) } else picked
+            val primary = source
+                .filter { (id, _) -> !BrowserPanels.isSecondary(id) }
+                .map { (id, action) -> action.copy(section = menuSectionOf(id)) }
+            val list = ArrayList(primary)
+            list.add(
+                NbSheet.Action("更多设置", R.drawable.ic_action_settings, section = BrowserPanels.SETTINGS) {
+                    showSettingsMenu()
+                }
+            )
+            list
         } else {
             actions
         }
-        NbSheet.showMenu(this, getString(R.string.nobody_browser_menu), currentTitle.ifBlank { null }, ordered, searchable = true)
+        NbSheet.showMenu(
+            this,
+            getString(R.string.nobody_browser_menu),
+            currentTitle.ifBlank { null },
+            ordered,
+            searchable = true,
+            headerIcon = R.drawable.ic_action_settings,
+            headerAction = { openBrowserSettings() },
+        )
     }
+
+    private fun showSettingsMenu() {
+        val actions = menuActionList()
+        val byId = LinkedHashMap<String, NbSheet.Action>()
+        MENU_IDS.forEachIndexed { index, id -> if (index < actions.size) byId[id] = actions[index] }
+        val list = ArrayList<NbSheet.Action>()
+        for (id in MENU_SETTINGS_IDS) {
+            byId[id]?.let { list.add(it.copy(section = null)) }
+        }
+        list.add(
+            NbSheet.Action("完整浏览器设置", R.drawable.ic_action_settings, section = null) {
+                openBrowserSettings()
+            }
+        )
+        NbSheet.showMenu(this, "设置与关于", "这些入口在完整设置里都有", list)
+    }
+
+    private fun openBrowserSettings() {
+        runCatching {
+            startActivity(Intent(this, BrowserSettingsActivity::class.java))
+        }.onFailure {
+            NbUi.toast(this, "打不开设置页：" + (it.message ?: ""))
+        }
+    }
+
+    private val MENU_SETTINGS_IDS = BrowserPanels.SETTINGS_IDS
 
     private val MENU_SECTION_STEPS = listOf(
         0 to "入口与工具",
@@ -1928,8 +1972,6 @@ class BrowserActivity : ThemedActivity() {
         BrowserStore.uaCustom = ""
         BrowserStore.uaId = if (isDesktopUa()) "android" else "windows"
         binding.web.settings.userAgentString = currentUserAgent()
-        if (BrowserStore.bgVideo) runCatching { binding.web.onResume() }
-        warmUpFrequentSites()
         binding.web.reload()
     }
 
@@ -2709,48 +2751,48 @@ class BrowserActivity : ThemedActivity() {
 
     private fun showQuickPanel() {
         val cells = arrayListOf<NbSheet.Cell>()
-        cells.add(NbSheet.Cell("新建标签", R.drawable.ic_baseline_layers_24, "常用", null) { newTab() })
-        cells.add(NbSheet.Cell("无痕浏览", R.drawable.ic_action_lock, "常用", null) {
+        cells.add(NbSheet.Cell("新建标签", R.drawable.ic_baseline_layers_24, BrowserPanels.COMMON, null) { newTab() })
+        cells.add(NbSheet.Cell("无痕浏览", R.drawable.ic_action_lock, BrowserPanels.COMMON, null) {
             incognito = true
             newTab()
             NbUi.toast(this, "已进入无痕标签")
         })
-        cells.add(NbSheet.Cell("扫一扫", R.drawable.ic_nobody_scan, "常用", null) {
+        cells.add(NbSheet.Cell("扫一扫", R.drawable.ic_nobody_scan, BrowserPanels.COMMON, null) {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         })
-        cells.add(NbSheet.Cell("翻译本页", R.drawable.ic_baseline_code_24, "常用", null) { translatePage() })
-        cells.add(NbSheet.Cell("阅读模式", R.drawable.ic_action_description, "常用", null) { toggleReader() })
-        cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, "常用", null) { toggleDesktop() })
+        cells.add(NbSheet.Cell("翻译本页", R.drawable.ic_baseline_code_24, BrowserPanels.COMMON, null) { translatePage() })
+        cells.add(NbSheet.Cell("阅读模式", R.drawable.ic_action_description, BrowserPanels.COMMON, null) { toggleReader() })
+        cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, BrowserPanels.COMMON, null) { toggleDesktop() })
         cells.add(NbSheet.Cell(
             if (BrowserStore.adBlock) "拦截已开" else "拦截已关",
-            R.drawable.ic_baseline_bug_report_24, "常用",
+            R.drawable.ic_baseline_bug_report_24, BrowserPanels.COMMON,
             if (BrowserStore.adBlock) "点一下关掉" else "点一下开启",
         ) {
             BrowserStore.adBlock = !BrowserStore.adBlock
             binding.web.reload()
             NbUi.toast(this, if (BrowserStore.adBlock) "广告拦截已开启" else "广告拦截已关闭")
         })
-        cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, "常用", null) { captureFullPage() })
-        cells.add(NbSheet.Cell("下载管理", R.drawable.ic_baseline_download_24, "常用", null) {
+        cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, BrowserPanels.COMMON, null) { captureFullPage() })
+        cells.add(NbSheet.Cell("下载管理", R.drawable.ic_baseline_download_24, BrowserPanels.COMMON, null) {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         })
-        cells.add(NbSheet.Cell("书签", R.drawable.ic_nobody_star, "常用", null) {
+        cells.add(NbSheet.Cell("书签", R.drawable.ic_nobody_star, BrowserPanels.COMMON, null) {
             startActivity(
                 Intent(this, BrowserLibraryActivity::class.java)
                     .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
             )
         })
-        cells.add(NbSheet.Cell("历史", R.drawable.ic_action_description, "常用", null) {
+        cells.add(NbSheet.Cell("历史", R.drawable.ic_action_description, BrowserPanels.COMMON, null) {
             startActivity(
                 Intent(this, BrowserLibraryActivity::class.java)
                     .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
             )
         })
-        cells.add(NbSheet.Cell("分享本页", R.drawable.ic_baseline_link_24, "常用", null) { sharePage() })
-        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, "常用", null) {
+        cells.add(NbSheet.Cell("分享本页", R.drawable.ic_baseline_link_24, BrowserPanels.COMMON, null) { sharePage() })
+        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, BrowserPanels.COMMON, null) {
             startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
-        cells.add(NbSheet.Cell("存稍后读", R.drawable.ic_nobody_star, "常用", null) {
+        cells.add(NbSheet.Cell("存稍后读", R.drawable.ic_nobody_star, BrowserPanels.COMMON, null) {
             val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
             if (url.isBlank() || url.startsWith("about:")) {
                 NbUi.toast(this, "先打开一个网页再存")
@@ -2760,94 +2802,98 @@ class BrowserActivity : ThemedActivity() {
                 NbUi.toast(this, "这个页面已经在稍后读里了")
             }
         })
-        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, "常用", null) {
+        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, BrowserPanels.COMMON, null) {
             startActivity(Intent(this, BrowserReadLaterActivity::class.java))
         })
-        cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, "开发", null) { showDevtools() })
-        cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, "开发", null) {
+        cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, BrowserPanels.DEV, null) { showDevtools() })
+        cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, BrowserPanels.DEV, null) {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         })
-        cells.add(NbSheet.Cell("脚本", R.drawable.ic_baseline_code_24, "开发", null) {
+        cells.add(NbSheet.Cell("脚本", R.drawable.ic_baseline_code_24, BrowserPanels.DEV, null) {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
         })
-        cells.add(NbSheet.Cell("AI", R.drawable.ic_action_description, "开发", null) {
+        cells.add(NbSheet.Cell("AI", R.drawable.ic_action_description, BrowserPanels.DEV, null) {
             startActivity(Intent(this, BrowserAiActivity::class.java))
         })
-        cells.add(NbSheet.Cell("页内查找", R.drawable.ic_baseline_manage_search_24, "开发", null) { showFind() })
-        cells.add(NbSheet.Cell("屏幕方向", R.drawable.ic_baseline_android_24, "开发", null) { showOrientation() })
-        cells.add(NbSheet.Cell("视频倍速", R.drawable.ic_baseline_layers_24, "开发", null) { showVideoSpeed() })
-        cells.add(NbSheet.Cell("小窗播放", R.drawable.ic_baseline_layers_24, "开发", null) { enterPip() })
+        cells.add(NbSheet.Cell("页内查找", R.drawable.ic_baseline_manage_search_24, BrowserPanels.DEV, null) { showFind() })
+        cells.add(NbSheet.Cell("屏幕方向", R.drawable.ic_baseline_android_24, BrowserPanels.DEV, null) { showOrientation() })
+        cells.add(NbSheet.Cell("视频倍速", R.drawable.ic_baseline_layers_24, BrowserPanels.DEV, null) { showVideoSpeed() })
+        cells.add(NbSheet.Cell("小窗播放", R.drawable.ic_baseline_layers_24, BrowserPanels.DEV, null) { enterPip() })
         cells.add(NbSheet.Cell("打印 PDF", R.drawable.ic_baseline_save_24, "更多", null) { printPage() })
         cells.add(NbSheet.Cell("游戏模式", R.drawable.ic_baseline_layers_24, "更多", null) { toggleGameMode() })
         cells.add(NbSheet.Cell("清除数据", R.drawable.ic_action_description, "更多", null) { confirmClearData() })
-        cells.add(NbSheet.Cell("全部菜单", R.drawable.ic_baseline_more_vert_24, "更多", null) { showMenu() })
+        cells.add(NbSheet.Cell("刷新本页", R.drawable.ic_baseline_refresh_24, "更多", null) {
+            if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
+        })
         NbSheet.showGrid(
             this,
             "快捷板",
             currentTitle.ifBlank { null },
             cells,
-            "常用操作一键直达；完整功能在右上角菜单，长按网页可调出页面操作",
+            "按住任意位置下滑或点空白即可关闭；右上角齿轮进设置，完整菜单在顶栏",
+            headerIcon = R.drawable.ic_action_settings,
+            headerAction = { openBrowserSettings() },
         )
     }
 
     private fun showWorkbench() {
         val cells = arrayListOf<NbSheet.Cell>()
-        cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, "调试", null) { showDevtools() })
-        cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, "调试", null) {
+        cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, BrowserPanels.DEBUG, null) { showDevtools() })
+        cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         })
-        cells.add(NbSheet.Cell("脚本", R.drawable.ic_baseline_code_24, "调试", null) {
+        cells.add(NbSheet.Cell("脚本", R.drawable.ic_baseline_code_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
         })
-        cells.add(NbSheet.Cell("脚本大全", R.drawable.ic_baseline_code_24, "调试", null) {
+        cells.add(NbSheet.Cell("脚本大全", R.drawable.ic_baseline_code_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserScriptLibActivity::class.java))
         })
-        cells.add(NbSheet.Cell("页内查找", R.drawable.ic_baseline_manage_search_24, "调试", null) { showFind() })
-        cells.add(NbSheet.Cell("AI", R.drawable.ic_action_description, "调试", null) {
+        cells.add(NbSheet.Cell("页内查找", R.drawable.ic_baseline_manage_search_24, BrowserPanels.DEBUG, null) { showFind() })
+        cells.add(NbSheet.Cell("AI", R.drawable.ic_action_description, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserAiActivity::class.java))
         })
-        cells.add(NbSheet.Cell("屏幕方向", R.drawable.ic_baseline_android_24, "调试", null) { showOrientation() })
-        cells.add(NbSheet.Cell("增强功能", R.drawable.ic_action_settings, "调试", null) {
+        cells.add(NbSheet.Cell("屏幕方向", R.drawable.ic_baseline_android_24, BrowserPanels.DEBUG, null) { showOrientation() })
+        cells.add(NbSheet.Cell("增强功能", R.drawable.ic_action_settings, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserExtrasActivity::class.java))
         })
-        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, "调试", null) {
+        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
-        cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, "页面", null) { toggleDesktop() })
-        cells.add(NbSheet.Cell("翻译", R.drawable.ic_baseline_code_24, "页面", null) { translatePage() })
-        cells.add(NbSheet.Cell("阅读模式", R.drawable.ic_action_description, "页面", null) { toggleReader() })
-        cells.add(NbSheet.Cell("字体大小", R.drawable.ic_baseline_code_24, "页面", null) { showFontSize() })
-        cells.add(NbSheet.Cell("缩放", R.drawable.ic_baseline_manage_search_24, "页面", null) { showZoomDialog() })
-        cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, "页面", null) { captureFullPage() })
-        cells.add(NbSheet.Cell("新标签", R.drawable.ic_baseline_layers_24, "页面", null) { newTab() })
-        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, "页面", null) {
+        cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, BrowserPanels.PAGE, null) { toggleDesktop() })
+        cells.add(NbSheet.Cell("翻译", R.drawable.ic_baseline_code_24, BrowserPanels.PAGE, null) { translatePage() })
+        cells.add(NbSheet.Cell("阅读模式", R.drawable.ic_action_description, BrowserPanels.PAGE, null) { toggleReader() })
+        cells.add(NbSheet.Cell("字体大小", R.drawable.ic_baseline_code_24, BrowserPanels.PAGE, null) { showFontSize() })
+        cells.add(NbSheet.Cell("缩放", R.drawable.ic_baseline_manage_search_24, BrowserPanels.PAGE, null) { showZoomDialog() })
+        cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, BrowserPanels.PAGE, null) { captureFullPage() })
+        cells.add(NbSheet.Cell("新标签", R.drawable.ic_baseline_layers_24, BrowserPanels.PAGE, null) { newTab() })
+        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, BrowserPanels.PAGE, null) {
             startActivity(Intent(this, BrowserReadLaterActivity::class.java))
         })
-        cells.add(NbSheet.Cell("网站设定", R.drawable.ic_action_lock, "页面", null) {
+        cells.add(NbSheet.Cell("网站设定", R.drawable.ic_action_lock, BrowserPanels.PAGE, null) {
             siteSettingsLauncher.launch(BrowserSiteSettingsActivity.intentOf(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost))
         })
-        cells.add(NbSheet.Cell("视频倍速", R.drawable.ic_baseline_layers_24, "媒体", null) { showVideoSpeed() })
-        cells.add(NbSheet.Cell("小窗播放", R.drawable.ic_baseline_layers_24, "媒体", null) { enterPip() })
-        cells.add(NbSheet.Cell("朗读网页", R.drawable.ic_action_description, "媒体", null) { readPage() })
-        cells.add(NbSheet.Cell("下载", R.drawable.ic_baseline_download_24, "媒体", null) {
+        cells.add(NbSheet.Cell("视频倍速", R.drawable.ic_baseline_layers_24, BrowserPanels.MEDIA, null) { showVideoSpeed() })
+        cells.add(NbSheet.Cell("小窗播放", R.drawable.ic_baseline_layers_24, BrowserPanels.MEDIA, null) { enterPip() })
+        cells.add(NbSheet.Cell("朗读网页", R.drawable.ic_action_description, BrowserPanels.MEDIA, null) { readPage() })
+        cells.add(NbSheet.Cell("下载", R.drawable.ic_baseline_download_24, BrowserPanels.MEDIA, null) {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         })
-        cells.add(NbSheet.Cell("书签", R.drawable.ic_nobody_star, "数据", null) {
+        cells.add(NbSheet.Cell("书签", R.drawable.ic_nobody_star, BrowserPanels.DATA, null) {
             startActivity(
                 Intent(this, BrowserLibraryActivity::class.java)
                     .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
             )
         })
-        cells.add(NbSheet.Cell("历史", R.drawable.ic_action_description, "数据", null) {
+        cells.add(NbSheet.Cell("历史", R.drawable.ic_action_description, BrowserPanels.DATA, null) {
             startActivity(
                 Intent(this, BrowserLibraryActivity::class.java)
                     .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
             )
         })
-        cells.add(NbSheet.Cell("首页定制", R.drawable.ic_baseline_home_24, "数据", null) {
+        cells.add(NbSheet.Cell("首页定制", R.drawable.ic_baseline_home_24, BrowserPanels.DATA, null) {
             startActivity(Intent(this, BrowserCustomizeActivity::class.java))
         })
-        cells.add(NbSheet.Cell("设置", R.drawable.ic_action_settings, "数据", null) {
+        cells.add(NbSheet.Cell("设置", R.drawable.ic_action_settings, BrowserPanels.DATA, null) {
             startActivity(Intent(this, BrowserSettingsActivity::class.java))
         })
         NbSheet.showGrid(
@@ -2855,7 +2901,9 @@ class BrowserActivity : ThemedActivity() {
             getString(R.string.nobody_browser_workbench),
             "开发调试与页面效率工具",
             cells,
-            "同一功能在设置页仍有完整入口，这里只是把它提前到一层",
+            "按住任意位置下滑或点空白即可关闭；同一功能在设置页仍有完整入口",
+            headerIcon = R.drawable.ic_action_settings,
+            headerAction = { openBrowserSettings() },
         )
     }
 
@@ -3280,6 +3328,8 @@ class BrowserActivity : ThemedActivity() {
         applyStatusBar()
         binding.webRefresh.isEnabled = BrowserStore.pullRefresh
         binding.web.settings.userAgentString = currentUserAgent()
+        if (BrowserStore.bgVideo) runCatching { binding.web.onResume() }
+        warmUpFrequentSites()
         val stored = TabStore.load()
         val storedActive = BrowserStore.activeTab.coerceIn(0, (stored.size - 1).coerceAtLeast(0))
         if (stored != tabs) {

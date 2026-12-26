@@ -438,3 +438,11 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 - 安全边界：只处理主框架 GET；带 `Cookie`、`Range`、`X-Requested-With`、`application/json`、`text/event-stream` 的请求一律不碰；无痕与隐私模式不写缓存；`httpsOnly` 下不接管 http。
 - 设置页新增「缓存预览」段：开关、自动覆盖、上限档位、已用大小与页数、命中与节省流量、一键清空；体检中心显示状态与命中次数。
 - 左边缘滑动返回接线：`gestureBack` 之前无实现，改为 `dispatchTouchEvent` 边缘 28dp 起手、横向超 72dp 且竖向小于 48dp 触发 `goBack`，设置页可开关，默认关闭。
+
+### v1.64.0：抽屉手势回归原生、面板与菜单分层
+- 抽屉手势改回 `BottomSheetBehavior` 原生拖拽（`isDraggable = true`）：内容不满一屏时在面板任意位置按住下滑即可关闭；内容可滚时滚到顶再下滑关闭；遮罩拖动关闭保留。原先手写的 `sheet_root.setOnTouchListener` 因为子 View 消费事件根本收不到，等于只有把手能拖。
+- 面板外观：`sheet_root` 背景改透明（原实色背景把 26dp 圆角切成直角）、左右各留 8dp、分隔线改跟随主题的 `colorControlNormal` + 12% 透明、标题左侧加 3dp accent 竖条、右上角新增齿轮按钮直进浏览器设置。
+- 快捷板去掉「全部菜单」格子（原来是二阶入口），换成「刷新本页」；快捷板与工作台的 footer 文案同步成「按住任意位置下滑或点空白即可关闭」。
+- 菜单分层：`menuActionList()` 拆出动作清单；「密码管理 / 导入导出 / 账号与同步 / 底部栏定制 / 首页定制 / 无障碍 / 关于」七项收进「更多设置」二级，主菜单只留高频动作，右上角齿轮同进设置；菜单定制页补说明这几项只在二级里。
+- 面板分组文案收口到 `BrowserPanels`（`COMMON/DEV/DEBUG/PAGE/MEDIA/DATA/SETTINGS` + `SETTINGS_IDS` + `isSecondary`），不再散落字符串。
+- 修 v1.62.0 的插入错位：`bgVideo` 恢复与 `warmUpFrequentSites()` 被误插到 `toggleDesktop()` 里，导致预热从未在 `onResume` 生效，现已归位到 `onResume`。

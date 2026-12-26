@@ -110,6 +110,9 @@ class BrowserMenuActivity : BrowserPageActivity() {
         }
         mainBox.addView(grid)
 
+        mainBox.addView(
+            tipText("密码管理、导入导出、账号与同步、底部栏定制、首页定制、无障碍、关于 已收进菜单里的「更多设置」，在这里勾选只决定它们是否出现在二级里")
+        )
         mainBox.addView(tipText("点一下添加到菜单"))
         val restGrid = gridOf(rest.map { it.id to it }, false) {
             val ids = BrowserMenuConfig.mainSelected().toMutableList()

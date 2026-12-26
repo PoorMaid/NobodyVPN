@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.widget.NestedScrollView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.nekohasekai.sagernet.R
@@ -40,7 +39,18 @@ object NbSheet {
                 sheet?.setBackgroundResource(R.drawable.bg_nobody_sheet)
             } catch (e: Throwable) {
             }
-            if (sheet != null) configureSheet(activity, dialog, sheet)
+            if (sheet != null) {
+                val density = activity.resources.displayMetrics.density
+                val params = sheet.layoutParams
+                if (params is ViewGroup.MarginLayoutParams) {
+                    val side = (8 * density).toInt()
+                    params.leftMargin = side
+                    params.rightMargin = side
+                    params.bottomMargin = (6 * density).toInt()
+                    sheet.layoutParams = params
+                }
+                configureSheet(activity, dialog, sheet)
+            }
         }
         return dialog
     }
@@ -50,7 +60,8 @@ object NbSheet {
             val behavior = BottomSheetBehavior.from(sheet)
             behavior.isHideable = true
             behavior.skipCollapsed = true
-            behavior.isDraggable = false
+            behavior.isDraggable = true
+            behavior.fitToContents = false
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         } catch (e: Throwable) {
         }
@@ -78,76 +89,6 @@ object NbSheet {
 
         fun settle() {
             if (sheet.translationY > threshold()) close() else springBack()
-        }
-
-        val handle = sheet.findViewById<View>(R.id.sheet_handle)
-        val scroll = sheet.findViewById<NestedScrollView>(R.id.sheet_scroll)
-
-        var downY = 0f
-        var dragging = false
-        var fired = false
-        var skip = false
-
-        if (handle != null) {
-            handle.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downY = event.rawY
-                        dragging = false
-                        fired = false
-                        sheet.animate().cancel()
-                        sheet.translationY = 0f
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val delta = event.rawY - downY
-                        sheet.translationY = if (delta > 0f) delta else 0f
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        settle()
-                        true
-                    }
-                    else -> false
-                }
-            }
-        }
-
-        val root = sheet.findViewById<View>(R.id.sheet_root) ?: sheet
-        root.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    skip = handle != null && event.y < handle.height + 4 * density
-                    downY = event.rawY
-                    dragging = false
-                    fired = false
-                    if (!skip) sheet.animate().cancel()
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!skip) {
-                        val delta = event.rawY - downY
-                        val atTop = scroll == null || !scroll.canScrollVertically(-1)
-                        val atBottom = scroll == null || !scroll.canScrollVertically(1)
-                        if (!dragging && atTop && delta > slop) {
-                            dragging = true
-                            sheet.translationY = delta
-                        } else if (dragging) {
-                            sheet.translationY = if (delta > 0f) delta else 0f
-                        } else if (!fired && atBottom && -delta > threshold() * 1.5f) {
-                            fired = true
-                            if (scroll != null) scroll.stopNestedScroll()
-                            close()
-                        }
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (!skip) {
-                        if (dragging) settle()
-                        dragging = false
-                    }
-                }
-            }
-            false
         }
 
         val scrim = dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)
@@ -184,10 +125,13 @@ object NbSheet {
         subtitle: CharSequence?,
         actions: List<Action>,
         searchable: Boolean = false,
+        headerIcon: Int = 0,
+        headerAction: (() -> Unit)? = null,
     ) {
         if (!NbUi.alive(activity)) return
         val dialog = newSheet(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_menu, null)
+        bindHeaderAction(dialog, root, headerIcon, headerAction)
         root.findViewById<TextView>(R.id.sheet_title).text = title
         val sub = root.findViewById<TextView>(R.id.sheet_subtitle)
         if (subtitle.isNullOrBlank()) {
@@ -272,10 +216,13 @@ object NbSheet {
         subtitle: CharSequence?,
         cells: List<Cell>,
         footer: CharSequence? = null,
+        headerIcon: Int = 0,
+        headerAction: (() -> Unit)? = null,
     ) {
         if (!NbUi.alive(activity)) return
         val dialog = newSheet(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_menu, null)
+        bindHeaderAction(dialog, root, headerIcon, headerAction)
         root.findViewById<TextView>(R.id.sheet_title).text = title
         val sub = root.findViewById<TextView>(R.id.sheet_subtitle)
         if (subtitle.isNullOrBlank()) {
@@ -363,6 +310,25 @@ object NbSheet {
             runCatching { cell.onClick() }
         }
         return box
+    }
+
+    private fun bindHeaderAction(
+        dialog: BottomSheetDialog,
+        root: View,
+        icon: Int,
+        action: (() -> Unit)?,
+    ) {
+        val button = root.findViewById<android.widget.ImageButton>(R.id.sheet_header_action) ?: return
+        if (action == null) {
+            button.visibility = View.GONE
+            return
+        }
+        button.visibility = View.VISIBLE
+        if (icon != 0) button.setImageResource(icon)
+        button.setOnClickListener {
+            runCatching { dialog.dismiss() }
+            runCatching { action() }
+        }
     }
 
     private fun sectionHeader(activity: Activity, text: String): View {
