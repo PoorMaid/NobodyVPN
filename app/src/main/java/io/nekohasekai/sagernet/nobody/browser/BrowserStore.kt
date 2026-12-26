@@ -212,6 +212,29 @@ object BrowserStore {
         get() = prefs.getBoolean(KEY_EXTERNAL_DL, false)
         set(value) = prefs.edit().putBoolean(KEY_EXTERNAL_DL, value).apply()
 
+    var downloaderKind: Int
+        get() = prefs.getInt(
+            "download_kind",
+            if (prefs.getBoolean(KEY_EXTERNAL_DL, false)) DOWNLOAD_EXTERNAL else DOWNLOAD_SYSTEM,
+        )
+        set(value) = prefs.edit().putInt("download_kind", value.coerceIn(0, 2)).apply()
+
+    var downloadAskEach: Boolean
+        get() = prefs.getBoolean("download_ask", true)
+        set(value) = prefs.edit().putBoolean("download_ask", value).apply()
+
+    var downloadThreads: Int
+        get() = prefs.getInt("download_threads", 4)
+        set(value) = prefs.edit().putInt("download_threads", value.coerceIn(1, 8)).apply()
+
+    var downloadExternalPkg: String
+        get() = prefs.getString("download_external_pkg", "") ?: ""
+        set(value) = prefs.edit().putString("download_external_pkg", value.trim()).apply()
+
+    var downloadWifiOnly: Boolean
+        get() = prefs.getBoolean("download_wifi_only", false)
+        set(value) = prefs.edit().putBoolean("download_wifi_only", value).apply()
+
     var restoreSession: Boolean
         get() = prefs.getBoolean(KEY_RESTORE, true)
         set(value) = prefs.edit().putBoolean(KEY_RESTORE, value).apply()
@@ -786,4 +809,8 @@ object BrowserStore {
             true
         }.getOrElse { false }
     }
+
+    const val DOWNLOAD_BUILTIN = 0
+    const val DOWNLOAD_SYSTEM = 1
+    const val DOWNLOAD_EXTERNAL = 2
 }

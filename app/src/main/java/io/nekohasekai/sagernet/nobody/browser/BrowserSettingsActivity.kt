@@ -338,12 +338,25 @@ class BrowserSettingsActivity : ThemedActivity() {
             getString(R.string.nobody_browser_auto_pdf_desc),
             BrowserStore.autoOpenPdf,
         ) { checked -> BrowserStore.autoOpenPdf = checked }
-        switchRow(
-            getString(R.string.nobody_browser_external_download),
-            getString(R.string.nobody_browser_external_download_desc),
-            BrowserStore.externalDownload,
-        ) { checked -> BrowserStore.externalDownload = checked }
-        row(getString(R.string.nobody_browser_downloads), null) {
+        row("下载方式", downloaderLabel() + "（点击切换）") {
+            pickDownloader()
+        }
+        row("内建分片线程数", BrowserStore.downloadThreads.toString() + " 线程（点击调整）") {
+            pickThreads()
+        }
+        switchRow("每次下载都询问", "关闭后直接按上面的默认方式下载", BrowserStore.downloadAskEach) {
+            BrowserStore.downloadAskEach = it
+        }
+        switchRow("仅 Wi-Fi 下载", "移动数据下不启动内建下载", BrowserStore.downloadWifiOnly) {
+            BrowserStore.downloadWifiOnly = it
+        }
+        row("外部下载器包名", BrowserStore.downloadExternalPkg.ifBlank { "留空则弹出应用选择" }) {
+            pickExternalPackage()
+        }
+        row("内建下载任务", "查看进度、取消、打开已下载的文件") {
+            startActivity(Intent(this, BrowserDownloaderActivity::class.java))
+        }
+        row(getString(R.string.nobody_browser_downloads), "系统下载管理器的记录") {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
 
@@ -654,6 +667,56 @@ class BrowserSettingsActivity : ThemedActivity() {
             dir.walkTopDown().forEach { file -> if (file.isFile) size += file.length() }
         }
         return BrowserSiteData.format(size)
+    }
+
+
+    private fun downloaderLabel(): String = when (BrowserStore.downloaderKind) {
+        BrowserStore.DOWNLOAD_BUILTIN -> "内建下载器"
+        BrowserStore.DOWNLOAD_EXTERNAL -> "外部下载器"
+        else -> "系统下载器"
+    }
+
+    private fun pickDownloader() {
+        val labels = arrayOf("内建下载器（多线程）", "系统下载器", "外部下载器")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("下载方式")
+            .setSingleChoiceItems(labels, BrowserStore.downloaderKind.coerceIn(0, 2)) { dialog, which ->
+                BrowserStore.downloaderKind = which
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickThreads() {
+        val values = arrayOf("1", "2", "3", "4", "5", "6", "7", "8")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("内建分片线程数")
+            .setSingleChoiceItems(values, BrowserStore.downloadThreads - 1) { dialog, which ->
+                BrowserStore.downloadThreads = which + 1
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickExternalPackage() {
+        val input = EditText(this)
+        input.hint = "com.example.downloader"
+        input.setText(BrowserStore.downloadExternalPkg)
+        input.inputType = InputType.TYPE_TEXT_VARIATION_URI
+        MaterialAlertDialogBuilder(this)
+            .setTitle("外部下载器包名")
+            .setMessage("填写要接管的 App 包名，留空则每次弹出应用选择。")
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                BrowserStore.downloadExternalPkg = input.text.toString()
+                render()
+            }
+            .show()
     }
 
     private fun dp(value: Int): Int = NbB.dp(this, value)

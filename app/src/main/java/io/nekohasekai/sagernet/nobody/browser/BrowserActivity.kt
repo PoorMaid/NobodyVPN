@@ -1241,7 +1241,63 @@ class BrowserActivity : ThemedActivity() {
             BrowserVideoDownload.start(this, url, mimeType, userAgent) { NbUi.toast(this, it) }
             return
         }
-        val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val name = NbDownloader.suggestName(url, URLUtil.guessFileName(url, contentDisposition, mimeType), mimeType)
+        if (BrowserStore.downloadAskEach) {
+            BrowserDownloadSheet.show(this, name, mimeType) { kind, threads, _ ->
+                runDownload(url, userAgent, name, mimeType, kind, threads)
+            }
+        } else {
+            runDownload(url, userAgent, name, mimeType, BrowserStore.downloaderKind, BrowserStore.downloadThreads)
+        }
+    }
+
+    private fun runDownload(url: String, userAgent: String, name: String, mimeType: String, kind: Int, threads: Int) {
+        when (kind) {
+            BrowserStore.DOWNLOAD_BUILTIN -> {
+                if (BrowserStore.downloadWifiOnly && !onWifi()) {
+                    NbUi.toast(this, "已开启仅 Wi-Fi 下载，当前不是 Wi-Fi")
+                    return
+                }
+                NbDownloader.start(this, url, userAgent, name, threads)
+                NbUi.toast(this, "已加入内建下载队列：" + name)
+                startActivity(Intent(this, BrowserDownloaderActivity::class.java))
+            }
+            BrowserStore.DOWNLOAD_EXTERNAL -> {
+                if (!openExternalDownload(url, userAgent, name, mimeType)) {
+                    enqueueSystemDownload(url, userAgent, name, mimeType)
+                }
+            }
+            else -> enqueueSystemDownload(url, userAgent, name, mimeType)
+        }
+    }
+
+    private fun onWifi(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private fun openExternalDownload(url: String, userAgent: String, name: String, mimeType: String): Boolean {
+        val pkg = BrowserStore.downloadExternalPkg
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(url), mimeType.ifBlank { "application/octet-stream" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_TITLE, name)
+            putExtra("android.intent.extra.TEXT", url)
+        }
+        if (pkg.isNotBlank()) intent.setPackage(pkg)
+        val target = if (pkg.isNotBlank()) intent else Intent.createChooser(intent, "用其他应用下载")
+        return runCatching {
+            startActivity(target)
+            true
+        }.getOrElse {
+            NbUi.toast(this, "没有可用的外部下载器，改用系统下载")
+            false
+        }
+    }
+
+    private fun enqueueSystemDownload(url: String, userAgent: String, name: String, mimeType: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED
