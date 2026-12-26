@@ -189,7 +189,7 @@ class BrowserMenuActivity : BrowserPageActivity() {
         list.layoutManager = GridLayoutManager(this, 5)
         list.setHasFixedSize(true)
         list.isNestedScrollingEnabled = false
-        list.adapter = GridAdapter(entries, onTap)
+        list.adapter = GridAdapter(entries.toMutableList(), onTap)
         if (draggable) {
             val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
                 ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
