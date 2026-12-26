@@ -19,9 +19,11 @@ object NbTask {
 
     private val light = newPool("nobody", 3)
     private val heavy = newPool("nobody-heavy", 2)
+    private val rules = newPool("nobody-rules", 1)
 
     private val lightActive = AtomicInteger(0)
     private val heavyActive = AtomicInteger(0)
+    private val rulesActive = AtomicInteger(0)
 
     val scope: CoroutineScope by lazy {
         CoroutineScope(SupervisorJob() + light + CoroutineName("nobody"))
@@ -31,12 +33,19 @@ object NbTask {
         CoroutineScope(SupervisorJob() + heavy + CoroutineName("nobody-heavy"))
     }
 
+    val rulesScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + rules + CoroutineName("nobody-rules"))
+    }
+
     fun launch(block: suspend CoroutineScope.() -> Unit): Job = track(scope.launch(block = block), lightActive)
 
     fun io(block: suspend () -> Unit): Job = track(scope.launch { block() }, lightActive)
 
     fun launchHeavy(block: suspend CoroutineScope.() -> Unit): Job =
         track(heavyScope.launch(block = block), heavyActive)
+
+    fun launchRules(block: suspend CoroutineScope.() -> Unit): Job =
+        track(rulesScope.launch(block = block), rulesActive)
 
     private fun track(job: Job, gauge: AtomicInteger): Job {
         gauge.incrementAndGet()
@@ -46,6 +55,7 @@ object NbTask {
 
     fun snapshot(): String {
         return "轻通道 3 线程 · 活跃 " + lightActive.get() +
-            " / 重通道 2 线程 · 活跃 " + heavyActive.get()
+            " / 重通道 2 线程 · 活跃 " + heavyActive.get() +
+            " / 规则通道 1 线程 · 活跃 " + rulesActive.get()
     }
 }

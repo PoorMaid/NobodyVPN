@@ -158,7 +158,7 @@ class BrowserRulesActivity : BrowserPageActivity() {
         }
         busy = true
         render()
-        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchRules {
             var done = 0
             for (item in targets) {
                 val text = runCatching { BrowserMedia.fetchText(item.url, 25000) }.getOrNull()

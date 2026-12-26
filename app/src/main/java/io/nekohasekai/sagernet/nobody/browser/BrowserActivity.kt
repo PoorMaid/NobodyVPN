@@ -60,10 +60,10 @@ import io.nekohasekai.sagernet.ui.ThemedActivity
 
 class BrowserActivity : ThemedActivity() {
 
-    private lateinit var binding: ActivityNobodyBrowserBinding
+    internal lateinit var binding: ActivityNobodyBrowserBinding
     private lateinit var quickAdapter: QuickAdapter
 
-    private var currentTitle: String = ""
+    internal var currentTitle: String = ""
 
     private val tabs = ArrayList<String>()
     private var activeIndex = 0
@@ -71,7 +71,7 @@ class BrowserActivity : ThemedActivity() {
     private var gameMode = false
     private var tts: TextToSpeech? = null
     private var readerOn = false
-    private var incognito = false
+    internal var incognito = false
     private var tabsBadge: TextView? = null
 
     private var lastHost: String = ""
@@ -373,6 +373,10 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun newTab() {
+        if (tabs.size >= MAX_LIVE_TABS) {
+            NbUi.toast(this, "标签已经 " + tabs.size + " 个，先关掉几个再开，避免内存吃紧")
+            return
+        }
         syncCurrentTab()
         tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
         activeIndex = tabs.size - 1
@@ -500,6 +504,7 @@ class BrowserActivity : ThemedActivity() {
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         }
         applyDarkMode()
+        applyBarPosition()
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, BrowserStore.thirdPartyCookie)
 
@@ -567,7 +572,7 @@ class BrowserActivity : ThemedActivity() {
                     AdBlockStats.hitHost(host)
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
-                return serveFromPreview(request)
+                return this@BrowserActivity.serveFromPreview(request)
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -637,9 +642,9 @@ class BrowserActivity : ThemedActivity() {
                 injectPage(view, url)
                 if (url != null && url == pendingPreviewUrl) {
                     pendingPreviewUrl = ""
-                    showPreviewBar("正在显示本地缓存，已开始获取最新内容", false)
+                    this@BrowserActivity.showPreviewBar("正在显示本地缓存，已开始获取最新内容", false)
                 } else if (!url.isNullOrBlank()) {
-                    capturePreview(url)
+                    this@BrowserActivity.capturePreview(url)
                 }
                 if (BrowserStore.autoExpand) NbUi.post { BrowserPageOps.expand(view) }
                 if (BrowserStore.translateLive && !url.isNullOrBlank() && url.startsWith("http")) {
@@ -912,7 +917,7 @@ class BrowserActivity : ThemedActivity() {
         else -> ""
     }
 
-    private fun currentUserAgent(): String {
+    internal fun currentUserAgent(): String {
         val custom = BrowserStore.uaCustom
         if (custom.isNotBlank()) return custom
         if (BrowserStore.randomUa) {
@@ -923,6 +928,31 @@ class BrowserActivity : ThemedActivity() {
         }
         val profile = BrowserDefaults.ua.firstOrNull { it.id == BrowserStore.uaId } ?: BrowserDefaults.ua.first()
         return profile.ua
+    }
+
+    private fun applyBarPosition() {
+        val bar = binding.topBar
+        val barLp = bar.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams ?: return
+        val progressLp =
+            binding.webProgress.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams ?: return
+        val unset = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+        val parentId = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+        if (BrowserStore.addrBottom) {
+            barLp.topToTop = unset
+            barLp.bottomToBottom = unset
+            barLp.bottomToTop = R.id.bottom_bar
+            progressLp.topToBottom = unset
+            progressLp.topToTop = parentId
+        } else {
+            barLp.bottomToTop = unset
+            barLp.topToTop = parentId
+            progressLp.topToTop = unset
+            progressLp.topToBottom = R.id.top_bar
+        }
+        runCatching {
+            bar.layoutParams = barLp
+            binding.webProgress.layoutParams = progressLp
+        }
     }
 
     private fun applyDarkMode() {
@@ -937,142 +967,6 @@ class BrowserActivity : ThemedActivity() {
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
             runCatching { binding.web.reload() }
         }
-
-    private var lastPreviewReload = 0L
-    private var pendingPreviewUrl = ""
-
-    private fun serveFromPreview(request: WebResourceRequest): WebResourceResponse? {
-        if (!BrowserCache.enabled()) return null
-        if (!request.isForMainFrame) return null
-        if (incognito || BrowserStore.privacy) return null
-        if (request.method != "GET") return null
-        val url = request.url?.toString().orEmpty()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        if (url.startsWith("http://") && BrowserStore.httpsOnly) return null
-        val headers = request.requestHeaders ?: return null
-        if (!headers["Cookie"].isNullOrBlank()) return null
-        if (!headers["Range"].isNullOrBlank()) return null
-        if (!headers["X-Requested-With"].isNullOrBlank()) return null
-        val accept = headers["Accept"].orEmpty()
-        if (accept.contains("application/json") || accept.contains("text/event-stream")) return null
-        val entry = BrowserCache.lookup(this, url) ?: return null
-        if (entry.file.length() <= 0L) return null
-        if (System.currentTimeMillis() - entry.at > 30L * 24 * 3600 * 1000L) return null
-        val stream = runCatching { entry.file.inputStream() }.getOrNull() ?: return null
-        BrowserCache.recordHit(this, entry.file.length())
-        pendingPreviewUrl = url
-        revalidatePreview(url, accept, entry, true)
-        val response = WebResourceResponse(entry.mime, entry.encoding, stream)
-        runCatching { response.setResponseHeaders(mapOf("X-Nb-Preview" to "1")) }
-        return response
-    }
-
-    private fun revalidatePreview(
-        url: String,
-        accept: String,
-        entry: BrowserCache.Entry,
-        mainFrame: Boolean,
-    ) {
-        val ua = currentUserAgent()
-        NbTask.io {
-            var fetched: Pair<Triple<String, String, ByteArray>, String>? = null
-            try {
-                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                conn.instanceFollowRedirects = true
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("User-Agent", ua)
-                if (accept.isNotBlank()) conn.setRequestProperty("Accept", accept)
-                if (entry.etag.isNotBlank()) conn.setRequestProperty("If-None-Match", entry.etag)
-                val code = conn.responseCode
-                if (code in 200..299) {
-                    val contentType = conn.contentType.orEmpty()
-                    val mime = contentType.substringBefore(';').trim().ifBlank { entry.mime }
-                    val encoding = contentType.substringAfter("charset=", "").substringBefore(';').trim()
-                        .ifBlank { entry.encoding }
-                    val etag = conn.getHeaderField("ETag").orEmpty()
-                    val bytes = conn.inputStream.use { it.readBytes() }
-                    fetched = Pair(Triple(mime, encoding, bytes), etag)
-                }
-                conn.disconnect()
-            } catch (_: Throwable) {
-            }
-            val result = fetched ?: return@io
-            val info = result.first
-            val etag = result.second
-            val changed = BrowserCache.changed(this, url, info.third)
-            BrowserCache.store(this, url, info.first, info.second, info.third, etag)
-            if (!changed || !mainFrame) return@io
-            NbUi.post {
-                if (isFinishing || isDestroyed) return@post
-                if (BrowserStore.previewAutoRefresh) {
-                    val now = System.currentTimeMillis()
-                    if (now - lastPreviewReload > 6000L) {
-                        lastPreviewReload = now
-                        runCatching { binding.web.reload() }
-                    }
-                } else {
-                    showPreviewBar("已获取最新内容", true)
-                }
-            }
-        }
-    }
-
-    private fun capturePreview(url: String) {
-        if (!BrowserCache.enabled()) return
-        if (incognito || BrowserStore.privacy) return
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return
-        if (BrowserStore.httpsOnly && url.startsWith("http://")) return
-        val cached = BrowserCache.lookup(this, url)
-        if (cached != null && System.currentTimeMillis() - cached.at < 10 * 60 * 1000L) return
-        val ua = currentUserAgent()
-        NbTask.io {
-            runCatching {
-                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                conn.instanceFollowRedirects = true
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("User-Agent", ua)
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    conn.disconnect()
-                    return@runCatching
-                }
-                val contentType = conn.contentType.orEmpty()
-                if (!contentType.contains("text/html", true)) {
-                    conn.disconnect()
-                    return@runCatching
-                }
-                val mime = contentType.substringBefore(';').trim().ifBlank { "text/html" }
-                val encoding = contentType.substringAfter("charset=", "").substringBefore(';').trim()
-                    .ifBlank { "utf-8" }
-                val etag = conn.getHeaderField("ETag").orEmpty()
-                val bytes = conn.inputStream.use { it.readBytes() }
-                conn.disconnect()
-                BrowserCache.store(this, url, mime, encoding, bytes, etag)
-            }
-        }
-    }
-
-    private fun showPreviewBar(message: String, allowReload: Boolean) {
-        val quoted = runCatching { org.json.JSONObject.quote(message) }.getOrDefault("''")
-        val js = StringBuilder()
-        js.append("(function(){var id='nb_preview_bar';var el=document.getElementById(id);if(!el){")
-        js.append("el=document.createElement('div');el.id=id;")
-        js.append("el.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#1f6feb;color:#fff;font-size:13px;padding:8px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 8px rgba(0,0,0,.25)';")
-        js.append("(document.body||document.documentElement).appendChild(el);}")
-        js.append("el.innerHTML='';var s=document.createElement('span');s.style.flex='1';s.textContent=")
-            .append(quoted).append(";el.appendChild(s);")
-        if (allowReload) {
-            js.append("var b=document.createElement('button');b.textContent='立即刷新';")
-            js.append("b.style.cssText='background:#fff;color:#1f6feb;border:0;border-radius:10px;padding:4px 10px;font-size:12px;';")
-            js.append("b.onclick=function(){location.reload();};el.appendChild(b);")
-        } else {
-            js.append("setTimeout(function(){var e=document.getElementById(id);if(e)e.remove();},2600);")
-        }
-        js.append("})()")
-        runCatching { binding.web.evaluateJavascript(js.toString(), null) }
-    }
 
     private var lastWarmUp = 0L
 
@@ -1108,6 +1002,9 @@ class BrowserActivity : ThemedActivity() {
             }
         }
     }
+
+    internal var lastPreviewReload = 0L
+    internal var pendingPreviewUrl = ""
 
     private fun setupStartPage() {
         quickAdapter = QuickAdapter(
@@ -1277,13 +1174,18 @@ class BrowserActivity : ThemedActivity() {
                 intent.data?.toString()?.let { openInput(it) }
             }
             else -> {
+                val snapshot = intent.getStringExtra(EXTRA_READ_LATER)
+                if (!snapshot.isNullOrBlank()) {
+                    loadReadLaterSnapshot(snapshot)
+                    return
+                }
                 val extra = intent.getStringExtra(EXTRA_URL)
                 if (!extra.isNullOrBlank()) openInput(extra)
             }
         }
     }
 
-    private fun openInput(raw: String) {
+    internal fun openInput(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
         val target = normalize(text)
@@ -2797,6 +2699,7 @@ class BrowserActivity : ThemedActivity() {
             if (url.isBlank() || url.startsWith("about:")) {
                 NbUi.toast(this, "先打开一个网页再存")
             } else if (BrowserReadLater.add(url, currentTitle)) {
+                captureReadLaterSnapshot(url)
                 NbUi.toast(this, "已存到稍后读")
             } else {
                 NbUi.toast(this, "这个页面已经在稍后读里了")
@@ -3326,6 +3229,7 @@ class BrowserActivity : ThemedActivity() {
         refreshStartPage()
         applyDarkMode()
         applyStatusBar()
+        applyBarPosition()
         binding.webRefresh.isEnabled = BrowserStore.pullRefresh
         binding.web.settings.userAgentString = currentUserAgent()
         if (BrowserStore.bgVideo) runCatching { binding.web.onResume() }
@@ -3438,6 +3342,9 @@ class BrowserActivity : ThemedActivity() {
     }
 
     companion object {
+
+        private const val MAX_LIVE_TABS = 24
+
         private const val MAX_CAPTURE_HEIGHT = 16000
 
         private const val TRANSLATE_COLLECT_JS = "(function(){var els=[];var all=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th,div,span,a');for(var i=0;i<all.length;i++){var e=all[i];if(e.children.length>0)continue;var t=e.innerText||'';t=t.trim();if(t.length<2)continue;if(!/[a-zA-Z\u00C0-\u024F]/.test(t))continue;els.push(e);if(els.length>=120)break;}window.__nbTrans=els;var out=[];for(var j=0;j<els.length;j++){out.push(els[j].innerText);}return JSON.stringify(out);})()"
@@ -3456,6 +3363,8 @@ class BrowserActivity : ThemedActivity() {
         const val EXTRA_URL = "nobody_browser_url"
 
         const val EXTRA_EDIT_QUICK = "nobody_browser_edit_quick"
+
+        const val EXTRA_READ_LATER = "nobody_browser_read_later"
 
         private const val AUTOSAVE_JS = "(function(){if(window.__nbSaveHooked)return;window.__nbSaveHooked=true;" +
             "document.addEventListener('submit',function(e){try{var f=e.target;if(!f||!f.querySelector)return;" +

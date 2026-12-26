@@ -256,7 +256,7 @@ object RuleEngine {
             return
         }
         loading = true
-        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchRules {
             val result = runCatching { compileAll() }.getOrElse {
                 CompiledRules(emptySet(), emptyList(), emptySet(), emptyList(), "", 0)
             }
@@ -280,7 +280,7 @@ object RuleEngine {
     fun bootstrapIfNeeded() {
         if (RuleStore.bootstrap()) return
         RuleStore.markBootstrap()
-        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchRules {
             var changed = false
             for (item in RuleStore.sources()) {
                 if (!item.enabled) continue
@@ -303,7 +303,7 @@ object RuleEngine {
         val gap = System.currentTimeMillis() - last
         if (last > 0 && gap < days * 24L * 60L * 60L * 1000L) return
         RuleStore.markAuto()
-        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchRules {
             var changed = false
             for (item in RuleStore.sources()) {
                 if (!item.enabled) continue
@@ -333,7 +333,7 @@ object RuleEngine {
             handler.post { onDone?.invoke(false, "没有找到这个规则源") }
             return
         }
-        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchRules {
             val text = runCatching { BrowserMedia.fetchText(source.url, 25000) }.getOrNull()
             val ok = !text.isNullOrBlank() && RuleStore.write(id, text)
             if (ok) updateMeta(id, text.orEmpty())

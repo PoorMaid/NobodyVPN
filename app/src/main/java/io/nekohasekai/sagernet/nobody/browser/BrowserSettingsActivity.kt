@@ -333,6 +333,14 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.hideToolbar,
         ) { checked -> BrowserStore.hideToolbar = checked }
         switchRow(
+            "地址栏放到底部",
+            "单手更容易够到，底栏仍然在下面",
+            BrowserStore.addrBottom,
+        ) { checked ->
+            BrowserStore.addrBottom = checked
+            render()
+        }
+        switchRow(
             "左边缘滑动返回",
             "从屏幕左边缘向右滑，返回上一页",
             BrowserStore.gestureBack,

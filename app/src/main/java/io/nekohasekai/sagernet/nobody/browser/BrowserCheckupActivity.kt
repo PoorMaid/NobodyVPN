@@ -158,6 +158,13 @@ class BrowserCheckupActivity : BrowserPageActivity() {
                     BrowserStore.previewLimitMb + " MB · 命中 " + BrowserCache.hits(this) + " 次"
             },
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
+        val snapCount = BrowserReadLater.snapshotCount(this)
+        row(
+            "稍后读离线正文",
+            "存稍后读时顺手抓下来的正文快照，断网也能读",
+            if (snapCount <= 0) "还没有快照" else snapCount.toString() + " 篇 · " +
+                NbFmt.size(BrowserReadLater.snapshotSize(this)),
+        ) { startActivity(Intent(this, BrowserReadLaterActivity::class.java)) }
         row(
             "界面主题",
             "跟随系统或强制深浅色",

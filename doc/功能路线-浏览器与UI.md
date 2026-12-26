@@ -446,3 +446,11 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 - 菜单分层：`menuActionList()` 拆出动作清单；「密码管理 / 导入导出 / 账号与同步 / 底部栏定制 / 首页定制 / 无障碍 / 关于」七项收进「更多设置」二级，主菜单只留高频动作，右上角齿轮同进设置；菜单定制页补说明这几项只在二级里。
 - 面板分组文案收口到 `BrowserPanels`（`COMMON/DEV/DEBUG/PAGE/MEDIA/DATA/SETTINGS` + `SETTINGS_IDS` + `isSecondary`），不再散落字符串。
 - 修 v1.62.0 的插入错位：`bgVideo` 恢复与 `warmUpFrequentSites()` 被误插到 `toggleDesktop()` 里，导致预热从未在 `onResume` 生效，现已归位到 `onResume`。
+
+### v1.65.0：规则独立通道、地址栏可下移、稍后读离线正文、预览层拆分
+- 线程模型加第三条通道：`NbTask` 由「轻 3 / 重 2」扩成「轻 3 / 重 2 / 规则 1」，`rulesScope` + `launchRules()`；`BrowserRules` 的四个解析/抓取入口、规则页的全量更新都改走规则通道，首次解析 6000 行规则不再和抓取抢线程。
+- 「地址栏放到底部」接线：`applyBarPosition()` 用 `ConstraintLayout.LayoutParams` 动态改约束（开：`top_bar` 贴 `bottom_bar` 上方、进度条回贴父顶；关：还原），`onCreate`/`onResume` 各调一次，设置页新增开关。
+- 修 `find_bar` 缺纵向约束：原来没有任何 `constraintTop`，实际停在 (0,0) 并压住进度条，现补 `top_toBottomOf=web_progress`。
+- 稍后读新增离线正文快照：存稍后读时用 JS 取 `article/main` 的 `innerText`（上限 20 万字符），生成自带样式的本地 HTML 存 `cacheDir/nb_readlater`；列表里标「可离线读」，点开走 `EXTRA_READ_LATER` 由 `loadDataWithBaseURL` 直接渲染，断网可看；删除条目与清空时同步删快照。体检中心新增「稍后读离线正文」状态行。
+- 预览层拆文件：`serveFromPreview` / `revalidatePreview` / `capturePreview` / `showPreviewBar` / 稍后读快照抓取与渲染整体搬到 `BrowserPreviewHost.kt`（`internal fun BrowserActivity.xxx`），`BrowserActivity` 从 3542 行降到 3377 行；只把 `binding`、`currentTitle`、`incognito`、`currentUserAgent()`、`openInput()` 与两个预览状态字段放宽为 `internal`，行为零变更。
+- 标签上限保护：`newTab()` 达到 24 个时提示并中止，避免低内存机型把 WebView 实例堆到 OOM。
