@@ -355,3 +355,14 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 
 改法：删除 `BottomNavigationView`，`layout_main_nobody.xml` 换成自绘 `LinearLayout` 四等分（`nav_home/nav_connect/nav_servers/nav_keepalive`，各含 `icon_*` + `label_*`），选中态由 `MainActivity.selectNav()` 用 `NbPalette.accent/textSecondary` 直接上色。
 连带简化：`pagerIds` 删除，所有 `selectedItemId` 赋值改为 `selectNav(index, move)`；底栏高度监听挂到 `nav_bar`。
+
+### 七、黑白基底与文字色同源（v1.55.2）
+现象：浅色外观下首页/保活/下载页整页黑底、文字深灰不可读，而同一屏里的卡片却是浅色。
+根因：`NbGlass.isLight()` 不是看配置，而是拿 `?attr` 反推（卡片亮度 + 文字亮度）。同一个函数在不同 context 下结果不一致——`MaterialCardView` 会包一层 `MaterialThemeOverlay` 的 context，属性解析与页面根 context 不同，于是"卡片判为浅色、页面判为深色"，出现半套主题。
+
+改法：
+1. `NbPalette.isDark(context)` 只认 `resources.configuration.uiMode`（真实渲染配置），`isLight = !isDark`；`NbGlass.isLight` 直接委托它。
+2. `NbPalette.textPrimary/textSecondary` 不再读主题属性，直接按 `isDark` 返回固定黑白（浅 `#12151A`/`#5A6472`，深 `#ECF1F7`/`#A7B0BB`）。
+3. 删除 `NbPalette.apply` 里运行时叠加 `ThemeOverlay.Nobody.Day` 的整段逻辑——日夜切换统一交给 `AppCompatDelegate.setDefaultNightMode` + `values/values-night` 资源，避免"文字变了底没变"。
+4. `NbPalette.isNight()` 改为委托 `isDark()`，浏览器那批 `isNight` 调用点自动同源。
+5. 主题选择对话框：外观（跟随/深色/浅色）移到最上面，并加说明「外观决定黑白底色，主题色只用于按钮和强调元素」。
