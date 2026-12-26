@@ -22,6 +22,9 @@ object NbPalette {
 
     fun apply(activity: Activity) {
         activity.theme.applyStyle(styleOf(DataStore.appTheme), true)
+        if (DataStore.nightTheme == 2) {
+            activity.theme.applyStyle(R.style.ThemeOverlay_Nobody_Day, true)
+        }
     }
 
     fun accent(context: Context): Int {

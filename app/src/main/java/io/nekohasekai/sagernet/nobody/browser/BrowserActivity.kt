@@ -71,6 +71,8 @@ class BrowserActivity : ThemedActivity() {
 
     private var lastHost: String = ""
     private var sessionRandomUa: String = ""
+    private val perm = io.nekohasekai.sagernet.nobody.NbPerm(this)
+    private var orientationBeforeFullscreen: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
@@ -327,6 +329,7 @@ class BrowserActivity : ThemedActivity() {
 
     private fun setupToolbar() {
         binding.btnBack.setOnClickListener { goBack() }
+        binding.btnClose.setOnClickListener { finishBrowser() }
         binding.btnForward.setOnClickListener {
             if (binding.web.canGoForward()) binding.web.goForward()
         }
@@ -593,8 +596,27 @@ class BrowserActivity : ThemedActivity() {
                         android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                     ),
                 )
+                val exit = android.widget.ImageButton(this@BrowserActivity)
+                exit.setImageResource(R.drawable.ic_navigation_close)
+                exit.setColorFilter(0xFFFFFFFF.toInt())
+                exit.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(0x73000000)
+                }
+                exit.contentDescription = "退出全屏"
+                exit.setOnClickListener { exitFullscreen() }
+                overlay.addView(
+                    exit,
+                    android.widget.FrameLayout.LayoutParams(dp(42), dp(42), android.view.Gravity.TOP or android.view.Gravity.END).apply {
+                        topMargin = dp(18)
+                        rightMargin = dp(14)
+                    },
+                )
                 fullscreenOverlay = overlay
-                if (BrowserStore.fullscreenLandscape) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                if (BrowserStore.fullscreenLandscape) {
+                    orientationBeforeFullscreen = requestedOrientation
+                    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                }
             }
 
             override fun onHideCustomView() {
@@ -603,9 +625,8 @@ class BrowserActivity : ThemedActivity() {
                 if (overlay != null && decor != null) decor.removeView(overlay)
                 fullscreenOverlay = null
                 customView = null
-                customCallback?.onCustomViewHidden()
                 customCallback = null
-                if (BrowserStore.fullscreenLandscape) applyOrientation()
+                restoreOrientation()
             }
 
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -677,8 +698,14 @@ class BrowserActivity : ThemedActivity() {
                 if (missing.isEmpty()) {
                     request.grant(request.resources)
                 } else {
-                    request.deny()
-                    NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_permission_denied))
+                    perm.askAll(missing) { ok ->
+                        if (ok && !isFinishing) {
+                            runCatching { request.grant(request.resources) }
+                        } else {
+                            runCatching { request.deny() }
+                            NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_permission_denied))
+                        }
+                    }
                 }
             }
 
@@ -689,7 +716,7 @@ class BrowserActivity : ThemedActivity() {
                 val host = runCatching { Uri.parse(origin).host ?: "" }.getOrElse { "" }
                 when (SitePerms.getFor(this@BrowserActivity, SitePerms.LOCATION, host)) {
                     SitePerms.ALLOW -> {
-                        callback.invoke(origin, true, false)
+                        grantLocation(callback, origin)
                         return
                     }
                     SitePerms.DENY -> {
@@ -969,6 +996,43 @@ class BrowserActivity : ThemedActivity() {
         binding.bottomBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
     }
 
+    private fun finishBrowser() {
+        if (customView != null) exitFullscreen()
+        finish()
+    }
+
+    private fun grantLocation(callback: GeolocationPermissions.Callback, origin: String) {
+        val fine = Manifest.permission.ACCESS_FINE_LOCATION
+        if (ContextCompat.checkSelfPermission(this, fine) == PackageManager.PERMISSION_GRANTED) {
+            runCatching { callback.invoke(origin, true, false) }
+            return
+        }
+        perm.ask(fine) { ok -> runCatching { callback.invoke(origin, ok, false) } }
+    }
+
+    private fun exitFullscreen() {
+        val overlay = fullscreenOverlay
+        val decor = window.decorView as? android.widget.FrameLayout
+        if (overlay != null && decor != null) decor.removeView(overlay)
+        fullscreenOverlay = null
+        customView = null
+        val callback = customCallback
+        customCallback = null
+        runCatching { callback?.onCustomViewHidden() }
+        restoreOrientation()
+    }
+
+    private fun restoreOrientation() {
+        if (!BrowserStore.fullscreenLandscape) return
+        val target = if (orientationBeforeFullscreen == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            orientationBeforeFullscreen
+        }
+        runCatching { requestedOrientation = target }
+        binding.topBar.postDelayed({ runCatching { applyOrientation() } }, 700L)
+    }
+
     private fun applyOrientation() {
         requestedOrientation = when (BrowserStore.orientation) {
             1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -980,14 +1044,7 @@ class BrowserActivity : ThemedActivity() {
 
     private fun goBack() {
         if (customView != null) {
-            val overlay = fullscreenOverlay
-            val decor = window.decorView as? android.widget.FrameLayout
-            if (overlay != null && decor != null) decor.removeView(overlay)
-            fullscreenOverlay = null
-            customView = null
-            customCallback?.onCustomViewHidden()
-            customCallback = null
-            if (BrowserStore.fullscreenLandscape) applyOrientation()
+            exitFullscreen()
             return
         }
         if (binding.startPage.visibility == View.VISIBLE) {

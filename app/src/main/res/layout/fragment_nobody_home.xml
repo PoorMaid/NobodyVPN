@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<io.nekohasekai.sagernet.nobody.NbFitLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/fit"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
         android:id="@+id/content"
@@ -398,4 +401,4 @@
             android:textColor="?android:attr/textColorSecondary"
             android:textSize="10sp" />
     </LinearLayout>
-</io.nekohasekai.sagernet.nobody.NbFitLayout>
+</ScrollView>

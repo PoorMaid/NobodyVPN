@@ -34,6 +34,7 @@ class BrowserScanActivity : ThemedActivity() {
     private lateinit var preview: ImageView
     private lateinit var resultText: TextView
     private var cameraFile: File? = null
+    private val perm = io.nekohasekai.sagernet.nobody.NbPerm(this)
 
     private val gallery = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) decodeFromUri(uri)
@@ -51,9 +52,9 @@ class BrowserScanActivity : ThemedActivity() {
         root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.gravity = Gravity.CENTER_HORIZONTAL
-        root.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
         root.setPadding(dp(20), dp(16), dp(20), dp(24))
         setContentView(root)
+        io.nekohasekai.sagernet.nobody.NbGlass.apply(root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(root)
 
         val bar = LinearLayout(this)
@@ -86,7 +87,11 @@ class BrowserScanActivity : ThemedActivity() {
         resultText.setPadding(0, dp(12), 0, dp(12))
         root.addView(resultText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        button("拍照扫描") { shoot() }
+        button("拍照扫描") {
+            perm.ask(android.Manifest.permission.CAMERA) { granted ->
+                if (granted) shoot() else NbUi.toast(this, "没有相机权限，可以先用相册选择")
+            }
+        }
         button("从相册选择") { runCatching { gallery.launch("image/*") } }
         button("手动输入链接") { manual() }
     }
@@ -116,8 +121,12 @@ class BrowserScanActivity : ThemedActivity() {
         )
         intent.putExtra(MediaStore.EXTRA_OUTPUT, uri)
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { camera.launch(intent) }.onFailure {
-            NbUi.toast(this, "无法打开相机，请用相册选择")
+        runCatching {
+            if (intent.resolveActivity(packageManager) == null) throw IllegalStateException("no camera app")
+            camera.launch(intent)
+        }.onFailure {
+            NbUi.toast(this, "这台机器没有可用相机，改用相册选择")
+            runCatching { gallery.launch("image/*") }
         }
     }
 

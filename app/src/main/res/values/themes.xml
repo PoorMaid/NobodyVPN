@@ -27,8 +27,8 @@
         <item name="whiteOrTextPrimary">@color/white</item>
         <item name="nobodyAccent">@color/nobody_accent_fill</item>
         <item name="nobodyAccentSoft">@color/nobody_accent_text</item>
-        <item name="nobodyGlass">@color/nobody_glass_dark</item>
-        <item name="nobodyGlassStroke">@color/nobody_glass_stroke_dark</item>
+        <item name="nobodyGlass">@color/nobody_glass_surface</item>
+        <item name="nobodyGlassStroke">@color/nobody_glass_outline</item>
 
         <item name="windowActionModeOverlay">true</item>
 
@@ -485,8 +485,8 @@
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
         <item name="nobodyAccent">@color/nobody_accent_fill</item>
         <item name="nobodyAccentSoft">@color/nobody_accent_text</item>
-        <item name="nobodyGlass">@color/nobody_glass_dark</item>
-        <item name="nobodyGlassStroke">@color/nobody_glass_stroke_dark</item>
+        <item name="nobodyGlass">@color/nobody_glass_surface</item>
+        <item name="nobodyGlassStroke">@color/nobody_glass_outline</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Nobody.Dialog</item>
         <item name="colorPrimaryDark">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>
@@ -612,6 +612,16 @@
         <item name="android:background">@color/nobody_btn_bg</item>
         <item name="android:padding">14dp</item>
         <item name="android:layout_marginBottom">10dp</item>
+    </style>
+
+    <style name="ThemeOverlay.Nobody.Day" parent="">
+        <item name="android:colorBackground">#F4F7FC</item>
+        <item name="android:windowBackground">#F4F7FC</item>
+        <item name="android:textColorPrimary">#12151A</item>
+        <item name="android:textColorSecondary">#5A6472</item>
+        <item name="android:textColorHint">#8A94A4</item>
+        <item name="nobodyGlass">@color/nobody_glass_surface</item>
+        <item name="nobodyGlassStroke">@color/nobody_glass_outline</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">

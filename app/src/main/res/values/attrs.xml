@@ -19,5 +19,6 @@
         <attr name="accentEdge" format="boolean" />
         <attr name="cornerDp" format="float" />
         <attr name="glassAlpha" format="integer" />
+        <attr name="solid" format="boolean" />
     </declare-styleable>
 </resources>

@@ -290,3 +290,19 @@
 保活页 `activity_nobody_antilost.xml`：同样去掉 ScrollView，免费 VPN 三个按钮排成「两列 + WARP 独占一行」，订阅客户端 2×2 宫格，链接与复制按钮、footer 压到一屏。
 
 全局：13 个布局里的 ScrollView / NestedScrollView / HorizontalScrollView 统一 `scrollbars="none"`，不再出现右侧那条灰条。浏览器内所有设置页 `BrowserPageActivity` 背景改玻璃渐变，`NbB.row/switchRow/card` 改用 `bg_nobody_glass`（半透明填充 + 1dp 细描边 + 16dp 圆角，日夜两套色值）。
+
+## 第十批（v1.53）：主题一致性、横屏出口、权限
+
+反馈问题与真实原因：
+
+| 现象 | 原因 | 修法 |
+| --- | --- | --- |
+| 卡片框完全看不见 | 自绘玻璃用硬编码 11% 白，深色底上几乎与背景同色 | 改为从主题属性 `nobodyGlass` / `nobodyGlassStroke` 取色，日夜两套色值（白卡 92% / 深卡 13% + 22% 描边） |
+| 调了白天还是黑的、上面什么都看不到 | 页面背景由 `NbGlass` 自绘渐变，硬编码深色；文字由 DayNight 资源切换成深色，出现深底深字 | `NbPalette.apply` 在 nightTheme==2 时叠加 `ThemeOverlay.Nobody.Day`（背景 `#F4F7FC`、主文字 `#12151A`），`NbGlass` 底色也按白天取浅色 |
+| 全屏横屏后按钮点不到、切不回竖屏 | 全屏覆盖层盖住顶栏，退出后 `applyOrientation()` 在自动旋转关闭时仍停在横屏 | 全屏层右上角加「退出全屏」按钮；进入全屏记录原方向，退出时先恢复原方向再按设置还原 |
+| 浏览器找不到退出入口 | 顶栏只有网页后退，没有关闭浏览器 | 顶栏最左新增关闭按钮（X），点击 `finishBrowser()` 直接回 VPN 主界面 |
+| 点拍照扫描报「无法打开相机」 | 声明了 CAMERA 却从未申请，直接拉系统相机失败 | 新增 `NbPerm`（统一权限队列 + 永久拒绝跳设置），点击时先申请 CAMERA；没有相机应用时自动改走相册 |
+| 站点要摄像头/麦克风时被直接拒绝 | `onPermissionRequest` 缺权限直接 `deny()` | 缺权限改为 `NbPerm.askAll` 申请，授予后再 `grant`；定位同理 |
+| 右侧灰条像网页套壳 | ScrollView 默认显示滚动条 | 全部布局 `scrollbars="none"` + `overScrollMode="never"` |
+
+`NbPerm` 约定：`ask(permission, onResult)`、`askAll(list, onResult)`、`askOnce(key, permission)`、`granted(permission)`；永久拒绝时弹「去设置」，不再静默失败。
