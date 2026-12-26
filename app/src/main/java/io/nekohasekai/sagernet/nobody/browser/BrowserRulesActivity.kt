@@ -31,7 +31,7 @@ class BrowserRulesActivity : BrowserPageActivity() {
         val withData = sources.count { it.enabled && it.count > 0 }
         val sizeText = when {
             RuleStore.totalSize() > 1024 * 1024 -> String.format(Locale.getDefault(), "%.1f MB", RuleStore.totalSize() / 1048576.0)
-            else -> (RuleStore.totalSize() / 1024) + " KB"
+            else -> (RuleStore.totalSize() / 1024).toString() + " KB"
         }
         section("当前状态", "规则在后台解析，不占用页面加载时间")
         row("已启用规则源", null, enabled.toString() + " / " + sources.size)
