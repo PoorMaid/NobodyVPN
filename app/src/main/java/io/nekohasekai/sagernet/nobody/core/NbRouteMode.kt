@@ -78,7 +78,7 @@ object NbRouteMode {
                 val appRule = JsonObject()
                 val packages = JsonArray()
                 appPackages().forEach { packages.add(it) }
-                appRule.add("process_name", packages)
+                appRule.add("package_name", packages)
                 appRule.addProperty("outbound", TAG_PROXY)
                 val rules = JsonArray()
                 rules.add(appRule)

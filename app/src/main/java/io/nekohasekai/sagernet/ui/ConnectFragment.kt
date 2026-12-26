@@ -167,34 +167,32 @@ class ConnectFragment : Fragment() {
     }
 
     private fun applyRouteMode(mode: Int) {
-        if (NbPrefs.routeMode == mode) return
+        val label = io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)
         NbPrefs.routeMode = mode
         updateModeText()
-        val running = DataStore.serviceState.canStop
-        if (!running) {
-            io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式切换为 " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode))
+        io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式切换为 " + label)
+        if (!DataStore.serviceState.canStop) {
+            io.nekohasekai.sagernet.nobody.NbUi.toast(requireContext(), getString(R.string.nobody_route_applied, label))
             return
         }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.nobody_route_title)
-            .setMessage(getString(R.string.nobody_route_reload_msg, io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)))
-            .setPositiveButton(R.string.nobody_route_reload_now) { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    runCatching {
-                        io.nekohasekai.sagernet.SagerNet.reloadService()
-                        io.nekohasekai.sagernet.nobody.core.NbEventLog.record(
-                            "分流模式生效: " + io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)
-                        )
-                    }.onFailure {
-                        io.nekohasekai.sagernet.nobody.NbUi.toast(
-                            context,
-                            getString(R.string.nobody_action_failed, it.message ?: ""),
-                        )
-                    }
+        io.nekohasekai.sagernet.nobody.NbUi.toast(requireContext(), getString(R.string.nobody_route_reloading, label))
+        viewLifecycleOwner.lifecycleScope.launch {
+            runCatching {
+                io.nekohasekai.sagernet.SagerNet.reloadService()
+            }.onSuccess {
+                io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式生效: " + label)
+                if (isAdded) {
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(requireContext(), getString(R.string.nobody_route_applied, label))
+                }
+            }.onFailure {
+                if (isAdded) {
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(
+                        requireContext(),
+                        getString(R.string.nobody_action_failed, it.message ?: ""),
+                    )
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
     }
 
     private fun showQuickSettings() {

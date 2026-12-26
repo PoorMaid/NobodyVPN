@@ -890,6 +890,8 @@
     <string name="nobody_route_global">全局代理（所有流量走代理）</string>
     <string name="nobody_route_direct">直连（不使用代理）</string>
     <string name="nobody_route_line">分流模式：%1$s（点击切换）</string>
+    <string name="nobody_route_applied">分流模式已切换：%1$s</string>
+    <string name="nobody_route_reloading">正在重载代理服务：%1$s</string>
     <string name="nobody_route_reload_msg">已切换为「%1$s」，需要重载内核才会生效，现在重载吗？</string>
     <string name="nobody_route_reload_now">立即重载</string>
     <string name="nobody_usage_line">今日 ↑%1$s ↓%2$s</string>

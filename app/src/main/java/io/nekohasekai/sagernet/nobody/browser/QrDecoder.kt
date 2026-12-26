@@ -23,7 +23,7 @@ object QrDecoder {
         BarcodeFormat.QR_CODE,
         BarcodeFormat.DATA_MATRIX,
         BarcodeFormat.AZTEC,
-        BarcodeFormat.PDF417,
+        BarcodeFormat.PDF_417,
         BarcodeFormat.CODE_128,
         BarcodeFormat.CODE_39,
         BarcodeFormat.EAN_13,

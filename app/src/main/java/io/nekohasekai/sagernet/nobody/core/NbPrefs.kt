@@ -84,7 +84,7 @@ object NbPrefs {
 
     var routeMode: Int
         get() = prefs.getInt(KEY_ROUTE_MODE, 0)
-        set(value) = prefs.edit().putInt(KEY_ROUTE_MODE, value.coerceIn(0, 2)).apply()
+        set(value) = prefs.edit().putInt(KEY_ROUTE_MODE, value.coerceIn(0, 3)).apply()
 
     var regionFilter: String
         get() = prefs.getString(KEY_REGION, "") ?: ""
