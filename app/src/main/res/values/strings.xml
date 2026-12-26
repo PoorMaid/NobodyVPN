@@ -1077,7 +1077,6 @@
     <string name="nobody_region_prefer_cleared">已取消优先地区</string>
     <string name="nobody_region_pick_first">先选一个地区，再设为优先</string>
 
-    <string name="nobody_browser_close">关闭浏览器</string>
     <string name="nobody_browser_back">返回</string>
     <string name="nobody_browser_forward">前进</string>
     <string name="nobody_browser_reload">刷新</string>
