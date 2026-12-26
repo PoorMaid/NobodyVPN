@@ -17,6 +17,8 @@ object NbPalette {
         Theme.AMBER -> R.style.ThemeOverlay_Nobody_Palette_Amber
         Theme.BLUE_GREY -> R.style.ThemeOverlay_Nobody_Palette_Graphite
         Theme.DEEP_PURPLE -> R.style.ThemeOverlay_Nobody_Palette_Purple
+        Theme.BLACK -> R.style.ThemeOverlay_Nobody_Palette_Black
+        Theme.GREY -> R.style.ThemeOverlay_Nobody_Palette_Graphite
         else -> R.style.ThemeOverlay_Nobody_Palette_Teal
     }
 
@@ -24,16 +26,47 @@ object NbPalette {
         activity.theme.applyStyle(styleOf(DataStore.appTheme), true)
     }
 
-    fun isDark(context: Context): Boolean =
-        (context.resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    fun isDark(context: Context): Boolean {
+        when (runCatching { DataStore.nightTheme }.getOrDefault(0)) {
+            1 -> return true
+            2 -> return false
+        }
+        return when (androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode()) {
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO -> false
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES -> true
+            else -> (unwrapActivity(context).resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    fun unwrapActivity(context: Context): Context {
+        var current: Context = context
+        while (current is android.content.ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return context
+    }
 
     fun isLight(context: Context): Boolean = !isDark(context)
 
+    fun applySystemBars(activity: Activity) {
+        val light = isLight(activity)
+        val background = pageBackground(activity)
+        activity.window.statusBarColor = background
+        activity.window.navigationBarColor = background
+        val controller = androidx.core.view.WindowInsetsControllerCompat(
+            activity.window,
+            activity.window.decorView,
+        )
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
+    }
+
     fun darkBase(context: Context): Int = 0xFF0E1116.toInt()
 
-    fun lightBase(context: Context): Int = 0xFFF4F7FC.toInt()
+    fun lightBase(context: Context): Int = 0xFFFFFFFF.toInt()
 
     fun pageBackground(context: Context): Int =
         if (isLight(context)) lightBase(context) else darkBase(context)

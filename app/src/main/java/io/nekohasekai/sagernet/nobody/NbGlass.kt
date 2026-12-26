@@ -63,24 +63,22 @@ object NbGlass {
     fun apply(root: View) {
         val context = root.context
         val light = isLight(context)
-        val base = if (light) 0xFFF4F7FC.toInt() else NbPalette.darkBase(context)
+        val base = if (light) 0xFFFFFFFF.toInt() else NbPalette.darkBase(context)
         val accent = NbPalette.accent(context) and 0x00FFFFFF
-        val top = blend(base, accent, if (light) 0.07f else 0.16f)
-        val bottom = blend(base, if (light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), if (light) 0.05f else 0.04f)
-        val gradient = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom))
         val glow = ShapeDrawable().apply {
             shaderFactory = object : ShapeDrawable.ShaderFactory() {
                 override fun resize(width: Int, height: Int): Shader = RadialGradient(
                     width * 0.5f,
-                    height * 0.04f,
-                    (width * 0.95f).coerceAtLeast(1f),
-                    intArrayOf(accent or ((if (light) 0x1E else 0x33) shl 24), 0x00000000),
+                    height * 0.02f,
+                    (width * 0.9f).coerceAtLeast(1f),
+                    intArrayOf(accent or ((if (light) 0x12 else 0x2A) shl 24), 0x00000000),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
                 )
             }
         }
-        root.background = LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(gradient, glow))
+        val solid = GradientDrawable().apply { setColor(base) }
+        root.background = LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(solid, glow))
     }
 }
 

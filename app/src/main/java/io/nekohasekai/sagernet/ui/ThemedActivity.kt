@@ -33,6 +33,13 @@ abstract class ThemedActivity : AppCompatActivity {
 
         super.onCreate(savedInstanceState)
 
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(
+                io.nekohasekai.sagernet.nobody.NbPalette.pageBackground(this)
+            )
+        )
+        io.nekohasekai.sagernet.nobody.NbPalette.applySystemBars(this)
+
         uiMode = resources.configuration.uiMode
 
         if (Build.VERSION.SDK_INT >= 35) {

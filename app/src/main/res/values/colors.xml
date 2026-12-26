@@ -305,8 +305,8 @@
     <color name="nobody_glass_light">#E6F7F8FA</color>
     <color name="nobody_glass_stroke_dark">#33FFFFFF</color>
     <color name="nobody_glass_stroke_light">#33000000</color>
-    <color name="nobody_glass_fill">#F2FFFFFF</color>
-    <color name="nobody_glass_surface">#F2FFFFFF</color>
+    <color name="nobody_glass_fill">#FFFFFFFF</color>
+    <color name="nobody_glass_surface">#FFFFFFFF</color>
     <color name="nobody_glass_outline">#22000000</color>
     <color name="nobody_glass_line">#E6FFFFFF</color>
     <color name="nobody_bottom_nav_active">#00897B</color>
@@ -320,4 +320,6 @@
     <color name="nobody_force_light_surface">#F4F7FC</color>
     <color name="nobody_force_light_on_surface">#12151A</color>
     <color name="nobody_force_light_on_surface_variant">#5A6472</color>
+    <color name="nobody_graphite_primary">#4A4F57</color>
+    <color name="nobody_graphite_secondary">#3A3F46</color>
 </resources>
