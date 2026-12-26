@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.NbProbe
 import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbStatus
+import io.nekohasekai.sagernet.nobody.core.NbSync
 import io.nekohasekai.sagernet.nobody.core.PoolStats
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
