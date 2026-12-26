@@ -14,7 +14,25 @@ object NbSync {
         val restarted: Boolean,
     )
 
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun isBusy(): Boolean = busy.get()
+
     suspend fun syncAll(
+        onProgress: ((done: Int, total: Int, name: String, added: Int) -> Unit)? = null,
+        onStage: ((text: String) -> Unit)? = null,
+    ): Outcome {
+        if (!busy.compareAndSet(false, true)) {
+            return Outcome(0, mapOf("busy" to "sync already running"), 0, 0, false)
+        }
+        try {
+            return syncAllLocked(onProgress, onStage)
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    private suspend fun syncAllLocked(
         onProgress: ((done: Int, total: Int, name: String, added: Int) -> Unit)? = null,
         onStage: ((text: String) -> Unit)? = null,
     ): Outcome {

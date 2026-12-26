@@ -157,6 +157,14 @@ class TrafficLooper
                 mainRx
             )
 
+            runCatching {
+                io.nekohasekai.sagernet.nobody.core.NbUsage.sample(
+                    speed.txRateProxy,
+                    speed.rxRateProxy,
+                    data.state == BaseService.State.Connected,
+                )
+            }
+
             // broadcast (MainActivity)
             if (data.state == BaseService.State.Connected
                 && data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)

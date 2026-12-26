@@ -59,6 +59,18 @@ class SourceManagerActivity : ThemedActivity() {
             true
         }
         binding.syncHint.setOnClickListener { showSyncInterval() }
+        binding.syncHint.setOnLongClickListener {
+            val on = !io.nekohasekai.sagernet.nobody.core.NbPrefs.autoSync
+            io.nekohasekai.sagernet.nobody.core.NbPrefs.autoSync = on
+            if (on) {
+                io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
+                NbUi.toast(this, getString(R.string.nobody_auto_sync_on))
+            } else {
+                NbUi.toast(this, getString(R.string.nobody_auto_sync_off))
+            }
+            render()
+            true
+        }
         render()
     }
 
@@ -106,7 +118,11 @@ class SourceManagerActivity : ThemedActivity() {
         } else {
             " · " + getString(R.string.nobody_sync_via_proxy_short_off)
         }
-        binding.syncHint.text = intervalLine + wifi + proxy
+        val autoSync = " · " + getString(R.string.nobody_auto_sync) + "：" + getString(
+            if (io.nekohasekai.sagernet.nobody.core.NbPrefs.autoSync) R.string.nobody_on
+            else R.string.nobody_off
+        )
+        binding.syncHint.text = intervalLine + wifi + proxy + autoSync
         binding.container.removeAllViews()
         val sources = NbSources.all()
         val inflater = LayoutInflater.from(this)
@@ -402,6 +418,12 @@ class SourceManagerActivity : ThemedActivity() {
             if (outcome == null) {
                 setSubtitle(getString(R.string.nobody_sync_failed_short))
                 toastLong(getString(R.string.nobody_action_failed, getString(R.string.nobody_sync_failed_short)))
+                render()
+                return@launch
+            }
+            if (outcome.failed.containsKey("busy")) {
+                setSubtitle(getString(R.string.nobody_sync_busy))
+                toast(getString(R.string.nobody_sync_busy))
                 render()
                 return@launch
             }

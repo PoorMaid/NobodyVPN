@@ -377,6 +377,13 @@ object NobodySubscriptions {
     }
 
     suspend fun switchAndConnect(entity: ProxyEntity) {
+        if (DataStore.selectedProxy == entity.id && DataStore.serviceState.canStop) {
+            NbUi.toast(io.nekohasekai.sagernet.ktx.app, io.nekohasekai.sagernet.ktx.app.getString(io.nekohasekai.sagernet.R.string.nobody_same_node, entity.displayName()))
+            NbGuard.onUserConnect(entity)
+            startAutoImprove()
+            publishStats()
+            return
+        }
         setPhase(Phase.CONNECTING)
         NbHealthStore.setLastGoodId(entity.id)
         DataStore.selectedProxy = entity.id
@@ -424,6 +431,7 @@ object NobodySubscriptions {
     fun autoSyncIfStale() {
         NbTask.launchHeavy {
             try {
+                if (NbSync.isBusy()) return@launchHeavy
                 if (NbPrefs.syncWifiOnly && !NbCheckup.isWifi(app)) return@launchHeavy
                 if (NbSources.staleSources().isEmpty()) return@launchHeavy
                 val merged = syncSources(false, "自动同步: ")

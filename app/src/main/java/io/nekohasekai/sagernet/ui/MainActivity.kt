@@ -78,6 +78,11 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
         handleShortcut(intent)
 
+        io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
+            io.nekohasekai.sagernet.nobody.core.NbAutoSync.tick()
+        }
+
         showNobodyNotice()
 
         onBackPressedDispatcher.addCallback(this) {
@@ -203,12 +208,6 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     }
 
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
-        io.nekohasekai.sagernet.nobody.core.NbUsage.sample(
-            stats.txRateProxy,
-            stats.rxRateProxy,
-            io.nekohasekai.sagernet.nobody.NobodySubscriptions.phase ==
-                io.nekohasekai.sagernet.nobody.NobodySubscriptions.Phase.CONNECTED,
-        )
         pagerAdapter.connect()?.onSpeedUpdate(stats.txRateProxy, stats.rxRateProxy)
     }
 

@@ -58,12 +58,18 @@ object NbHome {
         } else {
             ago(ctx, System.currentTimeMillis(), stats.lastProbeAt)
         }
+        val lastSyncAt = NbSources.all().map { NbSources.stateOf(it.id).lastOkAt }.maxOrNull() ?: 0L
+        val syncTail = if (lastSyncAt <= 0L) {
+            ""
+        } else {
+            " · " + ctx.getString(R.string.nobody_home_last_sync, ago(ctx, System.currentTimeMillis(), lastSyncAt))
+        }
         val sourceLine = ctx.getString(
             R.string.nobody_home_sources_line,
             sourceCount,
             stats.total,
             probe,
-        )
+        ) + syncTail
         val kind = when {
             waiting -> Kind.WAITING
             connected -> Kind.DISCONNECT

@@ -95,6 +95,27 @@ class ConnectFragment : Fragment() {
         binding.routeText.setOnClickListener {
             showRouteModeDialog()
         }
+        binding.currentServer.setOnClickListener {
+            val main = activity as? MainActivity
+            if (main != null) main.openServers()
+            else startActivity(Intent(requireContext(), ServerListActivity::class.java))
+        }
+        binding.currentServer.setOnLongClickListener {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val entity = NobodySubscriptions.selectedEntity()
+                if (entity == null) {
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(context, getString(R.string.nobody_none_selected))
+                } else {
+                    val text = entity.displayName() + "\n" + entity.displayAddress()
+                    runCatching {
+                        val cm = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
+                    }
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(context, getString(R.string.nobody_node_copied))
+                }
+            }
+            true
+        }
 
         if (NobodyTheme.migrateIfNeeded(requireContext())) {
             requireActivity().recreate()
@@ -178,12 +199,14 @@ class ConnectFragment : Fragment() {
             getString(R.string.nobody_auto_heal),
             getString(R.string.nobody_auto_improve),
             getString(R.string.nobody_auto_connect),
+            getString(R.string.nobody_auto_sync),
             getString(R.string.nobody_boot_connect),
         )
         val checked = booleanArrayOf(
             NbPrefs.autoHeal,
             NbPrefs.autoImprove,
             NbPrefs.autoConnect,
+            NbPrefs.autoSync,
             NbPrefs.bootConnect,
         )
         MaterialAlertDialogBuilder(requireContext())
@@ -200,7 +223,9 @@ class ConnectFragment : Fragment() {
                     else NobodySubscriptions.stopAutoImprove()
                 }
                 NbPrefs.autoConnect = checked[2]
-                applyBootConnect(checked[3])
+                NbPrefs.autoSync = checked[3]
+                if (checked[3]) io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
+                applyBootConnect(checked[4])
                 updateModeText()
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -354,20 +379,30 @@ class ConnectFragment : Fragment() {
         val running = NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED ||
             NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTING
         if (running) {
-            SagerNet.stopService()
-            NobodySubscriptions.stop()
-            NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
-            renderPhase(NobodySubscriptions.Phase.DISCONNECTED)
+            if (NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED) {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.nobody_disconnect)
+                    .setMessage(R.string.nobody_disconnect_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> doStop() }
+                    .show()
+            } else {
+                doStop()
+            }
             return
         }
         if (DataStore.serviceState == BaseService.State.Connected || DataStore.serviceState.canStop) {
-            SagerNet.stopService()
-            NobodySubscriptions.stop()
-            NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
-            renderPhase(NobodySubscriptions.Phase.DISCONNECTED)
+            doStop()
             return
         }
         startFullFlow()
+    }
+
+    private fun doStop() {
+        SagerNet.stopService()
+        NobodySubscriptions.stop()
+        NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
+        renderPhase(NobodySubscriptions.Phase.DISCONNECTED)
     }
 
     private fun refreshStats() {

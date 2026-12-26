@@ -30,6 +30,7 @@ object NbPrefs {
     private const val KEY_MAX_PING = "max_ping_filter"
     private const val KEY_LOCKED_ID = "locked_proxy_id"
     private const val KEY_SYNC_VIA_PROXY = "sync_via_proxy"
+    private const val KEY_AUTO_SYNC = "auto_sync"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -128,6 +129,10 @@ object NbPrefs {
     var probeUrl: String
         get() = prefs.getString(KEY_PROBE_URL, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PROBE_URL, value).apply()
+
+    var autoSync: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SYNC, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SYNC, value).apply()
 
     var syncWifiOnly: Boolean
         get() = prefs.getBoolean(KEY_SYNC_WIFI_ONLY, false)

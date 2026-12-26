@@ -90,6 +90,10 @@ class SagerNet : Application(),
         if (isMainProcess) {
             Theme.apply(this)
             Theme.applyNightTheme()
+            try {
+                io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
+            } catch (_: Throwable) {
+            }
             runOnDefaultDispatcher {
                 DefaultNetworkListener.start(this) {
                     underlyingNetwork = it

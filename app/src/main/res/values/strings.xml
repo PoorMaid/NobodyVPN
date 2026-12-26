@@ -652,6 +652,7 @@
     <string name="nobody_sources_state_ok">上次成功 %1$s · %2$d 个节点</string>
     <string name="nobody_sources_state_fail">上次失败 %1$s · %2$s</string>
     <string name="nobody_syncing">同步中…</string>
+    <string name="nobody_sync_busy">后台正在同步，请稍后再试</string>
     <string name="nobody_sync_cancel">取消同步</string>
     <string name="nobody_sync_cancelled">已取消同步</string>
     <string name="nobody_sync_elapsed">已用 %1$d 秒</string>
@@ -663,6 +664,7 @@
     <string name="nobody_connected">已连接</string>
     <string name="nobody_connecting">少女祈祷中……</string>
     <string name="nobody_disconnect">断开</string>
+    <string name="nobody_disconnect_confirm">断开后将停止代理，已连接的软件会断网。确定断开？</string>
     <string name="nobody_testing">正在测速…</string>
     <string name="nobody_initializing">少女祈祷中……</string>
     <string name="nobody_not_connected">未连接</string>
@@ -790,7 +792,11 @@
     <string name="nobody_sort_name">排序：名称</string>
     <string name="nobody_sort_fav">排序：收藏优先</string>
     <string name="nobody_auto_connect">启动时自动连接</string>
+    <string name="nobody_auto_sync">后台自动更新订阅</string>
+    <string name="nobody_auto_sync_on">后台自动更新已开启</string>
+    <string name="nobody_auto_sync_off">后台自动更新已关闭</string>
     <string name="nobody_node_connect">连接该节点</string>
+    <string name="nobody_same_node">已是当前节点：%1$s</string>
     <string name="nobody_node_fav">收藏 / 取消收藏</string>
     <string name="nobody_node_copy">复制节点地址</string>
     <string name="nobody_node_delete">删除该节点</string>
@@ -814,6 +820,7 @@
     <string name="nobody_home_session_title">本次会话</string>
     <string name="nobody_home_session_line">连接 %1$s · ↑%2$s ↓%3$s · 第 %4$d 次</string>
     <string name="nobody_home_session_idle">本次还没连过，点下面的按钮开始</string>
+    <string name="nobody_home_last_sync">最近更新 %1$s</string>
     <string name="nobody_home_sources_line">订阅源 %1$d 个 · 节点 %2$d 个 · 上次测速 %3$s</string>
     <string name="nobody_home_probe_never">还没有测速记录</string>
     <string name="nobody_home_ago_just">刚刚</string>
