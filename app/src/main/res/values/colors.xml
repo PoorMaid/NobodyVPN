@@ -305,4 +305,6 @@
     <color name="nobody_glass_light">#E6F7F8FA</color>
     <color name="nobody_glass_stroke_dark">#33FFFFFF</color>
     <color name="nobody_glass_stroke_light">#33000000</color>
+    <color name="nobody_glass_fill">#C4FFFFFF</color>
+    <color name="nobody_glass_line">#E6FFFFFF</color>
 </resources>

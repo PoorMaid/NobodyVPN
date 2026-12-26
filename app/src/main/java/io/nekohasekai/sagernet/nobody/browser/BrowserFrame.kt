@@ -56,7 +56,7 @@ object NbB {
         val card = LinearLayout(parent.context)
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(parent.context, 16), dp(parent.context, 14), dp(parent.context, 16), dp(parent.context, 14))
-        card.setBackgroundResource(R.drawable.bg_nobody_row)
+        card.setBackgroundResource(R.drawable.bg_nobody_glass)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.bottomMargin = dp(parent.context, 10)
         parent.addView(card, params)
@@ -69,7 +69,7 @@ object NbB {
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(context, 16), dp(context, 13), dp(context, 16), dp(context, 13))
-        row.setBackgroundResource(R.drawable.bg_nobody_row)
+        row.setBackgroundResource(R.drawable.bg_nobody_glass)
         val texts = LinearLayout(context)
         texts.orientation = LinearLayout.VERTICAL
         val titleView = TextView(context)
@@ -107,7 +107,7 @@ object NbB {
         val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(context, 16), dp(context, 11), dp(context, 12), dp(context, 11))
-        row.setBackgroundResource(R.drawable.bg_nobody_row)
+        row.setBackgroundResource(R.drawable.bg_nobody_glass)
         val texts = LinearLayout(context)
         texts.orientation = LinearLayout.VERTICAL
         val titleView = TextView(context)
@@ -192,6 +192,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
         pageRoot.orientation = LinearLayout.VERTICAL
         pageRoot.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
         setContentView(pageRoot)
+        io.nekohasekai.sagernet.nobody.NbGlass.apply(pageRoot)
         if (BrowserStore.screenProtect) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         BrowserEye.attach(this)
         NbInsets.applyBottom(pageRoot)

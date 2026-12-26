@@ -58,6 +58,7 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         NobodyLog.checkpoint("HomeFragment.onViewCreated")
         val b = _binding ?: return
+        io.nekohasekai.sagernet.nobody.NbGlass.apply(b.root)
         b.version.text = getString(R.string.app_name) + "  v" + BuildConfig.VERSION_NAME
         b.version.setOnClickListener { checkUpdate() }
 

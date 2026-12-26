@@ -40,6 +40,7 @@
         tools:text="自动更新间隔：每 6 小时（点击修改）" />
 
     <ScrollView
+        android:scrollbars="none"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"

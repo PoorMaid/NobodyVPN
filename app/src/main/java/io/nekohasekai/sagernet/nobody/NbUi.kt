@@ -71,6 +71,28 @@ object NbUi {
         }
     }
 
+    fun borderless(context: Context): android.graphics.drawable.Drawable? {
+        val value = android.util.TypedValue()
+        if (context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, value, true)) {
+            if (value.resourceId != 0) {
+                return runCatching { androidx.core.content.ContextCompat.getDrawable(context, value.resourceId) }.getOrNull()
+            }
+        }
+        if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
+            if (value.resourceId != 0) {
+                return runCatching { androidx.core.content.ContextCompat.getDrawable(context, value.resourceId) }.getOrNull()
+            }
+        }
+        return runCatching {
+            val accent = NbPalette.accent(context) and 0x00FFFFFF
+            android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(accent or (0x33 shl 24)),
+                null,
+                null,
+            )
+        }.getOrNull()
+    }
+
     fun showWhenAlive(activity: Activity?, build: (Activity) -> Dialog?): Dialog? {
         if (activity == null || !alive(activity)) return null
         return try {

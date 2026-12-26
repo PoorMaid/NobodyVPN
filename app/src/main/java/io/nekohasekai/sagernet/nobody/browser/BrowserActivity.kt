@@ -188,7 +188,7 @@ class BrowserActivity : ThemedActivity() {
             val item = LinearLayout(this)
             item.orientation = LinearLayout.VERTICAL
             item.gravity = android.view.Gravity.CENTER
-            item.background = ContextCompat.getDrawable(this, android.R.attr.selectableItemBackgroundBorderless)
+            item.background = io.nekohasekai.sagernet.nobody.NbUi.borderless(this)
             val icon = android.widget.ImageView(this)
             val label = TextView(this)
             label.textSize = 10f

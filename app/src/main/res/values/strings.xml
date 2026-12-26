@@ -583,6 +583,7 @@
     <string name="nobody_nav_home">首页</string>
     <string name="nobody_nav_connect">连接</string>
     <string name="nobody_home_website">官网</string>
+    <string name="nobody_home_website_desc">公告与镜像</string>
     <string name="nobody_home_github">GitHub</string>
     <string name="nobody_home_email">反馈邮箱</string>
     <string name="nobody_home_slogan">极简 · 全自动 · 开箱即用</string>

@@ -272,3 +272,21 @@
 未移植：一键主题更换（已有主题背景与定制页）、莫奈取色（需 Android 12 动态色，本机 Android 9 无法验证）、解除白名单（我们没有 Via 的白名单机制）、广告规则下载（现有脚本式拦截已覆盖常见场景）。
 
 新增页面：`BrowserExtrasActivity`（增强功能）、`BrowserScriptLibActivity`（脚本大全）；入口在设置页「增强功能」「脚本大全」与工作台宫格「增强功能」。
+
+## 第九批（v1.52）：玻璃 UI 与首页一屏
+
+崩溃修复：`BrowserActivity.renderBottomBar` 用 `ContextCompat.getDrawable(this, android.R.attr.selectableItemBackgroundBorderless)` 取主题 drawable，在自建主题里该属性没有定义 → `Resources$NotFoundException: Resource ID #0x101045c`，一进浏览器就闪退。改为 `NbUi.borderless(context)`：先按 `TypedValue` 解析 attr，取到 resourceId 再取 drawable，取不到就代码构造 `RippleDrawable`，任何主题都不会再抛。
+
+新增 `NbGlass.kt`：
+
+| 组件 | 职责 |
+| --- | --- |
+| `NbGlass.apply(root)` | 页面底色：上深下浅渐变 + 顶部 accent 径向光斑，玻璃卡叠在上面才有"透"的感觉 |
+| `NbGlassCard` | 自绘玻璃卡：白/黑双向渐变填充、右上 accent 光、1.2dp 顶部高光、1dp 描边，`accentEdge` 时描边与光更强 |
+| `NbFitLayout` | 一屏自适应：先按可用宽度测自然高度，超出就等比缩放（下限 0.7），并把测量宽度按 1/scale 放大，缩放后正好铺满宽度，不留左右白边 |
+
+首页 `fragment_nobody_home.xml`：去掉 ScrollView，改 `NbFitLayout` + 玻璃卡，内容压到一屏——标题与版本同行、状态卡（accent 描边）、会话卡、连接/换节点/刷新三按钮、订阅源一行、内置浏览器与官网两块瓦片、GitHub 与邮箱两块瓦片、NekoBox 与日志并排、防失联按钮、底部一行署名与口号。
+
+保活页 `activity_nobody_antilost.xml`：同样去掉 ScrollView，免费 VPN 三个按钮排成「两列 + WARP 独占一行」，订阅客户端 2×2 宫格，链接与复制按钮、footer 压到一屏。
+
+全局：13 个布局里的 ScrollView / NestedScrollView / HorizontalScrollView 统一 `scrollbars="none"`，不再出现右侧那条灰条。浏览器内所有设置页 `BrowserPageActivity` 背景改玻璃渐变，`NbB.row/switchRow/card` 改用 `bg_nobody_glass`（半透明填充 + 1dp 细描边 + 16dp 圆角，日夜两套色值）。

@@ -15,4 +15,6 @@
     <color name="nobody_ripple">#33FFFFFF</color>
     <color name="nobody_mode_toggle_text">#EDEDED</color>
     <color name="nobody_mode_toggle_bg">#2A2A2A</color>
+    <color name="nobody_glass_fill">#14FFFFFF</color>
+    <color name="nobody_glass_line">#1FFFFFFF</color>
 </resources>

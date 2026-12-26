@@ -29,6 +29,7 @@ class AntiLostFragment : androidx.fragment.app.Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        io.nekohasekai.sagernet.nobody.NbGlass.apply(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = false)
         binding.toolbar.title = getString(R.string.nobody_antilost_title)
         binding.toolbar.navigationIcon = null

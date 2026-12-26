@@ -14,4 +14,10 @@
     <attr name="nobodyAccentSoft" format="color" />
     <attr name="nobodyGlass" format="color" />
     <attr name="nobodyGlassStroke" format="color" />
+
+    <declare-styleable name="NbGlassCard">
+        <attr name="accentEdge" format="boolean" />
+        <attr name="cornerDp" format="float" />
+        <attr name="glassAlpha" format="integer" />
+    </declare-styleable>
 </resources>
