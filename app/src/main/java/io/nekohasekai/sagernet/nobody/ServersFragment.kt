@@ -116,6 +116,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
 
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        io.nekohasekai.sagernet.nobody.NbGlass.apply(binding.root)
         NbInsets.apply(binding.root, top = true, bottom = false)
 
         adapter = ServerListAdapter({ entity ->

@@ -58,6 +58,7 @@ class ConnectFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        io.nekohasekai.sagernet.nobody.NbGlass.apply(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
         NobodySubscriptions.addListener(listener)
 

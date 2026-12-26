@@ -63,7 +63,7 @@ object NbGlass {
     fun apply(root: View) {
         val context = root.context
         val light = isLight(context)
-        val base = if (light) 0xFFFFFFFF.toInt() else NbPalette.darkBase(context)
+        val base = NbPalette.pageBackground(context)
         val accent = NbPalette.accent(context) and 0x00FFFFFF
         val glow = ShapeDrawable().apply {
             shaderFactory = object : ShapeDrawable.ShaderFactory() {

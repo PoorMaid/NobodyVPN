@@ -39,6 +39,14 @@ abstract class ThemedActivity : AppCompatActivity {
             )
         )
         io.nekohasekai.sagernet.nobody.NbPalette.applySystemBars(this)
+        if (!isDialog) {
+            window.decorView.post {
+                runCatching {
+                    val content = findViewById<android.view.ViewGroup>(android.R.id.content)
+                    content?.getChildAt(0)?.let { io.nekohasekai.sagernet.nobody.NbGlass.apply(it) }
+                }
+            }
+        }
 
         uiMode = resources.configuration.uiMode
 
