@@ -13,16 +13,128 @@
         android:layout_marginBottom="64dp"
         android:overScrollMode="never" />
 
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottom_nav"
+    <LinearLayout
+        android:id="@+id/nav_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:background="?android:attr/colorBackground"
-        app:elevation="8dp"
-        app:itemIconTint="@color/nobody_bottom_nav"
-        app:itemTextColor="@color/nobody_bottom_nav"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/nobody_bottom_nav" />
+        android:elevation="8dp"
+        android:orientation="horizontal"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <LinearLayout
+            android:id="@+id/nav_home"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nobody_ripple_round"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <ImageView
+                android:id="@+id/icon_home"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="@string/nobody_nav_home"
+                android:src="@drawable/ic_baseline_home_24" />
+
+            <TextView
+                android:id="@+id/label_home"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="@string/nobody_nav_home"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_connect"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nobody_ripple_round"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <ImageView
+                android:id="@+id/icon_connect"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="@string/nobody_nav_connect"
+                android:src="@drawable/ic_baseline_link_24" />
+
+            <TextView
+                android:id="@+id/label_connect"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="@string/nobody_nav_connect"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_servers"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nobody_ripple_round"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <ImageView
+                android:id="@+id/icon_servers"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="@string/nobody_nav_servers"
+                android:src="@drawable/ic_baseline_layers_24" />
+
+            <TextView
+                android:id="@+id/label_servers"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="@string/nobody_nav_servers"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_keepalive"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nobody_ripple_round"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <ImageView
+                android:id="@+id/icon_keepalive"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:contentDescription="@string/nobody_nav_keepalive"
+                android:src="@drawable/ic_baseline_security_24" />
+
+            <TextView
+                android:id="@+id/label_keepalive"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="@string/nobody_nav_keepalive"
+                android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

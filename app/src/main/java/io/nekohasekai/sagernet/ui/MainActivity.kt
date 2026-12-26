@@ -35,9 +35,23 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
     lateinit var binding: LayoutMainNobodyBinding
 
-    private lateinit var pagerAdapter: NbPagerAdapter
+    private var navIndex = 0
 
-    private val pagerIds = intArrayOf(R.id.nav_home, R.id.nav_connect, R.id.nav_servers, R.id.nav_keepalive)
+    private class NavBar(
+        val root: android.view.View,
+        val icon: android.widget.ImageView,
+        val label: android.widget.TextView,
+    )
+
+    private val navBars: List<NavBar>
+        get() = listOf(
+            NavBar(binding.navHome, binding.iconHome, binding.labelHome),
+            NavBar(binding.navConnect, binding.iconConnect, binding.labelConnect),
+            NavBar(binding.navServers, binding.iconServers, binding.labelServers),
+            NavBar(binding.navKeepAlive, binding.iconKeepalive, binding.labelKeepalive),
+        )
+
+    private lateinit var pagerAdapter: NbPagerAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
         NobodyLog.checkpoint("MainActivity.onCreate start")
@@ -50,12 +64,12 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
 
         pagerAdapter = NbPagerAdapter(this)
-        pagerAdapter.onServersConnected = { binding.bottomNav.selectedItemId = R.id.nav_connect }
+        pagerAdapter.onServersConnected = { selectNav(1, true) }
         binding.pager.adapter = pagerAdapter
         binding.pager.offscreenPageLimit = 3
         binding.pager.isUserInputEnabled = false
-        binding.bottomNav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val height = binding.bottomNav.height
+        binding.navBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val height = binding.navBar.height
             if (height <= 0) return@addOnLayoutChangeListener
             val params = binding.pager.layoutParams as android.view.ViewGroup.MarginLayoutParams
             if (params.bottomMargin != height) {
@@ -66,25 +80,18 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
         binding.pager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
-                val id = pagerIds[position.coerceIn(0, pagerIds.size - 1)]
-                if (binding.bottomNav.selectedItemId != id) {
-                    binding.bottomNav.selectedItemId = id
-                }
+                selectNav(position)
             }
         })
 
-        binding.bottomNav.setOnItemSelectedListener { item ->
-            val index = pagerIds.indexOf(item.itemId)
-            if (index < 0) return@setOnItemSelectedListener false
-            if (binding.pager.currentItem != index) {
-                binding.pager.setCurrentItem(index, true)
-            }
-            true
-        }
+        binding.navHome.setOnClickListener { selectNav(0, true) }
+        binding.navConnect.setOnClickListener { selectNav(1, true) }
+        binding.navServers.setOnClickListener { selectNav(2, true) }
+        binding.navKeepAlive.setOnClickListener { selectNav(3, true) }
 
         if (savedInstanceState == null) {
             binding.pager.setCurrentItem(0, false)
-            binding.bottomNav.selectedItemId = R.id.nav_home
+            selectNav(0)
         }
 
         handleShortcut(intent)
@@ -103,7 +110,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
             }
             if (position != 0) {
                 binding.pager.setCurrentItem(0, true)
-                binding.bottomNav.selectedItemId = R.id.nav_home
+                selectNav(0)
             } else {
                 moveTaskToBack(false)
             }
@@ -129,21 +136,30 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     }
 
     private fun applyNavColors() {
+        selectNav(navIndex)
+    }
+
+    private fun selectNav(index: Int, move: Boolean = false) {
+        val target = index.coerceIn(0, 3)
+        navIndex = target
+        if (move && binding.pager.currentItem != target) {
+            binding.pager.setCurrentItem(target, true)
+        }
         val accent = io.nekohasekai.sagernet.nobody.NbPalette.accent(this)
         val idle = io.nekohasekai.sagernet.nobody.NbPalette.textSecondary(this)
-        val colors = android.content.res.ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(accent, idle)
-        )
-        binding.bottomNav.itemIconTintList = colors
-        binding.bottomNav.itemTextColor = colors
+        navBars.forEachIndexed { position, bar ->
+            val color = if (position == target) accent else idle
+            bar.icon.setColorFilter(color)
+            bar.label.setTextColor(color)
+            bar.label.paint.isFakeBoldText = position == target
+        }
     }
 
     private fun handleShortcut(intent: android.content.Intent?) {
         val action = intent?.action ?: return
         when (action) {
             "com.nobodyvpn.tyxyfree.SHORTCUT_BEST" -> {
-                binding.bottomNav.selectedItemId = R.id.nav_connect
+                selectNav(1, true)
                 lifecycleScope.launch {
                     val node = try {
                         io.nekohasekai.sagernet.nobody.NobodySubscriptions.connectBest()
@@ -158,7 +174,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
             }
             "com.nobodyvpn.tyxyfree.SHORTCUT_SERVERS" -> {
                 binding.pager.setCurrentItem(2, false)
-                binding.bottomNav.selectedItemId = R.id.nav_servers
+                selectNav(2)
             }
             "com.nobodyvpn.tyxyfree.SHORTCUT_SOURCES" -> {
                 startActivity(android.content.Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
@@ -168,20 +184,11 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         intent.action = null
     }
 
-    fun openConnect() {
-        binding.pager.setCurrentItem(1, true)
-        binding.bottomNav.selectedItemId = R.id.nav_connect
-    }
+    fun openConnect() = selectNav(1, true)
 
-    fun openServers() {
-        binding.pager.setCurrentItem(2, true)
-        binding.bottomNav.selectedItemId = R.id.nav_servers
-    }
+    fun openServers() = selectNav(2, true)
 
-    fun openKeepAlive() {
-        binding.pager.setCurrentItem(3, true)
-        binding.bottomNav.selectedItemId = R.id.nav_keepalive
-    }
+    fun openKeepAlive() = selectNav(3, true)
 
     private fun showNobodyNotice() {
         io.nekohasekai.sagernet.nobody.NbNotice.showIfNeeded(this)
@@ -195,7 +202,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
             else -> 2
         }
         binding.pager.setCurrentItem(index, true)
-        binding.bottomNav.selectedItemId = pagerIds[index]
+        selectNav(index)
     }
 
     private fun changeState(state: BaseService.State, msg: String? = null) {
