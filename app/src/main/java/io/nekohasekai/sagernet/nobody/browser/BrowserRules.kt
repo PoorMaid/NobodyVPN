@@ -26,7 +26,46 @@ class CompiledRules(
     val exceptionWildcards: List<String>,
     val cosmetic: String,
     val total: Int,
+    val wildIndex: Map<String, List<WildPattern>> = emptyMap(),
+    val genericWild: List<WildPattern> = emptyList(),
+    val exceptionIndex: Map<String, List<WildPattern>> = emptyMap(),
+    val genericException: List<WildPattern> = emptyList(),
 )
+
+class WildPattern(pattern: String) {
+
+    private val raw = pattern
+    private val parts: Array<String>
+    val hostKey: String?
+
+    init {
+        var body = pattern
+        if (body.startsWith("||")) body = body.substring(2)
+        parts = body.split('*').filter { it.isNotEmpty() }.toTypedArray()
+        hostKey = if (pattern.startsWith("||")) {
+            val end = body.indexOfFirst { it == '^' || it == '/' || it == '|' }
+            val domain = (if (end >= 0) body.substring(0, end) else body).trim().lowercase()
+            if (domain.contains('.')) domain else null
+        } else {
+            null
+        }
+    }
+
+    fun matches(url: String): Boolean {
+        if (raw.startsWith("|") && !raw.startsWith("||")) {
+            val literal = raw.substring(1).trimEnd('|').lowercase()
+            return literal.isNotEmpty() && url.startsWith(literal)
+        }
+        if (parts.isEmpty()) return false
+        var index = 0
+        for (part in parts) {
+            val found = url.indexOf(part, index)
+            if (found < 0) return false
+            index = found + part.length
+        }
+        return true
+    }
+}
 
 object RuleStore {
 
@@ -211,23 +250,20 @@ object RuleEngine {
     fun reload(onDone: ((Int) -> Unit)? = null) {
         if (loading) return
         loading = true
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
             val result = runCatching { compileAll() }.getOrElse {
                 CompiledRules(emptySet(), emptyList(), emptySet(), emptyList(), "", 0)
             }
             data = result
             loading = false
             handler.post { onDone?.invoke(result.total) }
-        }.apply {
-            isDaemon = true
-            name = "nb-rules"
-        }.start()
+        }
     }
 
     fun bootstrapIfNeeded() {
         if (RuleStore.bootstrap()) return
         RuleStore.markBootstrap()
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
             var changed = false
             for (item in RuleStore.sources()) {
                 if (!item.enabled) continue
@@ -240,10 +276,7 @@ object RuleEngine {
                 }
             }
             if (changed) reload()
-        }.apply {
-            isDaemon = true
-            name = "nb-rules-boot"
-        }.start()
+        }
     }
 
     fun autoUpdateIfDue() {
@@ -253,7 +286,7 @@ object RuleEngine {
         val gap = System.currentTimeMillis() - last
         if (last > 0 && gap < days * 24L * 60L * 60L * 1000L) return
         RuleStore.markAuto()
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
             var changed = false
             for (item in RuleStore.sources()) {
                 if (!item.enabled) continue
@@ -265,10 +298,7 @@ object RuleEngine {
                 }
             }
             if (changed) reload()
-        }.apply {
-            isDaemon = true
-            name = "nb-rules-auto"
-        }.start()
+        }
     }
 
     fun updateMeta(id: String, text: String) {
@@ -286,7 +316,7 @@ object RuleEngine {
             handler.post { onDone?.invoke(false, "没有找到这个规则源") }
             return
         }
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
             val text = runCatching { BrowserMedia.fetchText(source.url, 25000) }.getOrNull()
             val ok = !text.isNullOrBlank() && RuleStore.write(id, text)
             if (ok) updateMeta(id, text.orEmpty())
@@ -294,29 +324,66 @@ object RuleEngine {
                 onDone?.invoke(ok, if (ok) "已更新" else "下载失败，换时间再试")
                 if (ok) reload()
             }
-        }.apply { isDaemon = true }.start()
+        }
+    }
+
+    private val decisionCache = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>): Boolean = size > 1536
     }
 
     fun shouldBlockUrl(url: String): Boolean {
         val compiled = data ?: return false
         if (compiled.total == 0) return false
+        if (url.isEmpty() || url.length > 8192) return false
+        var cached: Boolean? = null
+        synchronized(decisionCache) { cached = decisionCache[url] }
+        if (cached != null) return cached == true
+        val result = runCatching { computeBlocked(compiled, url) }.getOrDefault(false)
+        synchronized(decisionCache) { decisionCache[url] = result }
+        return result
+    }
+
+    private fun computeBlocked(compiled: CompiledRules, url: String): Boolean {
         val lower = url.lowercase()
         val host = hostOf(lower)
         if (host.isBlank()) return false
+        val chain = hostChain(host)
         val static = isStatic(lower)
-        if (!static && compiled.exceptionWildcards.isNotEmpty()) {
-            for (pattern in compiled.exceptionWildcards) {
-                if (matchPattern(pattern, lower)) return false
-            }
-        }
+        if (!static && hitWild(compiled.exceptionIndex, compiled.genericException, chain, lower)) return false
         if (matchHost(compiled.exceptions, host)) return false
         if (matchHost(compiled.suffixes, host)) return true
-        if (!static && compiled.wildcards.isNotEmpty()) {
-            for (pattern in compiled.wildcards) {
-                if (matchPattern(pattern, lower)) return true
+        if (!static && hitWild(compiled.wildIndex, compiled.genericWild, chain, lower)) return true
+        return false
+    }
+
+    private fun hitWild(
+        index: Map<String, List<WildPattern>>,
+        generic: List<WildPattern>,
+        chain: List<String>,
+        url: String,
+    ): Boolean {
+        for (item in chain) {
+            val list = index[item] ?: continue
+            for (wild in list) {
+                if (wild.matches(url)) return true
             }
         }
+        for (wild in generic) {
+            if (wild.matches(url)) return true
+        }
         return false
+    }
+
+    private fun hostChain(host: String): List<String> {
+        val chain = ArrayList<String>(4)
+        var rest = host
+        while (true) {
+            chain.add(rest)
+            val dot = rest.indexOf('.')
+            if (dot < 0) break
+            rest = rest.substring(dot + 1)
+        }
+        return chain
     }
 
     private fun isStatic(url: String): Boolean {
@@ -381,6 +448,28 @@ object RuleEngine {
             count++
         }
         val css = if (cssBuilder.isEmpty()) "" else cssBuilder.toString() + "{display:none!important;}"
+        val wildIndex = HashMap<String, ArrayList<WildPattern>>(512)
+        val genericWild = ArrayList<WildPattern>(128)
+        for (pattern in wildcards) {
+            val wild = WildPattern(pattern)
+            val key = wild.hostKey
+            if (key != null) {
+                wildIndex.getOrPut(key) { ArrayList(4) }.add(wild)
+            } else {
+                genericWild.add(wild)
+            }
+        }
+        val exceptionIndex = HashMap<String, ArrayList<WildPattern>>(128)
+        val genericException = ArrayList<WildPattern>(64)
+        for (pattern in exceptionWildcards) {
+            val wild = WildPattern(pattern)
+            val key = wild.hostKey
+            if (key != null) {
+                exceptionIndex.getOrPut(key) { ArrayList(4) }.add(wild)
+            } else {
+                genericException.add(wild)
+            }
+        }
         return CompiledRules(
             suffixes = suffixes,
             wildcards = wildcards,
@@ -388,6 +477,10 @@ object RuleEngine {
             exceptionWildcards = exceptionWildcards,
             cosmetic = css,
             total = total + count,
+            wildIndex = wildIndex,
+            genericWild = genericWild,
+            exceptionIndex = exceptionIndex,
+            genericException = genericException,
         )
     }
 
@@ -501,29 +594,5 @@ object RuleEngine {
             if (dot < 0) return false
             rest = rest.substring(dot + 1)
         }
-    }
-
-    private fun matchPattern(pattern: String, url: String): Boolean {
-        if (pattern.isEmpty()) return false
-        if (!pattern.contains('*')) {
-            if (pattern.startsWith("||")) {
-                val domain = domainOf(pattern)
-                return domain.isNotBlank() && matchHost(setOf(domain), hostOf(url))
-            }
-            if (pattern.startsWith("|")) {
-                return url.startsWith(pattern.substring(1).trimEnd('|'))
-            }
-            return url.contains(pattern)
-        }
-        var rest = pattern
-        if (rest.startsWith("||")) rest = rest.substring(2)
-        var index = 0
-        for (part in rest.split('*')) {
-            if (part.isEmpty()) continue
-            val found = url.indexOf(part, index)
-            if (found < 0) return false
-            index = found + part.length
-        }
-        return true
     }
 }

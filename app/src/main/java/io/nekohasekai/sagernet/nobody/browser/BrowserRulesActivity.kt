@@ -158,7 +158,7 @@ class BrowserRulesActivity : BrowserPageActivity() {
         }
         busy = true
         render()
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
             var done = 0
             for (item in targets) {
                 val text = runCatching { BrowserMedia.fetchText(item.url, 25000) }.getOrNull()
@@ -183,7 +183,7 @@ class BrowserRulesActivity : BrowserPageActivity() {
                     render()
                 }
             }
-        }.apply { isDaemon = true }.start()
+        }
     }
 
     private fun showSource(item: RuleSource) {

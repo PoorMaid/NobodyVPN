@@ -1,0 +1,245 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.content.Intent
+import android.webkit.WebSettings
+import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.core.NbSourceMap
+import io.nekohasekai.sagernet.nobody.core.NbSources
+import io.nekohasekai.sagernet.nobody.core.NbTask
+import java.io.File
+
+class BrowserCheckupActivity : BrowserPageActivity() {
+
+    override val pageTitle: String = "体检中心"
+
+    private var cacheText: String = "正在统计…"
+
+    override fun onPageCreate() {
+        render()
+        measureCache()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private fun ok(): String = "正常"
+
+    private fun warn(): String = "要注意"
+
+    private fun bad(): String = "异常"
+
+    private fun render() {
+        pageBody.removeAllViews()
+        val problems = ArrayList<String>()
+
+        val ruleCount = RuleEngine.total
+        val adapterOpen = BrowserStore.adBlock
+        val builtin = BrowserStore.adblockBuiltin
+        val enabledRuleSources = RuleStore.sources().count { it.enabled }
+
+        section("内容拦截", "广告、追踪与规则加载状态")
+        if (!adapterOpen) problems.add("广告拦截被关掉了")
+        row(
+            "广告拦截",
+            if (adapterOpen) "正在生效，被拦下的资源不会下载" else "关掉后广告与追踪脚本会照常加载",
+            if (adapterOpen) ok() else bad(),
+        ) { startActivity(Intent(this, BrowserAdBlockActivity::class.java)) }
+        if (!builtin) problems.add("内建规则没开")
+        row(
+            "内建规则",
+            "只有常见广告的轻量规则，订阅规则才补得全",
+            if (builtin) ok() else warn(),
+        ) { startActivity(Intent(this, BrowserAdBlockActivity::class.java)) }
+        if (!RuleEngine.ready || ruleCount <= 0) problems.add("规则还没加载")
+        row(
+            "规则已加载",
+            if (ruleCount > 0) "当前生效 " + ruleCount + " 行过滤规则" else "还没加载规则，拦截等于没开",
+            if (ruleCount > 0) ok() else bad(),
+        ) { startActivity(Intent(this, BrowserRulesActivity::class.java)) }
+        row(
+            "规则订阅",
+            "订阅列表越多越准，首次解析也越慢",
+            enabledRuleSources.toString() + " 个启用",
+        ) { startActivity(Intent(this, BrowserRulesActivity::class.java).putExtra(BrowserRulesActivity.EXTRA_TAB, 0)) }
+        row("累计拦截", "从装上到现在拦下的次数与省下的流量", AdBlockStats.text())
+        row(
+            "自动更新规则",
+            "规则会过期，长期不更新会漏拦新广告",
+            if (BrowserStore.ruleAutoDays <= 0) "已关闭" else "每 " + BrowserStore.ruleAutoDays + " 天",
+        ) { startActivity(Intent(this, BrowserRulesActivity::class.java)) }
+
+        section("订阅与节点", "免费源够不够用、有没有被自动关掉")
+        val enabledSources = NbSources.enabledSources()
+        val pool = NbSourceMap.countBySource().values.sum()
+        val autoOff = NbSources.autoOffReasons()
+        if (enabledSources.isEmpty()) problems.add("没有一个启用中的订阅源")
+        if (autoOff.isNotEmpty()) problems.add("有 " + autoOff.size + " 个源被自动关闭")
+        row(
+            "启用中的源",
+            "默认只开节点的精华小池，测速一轮很快",
+            enabledSources.size.toString() + " 个",
+        ) {
+            startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
+        }
+        row(
+            "节点池",
+            "已经抓进本地的节点数，越多可选越多",
+            pool.toString() + " 个",
+        ) {
+            startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
+        }
+        if (autoOff.isEmpty()) {
+            row(
+                "被自动关闭的源",
+                "连续失败太多次会被自动关掉，修好后可以在这里恢复",
+                ok(),
+            )
+        } else {
+            row(
+                "被自动关闭的源",
+                "点一下恢复这 " + autoOff.size + " 个源",
+                warn(),
+            ) { restoreAutoOff() }
+        }
+
+        section("隐私", "默认越严越安全，但可能影响个别网站")
+        if (!BrowserStore.privacy) problems.add("隐私模式没开")
+        row(
+            "隐私模式",
+            "关掉第三方 Cookie、限制追踪参数",
+            if (BrowserStore.privacy) ok() else warn(),
+        ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "privacy")) }
+        row(
+            "第三方 Cookie",
+            "跨站追踪最常用的手段",
+            if (BrowserStore.thirdPartyCookie) "允许" else "已禁止",
+        ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "privacy")) }
+        row(
+            "Do Not Sell",
+            "向网站发送不出售个人信息信号",
+            if (BrowserStore.doNotSell) "已开启" else "已关闭",
+        ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "privacy")) }
+        row(
+            "退出时清数据",
+            "退出浏览器自动清缓存、Cookie 与网页存储",
+            if (BrowserStore.clearOnExit) "已开启" else "已关闭",
+        ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
+
+        section("翻译与 AI", "这两个都靠外部服务，没配好就是摆设")
+        row("翻译目标语言", "整页翻译与持续翻译都用这个语言", BrowserStore.translateTo)
+        row("翻译通道", "上次实际用上的翻译服务", BrowserTranslate.engineName())
+        if (!BrowserAi.ready()) problems.add("AI 还没配置")
+        row(
+            "AI 服务",
+            if (BrowserAi.ready()) "已配置，可以用来总结和解读网页" else "没填密钥就用不了",
+            if (BrowserAi.ready()) BrowserAi.providerName() else warn(),
+        ) { startActivity(Intent(this, BrowserAiActivity::class.java)) }
+
+        section("运行环境", "内核、缓存与外观")
+        row("WebView 内核", "系统 WebView 决定网页兼容性", webViewVersion())
+        row("缓存占用", "临时文件、翻译缓存与图片缓存", cacheText)
+        row(
+            "界面主题",
+            "跟随系统或强制深浅色",
+            if (NbPalette.isDark(this)) "深色" else "浅色",
+        ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
+
+        val summary = when {
+            problems.isEmpty() -> "没发现问题，当前配置可以正常用"
+            problems.size <= 2 -> "有 " + problems.size + " 处要注意：" + problems.joinToString("、")
+            else -> "有 " + problems.size + " 处要注意，建议先把拦截和规则弄好"
+        }
+        hint(summary)
+
+        button("重新加载规则") {
+            toast("正在解析规则…")
+            RuleEngine.reload { count ->
+                if (count > 0) {
+                    toast("规则已生效，共 " + count + " 行")
+                } else {
+                    toast("还没有规则文件，去规则订阅里更新一次")
+                }
+                render()
+            }
+        }
+        button("清理临时文件") {
+            clearTemp()
+        }
+        button("刷新体检", danger = false) {
+            measureCache()
+            render()
+        }
+    }
+
+    private fun restoreAutoOff() {
+        val ids = NbSources.autoOffReasons()
+        if (ids.isEmpty()) {
+            toast("没有被自动关闭的源")
+            return
+        }
+        for (id in ids) NbSources.clearAutoOff(id)
+        toast("已恢复 " + ids.size + " 个源，下次同步会重新抓取")
+        render()
+    }
+
+    private fun webViewVersion(): String {
+        val ua = runCatching { WebSettings.getDefaultUserAgent(this) }.getOrNull().orEmpty()
+        val start = ua.indexOf("Chrome/")
+        if (start < 0) return "未知内核"
+        val end = ua.indexOf(' ', start)
+        return if (end < 0) ua.substring(start) else ua.substring(start, end)
+    }
+
+    private fun measureCache() {
+        NbTask.io {
+            val size = runCatching { dirSize(cacheDir) }.getOrDefault(0L)
+            val text = formatSize(size)
+            runOnUiThread {
+                cacheText = text
+                if (!isFinishing) render()
+            }
+        }
+    }
+
+    private fun clearTemp() {
+        NbTask.io {
+            var removed = 0L
+            runCatching {
+                cacheDir.listFiles()?.forEach { file ->
+                    if (file.isFile && (file.name.startsWith("nbimg_") || file.name.startsWith("scan_"))) {
+                        removed += file.length()
+                        file.delete()
+                    }
+                }
+            }
+            val size = runCatching { dirSize(cacheDir) }.getOrDefault(0L)
+            runOnUiThread {
+                cacheText = formatSize(size)
+                if (!isFinishing) {
+                    render()
+                    toast("已清理 " + formatSize(removed))
+                }
+            }
+        }
+    }
+
+    private fun dirSize(dir: File): Long {
+        var total = 0L
+        val files = dir.listFiles() ?: return 0L
+        for (file in files) {
+            total += if (file.isDirectory) dirSize(file) else file.length()
+        }
+        return total
+    }
+
+    private fun formatSize(bytes: Long): String {
+        if (bytes < 1024) return bytes.toString() + " B"
+        val kb = bytes / 1024.0
+        if (kb < 1024) return String.format("%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024) return String.format("%.1f MB", mb)
+        return String.format("%.2f GB", mb / 1024.0)
+    }
+}

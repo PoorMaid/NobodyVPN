@@ -37,6 +37,11 @@ class BrowserSettingsActivity : ThemedActivity() {
         entry(SCRIPT, "脚本与定制", "用户脚本、脚本库、主题背景、工具栏与菜单")
         entry(ACCOUNT, "账号与关于", "同步、无障碍、语言、关于与协议")
         active = true
+        section("checkup", "自检")
+        row("体检中心", "拦截、规则、订阅、隐私、翻译与 AI 一次查完", null) {
+            startActivity(Intent(this@BrowserSettingsActivity, BrowserCheckupActivity::class.java))
+        }
+        active = true
         hintLine("每个分类都是独立子页面，返回即可切换。")
     }
 

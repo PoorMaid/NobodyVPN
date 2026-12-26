@@ -183,7 +183,7 @@ return hits;
                 }
                 progress?.invoke("正在翻译第 " + (start + 1) + " 段，共 " + (start + texts.size) + " 段…")
                 val target = BrowserStore.translateTo
-                Thread {
+                io.nekohasekai.sagernet.nobody.core.NbTask.io {
                     val result = BrowserTranslate.translateAll(texts, target)
                     handler.post {
                         busy = false
@@ -204,7 +204,7 @@ return hits;
                             step(incremental)
                         }
                     }
-                }.apply { isDaemon = true }.start()
+                }
             })
         }.onFailure {
             busy = false

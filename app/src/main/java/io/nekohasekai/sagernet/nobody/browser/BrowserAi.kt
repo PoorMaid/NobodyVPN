@@ -70,7 +70,7 @@ object BrowserAi {
         }
         val base = baseUrl()
         val url = if (base.endsWith("/chat/completions")) base else base + "/chat/completions"
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
             val result = runCatching { request(url, question, context) }
             val error = result.exceptionOrNull()
             val text = result.getOrNull()
@@ -89,10 +89,7 @@ object BrowserAi {
             } else {
                 onDone(true, text)
             }
-        }.apply {
-            isDaemon = true
-            name = "nb-ai"
-        }.start()
+        }
     }
 
     private fun request(url: String, question: String, context: String): String {

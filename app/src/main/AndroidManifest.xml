@@ -206,6 +206,10 @@
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserCheckupActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAdBlockActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />

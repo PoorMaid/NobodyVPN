@@ -920,19 +920,19 @@ class BrowserActivity : ThemedActivity() {
         }
         val cached = BrowserStore.homeHitokotoText
         if (cached.isNotBlank()) binding.startHint.text = cached
-        Thread {
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
             val text = runCatching {
                 BrowserMedia.fetchText("https://v1.hitokoto.cn/?encode=text&charset=utf-8", 8000)
             }.getOrNull()?.trim()
             if (!text.isNullOrBlank() && text.length < 120) {
                 BrowserStore.homeHitokotoText = text
                 NbUi.post {
-                    if (NbUi.alive(this) && binding.startPage.visibility == View.VISIBLE) {
+                    if (NbUi.alive(this@BrowserActivity) && binding.startPage.visibility == View.VISIBLE) {
                         binding.startHint.text = text
                     }
                 }
             }
-        }.apply { isDaemon = true }.start()
+        }
     }
 
     private fun applyHomeSkin() {
@@ -2518,6 +2518,9 @@ class BrowserActivity : ThemedActivity() {
             )
         })
         cells.add(NbSheet.Cell("分享本页", R.drawable.ic_baseline_link_24, "常用", null) { sharePage() })
+        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, "常用", null) {
+            startActivity(Intent(this, BrowserCheckupActivity::class.java))
+        })
         cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, "开发", null) { showDevtools() })
         cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, "开发", null) {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
@@ -2564,6 +2567,9 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("屏幕方向", R.drawable.ic_baseline_android_24, "调试", null) { showOrientation() })
         cells.add(NbSheet.Cell("增强功能", R.drawable.ic_action_settings, "调试", null) {
             startActivity(Intent(this, BrowserExtrasActivity::class.java))
+        })
+        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, "调试", null) {
+            startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
         cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, "页面", null) { toggleDesktop() })
         cells.add(NbSheet.Cell("翻译", R.drawable.ic_baseline_code_24, "页面", null) { translatePage() })
