@@ -89,6 +89,60 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
 
     private fun renderPerms() {
         binding.sitesContainer.removeAllViews()
+        val host = intent.getStringExtra(EXTRA_HOST) ?: ""
+        if (host.isNotBlank()) {
+            section("站点信息")
+            row(host, "当前网站", null)
+            val cookie = runCatching { android.webkit.CookieManager.getInstance().getCookie("https://" + host) }.getOrNull()
+            val cookieCount = if (cookie.isNullOrBlank()) 0 else cookie.split(";").count { it.contains("=") }
+            row("Cookie 和网站数据", cookieCount.toString() + " 项 Cookie") {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("Cookie 和网站数据")
+                    .setMessage("清除后该网站需要重新登录。")
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton("清除") { _, _ ->
+                        runCatching {
+                            val manager = android.webkit.CookieManager.getInstance()
+                            manager.setCookie("https://" + host, "nb_clear=1; Max-Age=0; path=/")
+                            manager.flush()
+                            android.webkit.WebStorage.getInstance().deleteOrigin("https://" + host)
+                        }
+                        NbUi.toast(this, "已清除")
+                        renderPerms()
+                    }
+                    .show()
+            }
+            val last = SiteOptions.lastVisit(this, host)
+            row(
+                "上次访问时间",
+                if (last <= 0L) "没有记录" else java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(last)),
+                null,
+            )
+            section("本站设置")
+            row("桌面版网站", if (SiteOptions.desktop(this, host)) "已开启" else "已关闭") {
+                SiteOptions.setDesktop(this, host, !SiteOptions.desktop(this, host))
+                renderPerms()
+            }
+            row("本站缩放", if (SiteOptions.zoom(this, host) <= 0) "跟随全局" else SiteOptions.zoom(this, host).toString() + "%") {
+                val options = arrayOf("跟随全局", "50%", "75%", "100%", "125%", "150%", "200%")
+                val values = intArrayOf(0, 50, 75, 100, 125, 150, 200)
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("本站缩放")
+                    .setItems(options) { _, which ->
+                        SiteOptions.setZoom(this, host, values[which])
+                        renderPerms()
+                    }
+                    .show()
+            }
+            row("本站广告拦截", if (SiteOptions.adblock(this, host)) "已开启" else "已关闭") {
+                SiteOptions.setAdblock(this, host, !SiteOptions.adblock(this, host))
+                renderPerms()
+            }
+            row("本站显示图片", if (SiteOptions.images(this, host)) "已开启" else "已关闭") {
+                SiteOptions.setImages(this, host, !SiteOptions.images(this, host))
+                renderPerms()
+            }
+        }
         section(getString(R.string.nobody_browser_all_sites))
         row(getString(R.string.nobody_browser_all_sites), getString(R.string.nobody_browser_all_sites_desc)) {
             startActivity(android.content.Intent(this, BrowserSiteSettingsActivity::class.java).putExtra(EXTRA_MODE, MODE_LIST))
@@ -176,13 +230,16 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
     }
 
     companion object {
+
+        const val EXTRA_HOST = "nobody_site_host"
         const val EXTRA_MODE = "mode"
         const val MODE_PERMS = "perms"
         const val MODE_LIST = "list"
 
-        fun open(context: android.content.Context, mode: String) {
+        fun open(context: android.content.Context, mode: String, host: String = "") {
             val intent = android.content.Intent(context, BrowserSiteSettingsActivity::class.java)
             intent.putExtra(EXTRA_MODE, mode)
+            if (host.isNotBlank()) intent.putExtra(EXTRA_HOST, host)
             if (context !is android.app.Activity) intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }

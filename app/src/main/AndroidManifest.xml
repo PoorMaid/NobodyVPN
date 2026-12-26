@@ -125,6 +125,14 @@
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserScanActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserA11yActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserBackupActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />

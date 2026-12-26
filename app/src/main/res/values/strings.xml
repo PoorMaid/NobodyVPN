@@ -1363,4 +1363,5 @@
     <string name="nobody_browser_scripts">脚本</string>
     <string name="nobody_browser_advanced">高级</string>
     <string name="nobody_browser_privacy_group">隐私</string>
+    <string name="nobody_browser_scan">扫一扫</string>
 </resources>

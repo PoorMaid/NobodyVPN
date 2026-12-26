@@ -380,6 +380,34 @@ object BrowserStore {
         get() = prefs.getString("bottom_items", "home,tabs,workbench,menu") ?: "home,tabs,workbench,menu"
         set(value) = prefs.edit().putString("bottom_items", value).apply()
 
+    var showZoomInMenu: Boolean
+        get() = prefs.getBoolean("show_zoom_menu", true)
+        set(value) = prefs.edit().putBoolean("show_zoom_menu", value).apply()
+
+    var readerHint: Boolean
+        get() = prefs.getBoolean("reader_hint", false)
+        set(value) = prefs.edit().putBoolean("reader_hint", value).apply()
+
+    var profileName: String
+        get() = prefs.getString("profile_name", "") ?: ""
+        set(value) = prefs.edit().putString("profile_name", value).apply()
+
+    var profileEmail: String
+        get() = prefs.getString("profile_email", "") ?: ""
+        set(value) = prefs.edit().putString("profile_email", value).apply()
+
+    var profileAvatar: String
+        get() = prefs.getString("profile_avatar", "") ?: ""
+        set(value) = prefs.edit().putString("profile_avatar", value).apply()
+
+    var autoSync: Boolean
+        get() = prefs.getBoolean("auto_sync", false)
+        set(value) = prefs.edit().putBoolean("auto_sync", value).apply()
+
+    var syncKinds: String
+        get() = prefs.getString("sync_kinds", BrowserBackup.allKinds.joinToString(",")) ?: ""
+        set(value) = prefs.edit().putString("sync_kinds", value).apply()
+
     var autofill: Boolean
         get() = prefs.getBoolean("autofill", true)
         set(value) = prefs.edit().putBoolean("autofill", value).apply()

@@ -142,6 +142,9 @@ class BrowserActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserTabsActivity::class.java))
         }
         renderBottomBar()
+        binding.btnScan.setOnClickListener {
+            startActivity(Intent(this, BrowserScanActivity::class.java))
+        }
         binding.findClose.setOnClickListener { hideFind() }
         binding.findPrev.setOnClickListener { binding.web.findNext(false) }
         binding.findNext.setOnClickListener { binding.web.findNext(true) }
@@ -420,6 +423,7 @@ class BrowserActivity : ThemedActivity() {
                 if (request.isForMainFrame) return null
                 val url = request.url
                 val host = url.host ?: return null
+                if (!SiteOptions.adblock(this@BrowserActivity, host)) return null
                 if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
@@ -429,6 +433,19 @@ class BrowserActivity : ThemedActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (url != null) binding.addrInput.setText(url)
+                val host = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
+                if (host.isNotBlank()) {
+                    SiteOptions.touchVisit(this@BrowserActivity, host)
+                    val siteZoom = SiteOptions.zoom(this@BrowserActivity, host)
+                    if (siteZoom > 0) {
+                        view.setInitialScale(siteZoom)
+                    } else {
+                        applyZoom(false)
+                    }
+                    val desktop = SiteOptions.desktop(this@BrowserActivity, host)
+                    view.settings.userAgentString = if (desktop) BrowserDefaults.ua.first { !it.mobile }.ua else currentUserAgent()
+                    view.settings.blockNetworkImage = !SiteOptions.images(this@BrowserActivity, host)
+                }
             }
 
             override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
@@ -463,11 +480,20 @@ class BrowserActivity : ThemedActivity() {
                         BrowserStore.recordHistory(currentTitle.ifBlank { url }, url)
                     }
                 }
-                if (BrowserStore.adBlock) {
+                if (BrowserStore.adBlock && SiteOptions.adblock(this@BrowserActivity, lastHost)) {
                     view.evaluateJavascript(BrowserAdBlock.script(), null)
                 }
                 lastHost = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
                 if (!url.isNullOrBlank() && url.startsWith("http")) {
+                    if (BrowserStore.readerHint) {
+                        view.evaluateJavascript(
+                            "(function(){return document.querySelector('article,main,[role=main]')?'1':'0';})()"
+                        ) { flag ->
+                            if (flag?.contains("1") == true) {
+                                NbUi.toast(this@BrowserActivity, "这个页面可以进入阅读模式")
+                            }
+                        }
+                    }
                     ScriptStore.inject(view, url)
                     if (BrowserStore.autofill && BrowserStore.savePrompt) {
                         view.evaluateJavascript(AUTOSAVE_JS, null)
@@ -1061,8 +1087,8 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_tabs), R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserTabsActivity::class.java))
             },
-            NbSheet.Action(getString(R.string.nobody_browser_zoom), R.drawable.ic_baseline_manage_search_24) {
-                showZoomDialog()
+            NbSheet.Action("无障碍", R.drawable.ic_action_settings) {
+                startActivity(Intent(this, BrowserA11yActivity::class.java))
             },
             NbSheet.Action(getString(R.string.nobody_browser_reload), R.drawable.ic_baseline_refresh_24) {
                 if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
@@ -1108,6 +1134,9 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_find), R.drawable.ic_baseline_manage_search_24) {
                 showFind()
             },
+            NbSheet.Action(getString(R.string.nobody_browser_zoom), R.drawable.ic_baseline_manage_search_24) {
+                showZoomDialog()
+            },
             NbSheet.Action(getString(R.string.nobody_browser_force_copy), R.drawable.ic_action_copyright) {
                 forceCopy()
             },
@@ -1146,7 +1175,7 @@ class BrowserActivity : ThemedActivity() {
                 startActivity(Intent(this, BrowserTabsActivity::class.java))
             },
             NbSheet.Action(getString(R.string.nobody_browser_site_settings), R.drawable.ic_action_settings) {
-                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
+                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost)
             },
             NbSheet.Action(getString(R.string.nobody_browser_add_home), R.drawable.ic_baseline_home_24) {
                 addShortcut()
@@ -1671,7 +1700,7 @@ class BrowserActivity : ThemedActivity() {
             Triple(getString(R.string.nobody_browser_capture), R.drawable.ic_baseline_layers_24) { captureFullPage() },
             Triple(getString(R.string.nobody_browser_reader), R.drawable.ic_action_description) { toggleReader() },
             Triple(getString(R.string.nobody_browser_site_settings), R.drawable.ic_action_lock) {
-                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
+                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost)
             },
             Triple(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) { newTab() },
             Triple("字体大小", R.drawable.ic_baseline_code_24) { showFontSize() },
@@ -1689,10 +1718,12 @@ class BrowserActivity : ThemedActivity() {
                 startActivity(Intent(this, BrowserScriptsActivity::class.java))
             },
         )
+        val zoomLabel = getString(R.string.nobody_browser_zoom)
+        val visible = items.filterNot { it.first == zoomLabel && !BrowserStore.showZoomInMenu }
         val grid = android.widget.GridLayout(this)
         grid.columnCount = 4
         grid.setPadding(24, 24, 24, 8)
-        for (item in items) {
+        for (item in visible) {
             val cell = LinearLayout(this)
             cell.orientation = LinearLayout.VERTICAL
             cell.gravity = android.view.Gravity.CENTER

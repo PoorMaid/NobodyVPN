@@ -145,3 +145,46 @@ object BrowserSiteData {
         return if (index == 0) "${bytes} B" else String.format(java.util.Locale.getDefault(), "%.1f %s", value, units[index])
     }
 }
+object SiteOptions {
+
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences("nobody_site_options_v1", android.content.Context.MODE_PRIVATE)
+
+    private fun key(host: String, name: String) = host.lowercase() + "|" + name
+
+    fun zoom(context: android.content.Context, host: String): Int =
+        prefs(context).getInt(key(host, "zoom"), 0)
+
+    fun setZoom(context: android.content.Context, host: String, value: Int) {
+        prefs(context).edit().putInt(key(host, "zoom"), value.coerceIn(0, 200)).apply()
+    }
+
+    fun desktop(context: android.content.Context, host: String): Boolean =
+        prefs(context).getBoolean(key(host, "desktop"), false)
+
+    fun setDesktop(context: android.content.Context, host: String, value: Boolean) {
+        prefs(context).edit().putBoolean(key(host, "desktop"), value).apply()
+    }
+
+    fun adblock(context: android.content.Context, host: String): Boolean =
+        prefs(context).getBoolean(key(host, "adblock"), true)
+
+    fun setAdblock(context: android.content.Context, host: String, value: Boolean) {
+        prefs(context).edit().putBoolean(key(host, "adblock"), value).apply()
+    }
+
+    fun images(context: android.content.Context, host: String): Boolean =
+        prefs(context).getBoolean(key(host, "images"), true)
+
+    fun setImages(context: android.content.Context, host: String, value: Boolean) {
+        prefs(context).edit().putBoolean(key(host, "images"), value).apply()
+    }
+
+    fun lastVisit(context: android.content.Context, host: String): Long =
+        prefs(context).getLong(key(host, "last"), 0L)
+
+    fun touchVisit(context: android.content.Context, host: String) {
+        if (host.isBlank()) return
+        prefs(context).edit().putLong(key(host, "last"), System.currentTimeMillis()).apply()
+    }
+}

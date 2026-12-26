@@ -26,6 +26,23 @@ class BrowserAccountActivity : ThemedActivity() {
     private lateinit var tokenInput: EditText
     private lateinit var repoInput: EditText
     private lateinit var status: TextView
+    private lateinit var avatar: android.widget.ImageView
+    private lateinit var nameText: TextView
+    private lateinit var emailText: TextView
+
+    private val avatarPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val dir = java.io.File(filesDir, "profile")
+            if (!dir.exists()) dir.mkdirs()
+            val file = java.io.File(dir, "avatar.img")
+            contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            BrowserStore.profileAvatar = file.absolutePath
+            loadAvatar()
+        }.onFailure { NbUi.toast(this, "头像读取失败") }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +77,9 @@ class BrowserAccountActivity : ThemedActivity() {
         scroll.addView(container)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
+        buildProfile()
+        loadAvatar()
+
         hint("用 GitHub 私人仓库保存浏览器数据。填一次令牌即可：首次会自动创建私有仓库，换设备填同样的令牌和仓库名就能拉取。")
         tokenInput = EditText(this)
         tokenInput.hint = "GitHub 令牌（repo 权限）"
@@ -85,6 +105,11 @@ class BrowserAccountActivity : ThemedActivity() {
         button("上传（覆盖云端）") { upload(true) }
         button("拉取（补充到本地）") { pull(false) }
         button("拉取（覆盖本地）") { pull(true) }
+        button("同步内容") { pickSyncKinds() }
+        button("修改密码 / 密码管理") { startActivity(Intent(this, BrowserPasswordActivity::class.java)) }
+        button("帮助与反馈") { startActivity(Intent(this, BrowserAboutActivity::class.java)) }
+        button("退出登录") { logout() }
+        button("账号注销") { deleteAccount() }
         button("本地导出 zip") { startActivity(Intent(this, BrowserBackupActivity::class.java)) }
         hint("补充模式：云端已有的数据不会丢，双方独有的数据会合并到一起。覆盖模式：直接用一端的数据替换另一端。")
 
@@ -92,6 +117,139 @@ class BrowserAccountActivity : ThemedActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun buildProfile() {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.setPadding(dp(16), dp(16), dp(16), dp(16))
+        card.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_row)
+        avatar = android.widget.ImageView(this)
+        avatar.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        avatar.setImageResource(io.nekohasekai.sagernet.R.drawable.ic_nobody_browser_logo)
+        avatar.clipToOutline = true
+        avatar.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                outline.setOval(0, 0, view.width, view.height)
+            }
+        }
+        avatar.setOnClickListener { runCatching { avatarPicker.launch("image/*") } }
+        card.addView(avatar, LinearLayout.LayoutParams(dp(64), dp(64)))
+        val text = LinearLayout(this)
+        text.orientation = LinearLayout.VERTICAL
+        text.setPadding(dp(14), 0, 0, 0)
+        nameText = TextView(this)
+        nameText.text = BrowserStore.profileName.ifBlank { "未设置昵称" }
+        nameText.textSize = 17f
+        nameText.setTextColor(NbPalette.textPrimary(this))
+        text.addView(nameText)
+        emailText = TextView(this)
+        emailText.text = BrowserStore.profileEmail.ifBlank { "点击设置邮箱" }
+        emailText.textSize = 12f
+        emailText.setTextColor(NbPalette.textSecondary(this))
+        emailText.setPadding(0, dp(4), 0, 0)
+        text.addView(emailText)
+        card.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.setOnClickListener { editProfile() }
+        container.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+        val syncRow = LinearLayout(this)
+        syncRow.gravity = Gravity.CENTER_VERTICAL
+        syncRow.setPadding(dp(16), dp(12), dp(16), dp(12))
+        syncRow.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_row)
+        val syncLabel = TextView(this)
+        syncLabel.text = "云同步"
+        syncLabel.textSize = 14.5f
+        syncLabel.setTextColor(NbPalette.textPrimary(this))
+        syncRow.addView(syncLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val syncSwitch = com.google.android.material.switchmaterial.SwitchMaterial(this)
+        syncSwitch.isChecked = BrowserStore.autoSync
+        syncSwitch.setOnCheckedChangeListener { _, checked -> BrowserStore.autoSync = checked }
+        syncRow.addView(syncSwitch)
+        container.addView(syncRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+    }
+
+    private fun loadAvatar() {
+        val path = BrowserStore.profileAvatar
+        if (path.isBlank()) return
+        val bitmap = runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull() ?: return
+        avatar.setImageBitmap(bitmap)
+    }
+
+    private fun editProfile() {
+        val wrapper = LinearLayout(this)
+        wrapper.orientation = LinearLayout.VERTICAL
+        wrapper.setPadding(dp(20), dp(8), dp(20), 0)
+        val name = EditText(this)
+        name.hint = "昵称"
+        name.setText(BrowserStore.profileName)
+        wrapper.addView(name)
+        val email = EditText(this)
+        email.hint = "邮箱"
+        email.inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        email.setText(BrowserStore.profileEmail)
+        wrapper.addView(email)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("个人资料")
+            .setView(wrapper)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("保存") { _, _ ->
+                BrowserStore.profileName = name.text.toString().trim()
+                BrowserStore.profileEmail = email.text.toString().trim()
+                nameText.text = BrowserStore.profileName.ifBlank { "未设置昵称" }
+                emailText.text = BrowserStore.profileEmail.ifBlank { "点击设置邮箱" }
+            }
+            .show()
+    }
+
+    private fun pickSyncKinds() {
+        val kinds = BrowserBackup.allKinds
+        val current = BrowserStore.syncKinds.split(",").filter { it.isNotBlank() }.toMutableSet()
+        val labels = kinds.map { BrowserBackup.label(it) }.toTypedArray()
+        val checked = BooleanArray(kinds.size) { current.contains(kinds[it]) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("同步内容")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("保存") { _, _ ->
+                val picked = kinds.filterIndexed { index, _ -> checked[index] }
+                BrowserStore.syncKinds = picked.joinToString(",")
+                NbUi.toast(this, "已保存")
+            }
+            .show()
+    }
+
+    private fun logout() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("退出登录")
+            .setMessage("会清掉本机保存的令牌，已上传的云端数据不受影响。")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("退出") { _, _ ->
+                BrowserStore.githubToken = ""
+                tokenInput.setText("")
+                NbUi.toast(this, "已退出")
+            }
+            .show()
+    }
+
+    private fun deleteAccount() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("账号注销")
+            .setMessage("会清空本机令牌、仓库名与个人资料，不会删除 GitHub 上的仓库。确定继续？")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("注销") { _, _ ->
+                BrowserStore.githubToken = ""
+                BrowserStore.githubRepo = "nobody-browser-backup"
+                BrowserStore.profileName = ""
+                BrowserStore.profileEmail = ""
+                BrowserStore.profileAvatar = ""
+                BrowserStore.syncAt = 0L
+                finish()
+            }
+            .show()
+    }
 
     private fun hint(text: String) {
         val view = TextView(this)

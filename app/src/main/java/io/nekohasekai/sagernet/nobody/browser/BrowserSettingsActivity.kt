@@ -82,7 +82,19 @@ class BrowserSettingsActivity : ThemedActivity() {
     private fun render() {
         val box = binding.settingsContainer
         box.removeAllViews()
-        section(getString(R.string.nobody_browser_section_general))
+        section("账户")
+        row("个人资料", if (BrowserStore.profileName.isBlank()) "未设置" else BrowserStore.profileName) {
+            startActivity(Intent(this, BrowserAccountActivity::class.java))
+        }
+        row("云同步", if (BrowserStore.githubToken.isBlank()) "未登录" else "已登录") {
+            startActivity(Intent(this, BrowserAccountActivity::class.java))
+        }
+
+        section("浏览")
+        row("扫一扫", "拍照 / 相册识别二维码") {
+            startActivity(Intent(this, BrowserScanActivity::class.java))
+        }
+
         switchRow(
             getString(R.string.nobody_browser_force_dark),
             getString(R.string.nobody_browser_force_dark_desc),
@@ -338,6 +350,9 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
 
         section("无障碍与语言")
+        row("无障碍设置", "默认缩放、预览、简化视图") {
+            startActivity(Intent(this, BrowserA11yActivity::class.java))
+        }
         row("字体缩放", BrowserStore.a11yFontScale.toString() + "%") { showFontScale() }
         switchRow("高对比度", "提升网页文字与背景对比", BrowserStore.a11yHighContrast) {
             BrowserStore.a11yHighContrast = it
