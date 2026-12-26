@@ -498,6 +498,14 @@ object BrowserStore {
         get() = prefs.getString("translate_to", "zh-Hans") ?: "zh-Hans"
         set(value) = prefs.edit().putString("translate_to", value).apply()
 
+    var homeHitokoto: Boolean
+        get() = prefs.getBoolean("home_hitokoto", true)
+        set(value) = prefs.edit().putBoolean("home_hitokoto", value).apply()
+
+    var homeHitokotoText: String
+        get() = prefs.getString("home_hitokoto_text", "") ?: ""
+        set(value) = prefs.edit().putString("home_hitokoto_text", value).apply()
+
     var consoleEnabled: Boolean
         get() = prefs.getBoolean("console_enabled", true)
         set(value) = prefs.edit().putBoolean("console_enabled", value).apply()

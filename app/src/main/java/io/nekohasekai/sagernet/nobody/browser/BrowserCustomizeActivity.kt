@@ -82,6 +82,7 @@ class BrowserCustomizeActivity : ThemedActivity() {
         buildLogoSection()
         buildSearchSection()
         buildBackgroundSection()
+        buildContentSection()
         buildAdvancedSection()
         refreshPreview()
     }
@@ -167,6 +168,42 @@ class BrowserCustomizeActivity : ThemedActivity() {
         rowButton("清除背景") {
             BrowserStore.homeBg = ""
             refreshPreview()
+        }
+    }
+
+    private fun buildContentSection() {
+        sectionTitle("主页内容")
+        val row = LinearLayout(this)
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(14), dp(10), dp(10), dp(10))
+        row.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_glass)
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        val title = TextView(this)
+        title.text = "在主页显示每日一言"
+        title.textSize = 14f
+        title.setTextColor(NbPalette.textPrimary(this))
+        texts.addView(title)
+        val sub = TextView(this)
+        sub.text = "取自一言接口，每次回主页换一句，失败时显示原来的提示文字"
+        sub.textSize = 11.5f
+        sub.setTextColor(NbPalette.textSecondary(this))
+        sub.setPadding(0, dp(3), 0, 0)
+        texts.addView(sub)
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val toggle = com.google.android.material.switchmaterial.SwitchMaterial(this)
+        toggle.isChecked = BrowserStore.homeHitokoto
+        toggle.setOnCheckedChangeListener { _, checked ->
+            BrowserStore.homeHitokoto = checked
+            NbUi.toast(this, if (checked) "已开启每日一言" else "已关闭")
+        }
+        row.addView(toggle)
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = dp(8)
+        container.addView(row, params)
+        rowButton("换一句一言") {
+            BrowserStore.homeHitokotoText = ""
+            NbUi.toast(this, "回到主页就会换一句")
         }
     }
 

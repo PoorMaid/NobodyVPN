@@ -843,6 +843,29 @@ class BrowserActivity : ThemedActivity() {
         quickAdapter.submit(BrowserStore.quick())
         binding.btnEngine.text = BrowserStore.engine().name
         applyHomeSkin()
+        refreshHomeHint()
+    }
+
+    private fun refreshHomeHint() {
+        if (!BrowserStore.homeHitokoto) {
+            binding.startHint.setText(R.string.nobody_browser_start_hint)
+            return
+        }
+        val cached = BrowserStore.homeHitokotoText
+        if (cached.isNotBlank()) binding.startHint.text = cached
+        Thread {
+            val text = runCatching {
+                BrowserMedia.fetchText("https://v1.hitokoto.cn/?encode=text&charset=utf-8", 8000)
+            }.getOrNull()?.trim()
+            if (!text.isNullOrBlank() && text.length < 120) {
+                BrowserStore.homeHitokotoText = text
+                NbUi.post {
+                    if (NbUi.alive(this) && binding.startPage.visibility == View.VISIBLE) {
+                        binding.startHint.text = text
+                    }
+                }
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     private fun applyHomeSkin() {
@@ -1320,11 +1343,11 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
-    private fun startAutoRefreshLoop() {
+    private fun startAutoRefreshLoop(notify: Boolean) {
         if (autoRefreshSeconds <= 0) return
         autoRefreshHandler.removeCallbacks(autoRefreshTask)
         autoRefreshHandler.postDelayed(autoRefreshTask, autoRefreshSeconds * 1000L)
-        NbUi.toast(this, "自动刷新已开启，每 " + autoRefreshLabel() + " 一次")
+        if (notify) NbUi.toast(this, "自动刷新已开启，每 " + autoRefreshLabel() + " 一次")
     }
 
     private fun stopAutoRefreshLoop() {
@@ -1344,7 +1367,7 @@ class BrowserActivity : ThemedActivity() {
             .setSingleChoiceItems(labels, current) { dialog, which ->
                 autoRefreshSeconds = values[which]
                 stopAutoRefreshLoop()
-                if (autoRefreshSeconds > 0) startAutoRefreshLoop()
+                if (autoRefreshSeconds > 0) startAutoRefreshLoop(true)
                 if (autoRefreshSeconds <= 0) NbUi.toast(this, "已关闭自动刷新")
                 dialog.dismiss()
             }
@@ -2477,7 +2500,7 @@ class BrowserActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
-        startAutoRefreshLoop()
+        startAutoRefreshLoop(false)
         runCatching {
             registerReceiver(
                 downloadReceiver,
@@ -2535,6 +2558,7 @@ class BrowserActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
+        stopAutoRefreshLoop()
         runCatching {
             binding.web.stopLoading()
             binding.web.loadUrl("about:blank")
