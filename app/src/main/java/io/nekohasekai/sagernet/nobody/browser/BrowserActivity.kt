@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
@@ -171,6 +173,8 @@ class BrowserActivity : ThemedActivity() {
         BrowserEye.attach(this)
         if (BrowserStore.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         loadTabs()
+        RuleEngine.ensureLoaded()
+        RuleEngine.bootstrapIfNeeded()
         CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
         handleIntent(intent)
         if (intent.getBooleanExtra(EXTRA_EDIT_QUICK, false)) {
@@ -1301,6 +1305,53 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+
+    private val autoRefreshHandler = Handler(Looper.getMainLooper())
+
+    private var autoRefreshSeconds = 0
+
+    private val autoRefreshTask = object : Runnable {
+        override fun run() {
+            if (autoRefreshSeconds <= 0) return
+            runCatching {
+                if (binding.startPage.visibility != View.VISIBLE) binding.web.reload()
+            }
+            autoRefreshHandler.postDelayed(this, autoRefreshSeconds * 1000L)
+        }
+    }
+
+    private fun startAutoRefreshLoop() {
+        if (autoRefreshSeconds <= 0) return
+        autoRefreshHandler.removeCallbacks(autoRefreshTask)
+        autoRefreshHandler.postDelayed(autoRefreshTask, autoRefreshSeconds * 1000L)
+        NbUi.toast(this, "自动刷新已开启，每 " + autoRefreshLabel() + " 一次")
+    }
+
+    private fun stopAutoRefreshLoop() {
+        autoRefreshHandler.removeCallbacks(autoRefreshTask)
+    }
+
+    private fun autoRefreshLabel(): String =
+        if (autoRefreshSeconds >= 60) (autoRefreshSeconds / 60).toString() + " 分钟" else autoRefreshSeconds.toString() + " 秒"
+
+    private fun showAutoRefresh() {
+        val labels = arrayOf("关闭", "5 秒", "10 秒", "30 秒", "60 秒", "5 分钟")
+        val values = intArrayOf(0, 5, 10, 30, 60, 300)
+        val current = values.indexOfFirst { it == autoRefreshSeconds }.coerceAtLeast(0)
+        val title = if (autoRefreshSeconds <= 0) "自动刷新：关闭" else "自动刷新：每 " + autoRefreshLabel()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                autoRefreshSeconds = values[which]
+                stopAutoRefreshLoop()
+                if (autoRefreshSeconds > 0) startAutoRefreshLoop()
+                if (autoRefreshSeconds <= 0) NbUi.toast(this, "已关闭自动刷新")
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun showMenu() {
         val actions = arrayListOf(
             NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
@@ -1435,6 +1486,11 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_devtools), R.drawable.ic_baseline_code_24) {
                 showDevtools()
             },
+            NbSheet.Action("自动刷新", R.drawable.ic_baseline_refresh_24) { showAutoRefresh() },
+            NbSheet.Action("广告拦截规则", R.drawable.ic_action_settings) {
+                startActivity(Intent(this, BrowserRulesActivity::class.java))
+            },
+
             NbSheet.Action("资源嗅探", R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserSniffActivity::class.java))
             },
@@ -2421,6 +2477,7 @@ class BrowserActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
+        startAutoRefreshLoop()
         runCatching {
             registerReceiver(
                 downloadReceiver,
@@ -2467,6 +2524,7 @@ class BrowserActivity : ThemedActivity() {
 
     override fun onPause() {
         super.onPause()
+        stopAutoRefreshLoop()
         runCatching { unregisterReceiver(downloadReceiver) }
         CookieManager.getInstance().flush()
     }

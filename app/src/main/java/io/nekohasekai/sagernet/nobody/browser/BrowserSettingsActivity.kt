@@ -164,6 +164,9 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.adBlock = checked
         }
+        row("广告拦截规则", "订阅开源规则库：域名拦截、通配路径、元素隐藏") {
+            startActivity(Intent(this, BrowserRulesActivity::class.java))
+        }
         switchRow(
             getString(R.string.nobody_browser_no_image),
             getString(R.string.nobody_browser_no_image_desc),

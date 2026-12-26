@@ -13,10 +13,30 @@ data class LibScript(
 object BrowserScriptLib {
 
     val builtInSources = listOf(
+        "https://raw.githubusercontent.com/JiGuroLGC/BetterVia/main/scripts.json",
+        "https://cdn.jsdelivr.net/gh/JiGuroLGC/BetterVia@main/scripts.json",
         "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/scripts.json",
         "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/scripts.json",
-        "https://ghproxy.net/https://raw.githubusercontent.com/JiGuroLGC/CDN/main/scripts.json",
+        "https://ghproxy.net/https://raw.githubusercontent.com/JiGuroLGC/BetterVia/main/scripts.json",
     )
+
+    fun categorize(name: String, description: String): String {
+        val text = (name + " " + description).lowercase()
+        return when {
+            text.contains("bilibili") || text.contains("哔哩") || text.contains("b站") || text.contains("b 站") -> "B 站"
+            text.contains("网盘") || text.contains("alipan") || text.contains("aliyundrive") || text.contains("123云盘") || text.contains("夸克") -> "网盘"
+            text.contains("youtube") || text.contains("视频") || text.contains("video") || text.contains("直播") -> "视频"
+            text.contains("音乐") || text.contains("music") || text.contains("网易云") || text.contains("spotify") -> "音乐"
+            text.contains("淘宝") || text.contains("京东") || text.contains("拼多多") || text.contains("购物") -> "购物"
+            text.contains("广告") || text.contains("adblock") || text.contains("adguard") || text.contains("拦截") -> "去广告"
+            text.contains("下载") || text.contains("download") || text.contains("m3u8") -> "下载增强"
+            text.contains("cookie") || text.contains("登录") || text.contains("login") -> "登录与 Cookie"
+            text.contains("小说") || text.contains("阅读") || text.contains("reader") -> "阅读"
+            text.contains("百度") || text.contains("搜索") || text.contains("知乎") || text.contains("贴吧") ||
+                text.contains("微博") || text.contains("csdn") || text.contains("掘金") -> "站点增强"
+            else -> "通用增强"
+        }
+    }
 
     fun sources(): List<String> {
         val custom = BrowserStore.scriptLibSource

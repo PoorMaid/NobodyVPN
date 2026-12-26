@@ -4,8 +4,11 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.view.KeyEvent
+import android.widget.HorizontalScrollView
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ScrollView
@@ -139,10 +142,12 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
     private fun buildConsolePanel() {
         val panel = newPanel()
         panels[1] = panel
+        val frame = NbB.card(panel)
         val input = EditText(this)
-        input.hint = "输入 JavaScript，点执行"
+        input.hint = "输入 JavaScript，回车或点「执行」"
         input.textSize = 13f
         input.typeface = Typeface.MONOSPACE
+        input.setSingleLine(false)
         input.minLines = 1
         input.maxLines = 4
         input.isVerticalScrollBarEnabled = true
@@ -150,22 +155,58 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         input.setTextColor(NbPalette.textPrimary(this))
         input.setHintTextColor(NbPalette.textSecondary(this))
         input.setBackgroundColor(0x00000000)
-        val frame = NbB.card(panel)
-        frame.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val line = LinearLayout(this)
+        line.orientation = LinearLayout.HORIZONTAL
+        line.gravity = Gravity.CENTER_VERTICAL
+        frame.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        line.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val runButton = NbB.solidButton(line, "执行") { runInput() }
+        val runParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        runParams.leftMargin = dp(8)
+        line.addView(runButton, runParams)
         input.setText(ConsoleDraft.text)
         input.setSelection(input.text.length)
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_SEND) {
+                runInput()
+                true
+            } else {
+                false
+            }
+        }
+        input.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                runInput()
+                true
+            } else {
+                false
+            }
+        }
         consoleInput = input
 
+        val tip = TextView(this)
+        tip.text = "回车直接运行；要换行就在「展开编辑」里写多行再保存执行。结果带耗时，输入不会丢。"
+        tip.textSize = 11.5f
+        tip.setTextColor(NbPalette.textSecondary(this))
+        tip.setPadding(0, dp(6), 0, dp(2))
+        panel.addView(tip)
+
         val toolbar = newToolbar(panel)
-        toolbar.addView(actionText("执行") { runInput() })
-        toolbar.addView(actionText("历史") { showHistory() })
-        toolbar.addView(actionText("跳到最新") { scrollToTail() })
-        toolbar.addView(actionText("清空") {
+        val scroller = HorizontalScrollView(this)
+        scroller.isHorizontalScrollBarEnabled = false
+        val strip = LinearLayout(this)
+        strip.orientation = LinearLayout.HORIZONTAL
+        scroller.addView(strip)
+        toolbar.addView(scroller, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        strip.addView(actionText("展开编辑") { expandEditor() })
+        strip.addView(actionText("历史") { showHistory() })
+        strip.addView(actionText("跳到最新") { scrollToTail() })
+        strip.addView(actionText("清空") {
             BrowserConsole.clear()
             stamps[1] = ""
             refresh()
         })
-        toolbar.addView(actionText("复制全部") {
+        strip.addView(actionText("复制全部") {
             val dump = BrowserConsole.dump()
             if (dump.isBlank()) {
                 toast("控制台是空的")
@@ -175,6 +216,47 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             }
         })
         lists[1] = newList(panel)
+    }
+
+    private fun scrollToResults() {
+        val list = lists[1] ?: return
+        val cardView = list.parent as? View ?: return
+        val scroll = pageBody.parent as? ScrollView ?: return
+        scroll.post { scroll.smoothScrollTo(0, maxOf(0, cardView.top - dp(8))) }
+    }
+
+    private fun expandEditor() {
+        val editor = EditText(this)
+        editor.setText(ConsoleDraft.text)
+        editor.textSize = 13f
+        editor.typeface = Typeface.MONOSPACE
+        editor.setTextColor(NbPalette.textPrimary(this))
+        editor.setHintTextColor(NbPalette.textSecondary(this))
+        editor.minLines = 8
+        editor.maxLines = 16
+        editor.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        editor.setPadding(dp(10), dp(8), dp(10), dp(8))
+        editor.setBackgroundColor(0x00000000)
+        val holder = LinearLayout(this)
+        holder.setPadding(dp(8), dp(4), dp(8), dp(4))
+        holder.addView(editor, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        NbUi.show(
+            this,
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("编辑脚本")
+                .setView(holder)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton("只保存") { _, _ ->
+                    ConsoleDraft.text = editor.text.toString()
+                    consoleInput?.setText(editor.text.toString().replace("\n", " "))
+                    toast("已保存，点执行运行")
+                }
+                .setPositiveButton("保存并执行") { _, _ ->
+                    ConsoleDraft.text = editor.text.toString()
+                    consoleInput?.setText(editor.text.toString().replace("\n", " "))
+                    runInput()
+                }
+        )
     }
 
     private fun buildNetPanel() {
@@ -270,7 +352,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             val id = if (node.id.isBlank()) "" else "#" + node.id
             val cls = if (node.classes.isBlank()) "" else "." + node.classes.trim().replace(" ", ".")
             row.text = "<" + node.tag + id + cls + ">" + if (node.text.isBlank()) "" else "  " + node.text
-            row.textSize = 11f
+            row.textSize = 12f
             row.typeface = Typeface.MONOSPACE
             row.maxLines = 2
             row.setTextColor(NbPalette.textPrimary(this))
@@ -298,7 +380,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         for (item in entries.takeLast(120)) {
             val row = TextView(this)
             row.text = formatter.format(Date(item.at)) + "  [" + item.level + "]  " + item.message
-            row.textSize = 11f
+            row.textSize = 12f
             row.typeface = Typeface.MONOSPACE
             row.setTextColor(
                 when (item.level) {
@@ -322,7 +404,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             val row = TextView(this)
             val status = if (item.status == 0) "进行中" else item.status.toString()
             row.text = item.method + "  " + status + "  " + item.kind + "  " + item.cost + "ms  " + item.size + "B\n" + item.url
-            row.textSize = 11f
+            row.textSize = 12f
             row.typeface = Typeface.MONOSPACE
             row.maxLines = 3
             row.setTextColor(
@@ -442,7 +524,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             stamps[1] = ""
             if (NbUi.alive(this)) {
                 refresh()
-                scrollToTail()
+                scrollToResults()
             }
         }
     }
@@ -491,7 +573,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
 
     private fun textHint(content: String): TextView = TextView(this).apply {
         text = content
-        textSize = 12f
+        textSize = 12.5f
         setTextColor(NbPalette.textSecondary(this@BrowserDevtoolsActivity))
         setPadding(0, dp(4), 0, dp(4))
     }

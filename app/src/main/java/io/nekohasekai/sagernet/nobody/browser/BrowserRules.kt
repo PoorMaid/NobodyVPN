@@ -1,0 +1,493 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import io.nekohasekai.sagernet.ktx.app
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class RuleSource(
+    val id: String,
+    val name: String,
+    val desc: String,
+    val url: String,
+    val enabled: Boolean = true,
+    val count: Int = 0,
+    val at: Long = 0L,
+    val custom: Boolean = false,
+)
+
+class CompiledRules(
+    val suffixes: Set<String>,
+    val wildcards: List<String>,
+    val exceptions: Set<String>,
+    val exceptionWildcards: List<String>,
+    val cosmetic: String,
+    val total: Int,
+)
+
+object RuleStore {
+
+    private const val PREF = "nobody_browser_rules"
+    private const val KEY_SOURCES = "sources"
+    private const val KEY_CUSTOM = "custom"
+    private const val KEY_BOOTSTRAP = "bootstrap"
+    private const val MAX_FILE = 8 * 1024 * 1024
+
+    val builtIn: List<RuleSource> = listOf(
+        RuleSource("ad_filter_j", "Ad Filter J", "400+ 规则，小巧精悍，日常够用", "https://raw.githubusercontent.com/jk278/Ad-J/main/Ad-J.txt", true),
+        RuleSource("no_app_download", "去除 APP 下载提醒", "800+ 规则，专治「打开 APP 阅读全文」", "https://raw.githubusercontent.com/Noyllopa/NoAppDownload/master/NoAppDownload.txt", true),
+        RuleSource("lightweight", "轻量广告拦截规则", "5K+ 规则，多数大型规则的上游", "https://raw.githubusercontent.com/damengzhu/banad/main/jiekouAD.txt", true),
+        RuleSource("watermark", "网页水印过滤", "100+ 规则，过滤图片与文字水印", "https://raw.githubusercontent.com/runningcheese/RunningCheese-Firefox/master/Restore/Adblock_Watermark.txt", false),
+        RuleSource("adguard_mobile", "AdGuard Mobile", "8K+ 规则，专治手机端广告", "https://filters.adtidy.org/extension/ublock/filters/11.txt", false),
+        RuleSource("adguard_cookie", "AdGuard Cookie 提示", "20K+ 规则，压掉 Cookie 与订阅弹窗", "https://filters.adtidy.org/extension/ublock/filters/18.txt", false),
+        RuleSource("adrules_lite", "AdRules 精简版", "34K+ 规则，国内站点适配好", "https://raw.githubusercontent.com/Cats-Team/AdRules/main/adblock_lite.txt", false),
+        RuleSource("abp_merge", "ABP Merge", "77K+ 规则，多份规则合并", "https://raw.githubusercontent.com/damengzhu/abpmerge/main/abpmerge.txt", false),
+        RuleSource("goodbyeads_dns", "GOODBYEADS DNS", "近 100K 规则，纯域名类，最省电", "https://raw.githubusercontent.com/8680/GOODBYEADS/master/data/rules/dns.txt", false),
+        RuleSource("adblock_dns", "AdBlock DNS", "226K+ 规则，最全，但首次解析最慢", "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblockdns.txt", false),
+        RuleSource("goodbyeads_allow", "GOODBYEADS 白名单", "13K+ 规则，专门修正误杀", "https://raw.githubusercontent.com/8680/GOODBYEADS/master/data/rules/allow.txt", false),
+        RuleSource("anti_adblock", "反广告拦截屏蔽", "近 2K 规则，解除「请关闭拦截器」", "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt", false),
+        RuleSource("adblock_other", "去广告规则其他部分", "近 9K 规则，补漏用", "https://raw.githubusercontent.com/lingeringsound/adblock_auto/main/base/%E5%85%B6%E4%BB%96.prop", false),
+        RuleSource("mixed_lite", "混合规则精简版", "近 60K 规则，覆盖面广", "https://raw.githubusercontent.com/lingeringsound/adblock_auto/main/Rules/adblock_auto_lite.txt", false),
+        RuleSource("no_cookie", "不关注 Cookie", "24K+ 规则，几乎全是元素隐藏", "https://www.i-dont-care-about-cookies.eu/abp/", false),
+    )
+
+    private fun prefs() = app.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    private fun directory(): File {
+        val dir = File(app.filesDir, "browser_rules")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun fileOf(id: String): File = File(directory(), id + ".txt")
+
+    fun read(id: String): String = runCatching {
+        val file = fileOf(id)
+        if (!file.exists()) return ""
+        if (file.length() > MAX_FILE) file.readText().take(MAX_FILE) else file.readText()
+    }.getOrElse { "" }
+
+    fun write(id: String, text: String): Boolean = runCatching {
+        fileOf(id).writeText(text)
+        true
+    }.getOrElse { false }
+
+    fun sources(): List<RuleSource> {
+        val raw = prefs().getString(KEY_SOURCES, null)
+        if (raw.isNullOrBlank()) return builtIn
+        val parsed = runCatching { parseSources(raw) }.getOrNull()
+        if (parsed.isNullOrEmpty()) return builtIn
+        val stored = parsed.associateBy { it.id }
+        val merged = ArrayList<RuleSource>(builtIn.size + parsed.size)
+        for (item in builtIn) {
+            val saved = stored[item.id]
+            merged.add(
+                if (saved == null) item
+                else item.copy(enabled = saved.enabled, count = saved.count, at = saved.at)
+            )
+        }
+        for (item in parsed) {
+            if (item.custom && builtIn.none { it.id == item.id }) merged.add(item)
+        }
+        return merged
+    }
+
+    fun saveSources(list: List<RuleSource>) {
+        val array = JSONArray()
+        for (item in list) {
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("enabled", item.enabled)
+                    .put("count", item.count)
+                    .put("at", item.at)
+                    .put("name", item.name)
+                    .put("desc", item.desc)
+                    .put("url", item.url)
+                    .put("custom", item.custom)
+            )
+        }
+        prefs().edit().putString(KEY_SOURCES, array.toString()).apply()
+    }
+
+    fun toggle(id: String, enabled: Boolean) {
+        saveSources(sources().map { if (it.id == id) it.copy(enabled = enabled) else it })
+    }
+
+    fun add(name: String, url: String) {
+        val list = sources().toMutableList()
+        val id = "custom_" + System.currentTimeMillis()
+        list.add(RuleSource(id, name.ifBlank { "自定义规则" }, "手动添加的订阅源", url, true, 0, 0L, true))
+        saveSources(list)
+    }
+
+    fun remove(id: String) {
+        saveSources(sources().filterNot { it.id == id })
+        runCatching { fileOf(id).delete() }
+    }
+
+    fun custom(): String = prefs().getString(KEY_CUSTOM, "").orEmpty()
+
+    fun setCustom(text: String) {
+        prefs().edit().putString(KEY_CUSTOM, text).apply()
+    }
+
+    fun bootstrap(): Boolean = prefs().getBoolean(KEY_BOOTSTRAP, false)
+
+    fun markBootstrap() {
+        prefs().edit().putBoolean(KEY_BOOTSTRAP, true).apply()
+    }
+
+    fun totalSize(): Long {
+        var size = 0L
+        for (item in sources()) {
+            if (!item.enabled) continue
+            size += runCatching { fileOf(item.id).length() }.getOrElse { 0L }
+        }
+        return size
+    }
+
+    private fun parseSources(raw: String): List<RuleSource> {
+        val array = JSONArray(raw)
+        val list = ArrayList<RuleSource>(array.length())
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optString("id")
+            if (id.isBlank()) continue
+            list.add(
+                RuleSource(
+                    id = id,
+                    name = item.optString("name", id),
+                    desc = item.optString("desc"),
+                    url = item.optString("url"),
+                    enabled = item.optBoolean("enabled", true),
+                    count = item.optInt("count", 0),
+                    at = item.optLong("at", 0L),
+                    custom = item.optBoolean("custom", false),
+                )
+            )
+        }
+        return list
+    }
+}
+
+object RuleEngine {
+
+    private const val MAX_WILDCARDS = 6000
+    private const val MAX_COSMETIC = 4000
+    private const val MAX_COSMETIC_LENGTH = 120000
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    @Volatile private var data: CompiledRules? = null
+
+    @Volatile private var loading = false
+
+    val ready: Boolean get() = data != null
+
+    val total: Int get() = data?.total ?: 0
+
+    val cosmetic: String get() = data?.cosmetic.orEmpty()
+
+    fun ensureLoaded() {
+        if (data != null || loading) return
+        reload()
+    }
+
+    fun reload(onDone: ((Int) -> Unit)? = null) {
+        if (loading) return
+        loading = true
+        Thread {
+            val result = runCatching { compileAll() }.getOrElse {
+                CompiledRules(emptySet(), emptyList(), emptySet(), emptyList(), "", 0)
+            }
+            data = result
+            loading = false
+            handler.post { onDone?.invoke(result.total) }
+        }.apply {
+            isDaemon = true
+            name = "nb-rules"
+        }.start()
+    }
+
+    fun bootstrapIfNeeded() {
+        if (RuleStore.bootstrap()) return
+        RuleStore.markBootstrap()
+        Thread {
+            var changed = false
+            for (item in RuleStore.sources()) {
+                if (!item.enabled) continue
+                if (RuleStore.read(item.id).isNotBlank()) continue
+                val text = runCatching { BrowserMedia.fetchText(item.url, 20000) }.getOrNull()
+                if (text.isNullOrBlank()) continue
+                if (RuleStore.write(item.id, text)) {
+                    updateMeta(item.id, text)
+                    changed = true
+                }
+            }
+            if (changed) reload()
+        }.apply {
+            isDaemon = true
+            name = "nb-rules-boot"
+        }.start()
+    }
+
+    fun updateMeta(id: String, text: String) {
+        val lines = text.count { it == '\n' } + 1
+        RuleStore.saveSources(
+            RuleStore.sources().map {
+                if (it.id == id) it.copy(count = lines, at = System.currentTimeMillis()) else it
+            }
+        )
+    }
+
+    fun download(id: String, onDone: ((Boolean, String) -> Unit)? = null) {
+        val source = RuleStore.sources().firstOrNull { it.id == id }
+        if (source == null) {
+            handler.post { onDone?.invoke(false, "没有找到这个规则源") }
+            return
+        }
+        Thread {
+            val text = runCatching { BrowserMedia.fetchText(source.url, 25000) }.getOrNull()
+            val ok = !text.isNullOrBlank() && RuleStore.write(id, text)
+            if (ok) updateMeta(id, text.orEmpty())
+            handler.post {
+                onDone?.invoke(ok, if (ok) "已更新" else "下载失败，换时间再试")
+                if (ok) reload()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    fun shouldBlockUrl(url: String): Boolean {
+        val compiled = data ?: return false
+        if (compiled.total == 0) return false
+        val lower = url.lowercase()
+        val host = hostOf(lower)
+        if (host.isBlank()) return false
+        val static = isStatic(lower)
+        if (!static && compiled.exceptionWildcards.isNotEmpty()) {
+            for (pattern in compiled.exceptionWildcards) {
+                if (matchPattern(pattern, lower)) return false
+            }
+        }
+        if (matchHost(compiled.exceptions, host)) return false
+        if (matchHost(compiled.suffixes, host)) return true
+        if (!static && compiled.wildcards.isNotEmpty()) {
+            for (pattern in compiled.wildcards) {
+                if (matchPattern(pattern, lower)) return true
+            }
+        }
+        return false
+    }
+
+    private fun isStatic(url: String): Boolean {
+        val clean = url.substringBefore('?')
+        return STATIC_EXTENSIONS.any { clean.endsWith(it) }
+    }
+
+    private val STATIC_EXTENSIONS = listOf(
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico", ".bmp",
+        ".css", ".woff", ".woff2", ".ttf", ".otf", ".eot",
+        ".mp4", ".webm", ".mp3", ".m4a", ".ogg", ".wav",
+    )
+
+    fun cosmeticScript(): String {
+        val css = data?.cosmetic.orEmpty()
+        if (css.isBlank()) return ""
+        return "(function(){var s=document.getElementById('nb-rules-css');" +
+            "if(!s){s=document.createElement('style');s.id='nb-rules-css';" +
+            "(document.head||document.documentElement).appendChild(s);}" +
+            "s.textContent=" + JSONObject.quote(css) + ";return 'ok';})()"
+    }
+
+    private fun compileAll(): CompiledRules {
+        val suffixes = HashSet<String>(8192)
+        val exceptions = HashSet<String>(4096)
+        val wildcards = ArrayList<String>(2048)
+        val exceptionWildcards = ArrayList<String>(512)
+        val cosmetic = ArrayList<String>(MAX_COSMETIC)
+        var total = 0
+        for (source in RuleStore.sources()) {
+            if (!source.enabled) continue
+            val text = RuleStore.read(source.id)
+            if (text.isBlank()) continue
+            feed(
+                text = text,
+                suffixes = suffixes,
+                exceptions = exceptions,
+                wildcards = wildcards,
+                exceptionWildcards = exceptionWildcards,
+                cosmetic = cosmetic,
+            )
+            total += text.count { it == '\n' }
+        }
+        val custom = RuleStore.custom()
+        if (custom.isNotBlank()) {
+            feed(
+                text = custom,
+                suffixes = suffixes,
+                exceptions = exceptions,
+                wildcards = wildcards,
+                exceptionWildcards = exceptionWildcards,
+                cosmetic = cosmetic,
+            )
+            total += custom.count { it == '\n' }
+        }
+        val cssBuilder = StringBuilder(4096)
+        var count = 0
+        for (selector in cosmetic) {
+            val piece = if (cssBuilder.isEmpty()) selector else "," + selector
+            if (cssBuilder.length + piece.length > MAX_COSMETIC_LENGTH) break
+            cssBuilder.append(piece)
+            count++
+        }
+        val css = if (cssBuilder.isEmpty()) "" else cssBuilder.toString() + "{display:none!important;}"
+        return CompiledRules(
+            suffixes = suffixes,
+            wildcards = wildcards,
+            exceptions = exceptions,
+            exceptionWildcards = exceptionWildcards,
+            cosmetic = css,
+            total = total + count,
+        )
+    }
+
+    private fun feed(
+        text: String,
+        suffixes: HashSet<String>,
+        exceptions: HashSet<String>,
+        wildcards: ArrayList<String>,
+        exceptionWildcards: ArrayList<String>,
+        cosmetic: ArrayList<String>,
+    ) {
+        for (line in text.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.length < 3) continue
+            val first = trimmed[0]
+            if (first == '!' || first == '[') continue
+            if (trimmed.startsWith("#@#")) continue
+            val cosmeticIndex = trimmed.indexOf("##")
+            if (cosmeticIndex >= 0) {
+                if (cosmetic.size >= MAX_COSMETIC) continue
+                val selector = trimmed.substring(cosmeticIndex + 2).trim()
+                if (selector.isEmpty()) continue
+                if (selector.startsWith("+js(") || selector.startsWith("^")) continue
+                if (selector.contains("{") || selector.contains("}")) continue
+                if (selector.length > 180) continue
+                cosmetic.add(selector)
+                continue
+            }
+            if (first == '#') continue
+            val except = trimmed.startsWith("@@")
+            val body = if (except) trimmed.substring(2) else trimmed
+            var pattern = body
+            val optionIndex = pattern.indexOf('$')
+            if (optionIndex > 0) {
+                val options = pattern.substring(optionIndex + 1)
+                pattern = pattern.substring(0, optionIndex)
+                if (options.contains("domain=") || options.contains("rewrite=")) continue
+            }
+            pattern = pattern.trim()
+            if (pattern.isEmpty()) continue
+            when {
+                pattern.startsWith("||") && pattern.length > 2 -> {
+                    val domain = domainOf(pattern)
+                    if (domain.isEmpty() || !domain.contains('.')) continue
+                    if (pattern.contains('*')) {
+                        if (pattern.length > 3) {
+                            if (except) {
+                                if (exceptionWildcards.size < MAX_WILDCARDS) exceptionWildcards.add(pattern)
+                            } else {
+                                if (wildcards.size < MAX_WILDCARDS) wildcards.add(pattern)
+                            }
+                        }
+                    } else if (except) {
+                        exceptions.add(domain)
+                    } else {
+                        suffixes.add(domain)
+                    }
+                }
+                pattern.contains('*') -> {
+                    if (except) {
+                        if (exceptionWildcards.size < MAX_WILDCARDS) exceptionWildcards.add(pattern)
+                    } else {
+                        if (wildcards.size < MAX_WILDCARDS) wildcards.add(pattern)
+                    }
+                }
+                pattern.startsWith("|") -> {
+                    val literal = pattern.substring(1).trimEnd('|')
+                    if (literal.length < 8) continue
+                    if (literal.startsWith("||")) continue
+                    if (except) {
+                        if (exceptionWildcards.size < MAX_WILDCARDS) exceptionWildcards.add(literal)
+                    } else {
+                        if (wildcards.size < MAX_WILDCARDS) wildcards.add(literal)
+                    }
+                }
+                !pattern.contains('/') && pattern.contains('.') -> {
+                    val domain = pattern.trimEnd('^').lowercase()
+                    if (except) exceptions.add(domain) else suffixes.add(domain)
+                }
+            }
+        }
+    }
+
+    private fun domainOf(pattern: String): String {
+        var body = pattern
+        if (body.startsWith("||")) body = body.substring(2)
+        val end = body.indexOfFirst { it == '^' || it == '/' || it == '|' || it == '*' }
+        if (end >= 0) body = body.substring(0, end)
+        return body.trim().lowercase()
+    }
+
+    private fun hostOf(url: String): String {
+        var rest = url
+        val scheme = rest.indexOf("://")
+        if (scheme >= 0) rest = rest.substring(scheme + 3)
+        val stop = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        if (stop >= 0) rest = rest.substring(0, stop)
+        val at = rest.indexOf('@')
+        if (at >= 0) rest = rest.substring(at + 1)
+        val colon = rest.indexOf(':')
+        if (colon >= 0) rest = rest.substring(0, colon)
+        return rest.trim().lowercase()
+    }
+
+    private fun matchHost(set: Set<String>, host: String): Boolean {
+        if (set.isEmpty()) return false
+        var rest = host
+        while (true) {
+            if (set.contains(rest)) return true
+            val dot = rest.indexOf('.')
+            if (dot < 0) return false
+            rest = rest.substring(dot + 1)
+        }
+    }
+
+    private fun matchPattern(pattern: String, url: String): Boolean {
+        if (pattern.isEmpty()) return false
+        if (!pattern.contains('*')) {
+            if (pattern.startsWith("||")) {
+                val domain = domainOf(pattern)
+                return domain.isNotBlank() && matchHost(setOf(domain), hostOf(url))
+            }
+            if (pattern.startsWith("|")) {
+                return url.startsWith(pattern.substring(1).trimEnd('|'))
+            }
+            return url.contains(pattern)
+        }
+        var rest = pattern
+        if (rest.startsWith("||")) rest = rest.substring(2)
+        var index = 0
+        for (part in rest.split('*')) {
+            if (part.isEmpty()) continue
+            val found = url.indexOf(part, index)
+            if (found < 0) return false
+            index = found + part.length
+        }
+        return true
+    }
+}

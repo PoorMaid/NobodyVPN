@@ -69,6 +69,7 @@ object BrowserAdBlock {
     )
 
     fun shouldBlock(host: String, path: String): Boolean {
+        if (RuleEngine.ready && RuleEngine.shouldBlockUrl("https://" + host + path)) return true
         val lower = host.lowercase()
         if (hosts.contains(lower)) return true
         if (hosts.any { lower.endsWith("." + it) }) return true
@@ -76,15 +77,20 @@ object BrowserAdBlock {
         return markers.any { p.contains(it) }
     }
 
-    const val CSS = "*,*::before,*::after{}" +
+    const val CSS =
         "[id^='ad-'],[id^='ads-'],[id^='google_ads'],[id*='div-gpt-ad']," +
-        "[class*='ad-banner'],[class*='adsbygoogle'],[class*='advertisement']," +
-        "[class*='ad-container'],[class*='ad-wrapper'],[class*='ad-slot']," +
-        "[class*='sponsor'],[class*='popup-ad'],[id*='taboola'],[class*='taboola']," +
-        "[id*='BAIDU_SSP'],[class*='ec_ad'],[class*='gg-ads']" +
-        "{display:none!important;height:0!important;width:0!important;overflow:hidden!important}"
+            "[class*='ad-banner'],[class*='adsbygoogle'],[class*='advertisement']," +
+            "[class*='ad-container'],[class*='ad-wrapper'],[class*='ad-slot']," +
+            "[class*='sponsor'],[class*='popup-ad'],[id*='taboola'],[class*='taboola']," +
+            "[id*='BAIDU_SSP'],[class*='ec_ad'],[class*='gg-ads']" +
+            "{display:none!important;height:0!important;width:0!important;overflow:hidden!important}"
 
-    fun script(): String =
-        "(function(){var s=document.createElement('style');s.id='nb-adblock';s.innerHTML=\"" +
-            CSS.replace("\"", "\\\"") + "\";if(!document.getElementById('nb-adblock')){document.documentElement.appendChild(s);}return 'ok';})()"
+    fun script(): String {
+        val base = "(function(){var s=document.getElementById('nb-adblock');" +
+            "if(!s){s=document.createElement('style');s.id='nb-adblock';" +
+            "(document.head||document.documentElement).appendChild(s);}" +
+            "s.textContent=\"" + CSS.replace("\"", "\\\"") + "\";return 'ok';})()"
+        val extra = RuleEngine.cosmeticScript()
+        return if (extra.isBlank()) base else base + ";" + extra
+    }
 }

@@ -174,6 +174,72 @@ object NbB {
             .setPositiveButton(positive) { _, _ -> onConfirm() }
         builder.show()
     }
+
+    fun toggleRow(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String?,
+        checked: Boolean,
+        onClick: (() -> Unit)?,
+        onChange: (Boolean) -> Unit,
+    ): SwitchMaterial {
+        val context = parent.context
+        val row = LinearLayout(context)
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(context, 16), dp(context, 11), dp(context, 12), dp(context, 11))
+        row.setBackgroundResource(R.drawable.bg_nobody_glass)
+        val texts = LinearLayout(context)
+        texts.orientation = LinearLayout.VERTICAL
+        val titleView = TextView(context)
+        titleView.text = title
+        titleView.textSize = 14.5f
+        titleView.setTextColor(NbPalette.textPrimary(context))
+        texts.addView(titleView)
+        val subView = TextView(context)
+        subView.text = subtitle.orEmpty()
+        subView.textSize = 11.5f
+        subView.setTextColor(NbPalette.textSecondary(context))
+        subView.setPadding(0, dp(context, 3), 0, 0)
+        texts.addView(subView)
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val toggle = SwitchMaterial(context)
+        toggle.isChecked = checked
+        toggle.setOnCheckedChangeListener { _, value -> onChange(value) }
+        row.addView(toggle)
+        if (onClick != null) texts.setOnClickListener { onClick() }
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = dp(context, 8)
+        parent.addView(row, params)
+        return toggle
+    }
+
+    fun action(parent: LinearLayout, label: String, onClick: () -> Unit): TextView {
+        val context = parent.context
+        val view = TextView(context)
+        view.text = label
+        view.textSize = 13f
+        view.gravity = Gravity.CENTER
+        view.setTextColor(NbPalette.accent(context))
+        view.setPadding(dp(context, 10), dp(context, 9), dp(context, 10), dp(context, 9))
+        view.setOnClickListener { onClick() }
+        return view
+    }
+
+    fun solidButton(parent: LinearLayout, label: String, onClick: () -> Unit): TextView {
+        val context = parent.context
+        val view = TextView(context)
+        view.text = label
+        view.textSize = 13.5f
+        view.gravity = Gravity.CENTER
+        view.setTextColor(NbPalette.onAccent(context))
+        view.setPadding(dp(context, 14), dp(context, 11), dp(context, 14), dp(context, 11))
+        val drawable = android.graphics.drawable.GradientDrawable()
+        drawable.cornerRadius = dp(context, 10).toFloat()
+        drawable.setColor(NbPalette.accent(context))
+        view.background = drawable
+        view.setOnClickListener { onClick() }
+        return view
+    }
 }
 
 abstract class BrowserPageActivity : ThemedActivity() {

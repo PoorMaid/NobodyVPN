@@ -1,6 +1,11 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import android.graphics.Typeface
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
 
@@ -9,6 +14,12 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
     override val pageTitle: String = "脚本大全"
 
     private var loading = false
+    private var all: List<LibScript> = emptyList()
+    private var error = ""
+    private var keyword = ""
+    private var listHolder: LinearLayout? = null
+    private var stamp = ""
+    private val expanded = HashSet<String>()
 
     override fun onPageCreate() {
         load()
@@ -19,6 +30,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         loading = true
         pageBody.removeAllViews()
         hint("从公开脚本库拉取常用浏览器脚本，安装后会出现在「脚本」里，可随时停用或删除。")
+        row("脚本设置") { startActivity(android.content.Intent(this, BrowserScriptsActivity::class.java)) }
         row("刷新列表") { load() }
         hint("正在拉取脚本库…")
         NbTask.io {
@@ -26,43 +38,136 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
             NbUi.post {
                 if (!NbUi.alive(this)) return@post
                 loading = false
-                render(result.first, result.second)
+                all = result.first
+                error = result.second
+                render()
             }
         }
     }
 
-    private fun render(scripts: List<LibScript>, error: String) {
+    private fun render() {
         pageBody.removeAllViews()
-        hint("从公开脚本库拉取常用浏览器脚本，安装后会出现在「脚本」里，可随时停用或删除。")
+        listHolder = null
+        hint("脚本来自公开合集，安装后立即启用，可在「脚本设置」里停用或删除。")
         row("脚本设置") { startActivity(android.content.Intent(this, BrowserScriptsActivity::class.java)) }
         row("刷新列表") { load() }
-        if (scripts.isEmpty()) {
-            hint(if (error.isBlank()) "脚本库暂时没有内容" else error)
+
+        val input = EditText(this)
+        input.hint = "搜索脚本名称或说明"
+        input.textSize = 13.5f
+        input.setTextColor(NbPalette.textPrimary(this))
+        input.setHintTextColor(NbPalette.textSecondary(this))
+        input.setBackgroundColor(0x00000000)
+        input.setText(keyword)
+        input.setSelection(input.text.length)
+        val cardView = card()
+        cardView.addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                keyword = s?.toString().orEmpty()
+                stamp = ""
+                renderList()
+            }
+        })
+
+        if (all.isEmpty()) {
+            hint(if (error.isBlank()) "脚本库暂时没有内容，点「刷新列表」再试" else error)
             return
         }
-        val groups = scripts.groupBy { it.category }
+        val holder = LinearLayout(this)
+        holder.orientation = LinearLayout.VERTICAL
+        pageBody.addView(holder)
+        listHolder = holder
+        stamp = ""
+        renderList()
+    }
+
+    private fun renderList() {
+        val holder = listHolder ?: return
+        val key = keyword + ":" + expanded.size
+        if (key == stamp) return
+        stamp = key
+        holder.removeAllViews()
+        val filtered = if (keyword.isBlank()) all else all.filter {
+            it.name.contains(keyword, true) || it.description.contains(keyword, true)
+        }
+        if (filtered.isEmpty()) {
+            holder.addView(hintView("没有匹配「" + keyword + "」的脚本"))
+            return
+        }
+        val groups = filtered.groupBy { BrowserScriptLib.categorize(it.name, it.description) }
+        holder.addView(hintView("共 " + filtered.size + " 个脚本，分 " + groups.size + " 类"))
         for ((category, items) in groups) {
-            section(category, items.size.toString() + " 个")
-            for (item in items) {
-                row(item.name, item.description.ifBlank { "点击安装" }) {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle(item.name)
-                        .setMessage(item.description.ifBlank { "该脚本没有写说明。" } + "\n\n安装后会立即启用，可在脚本页随时关闭。")
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton("安装") { _, _ ->
-                            toast("开始下载")
-                            NbTask.io {
-                                val failure = BrowserScriptLib.download(item)
-                                NbUi.post {
-                                    if (!NbUi.alive(this)) return@post
-                                    toast(failure ?: ("已安装：" + item.name))
-                                }
-                            }
-                        }
-                        .show()
+            val open = expanded.contains(category) || keyword.isNotBlank()
+            val head = LinearLayout(this)
+            head.orientation = LinearLayout.HORIZONTAL
+            head.setPadding(dp(6), dp(12), dp(6), dp(6))
+            val title = TextView(this)
+            title.text = category
+            title.textSize = 13f
+            title.typeface = Typeface.DEFAULT_BOLD
+            title.setTextColor(NbPalette.accent(this))
+            head.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val counter = TextView(this)
+            counter.text = items.size.toString() + (if (open) " 个  ▾" else " 个  ▸")
+            counter.textSize = 12f
+            counter.setTextColor(NbPalette.textSecondary(this))
+            head.addView(counter)
+            if (keyword.isBlank()) {
+                head.setOnClickListener {
+                    if (open) expanded.remove(category) else expanded.add(category)
+                    stamp = ""
+                    renderList()
                 }
             }
+            holder.addView(head)
+            val visible = if (open) items else items.take(6)
+            for (item in visible) {
+                holder.addView(scriptRow(holder, item))
+            }
+            if (!open && items.size > visible.size) {
+                holder.addView(NbB.action(holder, "展开 " + category + "（还有 " + (items.size - visible.size) + " 个）") {
+                    expanded.add(category)
+                    stamp = ""
+                    renderList()
+                })
+            }
         }
-        hint("脚本来源：" + BrowserScriptLib.sources().first())
+        holder.addView(hintView("数据来源：" + BrowserScriptLib.sources().first()))
+    }
+
+    private fun hintView(text: String): TextView {
+        val view = TextView(this)
+        view.text = text
+        view.textSize = 12f
+        view.setTextColor(NbPalette.textSecondary(this))
+        view.setPadding(dp(4), dp(6), dp(4), dp(6))
+        return view
+    }
+
+    private fun scriptRow(holder: LinearLayout, item: LibScript): LinearLayout {
+        val row = NbB.row(holder, item.name, item.description.ifBlank { "点击查看并安装" })
+        row.setOnClickListener { showInstall(item) }
+        return row
+    }
+
+    private fun showInstall(item: LibScript) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(item.name)
+            .setMessage(item.description.ifBlank { "该脚本没有写说明。" } + "\n\n安装后会立即启用，可在「脚本设置」里随时关闭。")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("安装") { _, _ ->
+                toast("开始下载")
+                NbTask.io {
+                    val failure = BrowserScriptLib.download(item)
+                    NbUi.post {
+                        if (!NbUi.alive(this)) return@post
+                        toast(failure ?: ("已安装：" + item.name))
+                    }
+                }
+            }
+            .show()
     }
 }
