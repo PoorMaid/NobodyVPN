@@ -72,31 +72,51 @@ object BrowserMenuConfig {
         "history",
         "downloads",
         "site",
+        "shortcut",
         "tabs",
         "new_tab",
         "incognito",
-        "refresh",
-        "share",
+        "adblock_toggle",
+        "no_image",
         "clear",
         "clear_history",
-        "workbench",
     )
 
     val DEFAULT_SECTION = mapOf(
-        "add_bookmark" to "收藏",
-        "bookmarks" to "收藏",
-        "history" to "历史",
-        "downloads" to "下载",
+        "add_bookmark" to "收藏与历史",
+        "bookmarks" to "收藏与历史",
+        "history" to "收藏与历史",
+        "downloads" to "下载与离线",
+        "archive" to "下载与离线",
         "site" to "网站管理",
+        "shortcut" to "网站管理",
         "tabs" to "窗口",
         "new_tab" to "窗口",
         "incognito" to "窗口",
-        "refresh" to "页面",
-        "share" to "页面",
+        "adblock_toggle" to "常用开关",
+        "desktop" to "常用开关",
+        "reader" to "常用开关",
+        "no_image" to "常用开关",
         "clear" to "数据清理",
         "clear_history" to "数据清理",
-        "workbench" to "工具与设置",
+        "settings" to "设置",
     )
+
+    private const val MAIN_VERSION = 2
+
+    private val LEGACY_MAIN = listOf(
+        "add_bookmark", "bookmarks", "history", "downloads", "site", "tabs", "new_tab",
+        "incognito", "refresh", "share", "clear", "clear_history", "workbench",
+    )
+
+    fun migrate() {
+        if (BrowserStore.menuMainVersion >= MAIN_VERSION) return
+        val saved = parse(BrowserStore.menuMain)
+        if (saved.isEmpty() || saved.toSet() == LEGACY_MAIN.toSet()) {
+            BrowserStore.menuMain = ""
+        }
+        BrowserStore.menuMainVersion = MAIN_VERSION
+    }
 
     fun isCustomized(): Boolean = parse(BrowserStore.menuMain).isNotEmpty()
 

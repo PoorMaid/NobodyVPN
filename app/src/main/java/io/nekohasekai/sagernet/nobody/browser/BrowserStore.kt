@@ -601,6 +601,10 @@ object BrowserStore {
         get() = prefs.getBoolean("translate_live", false)
         set(value) = prefs.edit().putBoolean("translate_live", value).apply()
 
+    var menuMainVersion: Int
+        get() = prefs.getInt("menu_main_ver", 0)
+        set(value) = prefs.edit().putInt("menu_main_ver", value).apply()
+
     var translateFrom: String
         get() = prefs.getString("translate_from", "auto") ?: "auto"
         set(value) = prefs.edit().putString("translate_from", value).apply()

@@ -193,9 +193,9 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
     fun openKeepAlive() = selectNav(3, true)
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) showNobodyNotice()
+    override fun onResume() {
+        super.onResume()
+        showNobodyNotice()
     }
 
     private fun showNobodyNotice() {

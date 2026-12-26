@@ -64,57 +64,87 @@ object NbSheet {
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         } catch (e: Throwable) {
         }
-        val density = activity.resources.displayMetrics.density
         val slop = ViewConfiguration.get(activity).scaledTouchSlop
-        val minDistance = 96f * density
+        val drag = SheetDrag(sheet, slop, dialog)
+        sheet.findViewById<View>(R.id.sheet_handle)?.setOnTouchListener { _, event ->
+            drag.onTouch(event, true)
+        }
+        dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)?.setOnTouchListener { _, event ->
+            drag.onTouch(event, false)
+        }
+        dialog.window?.decorView?.setOnTouchListener { _, event ->
+            drag.onTouch(event, false)
+        }
+    }
 
-        fun threshold(): Float {
-            val height = if (sheet.height > 0) sheet.height.toFloat() else activity.resources.displayMetrics.heightPixels.toFloat()
-            return minOf(minDistance, height * 0.22f)
+    private class SheetDrag(
+        private val sheet: View,
+        private val slop: Int,
+        private val dialog: BottomSheetDialog,
+    ) {
+
+        private var downY = 0f
+        private var active = false
+        private var moved = false
+
+        private fun dismissNow() {
+            runCatching { if (dialog.isShowing) dialog.dismiss() }
         }
 
-        fun close() {
+        private fun close() {
             sheet.animate().cancel()
-            val target = sheet.height.toFloat().let { if (it > 0f) it else threshold() * 4f }
+            val target = if (sheet.height > 0) sheet.height.toFloat() else 2400f
             sheet.animate().translationY(target).setDuration(180)
-                .withEndAction { runCatching { if (dialog.isShowing) dialog.dismiss() } }
+                .withEndAction { dismissNow() }
                 .start()
         }
 
-        fun springBack() {
+        private fun back() {
             sheet.animate().cancel()
             sheet.animate().translationY(0f).setDuration(160).start()
         }
 
-        fun settle() {
-            if (sheet.translationY > threshold()) close() else springBack()
+        private fun limit(): Float {
+            val height = if (sheet.height > 0) sheet.height.toFloat() else 2400f
+            val dp = 96f * sheet.resources.displayMetrics.density
+            return minOf(dp, height * 0.22f)
         }
 
-        val scrim = dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)
-        if (scrim != null) {
-            var scrimDown = 0f
-            var moved = false
-            scrim.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        scrimDown = event.rawY
-                        moved = false
-                        sheet.animate().cancel()
-                        true
+        fun onTouch(event: MotionEvent, onHandle: Boolean): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (!onHandle) {
+                        val location = IntArray(2)
+                        sheet.getLocationOnScreen(location)
+                        if (event.rawY > location[1] + 6) return false
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        val delta = event.rawY - scrimDown
-                        if (!moved && kotlin.math.abs(delta) > slop) moved = true
-                        if (moved) sheet.translationY = if (delta > 0f) delta else 0f
-                        true
+                    downY = event.rawY
+                    active = true
+                    moved = false
+                    sheet.animate().cancel()
+                    return true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (!active) return false
+                    val delta = event.rawY - downY
+                    if (!moved && kotlin.math.abs(delta) > slop) moved = true
+                    if (moved) sheet.translationY = if (delta > 0f) delta else 0f
+                    return true
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!active) return false
+                    active = false
+                    if (!moved) {
+                        if (onHandle) back() else close()
+                        return true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (!moved) close() else settle()
-                        true
-                    }
-                    else -> false
+                    if (sheet.translationY > limit()) close() else back()
+                    return true
                 }
             }
+            return false
         }
     }
 

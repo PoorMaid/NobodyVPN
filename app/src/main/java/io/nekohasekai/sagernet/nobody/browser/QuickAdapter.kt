@@ -78,7 +78,7 @@ class QuickAdapter(
         background.shape = GradientDrawable.OVAL
         background.setColor(accent)
         view.background = background
-        view.setTextColor(NbPalette.onAccent(view.context))
+        view.setTextColor(NbPalette.onColor(accent))
     }
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {

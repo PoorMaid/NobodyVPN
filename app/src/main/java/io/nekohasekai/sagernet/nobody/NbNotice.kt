@@ -14,8 +14,14 @@ object NbNotice {
 
     private const val PREF = "nobody_notice"
     private const val KEY_DONT_SHOW = "dont_show"
+    private const val KEY_SEEN_AT = "seen_at"
 
-    private var shownThisProcess = false
+    private const val RETRY_DELAY = 600L
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var showing = false
+    private var retryOnNextResume = true
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -23,38 +29,48 @@ object NbNotice {
     fun acknowledged(context: Context): Boolean = prefs(context).getBoolean(KEY_DONT_SHOW, false)
 
     fun reset(context: Context) {
-        prefs(context).edit().putBoolean(KEY_DONT_SHOW, false).apply()
-        shownThisProcess = false
+        prefs(context).edit().putBoolean(KEY_DONT_SHOW, false).putLong(KEY_SEEN_AT, 0L).apply()
+        retryOnNextResume = true
+        showing = false
     }
 
     fun showIfNeeded(activity: Activity) {
-        if (shownThisProcess) return
+        if (!alive(activity)) return
         if (acknowledged(activity)) return
-        if (activity.isFinishing) return
-        if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return
+        if (showing) return
+        if (!retryOnNextResume) return
         val anchor = activity.window?.decorView ?: return
-        anchor.postDelayed({
-            if (shownThisProcess) return@postDelayed
+        handler.postDelayed({
+            if (!alive(activity)) {
+                retryOnNextResume = true
+                return@postDelayed
+            }
             if (acknowledged(activity)) return@postDelayed
-            if (activity.isFinishing) return@postDelayed
-            if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return@postDelayed
-            if (!anchor.isAttachedToWindow) return@postDelayed
+            if (showing) return@postDelayed
+            if (!anchor.isAttachedToWindow) {
+                retryOnNextResume = true
+                return@postDelayed
+            }
             show(activity)
-        }, 320L)
+        }, RETRY_DELAY)
+    }
+
+    private fun alive(activity: Activity): Boolean {
+        if (activity.isFinishing) return false
+        if (activity.isChangingConfigurations) return false
+        if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return false
+        return true
     }
 
     fun show(activity: Activity) {
-        if (activity.isFinishing) return
-        if (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) return
-        shownThisProcess = true
-        var handled = false
-        var prepared = false
+        if (!alive(activity)) return
+        showing = true
+        var interacted = false
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_nobody_notice, null)
         val dialog = MaterialAlertDialogBuilder(activity)
             .setView(view)
             .setCancelable(false)
             .create()
-        val handler = Handler(Looper.getMainLooper())
         val nomore = view.findViewById<MaterialButton>(R.id.notice_close)
         val known = view.findViewById<MaterialButton>(R.id.notice_ok)
         var left = 3
@@ -79,7 +95,6 @@ object NbNotice {
             }
         }
         dialog.setOnShowListener {
-            prepared = true
             try {
                 dialog.window?.setBackgroundDrawableResource(R.drawable.bg_nobody_dialog)
                 val width = (activity.resources.displayMetrics.widthPixels * 0.9f).toInt()
@@ -90,22 +105,29 @@ object NbNotice {
         }
         dialog.setOnDismissListener {
             handler.removeCallbacksAndMessages(null)
-            if (!handled) shownThisProcess = false
+            showing = false
+            if (interacted) {
+                retryOnNextResume = false
+                prefs(activity).edit().putLong(KEY_SEEN_AT, System.currentTimeMillis()).apply()
+            } else {
+                retryOnNextResume = alive(activity)
+            }
         }
         known.setOnClickListener {
-            handled = true
-            dialog.dismiss()
+            interacted = true
+            runCatching { dialog.dismiss() }
         }
         nomore.setOnClickListener {
             if (!nomore.isEnabled) return@setOnClickListener
-            handled = true
+            interacted = true
             prefs(activity).edit().putBoolean(KEY_DONT_SHOW, true).apply()
-            dialog.dismiss()
+            runCatching { dialog.dismiss() }
         }
         try {
             dialog.show()
         } catch (e: Throwable) {
-            if (!prepared) shownThisProcess = false
+            showing = false
+            retryOnNextResume = alive(activity)
         }
     }
 }

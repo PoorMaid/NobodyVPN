@@ -434,6 +434,26 @@ class BrowserSettingsActivity : ThemedActivity() {
             NbUi.toast(this, getString(R.string.nobody_browser_settings_footer))
         }
 
+        section(PRIVACY, "内容")
+        row("书签", "收藏的网页，菜单里也可以直接打开") {
+            startActivity(
+                Intent(this, BrowserLibraryActivity::class.java)
+                    .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
+            )
+        }
+        row("历史记录", "按时间看访问过的页面") {
+            startActivity(
+                Intent(this, BrowserLibraryActivity::class.java)
+                    .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
+            )
+        }
+        row("稍后读", "存下来的页面，带离线正文") {
+            startActivity(Intent(this, BrowserReadLaterActivity::class.java))
+        }
+        row("下载记录", "系统下载管理器里的文件") {
+            startActivity(Intent(this, BrowserDownloadsActivity::class.java))
+        }
+
         section(PRIVACY, getString(R.string.nobody_browser_section_data))
         row(getString(R.string.nobody_browser_clear_title), getString(R.string.nobody_browser_clear_desc)) { showClear() }
         row(getString(R.string.nobody_browser_site_settings), getString(R.string.nobody_browser_site_data_desc)) {

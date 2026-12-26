@@ -73,8 +73,12 @@ object NbPalette {
     fun subOn(context: Context): Int =
         if (isLight(context)) 0xFF5A6472.toInt() else 0xFFA7B0BB.toInt()
 
-    fun onAccent(context: Context): Int =
-        if (NbGlass.luminance(accent(context)) > 0.62f) 0xFF10141A.toInt() else 0xFFFFFFFF.toInt()
+    fun onAccent(context: Context): Int = onColor(accent(context))
+
+    fun onColor(color: Int): Int {
+        val lum = NbGlass.luminance(color)
+        return if (lum > 0.46f) 0xFF10141A.toInt() else 0xFFFFFFFF.toInt()
+    }
 
     fun accent(context: Context): Int = NbGlass.colorOf(context, R.attr.nobodyAccent, 0xFF00796B.toInt())
 

@@ -16,14 +16,16 @@ internal fun BrowserActivity.serveFromPreview(request: WebResourceRequest): WebR
     if (!url.startsWith("http://") && !url.startsWith("https://")) return null
     if (url.startsWith("http://") && BrowserStore.httpsOnly) return null
     val headers = request.requestHeaders ?: return null
-    if (!headers["Cookie"].isNullOrBlank()) return null
+    val hasCookie = !headers["Cookie"].isNullOrBlank()
     if (!headers["Range"].isNullOrBlank()) return null
     if (!headers["X-Requested-With"].isNullOrBlank()) return null
     val accept = headers["Accept"].orEmpty()
     if (accept.contains("application/json") || accept.contains("text/event-stream")) return null
     val entry = BrowserCache.lookup(this, url) ?: return null
     if (entry.file.length() <= 0L) return null
-    if (System.currentTimeMillis() - entry.at > 30L * 24 * 3600 * 1000L) return null
+    val age = System.currentTimeMillis() - entry.at
+    if (age > 30L * 24 * 3600 * 1000L) return null
+    if (hasCookie && age > 24L * 3600 * 1000L) return null
     val stream = runCatching { entry.file.inputStream() }.getOrNull() ?: return null
     BrowserCache.recordHit(this, entry.file.length())
     pendingPreviewUrl = url

@@ -193,7 +193,7 @@ return hits;
                 }
                 val target = BrowserStore.translateTo
                 val from = BrowserStore.translateFrom
-                val payload = ArrayList<String>()
+                val outgoing = ArrayList<String>()
                 val offsets = ArrayList<Int>()
                 for (i in rawList.indices) {
                     val text = rawList[i]
@@ -202,10 +202,10 @@ return hits;
                         skipped++
                         continue
                     }
-                    payload.add(text)
+                    outgoing.add(text)
                     offsets.add(start + i)
                 }
-                if (payload.isEmpty()) {
+                if (outgoing.isEmpty()) {
                     busy = false
                     if (json.optInt("total", 0) <= start + rawList.size) {
                         done(true, resultText(true))
@@ -216,7 +216,7 @@ return hits;
                 }
                 progress?.invoke("正在翻译 " + (start + 1) + " 到 " + (start + rawList.size) + " 段…")
                 io.nekohasekai.sagernet.nobody.core.NbTask.io {
-                    val result = BrowserTranslate.translateAll(payload, target)
+                    val result = BrowserTranslate.translateAll(outgoing, target)
                     handler.post {
                         busy = false
                         if (!view.isAttachedToWindow) return@post

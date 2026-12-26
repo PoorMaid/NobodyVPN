@@ -10,9 +10,16 @@ object BrowserAiAgent {
 
     private const val MAX_STEPS = 6
 
+    @Volatile private var stopped = false
+
     fun available(): Boolean = BrowserAi.ready() || BrowserStore.aiWebEnabled
 
+    fun cancel() {
+        stopped = true
+    }
+
     fun run(instruction: String, onEvent: (String) -> Unit, onDone: (Boolean, String) -> Unit) {
+        stopped = false
         val task = instruction.trim()
         if (task.isEmpty()) {
             onDone(false, "先写一句要让 AI 做什么")
@@ -35,7 +42,7 @@ object BrowserAiAgent {
             var denied = 0
             var answer = ""
             var failure = ""
-            while (true) {
+            while (!stopped) {
                 val reply = try {
                     BrowserAi.chat(history)
                 } catch (error: Throwable) {
@@ -75,6 +82,10 @@ object BrowserAiAgent {
                 history.add("assistant" to reply)
                 history.add("user" to "工具结果（$name）：" + result)
                 steps++
+            }
+            if (stopped) {
+                onDone(false, "已取消")
+                return@io
             }
             if (answer.isNotBlank()) {
                 onDone(true, answer)

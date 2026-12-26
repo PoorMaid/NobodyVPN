@@ -1889,6 +1889,7 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun showMenu() {
+        BrowserMenuConfig.migrate()
         val actions = menuActionList()
         val ids = MENU_IDS
         val ordered = if (ids.size == actions.size) {
@@ -1901,14 +1902,12 @@ class BrowserActivity : ThemedActivity() {
                 picked
             }
             val list = ArrayList<NbSheet.Action>()
-            val custom = BrowserMenuConfig.isCustomized()
             for ((id, action) in source) {
                 if (id == "settings") continue
-                val section = if (custom) menuSectionOf(id) else BrowserMenuConfig.DEFAULT_SECTION[id]
-                list.add(action.copy(section = section))
+                list.add(action.copy(section = BrowserMenuConfig.DEFAULT_SECTION[id] ?: "其它"))
             }
             list.add(
-                NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = BrowserPanels.SETTINGS) {
+                NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
                     openBrowserSettings()
                 }
             )
@@ -1919,7 +1918,7 @@ class BrowserActivity : ThemedActivity() {
         NbSheet.showMenu(
             this,
             getString(R.string.nobody_browser_menu),
-            "常用动作都在这里，完整设置在最下面",
+            "收藏、历史、网站与数据；页面动作在快捷板，工具在工作台",
             ordered,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,
@@ -1933,21 +1932,6 @@ class BrowserActivity : ThemedActivity() {
         }.onFailure {
             NbUi.toast(this, "打不开设置页：" + (it.message ?: ""))
         }
-    }
-
-    private val MENU_SECTION_STEPS = listOf(
-        0 to "入口与工具",
-        13 to "页面与收藏",
-        20 to "内容处理",
-        30 to "进阶功能",
-        39 to "拦截 · 媒体 · 隐私",
-        50 to "导航与全局",
-    )
-
-    private fun menuSectionOf(id: String): String? {
-        val index = MENU_IDS.indexOf(id)
-        if (index < 0) return null
-        return MENU_SECTION_STEPS.lastOrNull { index >= it.first }?.second
     }
 
     private fun onOff(value: Boolean): String =
@@ -2750,6 +2734,10 @@ class BrowserActivity : ThemedActivity() {
         })
         cells.add(NbSheet.Cell("页内查找", R.drawable.ic_baseline_manage_search_24, BrowserPanels.PAGE, null) { showFind() })
         cells.add(NbSheet.Cell("翻译本页", R.drawable.ic_baseline_code_24, BrowserPanels.PAGE, null) { translatePage() })
+        cells.add(NbSheet.Cell("恢复原文", R.drawable.ic_action_copyright, BrowserPanels.PAGE, null) {
+            BrowserTranslator.restore(binding.web)
+            NbUi.toast(this, "已恢复原文")
+        })
         cells.add(NbSheet.Cell(
             if (readerOn) "退出阅读" else "阅读模式",
             R.drawable.ic_action_description,
@@ -2789,7 +2777,6 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("保存网页", R.drawable.ic_baseline_save_24, BrowserPanels.OUTPUT, null) { savePage() })
         cells.add(NbSheet.Cell("打印 PDF", R.drawable.ic_baseline_save_24, BrowserPanels.OUTPUT, null) { printPage() })
         cells.add(NbSheet.Cell("其它应用打开", R.drawable.ic_baseline_android_24, BrowserPanels.OUTPUT, null) { openInOtherApp() })
-        cells.add(NbSheet.Cell("添加到桌面", R.drawable.ic_baseline_home_24, BrowserPanels.OUTPUT, null) { addShortcut() })
         cells.add(NbSheet.Cell(
             if (gameMode) "退出游戏模式" else "游戏模式",
             R.drawable.ic_baseline_layers_24,
@@ -2822,9 +2809,6 @@ class BrowserActivity : ThemedActivity() {
         cells.add(NbSheet.Cell("增强功能", R.drawable.ic_action_settings, BrowserPanels.DEV, null) {
             startActivity(Intent(this, BrowserExtrasActivity::class.java))
         })
-        cells.add(NbSheet.Cell("网站设定", R.drawable.ic_action_lock, BrowserPanels.DEV, null) {
-            siteSettingsLauncher.launch(BrowserSiteSettingsActivity.intentOf(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost))
-        })
         cells.add(NbSheet.Cell("广告拦截", R.drawable.ic_baseline_bug_report_24, BrowserPanels.RULES, null) {
             startActivity(Intent(this, BrowserAdBlockActivity::class.java))
         })
@@ -2832,24 +2816,6 @@ class BrowserActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserRulesActivity::class.java))
         })
         cells.add(NbSheet.Cell("自动刷新", R.drawable.ic_baseline_refresh_24, BrowserPanels.RULES, null) { showAutoRefresh() })
-        cells.add(NbSheet.Cell("下载管理", R.drawable.ic_baseline_download_24, BrowserPanels.DATA, null) {
-            startActivity(Intent(this, BrowserDownloadsActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("稍后读", R.drawable.ic_action_description, BrowserPanels.DATA, null) {
-            startActivity(Intent(this, BrowserReadLaterActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("书签", R.drawable.ic_nobody_star, BrowserPanels.DATA, null) {
-            startActivity(
-                Intent(this, BrowserLibraryActivity::class.java)
-                    .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
-            )
-        })
-        cells.add(NbSheet.Cell("历史", R.drawable.ic_action_description, BrowserPanels.DATA, null) {
-            startActivity(
-                Intent(this, BrowserLibraryActivity::class.java)
-                    .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
-            )
-        })
         cells.add(NbSheet.Cell("订阅源", R.drawable.ic_baseline_layers_24, BrowserPanels.DATA, null) {
             startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
         })
@@ -2884,7 +2850,7 @@ class BrowserActivity : ThemedActivity() {
             getString(R.string.nobody_browser_workbench),
             "工具、入口与配置",
             cells,
-            "放工具与入口，不放页面操作；页面操作在快捷板",
+            "只放工具与入口；数据与内容在菜单，页面动作在快捷板",
             headerIcon = R.drawable.ic_action_settings,
             headerAction = { openBrowserSettings() },
         )
@@ -3412,6 +3378,9 @@ class BrowserActivity : ThemedActivity() {
             }
         }
         stopAutoRefreshLoop()
+        runCatching { BrowserTranslator.stopLive() }
+        runCatching { binding.web.let { DevtoolsAgent.detach(it) } }
+        runCatching { BrowserAiAgent.cancel() }
         runCatching {
             binding.web.stopLoading()
             binding.web.loadUrl("about:blank")

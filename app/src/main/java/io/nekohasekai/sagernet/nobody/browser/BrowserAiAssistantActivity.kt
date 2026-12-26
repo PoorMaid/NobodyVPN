@@ -22,6 +22,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private var running = false
 
     override fun onPageCreate() {
+        if (BrowserStore.aiWebEnabled) BrowserAiWeb.attach(pageRoot)
+
         section("通道", "有密钥用密钥，没有就用内置免费通道")
         row(
             "当前的通道",
@@ -102,6 +104,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     }
 
     override fun onDestroy() {
+        BrowserAiAgent.cancel()
         BrowserAiWeb.detach()
         super.onDestroy()
     }
