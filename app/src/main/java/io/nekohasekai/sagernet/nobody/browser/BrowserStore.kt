@@ -384,6 +384,74 @@ object BrowserStore {
         get() = prefs.getBoolean("show_zoom_menu", true)
         set(value) = prefs.edit().putBoolean("show_zoom_menu", value).apply()
 
+    var startupEnabled: Boolean
+        get() = prefs.getBoolean("startup_enabled", false)
+        set(value) = prefs.edit().putBoolean("startup_enabled", value).apply()
+
+    var startupImage: String
+        get() = prefs.getString("startup_image", "") ?: ""
+        set(value) = prefs.edit().putString("startup_image", value).apply()
+
+    var startupDuration: Int
+        get() = prefs.getInt("startup_duration", 3)
+        set(value) = prefs.edit().putInt("startup_duration", value.coerceIn(1, 10)).apply()
+
+    var startupStretch: Boolean
+        get() = prefs.getBoolean("startup_stretch", false)
+        set(value) = prefs.edit().putBoolean("startup_stretch", value).apply()
+
+    var startupBorder: Int
+        get() = prefs.getInt("startup_border", 0xFF000000.toInt())
+        set(value) = prefs.edit().putInt("startup_border", value).apply()
+
+    var startupMusic: String
+        get() = prefs.getString("startup_music", "") ?: ""
+        set(value) = prefs.edit().putString("startup_music", value).apply()
+
+    var startupHintType: Int
+        get() = prefs.getInt("startup_hint_type", 0)
+        set(value) = prefs.edit().putInt("startup_hint_type", value).apply()
+
+    var startupHintText: String
+        get() = prefs.getString("startup_hint_text", "") ?: ""
+        set(value) = prefs.edit().putString("startup_hint_text", value).apply()
+
+    var startupHitokotoType: String
+        get() = prefs.getString("startup_hitokoto_type", "a") ?: "a"
+        set(value) = prefs.edit().putString("startup_hitokoto_type", value).apply()
+
+    var lockEnabled: Boolean
+        get() = prefs.getBoolean("lock_enabled", false)
+        set(value) = prefs.edit().putBoolean("lock_enabled", value).apply()
+
+    var lockHash: String
+        get() = prefs.getString("lock_hash", "") ?: ""
+        set(value) = prefs.edit().putString("lock_hash", value).apply()
+
+    var lockSalt: String
+        get() = prefs.getString("lock_salt", "") ?: ""
+        set(value) = prefs.edit().putString("lock_salt", value).apply()
+
+    var eyeEnabled: Boolean
+        get() = prefs.getBoolean("eye_enabled", false)
+        set(value) = prefs.edit().putBoolean("eye_enabled", value).apply()
+
+    var eyeStrength: Int
+        get() = prefs.getInt("eye_strength", 30)
+        set(value) = prefs.edit().putInt("eye_strength", value.coerceIn(0, 100)).apply()
+
+    var screenProtect: Boolean
+        get() = prefs.getBoolean("screen_protect", false)
+        set(value) = prefs.edit().putBoolean("screen_protect", value).apply()
+
+    var randomUa: Boolean
+        get() = prefs.getBoolean("random_ua", false)
+        set(value) = prefs.edit().putBoolean("random_ua", value).apply()
+
+    var scriptLibSource: String
+        get() = prefs.getString("script_lib_source", "") ?: ""
+        set(value) = prefs.edit().putString("script_lib_source", value).apply()
+
     var videoEnhance: Boolean
         get() = prefs.getBoolean("video_enhance", true)
         set(value) = prefs.edit().putBoolean("video_enhance", value).apply()

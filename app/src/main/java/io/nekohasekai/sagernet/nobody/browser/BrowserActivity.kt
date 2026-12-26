@@ -70,6 +70,7 @@ class BrowserActivity : ThemedActivity() {
     private var tabsBadge: TextView? = null
 
     private var lastHost: String = ""
+    private var sessionRandomUa: String = ""
 
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
@@ -161,6 +162,8 @@ class BrowserActivity : ThemedActivity() {
             }
         }
         applyOrientation()
+        if (BrowserStore.screenProtect) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        BrowserEye.attach(this)
         if (BrowserStore.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         loadTabs()
         CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
@@ -169,6 +172,9 @@ class BrowserActivity : ThemedActivity() {
             loadHome()
             quickAdapter.editMode = true
             binding.btnEditQuick.text = getString(R.string.nobody_browser_quick_done)
+        }
+        BrowserLock.show(this) {
+            if (!isFinishing) BrowserStartup.show(this)
         }
     }
 
@@ -743,6 +749,12 @@ class BrowserActivity : ThemedActivity() {
     private fun currentUserAgent(): String {
         val custom = BrowserStore.uaCustom
         if (custom.isNotBlank()) return custom
+        if (BrowserStore.randomUa) {
+            if (sessionRandomUa.isEmpty()) {
+                sessionRandomUa = (BrowserDefaults.ua.filter { it.mobile }.ifEmpty { BrowserDefaults.ua }).random().ua
+            }
+            return sessionRandomUa
+        }
         val profile = BrowserDefaults.ua.firstOrNull { it.id == BrowserStore.uaId } ?: BrowserDefaults.ua.first()
         return profile.ua
     }
@@ -1874,6 +1886,9 @@ class BrowserActivity : ThemedActivity() {
             },
             Triple("首页定制", R.drawable.ic_baseline_home_24) {
                 startActivity(Intent(this, BrowserCustomizeActivity::class.java))
+            },
+            Triple("增强功能", R.drawable.ic_action_settings) {
+                startActivity(Intent(this, BrowserExtrasActivity::class.java))
             },
             Triple("脚本", R.drawable.ic_baseline_code_24) {
                 startActivity(Intent(this, BrowserScriptsActivity::class.java))

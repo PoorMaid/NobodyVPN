@@ -91,6 +91,12 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
 
         section("浏览")
+        row("增强功能", "启动图、启动音乐、隐私锁、护眼、截屏防护") {
+            startActivity(Intent(this, BrowserExtrasActivity::class.java))
+        }
+        row("脚本大全", "公开脚本库，一键安装") {
+            startActivity(Intent(this, BrowserScriptLibActivity::class.java))
+        }
         row("资源嗅探", "收集页面里的图片、音视频和文件地址") {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         }

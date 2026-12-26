@@ -253,3 +253,22 @@
 - [ ] 设置拆六大分类独立页
 - [ ] 密码库密钥迁 Android Keystore（需迁移方案）
 - [ ] 相机实时预览扫码
+
+## 第八批（v1.51）：BetterVia 风格增强
+
+参考 `JiGuroLGC/BetterVia`（注入 Via 的 Xposed 模块），只移植"属于浏览器本身"的功能，注入部分全部丢弃，改为原生实现。
+
+| 功能 | 实现 | 开关键 | 备注 |
+| --- | --- | --- | --- |
+| 启动执行 | `BrowserStartup.show` 在 `BrowserLock` 放行后叠加启动图，点击可跳过，1–10 秒自动消失 | `startupEnabled` | 图片/音乐拷贝到 `filesDir/startup`，避免 URI 权限失效 |
+| 启动音乐 | `MediaPlayer` 播放本地音频，播完自动释放 | `startupMusic` | 退出浏览器时 `stopMusic` |
+| 启动提示 | 三态：关闭 / 自定义文案 / 一言（`v1.hitokoto.cn`，7 个分类） | `startupHintType` `startupHitokotoType` | 网络失败保持省略号，不阻塞启动 |
+| 隐私锁 | PIN 4–6 位，PBKDF2-HmacSHA1 12000 轮 256 位，会话内只解锁一次 | `lockEnabled` `lockHash` `lockSalt` | 忘记密码只能清数据，设置页有说明 |
+| 护眼模式 | 页面之上叠暖色 `View`，强度 1–100 | `eyeEnabled` `eyeStrength` | 浏览器主页与全部设置页统一挂载 |
+| 截屏防护 | `FLAG_SECURE` | `screenProtect` | 浏览器与设置页同时生效 |
+| 随机浏览器标识 | 会话内随机一个移动 UA | `randomUa` | 与自定义 UA、桌面模式互斥，优先级：自定义 > 随机 > 指定 > 默认 |
+| 脚本大全 | 拉 `JiGuroLGC/CDN` 的 `scripts.json`（Raw / jsDelivr / ghproxy 三源 + 自定义源），按分类列出，安装写入 `ScriptStore` | `scriptLibSource` | 只装用户点过的，不静默装 |
+
+未移植：一键主题更换（已有主题背景与定制页）、莫奈取色（需 Android 12 动态色，本机 Android 9 无法验证）、解除白名单（我们没有 Via 的白名单机制）、广告规则下载（现有脚本式拦截已覆盖常见场景）。
+
+新增页面：`BrowserExtrasActivity`（增强功能）、`BrowserScriptLibActivity`（脚本大全）；入口在设置页「增强功能」「脚本大全」与工作台宫格「增强功能」。

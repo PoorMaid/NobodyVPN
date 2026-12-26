@@ -192,6 +192,8 @@ abstract class BrowserPageActivity : ThemedActivity() {
         pageRoot.orientation = LinearLayout.VERTICAL
         pageRoot.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
         setContentView(pageRoot)
+        if (BrowserStore.screenProtect) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        BrowserEye.attach(this)
         NbInsets.applyBottom(pageRoot)
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
