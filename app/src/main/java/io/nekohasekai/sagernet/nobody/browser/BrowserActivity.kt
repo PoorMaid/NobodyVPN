@@ -1399,6 +1399,51 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+    private fun showFontSize() {
+        val sizes = intArrayOf(80, 90, 100, 110, 120, 130, 150, 170, 200)
+        val labels = sizes.map { "$it%" }.toTypedArray()
+        val current = sizes.indexOfFirst { it >= BrowserStore.zoomPercent }.coerceAtLeast(2)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("字体大小")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                dialog.dismiss()
+                binding.web.settings.textZoom = 100 + (sizes[which] - 100) / 2
+                NbUi.toast(this, "字号已调整")
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun readPage() {
+        binding.web.evaluateJavascript(
+            "(function(){var t=document.body?document.body.innerText:'';return t.replace(/\s+/g,' ').slice(0,6000);})()"
+        ) { raw ->
+            val text = raw?.trim()?.removePrefix("\"")?.removeSuffix("\"") ?: ""
+            if (text.isBlank() || text == "null") {
+                NbUi.toast(this, "当前页面没有可朗读的文字")
+            } else {
+                speak(text)
+                NbUi.toast(this, "开始朗读网页")
+            }
+        }
+    }
+
+    private fun showOrientation() {
+        val modes = intArrayOf(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR,
+        )
+        val labels = arrayOf("跟随系统", "锁定竖屏", "锁定横屏", "自动旋转")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("屏幕方向")
+            .setItems(labels) { _, which ->
+                requestedOrientation = modes[which]
+            }
+            .show()
+    }
+
     private fun showWorkbench() {
         val items = listOf(
             Triple(getString(R.string.nobody_browser_bookmarks), R.drawable.ic_nobody_star) {
@@ -1435,6 +1480,20 @@ class BrowserActivity : ThemedActivity() {
                 BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS)
             },
             Triple(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) { newTab() },
+            Triple("字体大小", R.drawable.ic_baseline_code_24) { showFontSize() },
+            Triple("朗读网页", R.drawable.ic_action_description) { readPage() },
+            Triple("屏幕方向", R.drawable.ic_baseline_android_24) { showOrientation() },
+            Triple("关闭拦截", R.drawable.ic_action_lock) {
+                BrowserStore.adBlock = !BrowserStore.adBlock
+                NbUi.toast(this, if (BrowserStore.adBlock) "广告拦截已开启" else "广告拦截已关闭")
+                binding.web.reload()
+            },
+            Triple("首页定制", R.drawable.ic_baseline_home_24) {
+                startActivity(Intent(this, BrowserCustomizeActivity::class.java))
+            },
+            Triple("脚本", R.drawable.ic_baseline_code_24) {
+                startActivity(Intent(this, BrowserScriptsActivity::class.java))
+            },
         )
         val grid = android.widget.GridLayout(this)
         grid.columnCount = 4
