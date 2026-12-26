@@ -1336,6 +1336,9 @@
     <string name="nobody_browser_add_quick">添加到首页快捷栏</string>
     <string name="nobody_browser_open_incognito">在隐私标签中打开</string>
     <string name="nobody_browser_translate">翻译网页</string>
+    <string name="nobody_browser_translate_target">翻译成哪种语言</string>
+    <string name="nobody_browser_translate_nothing">这个页面没有可翻译的文字</string>
+    <string name="nobody_browser_translated_to">已翻译成 %1$s</string>
     <string name="nobody_browser_translated">已翻译</string>
     <string name="nobody_browser_translate_failed">翻译失败，请检查网络或代理</string>
     <string name="nobody_browser_tts">朗读</string>

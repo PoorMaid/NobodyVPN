@@ -491,6 +491,14 @@ class BrowserActivity : ThemedActivity() {
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? {
+                if (BrowserStore.devtoolsIntercept && !request.isForMainFrame) {
+                    DevtoolsStore.recordResource(
+                        view,
+                        request.method,
+                        request.url.toString(),
+                        request.requestHeaders?.get("Accept").orEmpty(),
+                    )
+                }
                 if (!BrowserStore.adBlock) return null
                 if (request.isForMainFrame) return null
                 val url = request.url
@@ -2129,38 +2137,68 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+    private fun pickTranslateTarget(onPick: (String) -> Unit) {
+        val codes = BrowserTranslate.targets.map { it.first }
+        val labels = BrowserTranslate.targets.map { it.second }.toTypedArray()
+        val current = codes.indexOf(BrowserStore.translateTo).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_translate_target)
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                BrowserStore.translateTo = codes[which]
+                dialog.dismiss()
+                onPick(codes[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun translateText(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        NbUi.toast(this, getString(R.string.nobody_browser_translating))
-        io.nekohasekai.sagernet.nobody.core.NbTask.io {
-            val result = BrowserTranslate.translateBatch(listOf(clean)).firstOrNull() ?: clean
-            NbUi.post {
-                MaterialAlertDialogBuilder(this@BrowserActivity)
-                    .setTitle(R.string.nobody_browser_translate_result)
-                    .setMessage(result)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .setNeutralButton(R.string.nobody_browser_tts) { _, _ -> speak(clean) }
-                    .show()
+        pickTranslateTarget { to ->
+            NbUi.toast(this, getString(R.string.nobody_browser_translating))
+            io.nekohasekai.sagernet.nobody.core.NbTask.io {
+                val result = BrowserTranslate.translateBatchOrNull(listOf(clean), to)
+                NbUi.post {
+                    if (result == null) {
+                        NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_translate_failed))
+                        return@post
+                    }
+                    MaterialAlertDialogBuilder(this@BrowserActivity)
+                        .setTitle(R.string.nobody_browser_translate_result)
+                        .setMessage(result.firstOrNull().orEmpty())
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setNeutralButton(R.string.nobody_browser_tts) { _, _ -> speak(clean) }
+                        .show()
+                }
             }
         }
     }
 
     private fun translatePage() {
         if (binding.startPage.visibility == View.VISIBLE) return
-        NbUi.toast(this, getString(R.string.nobody_browser_translating))
-        binding.web.evaluateJavascript(TRANSLATE_COLLECT_JS) { raw ->
-            val texts = parseJsonArray(raw)
-            if (texts.isEmpty()) {
-                NbUi.toast(this, getString(R.string.nobody_browser_translate_failed))
-                return@evaluateJavascript
-            }
-            io.nekohasekai.sagernet.nobody.core.NbTask.io {
-                val translated = BrowserTranslate.translateAll(texts)
-                val json = org.json.JSONArray(translated).toString()
-                NbUi.post {
-                    binding.web.evaluateJavascript("(function(arr){" + TRANSLATE_APPLY_JS + "})($json)", null)
-                    NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_translated))
+        pickTranslateTarget { to ->
+            NbUi.toast(this, getString(R.string.nobody_browser_translating))
+            binding.web.evaluateJavascript(TRANSLATE_COLLECT_JS) { raw ->
+                val texts = parseJsonArray(raw)
+                if (texts.isEmpty()) {
+                    NbUi.toast(this, getString(R.string.nobody_browser_translate_nothing))
+                    return@evaluateJavascript
+                }
+                io.nekohasekai.sagernet.nobody.core.NbTask.io {
+                    val translated = BrowserTranslate.translateAll(texts, to)
+                    NbUi.post {
+                        if (translated == null) {
+                            NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_translate_failed))
+                            return@post
+                        }
+                        val json = org.json.JSONArray(translated).toString()
+                        binding.web.evaluateJavascript("(function(arr){" + TRANSLATE_APPLY_JS + "})($json)", null)
+                        NbUi.toast(
+                            this@BrowserActivity,
+                            getString(R.string.nobody_browser_translated_to, BrowserTranslate.targetLabel(to)),
+                        )
+                    }
                 }
             }
         }

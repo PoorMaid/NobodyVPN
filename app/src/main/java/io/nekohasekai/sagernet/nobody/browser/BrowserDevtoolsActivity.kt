@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -21,12 +22,13 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
     override val pageTitle: String = "开发者工具"
 
     private val handler = Handler(Looper.getMainLooper())
-    private var host: LinearLayout? = null
-    private var tabIndex = 1
-    private var consoleInput: EditText? = null
-    private var stamp = ""
-
     private val tabs = arrayOf("元素", "控制台", "网络", "存储")
+    private val panels = arrayOfNulls<LinearLayout>(4)
+    private val lists = arrayOfNulls<LinearLayout>(4)
+    private val stamps = arrayOf("", "", "", "")
+    private var tabIndex = 1
+    private var tabBar: LinearLayout? = null
+    private var consoleInput: EditText? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -44,32 +46,22 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         pageBody.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        tabBar = bar
         for (index in tabs.indices) {
             val chip = TextView(this)
             chip.text = tabs[index]
             chip.textSize = 13f
             chip.gravity = Gravity.CENTER
-            chip.setPadding(dp(10), dp(7), dp(10), dp(7))
+            chip.setPadding(dp(8), dp(8), dp(8), dp(8))
             val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            params.setMargins(dp(2), dp(8), dp(2), dp(4))
+            params.setMargins(dp(2), dp(8), dp(2), dp(6))
             bar.addView(chip, params)
-            chip.setOnClickListener {
-                tabIndex = index
-                stamp = ""
-                paintTabs(bar)
-                refresh()
-            }
+            chip.setOnClickListener { switchTab(index) }
         }
-        paintTabs(bar)
-
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        pageBody.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        host = box
 
         switchRow(
             "允许电脑端调试",
-            "开启后可在电脑 Chrome 打开 chrome://inspect 连接本机，手机端功能不受影响",
+            "开启后可在电脑 Chrome 打开 chrome://inspect 连接本机",
             BrowserStore.allowDebug,
         ) { enabled ->
             BrowserStore.allowDebug = enabled
@@ -79,18 +71,149 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
 
         switchRow(
             "记录页面控制台",
-            "关闭后网页的 console 输出不再写入列表，元素与网络功能不受影响",
+            "关闭后网页 console 输出不再写入列表",
             BrowserStore.consoleEnabled,
         ) { enabled ->
             BrowserStore.consoleEnabled = enabled
             toast(if (enabled) "已开启控制台记录" else "已关闭控制台记录")
         }
 
-        hint("元素与存储需要手动抓取，控制台与网络会自动记录当前页面。")
+        switchRow(
+            "全局拦截资源请求",
+            "开启后连图片、样式、脚本等资源请求也会记录，会略微增加开销，不需要时请关闭",
+            BrowserStore.devtoolsIntercept,
+        ) { enabled ->
+            BrowserStore.devtoolsIntercept = enabled
+            toast(if (enabled) "已开启全局拦截，重新加载网页生效" else "已关闭全局拦截")
+        }
+
+        buildDomPanel()
+        buildConsolePanel()
+        buildNetPanel()
+        buildStorePanel()
+
+        switchTab(tabIndex)
+    }
+
+    private fun newPanel(): LinearLayout {
+        val panel = LinearLayout(this)
+        panel.orientation = LinearLayout.VERTICAL
+        pageBody.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return panel
+    }
+
+    private fun newToolbar(panel: LinearLayout): LinearLayout {
+        val toolbar = LinearLayout(this)
+        toolbar.orientation = LinearLayout.HORIZONTAL
+        panel.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return toolbar
+    }
+
+    private fun newList(panel: LinearLayout): LinearLayout {
+        val cardView = NbB.card(panel)
+        val list = LinearLayout(this)
+        list.orientation = LinearLayout.VERTICAL
+        list.setPadding(dp(10), dp(6), dp(10), dp(10))
+        cardView.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return list
+    }
+
+    private fun buildDomPanel() {
+        val panel = newPanel()
+        panels[0] = panel
+        val toolbar = newToolbar(panel)
+        toolbar.addView(actionText("抓取元素树") { grabDom() })
+        toolbar.addView(actionText("复制 HTML") {
+            DevtoolsAgent.evaluate("document.documentElement.outerHTML") { html ->
+                copyToClipboard(html)
+                toast(if (html.isBlank()) "页面还没有内容" else "已复制 HTML")
+            }
+        })
+        lists[0] = newList(panel)
+    }
+
+    private fun buildConsolePanel() {
+        val panel = newPanel()
+        panels[1] = panel
+        val input = EditText(this)
+        input.hint = "输入 JavaScript，点执行"
+        input.textSize = 13f
+        input.typeface = Typeface.MONOSPACE
+        input.maxLines = 3
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        input.setTextColor(NbPalette.textPrimary(this))
+        input.setHintTextColor(NbPalette.textSecondary(this))
+        input.setBackgroundColor(0x00000000)
+        val frame = NbB.card(panel)
+        frame.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        consoleInput = input
+
+        val toolbar = newToolbar(panel)
+        toolbar.addView(actionText("执行") { runInput() })
+        toolbar.addView(actionText("清空") {
+            BrowserConsole.clear()
+            stamps[1] = ""
+            refresh()
+        })
+        toolbar.addView(actionText("复制全部") {
+            val dump = BrowserConsole.dump()
+            if (dump.isBlank()) {
+                toast("控制台是空的")
+            } else {
+                copyToClipboard(dump)
+                toast("已复制")
+            }
+        })
+        lists[1] = newList(panel)
+    }
+
+    private fun buildNetPanel() {
+        val panel = newPanel()
+        panels[2] = panel
+        val toolbar = newToolbar(panel)
+        toolbar.addView(actionText("刷新") {
+            stamps[2] = ""
+            refresh()
+        })
+        toolbar.addView(actionText("清空") {
+            DevtoolsStore.clearNet()
+            stamps[2] = ""
+            refresh()
+        })
+        lists[2] = newList(panel)
+    }
+
+    private fun buildStorePanel() {
+        val panel = newPanel()
+        panels[3] = panel
+        val toolbar = newToolbar(panel)
+        toolbar.addView(actionText("抓取存储") { grabStore() })
+        toolbar.addView(actionText("清空 localStorage") {
+            DevtoolsAgent.clearStore("localStorage")
+            toast("已清空 localStorage")
+        })
+        toolbar.addView(actionText("清空 cookie") {
+            DevtoolsAgent.clearStore("cookie")
+            DevtoolsStore.clearStore()
+            stamps[3] = ""
+            refresh()
+            toast("已清空 cookie")
+        })
+        lists[3] = newList(panel)
+    }
+
+    private fun switchTab(index: Int) {
+        tabIndex = index.coerceIn(0, 3)
+        for (i in panels.indices) {
+            panels[i]?.visibility = if (i == tabIndex) View.VISIBLE else View.GONE
+        }
+        paintTabs()
+        stamps[tabIndex] = ""
         refresh()
     }
 
-    private fun paintTabs(bar: LinearLayout) {
+    private fun paintTabs() {
+        val bar = tabBar ?: return
         val accent = NbPalette.accent(this)
         val onAccent = NbPalette.onAccent(this)
         for (index in 0 until bar.childCount) {
@@ -108,49 +231,30 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
     }
 
     private fun refresh() {
-        val box = host ?: return
-        val next = when (tabIndex) {
-            0 -> "dom:" + DevtoolsStore.domStamp + ":" + DevtoolsStore.dom().size
-            1 -> "log:" + BrowserConsole.list().size
-            2 -> "net:" + DevtoolsStore.nets().size
-            else -> "store:" + DevtoolsStore.store().size
+        val list = lists[tabIndex] ?: return
+        val key = when (tabIndex) {
+            0 -> DevtoolsStore.domStamp.toString() + ":" + DevtoolsStore.dom().size
+            1 -> BrowserConsole.list().size.toString()
+            2 -> DevtoolsStore.nets().size.toString()
+            else -> DevtoolsStore.store().size.toString()
         }
-        if (next == stamp) return
-        stamp = next
-        box.removeAllViews()
+        if (key == stamps[tabIndex]) return
+        stamps[tabIndex] = key
+        list.removeAllViews()
         when (tabIndex) {
-            0 -> renderDom(box)
-            1 -> renderConsole(box)
-            2 -> renderNet(box)
-            else -> renderStore(box)
+            0 -> fillDom(list)
+            1 -> fillConsole(list)
+            2 -> fillNet(list)
+            else -> fillStore(list)
         }
     }
 
-    private fun renderDom(box: LinearLayout) {
-        val actions = LinearLayout(this)
-        actions.orientation = LinearLayout.HORIZONTAL
-        box.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        actions.addView(actionText("抓取元素树") {
-            DevtoolsAgent.collectDom()
-            toast("已发送抓取请求，稍后自动刷新")
-        })
-        actions.addView(actionText("复制 HTML") {
-            DevtoolsAgent.evaluate("document.documentElement.outerHTML") { html ->
-                copyToClipboard(html)
-                toast(if (html.isBlank()) "页面还没有内容" else "已复制 HTML")
-            }
-        })
-
+    private fun fillDom(list: LinearLayout) {
         val nodes = DevtoolsStore.dom()
         if (nodes.isEmpty()) {
-            NbB.hint(box, "还没有抓取。点上面的「抓取元素树」，会读取当前网页的 DOM 结构。")
+            list.addView(textHint("还没有抓取。点上面的「抓取元素树」，会读取当前网页的 DOM 结构。"))
             return
         }
-        val cardView = NbB.card(box)
-        val list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-        list.setPadding(dp(10), dp(6), dp(10), dp(10))
-        cardView.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         for (node in nodes) {
             val row = TextView(this)
             val id = if (node.id.isBlank()) "" else "#" + node.id
@@ -163,6 +267,136 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
             row.setPadding(dp(node.depth * 10), dp(3), 0, dp(3))
             row.setOnClickListener { showNode(node) }
             list.addView(row)
+        }
+    }
+
+    private fun fillConsole(list: LinearLayout) {
+        val entries = BrowserConsole.list()
+        if (entries.isEmpty()) {
+            list.addView(textHint("还没有日志。网页的 console 输出、脚本报错、未捕获的 Promise 异常会出现在这里。"))
+            return
+        }
+        val formatter = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        for (item in entries.takeLast(120)) {
+            val row = TextView(this)
+            row.text = formatter.format(Date(item.at)) + "  [" + item.level + "]  " + item.message
+            row.textSize = 11f
+            row.typeface = Typeface.MONOSPACE
+            row.setTextColor(
+                when (item.level) {
+                    "ERROR" -> NbPalette.danger(this)
+                    "WARNING" -> 0xFFE0A030.toInt()
+                    else -> NbPalette.textPrimary(this)
+                }
+            )
+            row.setPadding(0, dp(3), 0, dp(3))
+            list.addView(row)
+        }
+    }
+
+    private fun fillNet(list: LinearLayout) {
+        val entries = DevtoolsStore.nets()
+        if (entries.isEmpty()) {
+            list.addView(textHint("还没有网络记录。页面里的 fetch 与 XMLHttpRequest 请求会自动出现在这里。"))
+            return
+        }
+        for (item in entries.asReversed().take(80)) {
+            val row = TextView(this)
+            val status = if (item.status == 0) "进行中" else item.status.toString()
+            row.text = item.method + "  " + status + "  " + item.kind + "  " + item.cost + "ms  " + item.size + "B\n" + item.url
+            row.textSize = 11f
+            row.typeface = Typeface.MONOSPACE
+            row.maxLines = 3
+            row.setTextColor(
+                if (item.failed || item.status >= 400) {
+                    NbPalette.danger(this)
+                } else {
+                    NbPalette.textPrimary(this)
+                }
+            )
+            row.setPadding(0, dp(4), 0, dp(4))
+            row.setOnClickListener { showNet(item) }
+            list.addView(row)
+        }
+    }
+
+    private fun fillStore(list: LinearLayout) {
+        val items = DevtoolsStore.store()
+        if (items.isEmpty()) {
+            list.addView(textHint("还没有抓取。点上面的「抓取存储」，会读取当前网页的 localStorage、sessionStorage 与 cookie。"))
+            return
+        }
+        val groups = items.groupBy { it.scope }
+        for (entry in groups) {
+            val title = TextView(this)
+            title.text = entry.key + "  " + entry.value.size + " 项"
+            title.textSize = 12.5f
+            title.typeface = Typeface.DEFAULT_BOLD
+            title.setTextColor(NbPalette.accent(this))
+            title.setPadding(0, dp(6), 0, dp(2))
+            list.addView(title)
+            for (item in entry.value) {
+                val row = TextView(this)
+                row.text = item.key + " = " + item.value
+                row.textSize = 11f
+                row.typeface = Typeface.MONOSPACE
+                row.maxLines = 3
+                row.setTextColor(NbPalette.textPrimary(this))
+                row.setPadding(0, dp(3), 0, dp(3))
+                row.setOnClickListener {
+                    copyToClipboard(item.value)
+                    toast("已复制 " + item.key)
+                }
+                list.addView(row)
+            }
+        }
+    }
+
+    private fun grabDom() {
+        if (DevtoolsAgent.web() == null) {
+            toast("请先在浏览器打开一个网页")
+            return
+        }
+        DevtoolsAgent.collectDom()
+        handler.postDelayed({
+            if (DevtoolsStore.dom().isEmpty()) {
+                toast("没有拿到元素，请在网页上刷新一次再试")
+            }
+        }, 1600L)
+    }
+
+    private fun grabStore() {
+        if (DevtoolsAgent.web() == null) {
+            toast("请先在浏览器打开一个网页")
+            return
+        }
+        DevtoolsAgent.collectStore()
+        handler.postDelayed({
+            if (DevtoolsStore.store().isEmpty()) {
+                toast("没有拿到存储，请在网页上刷新一次再试")
+            }
+        }, 1600L)
+    }
+
+    private fun runInput() {
+        val code = consoleInput?.text?.toString()?.trim().orEmpty()
+        if (code.isEmpty()) {
+            toast("先输入要执行的脚本")
+            return
+        }
+        if (DevtoolsAgent.web() == null) {
+            toast("请先在浏览器打开一个网页")
+            return
+        }
+        val script = "(function(){try{var r=eval(" + JSONObject.quote(code) + ");" +
+            "if(r===undefined)return 'undefined';" +
+            "if(typeof r==='object')return JSON.stringify(r);" +
+            "return String(r);}catch(e){return 'Error: '+e.message;}})()"
+        DevtoolsAgent.evaluate(script) { result ->
+            BrowserConsole.add("INFO", "> " + code, "", 0)
+            BrowserConsole.add("INFO", result, "", 0)
+            stamps[1] = ""
+            if (NbUi.alive(this)) refresh()
         }
     }
 
@@ -183,138 +417,10 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         )
     }
 
-    private fun renderConsole(box: LinearLayout) {
-        val input = EditText(this)
-        input.hint = "输入 JavaScript，点执行"
-        input.textSize = 13f
-        input.typeface = Typeface.MONOSPACE
-        input.maxLines = 3
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        input.setTextColor(NbPalette.textPrimary(this))
-        input.setHintTextColor(NbPalette.textSecondary(this))
-        input.setBackgroundColor(0x00000000)
-        val frame = card()
-        frame.setPadding(dp(12), dp(4), dp(12), dp(4))
-        frame.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        consoleInput = input
-
-        val actions = LinearLayout(this)
-        actions.orientation = LinearLayout.HORIZONTAL
-        box.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        actions.addView(actionText("执行") { runInput() })
-        actions.addView(actionText("清空") {
-            BrowserConsole.clear()
-            stamp = ""
-            refresh()
-        })
-        actions.addView(actionText("复制全部") {
-            val dump = BrowserConsole.dump()
-            if (dump.isBlank()) {
-                toast("控制台是空的")
-            } else {
-                copyToClipboard(dump)
-                toast("已复制")
-            }
-        })
-
-        val entries = BrowserConsole.list()
-        if (entries.isEmpty()) {
-            NbB.hint(box, "还没有日志。网页的 console 输出、脚本报错、未捕获的 Promise 异常会出现在这里。")
-            return
-        }
-        val cardView = NbB.card(box)
-        val list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-        list.setPadding(dp(12), dp(6), dp(12), dp(10))
-        cardView.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val formatter = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        for (item in entries.takeLast(120)) {
-            val row = TextView(this)
-            row.text = formatter.format(Date(item.at)) + "  [" + item.level + "]  " + item.message
-            row.textSize = 11f
-            row.typeface = Typeface.MONOSPACE
-            row.setTextColor(
-                when (item.level) {
-                    "ERROR" -> NbPalette.danger(this)
-                    "WARNING" -> 0xFFE0A030.toInt()
-                    else -> NbPalette.textPrimary(this)
-                }
-            )
-            row.setPadding(0, dp(3), 0, dp(3))
-            list.addView(row)
-        }
-    }
-
-    private fun runInput() {
-        val code = consoleInput?.text?.toString()?.trim().orEmpty()
-        if (code.isEmpty()) {
-            toast("先输入要执行的脚本")
-            return
-        }
-        if (DevtoolsAgent.web() == null) {
-            toast("请先在浏览器打开一个网页")
-            return
-        }
-        val script = "(function(){try{var r=eval(" + JSONObject.quote(code) + ");" +
-            "if(r===undefined)return 'undefined';" +
-            "if(typeof r==='object')return JSON.stringify(r);" +
-            "return String(r);}catch(e){return 'Error: '+e.message;}})()"
-        DevtoolsAgent.evaluate(script) { result ->
-            BrowserConsole.add("INFO", "> " + code, "", 0)
-            BrowserConsole.add("INFO", result, "", 0)
-            stamp = ""
-            if (NbUi.alive(this)) refresh()
-        }
-    }
-
-    private fun renderNet(box: LinearLayout) {
-        val entries = DevtoolsStore.nets()
-        val actions = LinearLayout(this)
-        actions.orientation = LinearLayout.HORIZONTAL
-        box.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        actions.addView(actionText("刷新") {
-            stamp = ""
-            refresh()
-        })
-        actions.addView(actionText("清空") {
-            DevtoolsStore.clearNet()
-            stamp = ""
-            refresh()
-        })
-
-        if (entries.isEmpty()) {
-            NbB.hint(box, "还没有网络记录。页面里的 fetch 与 XMLHttpRequest 请求会自动出现在这里。")
-            return
-        }
-        val cardView = NbB.card(box)
-        val list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-        list.setPadding(dp(12), dp(6), dp(12), dp(10))
-        cardView.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        for (item in entries.asReversed().take(80)) {
-            val row = TextView(this)
-            val status = if (item.status == 0) "失败" else item.status.toString()
-            row.text = item.method + "  " + status + "  " + item.cost + "ms  " + item.size + "B\n" + item.url
-            row.textSize = 11f
-            row.typeface = Typeface.MONOSPACE
-            row.maxLines = 3
-            row.setTextColor(
-                if (item.failed || item.status == 0 || item.status >= 400) {
-                    NbPalette.danger(this)
-                } else {
-                    NbPalette.textPrimary(this)
-                }
-            )
-            row.setPadding(0, dp(4), 0, dp(4))
-            row.setOnClickListener { showNet(item) }
-            list.addView(row)
-        }
-    }
-
     private fun showNet(item: NetRecord) {
         val body = StringBuilder()
         body.append("方法  ").append(item.method).append('\n')
-        body.append("状态  ").append(if (item.status == 0) "失败" else item.status.toString()).append('\n')
+        body.append("状态  ").append(if (item.status == 0) "没有状态码（资源请求或进行中）" else item.status.toString()).append('\n')
         body.append("耗时  ").append(item.cost).append(" ms").append('\n')
         body.append("大小  ").append(item.size).append(" B").append('\n')
         body.append("类型  ").append(item.kind).append('\n')
@@ -332,59 +438,11 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
         )
     }
 
-    private fun renderStore(box: LinearLayout) {
-        val actions = LinearLayout(this)
-        actions.orientation = LinearLayout.HORIZONTAL
-        box.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        actions.addView(actionText("抓取存储") {
-            DevtoolsAgent.collectStore()
-            toast("已发送抓取请求，稍后自动刷新")
-        })
-        actions.addView(actionText("清空 localStorage") {
-            DevtoolsAgent.clearStore("localStorage")
-            toast("已清空 localStorage")
-        })
-        actions.addView(actionText("清空 cookie") {
-            DevtoolsAgent.clearStore("cookie")
-            DevtoolsStore.clearStore()
-            stamp = ""
-            refresh()
-            toast("已清空 cookie")
-        })
-
-        val items = DevtoolsStore.store()
-        if (items.isEmpty()) {
-            NbB.hint(box, "还没有抓取。点上面的「抓取存储」，会读取当前网页的 localStorage、sessionStorage 与 cookie。")
-            return
-        }
-        val groups = items.groupBy { it.scope }
-        for (entry in groups) {
-            val cardView = NbB.card(box)
-            val inner = LinearLayout(this)
-            inner.orientation = LinearLayout.VERTICAL
-            inner.setPadding(dp(12), dp(8), dp(12), dp(10))
-            cardView.addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            val title = TextView(this)
-            title.text = entry.key + "  " + entry.value.size + " 项"
-            title.textSize = 12.5f
-            title.typeface = Typeface.DEFAULT_BOLD
-            title.setTextColor(NbPalette.accent(this))
-            inner.addView(title)
-            for (item in entry.value) {
-                val row = TextView(this)
-                row.text = item.key + " = " + item.value
-                row.textSize = 11f
-                row.typeface = Typeface.MONOSPACE
-                row.maxLines = 3
-                row.setTextColor(NbPalette.textPrimary(this))
-                row.setPadding(0, dp(3), 0, dp(3))
-                row.setOnClickListener {
-                    copyToClipboard(item.value)
-                    toast("已复制 " + item.key)
-                }
-                inner.addView(row)
-            }
-        }
+    private fun textHint(content: String): TextView = TextView(this).apply {
+        text = content
+        textSize = 12f
+        setTextColor(NbPalette.textSecondary(this@BrowserDevtoolsActivity))
+        setPadding(0, dp(4), 0, dp(4))
     }
 
     private fun actionText(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
@@ -413,8 +471,8 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        host = null
         consoleInput = null
+        tabBar = null
         super.onDestroy()
     }
 

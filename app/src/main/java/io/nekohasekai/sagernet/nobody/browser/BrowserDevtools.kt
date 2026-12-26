@@ -85,6 +85,23 @@ object DevtoolsStore {
         BrowserConsole.clear()
     }
 
+    private val recent = Collections.synchronizedMap(HashMap<String, Long>())
+
+    fun recordResource(web: WebView?, method: String, url: String, mime: String) {
+        if (web == null) return
+        val now = System.currentTimeMillis()
+        val stamp = synchronized(recent) { recent[url] }
+        if (stamp != null && now - stamp < 1500L) return
+        synchronized(recent) {
+            recent[url] = now
+            if (recent.size > 400) {
+                val cutoff = now - 8000L
+                recent.entries.removeAll { it.value < cutoff }
+            }
+        }
+        addNet(NetRecord(now, method, url.take(600), 0, 0L, 0L, "resource", mime, false))
+    }
+
     fun parseNet(raw: String) {
         runCatching {
             val json = JSONObject(raw)

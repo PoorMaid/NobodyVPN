@@ -82,9 +82,12 @@ object BrowserTranslate {
         }
     }.getOrNull()
 
-    fun translateBatch(texts: List<String>, to: String = "zh-Hans"): List<String> {
+    fun translateBatch(texts: List<String>, to: String = "zh-Hans"): List<String> =
+        translateBatchOrNull(texts, to) ?: texts
+
+    fun translateBatchOrNull(texts: List<String>, to: String): List<String>? {
         if (texts.isEmpty()) return texts
-        val token = authToken() ?: return texts
+        val token = authToken() ?: return null
         val payload = JSONArray()
         for (text in texts) payload.put(JSONObject().put("Text", text))
         val request = Request.Builder()
@@ -95,8 +98,8 @@ object BrowserTranslate {
             .build()
         return runCatching {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return texts
-                val body = response.body?.string() ?: return texts
+                if (!response.isSuccessful) return null
+                val body = response.body?.string() ?: return null
                 val array = JSONArray(body)
                 val out = ArrayList<String>(texts.size)
                 for (i in texts.indices) {
@@ -106,18 +109,40 @@ object BrowserTranslate {
                 }
                 out
             }
-        }.getOrElse { texts }
+        }.getOrNull()
     }
 
-    fun translateAll(texts: List<String>): List<String> {
+    fun translateAll(texts: List<String>, to: String = "zh-Hans"): List<String>? {
         val result = ArrayList<String>(texts.size)
         var index = 0
         while (index < texts.size) {
             val chunk = texts.subList(index, minOf(index + 20, texts.size))
             val filtered = chunk.map { if (it.length > 1800) it.take(1800) else it }
-            result.addAll(translateBatch(filtered))
+            val part = translateBatchOrNull(filtered, to) ?: return null
+            result.addAll(part)
             index += 20
         }
         return result
     }
+
+    val targets: List<Pair<String, String>> = listOf(
+        "zh-Hans" to "中文（简体）",
+        "zh-Hant" to "中文（繁体）",
+        "en" to "英语",
+        "ja" to "日语",
+        "ko" to "韩语",
+        "fr" to "法语",
+        "de" to "德语",
+        "ru" to "俄语",
+        "es" to "西班牙语",
+        "pt" to "葡萄牙语",
+        "it" to "意大利语",
+        "ar" to "阿拉伯语",
+        "th" to "泰语",
+        "vi" to "越南语",
+        "id" to "印尼语",
+        "tr" to "土耳其语",
+    )
+
+    fun targetLabel(code: String): String = targets.firstOrNull { it.first == code }?.second ?: code
 }

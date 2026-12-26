@@ -490,6 +490,14 @@ object BrowserStore {
         get() = prefs.getBoolean("sniff_enabled", true)
         set(value) = prefs.edit().putBoolean("sniff_enabled", value).apply()
 
+    var devtoolsIntercept: Boolean
+        get() = prefs.getBoolean("devtools_intercept", false)
+        set(value) = prefs.edit().putBoolean("devtools_intercept", value).apply()
+
+    var translateTo: String
+        get() = prefs.getString("translate_to", "zh-Hans") ?: "zh-Hans"
+        set(value) = prefs.edit().putString("translate_to", value).apply()
+
     var consoleEnabled: Boolean
         get() = prefs.getBoolean("console_enabled", true)
         set(value) = prefs.edit().putBoolean("console_enabled", value).apply()
