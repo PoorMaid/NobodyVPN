@@ -42,7 +42,7 @@ class BrowserLibraryActivity : ThemedActivity() {
         binding = ActivityNobodyBrowserLibraryBinding.inflate(layoutInflater)
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
-        mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_HISTORY
+        mode = intent.getIntExtra(EXTRA_MODE, MODE_HISTORY)
         binding.libTitle.text = getString(
             if (mode == MODE_HISTORY) R.string.nobody_browser_history else R.string.nobody_browser_bookmarks
         )

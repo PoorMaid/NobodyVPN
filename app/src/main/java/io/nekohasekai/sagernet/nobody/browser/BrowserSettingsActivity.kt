@@ -679,7 +679,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             text.addView(sub)
         }
         root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val switch = MaterialSwitch(this)
+        val switch = SwitchMaterial(this)
         switch.isChecked = checked
         switch.setOnCheckedChangeListener { _, value -> onChange(value) }
         root.addView(switch)

@@ -69,34 +69,20 @@ object BrowserSiteData {
 
     fun list(): List<Site> {
         val map = LinkedHashMap<String, Site>()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) runCatching {
-            val storage = WebStorage.getInstance()
-            val origins = storage.origins ?: emptyMap<String, WebStorage.Origin>()
-            for ((origin, info) in origins) {
-                val host = runCatching { android.net.Uri.parse(origin).host ?: origin }.getOrElse { origin }
-                val cookies = countCookies(origin)
-                val size = runCatching { info.quota }.getOrElse { 0L }
-                map[host] = Site(host, cookies, size, origin.startsWith("https"))
-            }
-        }
         runCatching {
-            val known = HashSet<String>()
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                val storage = WebStorage.getInstance()
-                storage.origins?.keys?.forEach { origin ->
-                    runCatching { android.net.Uri.parse(origin).host }.getOrNull()?.let { known.add(it) }
-                }
+            val context = io.nekohasekai.sagernet.ktx.app
+            val known = LinkedHashSet<String>()
+            fun addUrl(url: String) {
+                runCatching { android.net.Uri.parse(url).host }.getOrNull()?.let { if (it.isNotBlank()) known.add(it) }
             }
-            BrowserStore.history().forEach { entry ->
-                runCatching { android.net.Uri.parse(entry.url).host }.getOrNull()?.let { known.add(it) }
-            }
-            known.addAll(SiteOptions.hosts(io.nekohasekai.sagernet.ktx.app))
+            BrowserStore.history().forEach { addUrl(it.url) }
+            BrowserStore.bookmarks().forEach { addUrl(it.url) }
+            BrowserStore.quick().forEach { addUrl(it.url) }
+            known.addAll(SiteOptions.hosts(context))
             for (host in known) {
-                if (map.containsKey(host)) continue
                 val cookies = countCookies("https://$host")
-                if (cookies > 0 || SiteOptions.lastVisit(io.nekohasekai.sagernet.ktx.app, host) > 0L) {
-                    map[host] = Site(host, cookies, 0L, true)
-                }
+                val visited = SiteOptions.lastVisit(context, host)
+                if (cookies > 0 || visited > 0L) map[host] = Site(host, cookies, 0L, true)
             }
         }
         return map.values.sortedBy { it.host }
@@ -121,13 +107,11 @@ object BrowserSiteData {
             }
             manager.flush()
         }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) runCatching {
+        runCatching {
             val storage = WebStorage.getInstance()
-            val origins = storage.origins?.keys ?: emptySet<String>()
-            for (origin in origins.toList()) {
-                val h = runCatching { android.net.Uri.parse(origin).host }.getOrNull()
-                if (h == host) storage.deleteOrigin(origin)
-            }
+            storage.deleteOrigin("https://" + host)
+            storage.deleteOrigin("http://" + host)
+            storage.deleteOrigin("https://www." + host)
         }
         runCatching {
             android.webkit.WebViewDatabase.getInstance(

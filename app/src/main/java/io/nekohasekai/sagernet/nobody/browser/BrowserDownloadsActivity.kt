@@ -273,7 +273,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val row = rows[position]
             if (row is String && holder is HeaderHolder) {
-                holder.text = row
+                holder.text.text = row
                 return
             }
             if (row !is DownloadItem || holder !is RowHolder) return

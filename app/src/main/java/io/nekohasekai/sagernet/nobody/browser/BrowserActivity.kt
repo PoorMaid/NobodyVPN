@@ -474,7 +474,7 @@ class BrowserActivity : ThemedActivity() {
                 }
                 MaterialAlertDialogBuilder(this@BrowserActivity)
                     .setTitle("证书不安全")
-                    .setMessage(error.url + "\n\n" + (error.errorCode?.toString() ?: ""))
+                    .setMessage(error.url + "\n\n" + (error.primaryError.toString()))
                     .setNegativeButton("返回") { _, _ -> handler.cancel() }
                     .setPositiveButton("继续访问") { _, _ -> handler.proceed() }
                     .show()
@@ -1737,7 +1737,7 @@ class BrowserActivity : ThemedActivity() {
 
     private fun readPage() {
         binding.web.evaluateJavascript(
-            "(function(){var t=document.body?document.body.innerText:'';return t.replace(/\s+/g,' ').slice(0,6000);})()"
+            """(function(){var t=document.body?document.body.innerText:'';return t.replace(/\s+/g,' ').slice(0,6000);})()"""
         ) { raw ->
             val text = raw?.trim()?.removePrefix("\"")?.removeSuffix("\"") ?: ""
             if (text.isBlank() || text == "null") {
@@ -1920,7 +1920,7 @@ class BrowserActivity : ThemedActivity() {
             .show()
     }
 
-    private var dialogRef: android.app.AlertDialog? = null
+    private var dialogRef: androidx.appcompat.app.AlertDialog? = null
 
     private fun dp(value: Int): Int = NbB.dp(this, value)
 
