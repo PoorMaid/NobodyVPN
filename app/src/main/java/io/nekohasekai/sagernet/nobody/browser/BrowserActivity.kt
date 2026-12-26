@@ -71,6 +71,10 @@ class BrowserActivity : ThemedActivity() {
 
     private var lastHost: String = ""
 
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+    private var fullscreenOverlay: android.widget.FrameLayout? = null
+
     inner class SaveBridge {
         @android.webkit.JavascriptInterface
         fun save(host: String, username: String, password: String) {
@@ -156,6 +160,7 @@ class BrowserActivity : ThemedActivity() {
                 false
             }
         }
+        applyOrientation()
         if (BrowserStore.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         loadTabs()
         CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
@@ -392,7 +397,7 @@ class BrowserActivity : ThemedActivity() {
 
         web.addJavascriptInterface(SaveBridge(), "NBSave")
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            BrowserSniff.record(url, mimeType)
+            if (BrowserStore.sniffEnabled) BrowserSniff.record(url, mimeType)
             startDownload(url, userAgent, contentDisposition, mimeType)
         }
         web.setFindListener { activeMatchOrdinal, matchesCount, _ ->
@@ -426,7 +431,7 @@ class BrowserActivity : ThemedActivity() {
                 val url = request.url
                 val host = url.host ?: return null
                 if (!SiteOptions.adblock(this@BrowserActivity, host)) return null
-                BrowserSniff.record(request.url.toString(), null)
+                if (BrowserStore.sniffEnabled) BrowserSniff.record(request.url.toString(), null)
                 if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
@@ -505,7 +510,8 @@ class BrowserActivity : ThemedActivity() {
                             }
                         }
                     }
-                    ScriptStore.inject(view, url)
+                    if (BrowserStore.scriptMaster) ScriptStore.inject(view, url)
+                    if (BrowserStore.videoEnhance) view.evaluateJavascript(BrowserMedia.enhanceScript(), null)
                     if (BrowserStore.autofill && BrowserStore.savePrompt) {
                         view.evaluateJavascript(AUTOSAVE_JS, null)
                     }
@@ -554,12 +560,55 @@ class BrowserActivity : ThemedActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden()
+                    return
+                }
+                val decor = window.decorView as? android.widget.FrameLayout ?: run {
+                    callback.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customCallback = callback
+                val overlay = android.widget.FrameLayout(this@BrowserActivity)
+                overlay.setBackgroundColor(0xFF000000.toInt())
+                overlay.addView(
+                    view,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                decor.addView(
+                    overlay,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                fullscreenOverlay = overlay
+                if (BrowserStore.fullscreenLandscape) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+
+            override fun onHideCustomView() {
+                val overlay = fullscreenOverlay
+                val decor = window.decorView as? android.widget.FrameLayout
+                if (overlay != null && decor != null) decor.removeView(overlay)
+                fullscreenOverlay = null
+                customView = null
+                customCallback?.onCustomViewHidden()
+                customCallback = null
+                if (BrowserStore.fullscreenLandscape) applyOrientation()
+            }
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 binding.webProgress.progress = newProgress
                 binding.webProgress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
             }
 
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                if (!BrowserStore.consoleEnabled) return true
                 BrowserConsole.add(
                     message.messageLevel().name,
                     message.message() ?: "",
@@ -902,7 +951,33 @@ class BrowserActivity : ThemedActivity() {
         syncCurrentTab()
     }
 
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        binding.topBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        binding.bottomBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+    }
+
+    private fun applyOrientation() {
+        requestedOrientation = when (BrowserStore.orientation) {
+            1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            3 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     private fun goBack() {
+        if (customView != null) {
+            val overlay = fullscreenOverlay
+            val decor = window.decorView as? android.widget.FrameLayout
+            if (overlay != null && decor != null) decor.removeView(overlay)
+            fullscreenOverlay = null
+            customView = null
+            customCallback?.onCustomViewHidden()
+            customCallback = null
+            if (BrowserStore.fullscreenLandscape) applyOrientation()
+            return
+        }
         if (binding.startPage.visibility == View.VISIBLE) {
             finish()
             return
@@ -1044,6 +1119,10 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun startDownload(url: String, userAgent: String, contentDisposition: String, mimeType: String) {
+        if (BrowserDownload.isStream(url, mimeType) || mimeType.startsWith("video/") || mimeType.startsWith("audio/")) {
+            BrowserVideoDownload.start(this, url, mimeType, userAgent) { NbUi.toast(this, it) }
+            return
+        }
         val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
@@ -1209,6 +1288,15 @@ class BrowserActivity : ThemedActivity() {
             },
             NbSheet.Action("资源嗅探", R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserSniffActivity::class.java))
+            },
+            NbSheet.Action("视频倍速（" + BrowserMedia.speedLabel(BrowserStore.videoSpeed) + "）", R.drawable.ic_baseline_layers_24) {
+                showVideoSpeed()
+            },
+            NbSheet.Action("视频下载", R.drawable.ic_baseline_download_24) {
+                showVideoDownload()
+            },
+            NbSheet.Action("小窗播放", R.drawable.ic_baseline_layers_24) {
+                enterPip()
             },
             NbSheet.Action(
                 getString(
@@ -1661,6 +1749,66 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+    private fun showVideoSpeed() {
+        val labels = BrowserMedia.speeds.map { BrowserMedia.speedLabel(it) }.toTypedArray()
+        val current = BrowserMedia.speeds.indexOfFirst { it == BrowserStore.videoSpeed }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("视频倍速")
+            .setSingleChoiceItems(labels, if (current < 0) 2 else current) { dialog, which ->
+                BrowserStore.videoSpeed = BrowserMedia.speeds[which]
+                binding.web.evaluateJavascript(BrowserMedia.speedScript(BrowserStore.videoSpeed), null)
+                NbUi.toast(this, "已设置为 " + labels[which])
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            NbUi.toast(this, "系统版本过低，不支持小窗播放")
+            return
+        }
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            NbUi.toast(this, "当前系统没有开启小窗播放能力")
+            return
+        }
+        binding.web.evaluateJavascript(BrowserMedia.probeScript()) { raw ->
+            val text = raw?.replace("\"", "")?.trim() ?: ""
+            if (text == "none" || text.isBlank() || text == "null") {
+                NbUi.toast(this, "当前页面没有找到视频")
+                return@evaluateJavascript
+            }
+            val size = text.substringBefore("|")
+            val width = size.substringBefore("x").toIntOrNull() ?: 16
+            val height = size.substringAfter("x").toIntOrNull() ?: 9
+            val ratio = if (width > 0 && height > 0) {
+                val value = width.toFloat() / height.toFloat()
+                android.util.Rational(
+                    if (value > 2.39f) 239 else if (value < 0.42f) 42 else (value * 100).toInt(),
+                    100,
+                )
+            } else {
+                android.util.Rational(16, 9)
+            }
+            binding.web.evaluateJavascript(
+                "(function(){var v=document.querySelector('video');if(v){try{v.scrollIntoView({block:'center'});}catch(e){}}})()",
+                null,
+            )
+            binding.topBar.visibility = View.GONE
+            binding.bottomBar.visibility = View.GONE
+            runCatching {
+                val builder = android.app.PictureInPictureParams.Builder().setAspectRatio(ratio)
+                if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(true)
+                enterPictureInPictureMode(builder.build())
+            }.onFailure { NbUi.toast(this, "进入小窗失败：" + (it.message ?: "")) }
+        }
+    }
+
+    private fun showVideoDownload() {
+        startActivity(Intent(this, BrowserSniffActivity::class.java).putExtra(BrowserSniffActivity.EXTRA_KIND, "媒体"))
+    }
+
     private fun showOrientation() {
         val modes = intArrayOf(
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
@@ -1672,6 +1820,7 @@ class BrowserActivity : ThemedActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("屏幕方向")
             .setItems(labels) { _, which ->
+                BrowserStore.orientation = which
                 requestedOrientation = modes[which]
             }
             .show()
@@ -1716,6 +1865,8 @@ class BrowserActivity : ThemedActivity() {
             Triple("字体大小", R.drawable.ic_baseline_code_24) { showFontSize() },
             Triple("朗读网页", R.drawable.ic_action_description) { readPage() },
             Triple("屏幕方向", R.drawable.ic_baseline_android_24) { showOrientation() },
+            Triple("视频倍速", R.drawable.ic_baseline_layers_24) { showVideoSpeed() },
+            Triple("小窗播放", R.drawable.ic_baseline_layers_24) { enterPip() },
             Triple("关闭拦截", R.drawable.ic_action_lock) {
                 BrowserStore.adBlock = !BrowserStore.adBlock
                 NbUi.toast(this, if (BrowserStore.adBlock) "广告拦截已开启" else "广告拦截已关闭")

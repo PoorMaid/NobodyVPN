@@ -352,6 +352,54 @@ class BrowserSettingsActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserBottomBarActivity::class.java))
         }
 
+        section("媒体与视频")
+        switchRow("视频增强", "全屏铺满、记住倍速、自动重设播放速率", BrowserStore.videoEnhance) {
+            BrowserStore.videoEnhance = it
+        }
+        row("默认倍速", BrowserMedia.speedLabel(BrowserStore.videoSpeed)) {
+            val labels = BrowserMedia.speeds.map { BrowserMedia.speedLabel(it) }.toTypedArray()
+            val index = BrowserMedia.speeds.indexOfFirst { it == BrowserStore.videoSpeed }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("默认倍速")
+                .setSingleChoiceItems(labels, if (index < 0) 2 else index) { dialog, which ->
+                    BrowserStore.videoSpeed = BrowserMedia.speeds[which]
+                    render()
+                    dialog.dismiss()
+                }
+                .show()
+        }
+        switchRow("全屏视频自动横屏", "网页全屏播放时自动转到横屏，退出恢复", BrowserStore.fullscreenLandscape) {
+            BrowserStore.fullscreenLandscape = it
+        }
+        row("小窗播放", "在网页菜单里使用，需要系统支持画中画") {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("小窗播放")
+                .setMessage("打开视频页面后，点右下角菜单 → 小窗播放，正在播放的视频会缩成悬浮窗。部分系统需要先在系统设置里允许本应用显示在其他应用上层。")
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+        row("屏幕方向", arrayOf("跟随系统", "锁定竖屏", "锁定横屏", "自动旋转")[BrowserStore.orientation.coerceIn(0, 3)]) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("屏幕方向")
+                .setSingleChoiceItems(arrayOf("跟随系统", "锁定竖屏", "锁定横屏", "自动旋转"), BrowserStore.orientation) { dialog, which ->
+                    BrowserStore.orientation = which
+                    render()
+                    dialog.dismiss()
+                }
+                .show()
+        }
+
+        section("功能开关")
+        switchRow("用户脚本", "关闭后所有脚本停止注入，脚本本身不会被删除", BrowserStore.scriptMaster) {
+            BrowserStore.scriptMaster = it
+        }
+        switchRow("资源嗅探", "关闭后不再记录页面里的图片、音视频地址", BrowserStore.sniffEnabled) {
+            BrowserStore.sniffEnabled = it
+        }
+        switchRow("控制台日志", "关闭后不再收集网页 console 与脚本错误", BrowserStore.consoleEnabled) {
+            BrowserStore.consoleEnabled = it
+        }
+
         section("无障碍与语言")
         row("无障碍设置", "默认缩放、预览、简化视图") {
             startActivity(Intent(this, BrowserA11yActivity::class.java))

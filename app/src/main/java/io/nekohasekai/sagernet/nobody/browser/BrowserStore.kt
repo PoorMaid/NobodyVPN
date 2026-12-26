@@ -384,6 +384,34 @@ object BrowserStore {
         get() = prefs.getBoolean("show_zoom_menu", true)
         set(value) = prefs.edit().putBoolean("show_zoom_menu", value).apply()
 
+    var videoEnhance: Boolean
+        get() = prefs.getBoolean("video_enhance", true)
+        set(value) = prefs.edit().putBoolean("video_enhance", value).apply()
+
+    var videoSpeed: Float
+        get() = prefs.getFloat("video_speed", 1f)
+        set(value) = prefs.edit().putFloat("video_speed", value.coerceIn(0.25f, 4f)).apply()
+
+    var sniffEnabled: Boolean
+        get() = prefs.getBoolean("sniff_enabled", true)
+        set(value) = prefs.edit().putBoolean("sniff_enabled", value).apply()
+
+    var consoleEnabled: Boolean
+        get() = prefs.getBoolean("console_enabled", true)
+        set(value) = prefs.edit().putBoolean("console_enabled", value).apply()
+
+    var scriptMaster: Boolean
+        get() = prefs.getBoolean("script_master", true)
+        set(value) = prefs.edit().putBoolean("script_master", value).apply()
+
+    var fullscreenLandscape: Boolean
+        get() = prefs.getBoolean("fullscreen_landscape", true)
+        set(value) = prefs.edit().putBoolean("fullscreen_landscape", value).apply()
+
+    var orientation: Int
+        get() = prefs.getInt("orientation_mode", 0)
+        set(value) = prefs.edit().putInt("orientation_mode", value).apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()

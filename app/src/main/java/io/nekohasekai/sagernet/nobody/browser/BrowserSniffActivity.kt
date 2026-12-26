@@ -7,6 +7,10 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 
 class BrowserSniffActivity : BrowserPageActivity() {
 
+    companion object {
+        const val EXTRA_KIND = "nobody_sniff_kind"
+    }
+
     override val pageTitle: String = "资源嗅探"
 
     private lateinit var listBox: LinearLayout
@@ -36,6 +40,8 @@ class BrowserSniffActivity : BrowserPageActivity() {
     }
 
     override fun onPageCreate() {
+        filter = intent.getStringExtra(EXTRA_KIND) ?: ""
+        if (filter.isNotBlank()) filterLabel.text = filter
         hint("浏览网页时这里会收集页面加载过的图片、音视频和文件地址，方便一次性保存。最多保留 " + BrowserLimits.SNIFF + " 条，超出后自动丢弃最早的记录。")
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
@@ -74,8 +80,7 @@ class BrowserSniffActivity : BrowserPageActivity() {
                                 finish()
                             }
                             1 -> {
-                                toast("已交给下载管理")
-                                download(item.url)
+                                BrowserVideoDownload.start(this, item.url, null) { message -> toast(message) }
                             }
                             else -> {
                                 copy(item.url)
@@ -89,16 +94,6 @@ class BrowserSniffActivity : BrowserPageActivity() {
                 true
             }
         }
-    }
-
-    private fun download(url: String) {
-        runCatching {
-            val request = android.app.DownloadManager.Request(android.net.Uri.parse(url))
-            request.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, url.substringAfterLast('/'))
-            val manager = getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-            manager.enqueue(request)
-        }.onFailure { toast("下载失败：无法创建任务") }
     }
 
     private fun copy(text: String) {
