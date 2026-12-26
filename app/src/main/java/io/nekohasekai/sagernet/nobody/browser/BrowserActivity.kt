@@ -454,6 +454,8 @@ class BrowserActivity : ThemedActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, BrowserStore.thirdPartyCookie)
 
         web.addJavascriptInterface(SaveBridge(), "NBSave")
+        web.addJavascriptInterface(DevBridge(), "NBDev")
+        DevtoolsAgent.attach(web)
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             if (BrowserStore.sniffEnabled) BrowserSniff.record(url, mimeType)
             startDownload(url, userAgent, contentDisposition, mimeType)
@@ -1899,6 +1901,7 @@ class BrowserActivity : ThemedActivity() {
             }
         }
         if (BrowserStore.scriptMaster) ScriptStore.inject(view, target)
+        DevtoolsAgent.inject(view)
         applyA11y(view)
     }
 

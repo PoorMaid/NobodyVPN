@@ -27,7 +27,13 @@ object NbPalette {
     }
 
     fun isDark(context: Context): Boolean {
-        return runCatching { DataStore.nightTheme }.getOrDefault(2) == 1
+        return when (runCatching { DataStore.nightTheme }.getOrDefault(0)) {
+            1 -> true
+            2 -> false
+            else -> (unwrapActivity(context).resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
     }
 
     fun unwrapActivity(context: Context): Context {
