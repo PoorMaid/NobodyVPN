@@ -32,7 +32,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
@@ -202,6 +209,7 @@ class BrowserActivity : ThemedActivity() {
                 binding.btnForward.isEnabled = view.canGoForward()
             }
         }
+        installLongPress()
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 binding.webProgress.progress = newProgress
@@ -536,7 +544,7 @@ class BrowserActivity : ThemedActivity() {
             request.addRequestHeader("User-Agent", userAgent)
             request.setTitle(name)
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NobodyBrowser/$name")
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.enqueue(request)
             NbUi.toast(this, getString(R.string.nobody_browser_download_started, name))
@@ -566,9 +574,21 @@ class BrowserActivity : ThemedActivity() {
                 startActivity(Intent(this, BrowserLibraryActivity::class.java).putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY))
             },
             NbSheet.Action(getString(R.string.nobody_browser_downloads), R.drawable.ic_baseline_download_24) {
-                runCatching {
-                    startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
-                }
+                startActivity(Intent(this, BrowserDownloadsActivity::class.java))
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_capture), R.drawable.ic_baseline_layers_24) {
+                captureFullPage()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_save_archive), R.drawable.ic_action_description) {
+                saveArchive()
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_copy_link), R.drawable.ic_baseline_link_24) {
+                val url = binding.web.url ?: return@Action
+                copyText(url)
+            },
+            NbSheet.Action(getString(R.string.nobody_browser_download_page), R.drawable.ic_baseline_download_24) {
+                val url = binding.web.url ?: return@Action
+                startDownload(url, currentUserAgent(), "", "application/octet-stream")
             },
             NbSheet.Action(getString(R.string.nobody_browser_find), R.drawable.ic_baseline_manage_search_24) {
                 showFind()
@@ -711,6 +731,187 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+    private fun copyText(text: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("nobody", text))
+        NbUi.toast(this, getString(R.string.nobody_browser_link_copied))
+    }
+
+    private fun shareText(text: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND)
+            intent.type = "text/plain"
+            intent.putExtra(Intent.EXTRA_TEXT, text)
+            startActivity(Intent.createChooser(intent, getString(R.string.nobody_browser_share)))
+        }
+    }
+
+    private fun captureFullPage() {
+        val web = binding.web
+        if (binding.startPage.visibility == View.VISIBLE) {
+            NbUi.toast(this, getString(R.string.nobody_browser_capture_failed))
+            return
+        }
+        val width = web.width
+        val viewport = web.height
+        if (width <= 0 || viewport <= 0) {
+            NbUi.toast(this, getString(R.string.nobody_browser_capture_failed))
+            return
+        }
+        NbUi.toast(this, getString(R.string.nobody_browser_capture_start))
+        lifecycleScope.launch(Dispatchers.Main) {
+            val original = web.scrollY
+            var ok = false
+            var name = ""
+            runCatching {
+                val content = if (web.contentHeight > 0) web.contentHeight else viewport
+                val total = minOf(content.coerceAtLeast(viewport), MAX_CAPTURE_HEIGHT)
+                val bitmap = Bitmap.createBitmap(width, total, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                var offset = 0
+                while (offset < total) {
+                    web.scrollTo(0, offset)
+                    delay(180)
+                    val slice = Bitmap.createBitmap(width, viewport, Bitmap.Config.ARGB_8888)
+                    web.draw(Canvas(slice))
+                    canvas.drawBitmap(slice, 0f, offset.toFloat(), null)
+                    slice.recycle()
+                    offset += viewport
+                }
+                web.scrollTo(0, original)
+                name = "nobody-shot-" + System.currentTimeMillis() + ".png"
+                ok = withContext(Dispatchers.IO) { saveBitmap(bitmap, name) }
+                bitmap.recycle()
+            }.onFailure {
+                runCatching { web.scrollTo(0, original) }
+            }
+            if (ok) {
+                NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_done, name))
+            } else {
+                NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_failed))
+            }
+        }
+    }
+
+    private fun saveBitmap(bitmap: Bitmap, name: String): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = android.content.ContentValues()
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png")
+            values.put(
+                android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS + "/NobodyBrowser"
+            )
+            val uri = contentResolver.insert(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+            ) ?: return false
+            contentResolver.openOutputStream(uri)?.use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            } ?: return false
+        } else {
+            val dir = java.io.File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "NobodyBrowser"
+            )
+            if (!dir.exists()) dir.mkdirs()
+            java.io.File(dir, name).outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        true
+    }.getOrElse { false }
+
+    private fun saveArchive() {
+        if (binding.startPage.visibility == View.VISIBLE) {
+            NbUi.toast(this, getString(R.string.nobody_browser_archive_failed))
+            return
+        }
+        val dir = getExternalFilesDir("archive")
+            ?: java.io.File(cacheDir, "archive")
+        if (!dir.exists()) dir.mkdirs()
+        val name = "nobody-" + System.currentTimeMillis() + ".mht"
+        val file = java.io.File(dir, name)
+        runCatching {
+            binding.web.saveWebArchive(file.absolutePath)
+            NbUi.toast(this, getString(R.string.nobody_browser_archive_done, file.absolutePath))
+        }.onFailure {
+            NbUi.toast(this, getString(R.string.nobody_browser_archive_failed))
+        }
+    }
+
+    private val downloadReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            if (!BrowserStore.autoOpenPdf) return
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id <= 0) return
+            runCatching {
+                val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val mime = manager.getMimeTypeForDownloadedFile(id) ?: return
+                if (!mime.contains("pdf")) return
+                val uri = manager.getUriForDownloadedFile(id) ?: return
+                val open = Intent(Intent.ACTION_VIEW)
+                open.setDataAndType(uri, "application/pdf")
+                open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(open)
+            }
+        }
+    }
+
+    private fun installLongPress() {
+        binding.web.setOnLongClickListener {
+            val result = binding.web.hitTestResult
+            val extra = result.extra
+            when (result.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE,
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    if (extra.isNullOrBlank()) return@setOnLongClickListener false
+                    NbSheet.showMenu(
+                        this,
+                        getString(R.string.nobody_browser_link_actions),
+                        extra,
+                        arrayListOf(
+                            NbSheet.Action(getString(R.string.nobody_browser_open_link), R.drawable.ic_baseline_link_24) {
+                                openUrl(extra)
+                            },
+                            NbSheet.Action(getString(R.string.nobody_browser_copy_link), R.drawable.ic_baseline_link_24) {
+                                copyText(extra)
+                            },
+                            NbSheet.Action(getString(R.string.nobody_browser_download_page), R.drawable.ic_baseline_download_24) {
+                                startDownload(extra, currentUserAgent(), "", "application/octet-stream")
+                            },
+                            NbSheet.Action(getString(R.string.nobody_browser_share), R.drawable.ic_baseline_link_24) {
+                                shareText(extra)
+                            },
+                        )
+                    )
+                    true
+                }
+                WebView.HitTestResult.IMAGE_TYPE -> {
+                    if (extra.isNullOrBlank()) return@setOnLongClickListener false
+                    NbSheet.showMenu(
+                        this,
+                        getString(R.string.nobody_browser_image_actions),
+                        if (extra.startsWith("data:")) null else extra,
+                        arrayListOf(
+                            NbSheet.Action(getString(R.string.nobody_browser_open_image), R.drawable.ic_baseline_link_24) {
+                                openUrl(extra)
+                            },
+                            NbSheet.Action(getString(R.string.nobody_browser_save_image), R.drawable.ic_baseline_download_24) {
+                                startDownload(extra, currentUserAgent(), "", "image/*")
+                            },
+                            NbSheet.Action(getString(R.string.nobody_browser_copy_image), R.drawable.ic_baseline_link_24) {
+                                copyText(extra)
+                            },
+                        )
+                    )
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     private fun decodeJsString(raw: String?): String {
         if (raw.isNullOrBlank() || raw == "null") return ""
         return runCatching {
@@ -774,6 +975,12 @@ class BrowserActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
+        runCatching {
+            registerReceiver(
+                downloadReceiver,
+                android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            )
+        }
         refreshStartPage()
         applyDarkMode()
         binding.web.settings.userAgentString = currentUserAgent()
@@ -781,6 +988,7 @@ class BrowserActivity : ThemedActivity() {
 
     override fun onPause() {
         super.onPause()
+        runCatching { unregisterReceiver(downloadReceiver) }
         CookieManager.getInstance().flush()
     }
 
@@ -799,6 +1007,7 @@ class BrowserActivity : ThemedActivity() {
     }
 
     companion object {
+        private const val MAX_CAPTURE_HEIGHT = 16000
         const val EXTRA_URL = "nobody_browser_url"
 
         fun open(context: Context, url: String? = null) {

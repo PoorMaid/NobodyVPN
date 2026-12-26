@@ -137,6 +137,9 @@ object BrowserStore {
     private const val KEY_AD_BLOCK = "ad_block"
     private const val KEY_NO_IMAGE = "no_image"
     private const val KEY_PRIVACY = "privacy"
+    private const val KEY_ASK_SAVE = "ask_save"
+    private const val KEY_AUTO_PDF = "auto_pdf"
+    private const val KEY_EXTERNAL_DL = "external_dl"
 
     private const val HISTORY_LIMIT = 3000
 
@@ -174,6 +177,21 @@ object BrowserStore {
     var privacy: Boolean
         get() = prefs.getBoolean(KEY_PRIVACY, false)
         set(value) = prefs.edit().putBoolean(KEY_PRIVACY, value).apply()
+
+    var askSavePath: Boolean
+        get() = prefs.getBoolean(KEY_ASK_SAVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASK_SAVE, value).apply()
+
+    var autoOpenPdf: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_PDF, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_PDF, value).apply()
+
+    var externalDownload: Boolean
+        get() = prefs.getBoolean(KEY_EXTERNAL_DL, false)
+        set(value) = prefs.edit().putBoolean(KEY_EXTERNAL_DL, value).apply()
+
+    fun downloadDir(): String =
+        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
 
     fun engines(): List<SearchEngine> {
         val raw = prefs.getString(KEY_ENGINES, null) ?: return BrowserDefaults.engines

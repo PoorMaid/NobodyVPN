@@ -132,8 +132,27 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.resetQuick()
             NbUi.toast(this, getString(R.string.nobody_browser_quick_reset_done))
         }
+        section(getString(R.string.nobody_browser_section_download))
+        row(getString(R.string.nobody_browser_download_dir), BrowserStore.downloadDir() + "/NobodyBrowser") {
+            NbUi.toast(this, BrowserStore.downloadDir())
+        }
+        switchRow(
+            getString(R.string.nobody_browser_ask_save_path),
+            getString(R.string.nobody_browser_ask_save_path_desc),
+            BrowserStore.askSavePath,
+        ) { checked -> BrowserStore.askSavePath = checked }
+        switchRow(
+            getString(R.string.nobody_browser_auto_pdf),
+            getString(R.string.nobody_browser_auto_pdf_desc),
+            BrowserStore.autoOpenPdf,
+        ) { checked -> BrowserStore.autoOpenPdf = checked }
+        switchRow(
+            getString(R.string.nobody_browser_external_download),
+            getString(R.string.nobody_browser_external_download_desc),
+            BrowserStore.externalDownload,
+        ) { checked -> BrowserStore.externalDownload = checked }
         row(getString(R.string.nobody_browser_downloads), null) {
-            runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+            startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
 
         section(getString(R.string.nobody_browser_section_about))
