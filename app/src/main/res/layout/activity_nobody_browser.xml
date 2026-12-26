@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground">
+    android:background="@android:color/transparent">
 
     <LinearLayout
         android:id="@+id/top_bar"
@@ -113,7 +113,7 @@
         android:id="@+id/find_bar"
         android:layout_width="match_parent"
         android:layout_height="46dp"
-        android:background="?android:attr/colorBackground"
+        android:background="@android:color/transparent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -185,7 +185,7 @@
             android:id="@+id/web"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="?android:attr/colorBackground"
+            android:background="@android:color/transparent"
             android:visibility="visible" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 

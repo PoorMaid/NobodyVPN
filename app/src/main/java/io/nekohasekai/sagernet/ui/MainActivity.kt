@@ -136,6 +136,11 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     }
 
     private fun applyNavColors() {
+        val page = io.nekohasekai.sagernet.nobody.NbPalette.pageBackground(this)
+        binding.coordinator.setBackgroundColor(page)
+        binding.pager.setBackgroundColor(page)
+        binding.navBar.setBackgroundColor(page)
+        window.decorView.setBackgroundColor(page)
         selectNav(navIndex)
     }
 

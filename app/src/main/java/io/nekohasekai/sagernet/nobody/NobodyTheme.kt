@@ -136,34 +136,22 @@ object NobodyTheme {
         dialog.show()
     }
 
-    private fun appearanceLabelRes(mode: Int): Int = when (mode) {
-        1 -> R.string.nobody_appearance_dark
-        2 -> R.string.nobody_appearance_light
-        else -> R.string.nobody_appearance_follow
-    }
+    private fun appearanceLabelRes(mode: Int): Int =
+        if (mode == 1) R.string.nobody_appearance_dark else R.string.nobody_appearance_light
 
     private fun showAppearance(activity: Activity) {
         val labels = arrayOf(
-            activity.getString(R.string.nobody_appearance_follow),
-            activity.getString(R.string.nobody_appearance_dark),
             activity.getString(R.string.nobody_appearance_light),
+            activity.getString(R.string.nobody_appearance_dark),
         )
-        val current = when (DataStore.nightTheme) {
-            1 -> 1
-            2 -> 2
-            else -> 0
-        }
+        val current = if (DataStore.nightTheme == 1) 1 else 0
         NbUi.show(
             activity,
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.nobody_appearance)
                 .setSingleChoiceItems(labels, current) { d, which ->
                     d.dismiss()
-                    val mode = when (which) {
-                        1 -> 1
-                        2 -> 2
-                        else -> 0
-                    }
+                    val mode = if (which == 1) 1 else 2
                     DataStore.nightTheme = mode
                     Theme.applyNightTheme(mode)
                     NbUi.post {

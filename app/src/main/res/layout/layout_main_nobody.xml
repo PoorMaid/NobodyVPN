@@ -4,7 +4,7 @@
     android:id="@+id/coordinator"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground">
+    android:background="@android:color/transparent">
 
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/pager"
@@ -18,7 +18,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="?android:attr/colorBackground"
+        android:background="@android:color/transparent"
         android:elevation="8dp"
         android:orientation="horizontal"
         android:paddingTop="4dp"
