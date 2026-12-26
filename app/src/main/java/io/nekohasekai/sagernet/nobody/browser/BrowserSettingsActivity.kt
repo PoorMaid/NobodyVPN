@@ -108,6 +108,18 @@ class BrowserSettingsActivity : ThemedActivity() {
 
     private fun onOffText(value: Boolean): String = if (value) "开" else "关"
 
+    private val treePicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) {
+            BrowserStore.askSavePath = false
+            BrowserStore.downloadTreeUri = ""
+        } else {
+            BrowserSaveDir.takePermission(this, uri)
+            BrowserStore.downloadTreeUri = uri.toString()
+            BrowserStore.askSavePath = true
+        }
+        render()
+    }
+
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching {
@@ -197,12 +209,15 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.forceDark = checked
         }
-        switchRow(
+        row(
             getString(R.string.nobody_browser_use_proxy),
-            getString(R.string.nobody_browser_use_proxy_desc),
-            BrowserStore.browserProxy,
-        ) { checked ->
-            BrowserStore.browserProxy = checked
+            "分应用代理里勾选本应用即可让浏览器走代理（点击前往）",
+        ) {
+            runCatching {
+                startActivity(Intent(this, io.nekohasekai.sagernet.nobody.AppProxyActivity::class.java))
+            }.onFailure {
+                NbUi.toast(this, "打不开分应用代理页：" + (it.message ?: ""))
+            }
         }
         switchRow(
             getString(R.string.nobody_browser_adblock),
@@ -222,6 +237,11 @@ class BrowserSettingsActivity : ThemedActivity() {
             "退出浏览器时自动清缓存、Cookie 与网页存储",
             BrowserStore.clearOnExit,
         ) { checked -> BrowserStore.clearOnExit = checked }
+        switchRow(
+            "无痕会话退出保留",
+            "开启后退出时不清除无痕会话的 Cookie 与缓存",
+            BrowserStore.keepIncognito,
+        ) { checked -> BrowserStore.keepIncognito = checked }
         row(
             "字体大小",
             "网页正文字号，跟着无障碍缩放一起算",
@@ -419,9 +439,28 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         switchRow(
             getString(R.string.nobody_browser_ask_save_path),
-            getString(R.string.nobody_browser_ask_save_path_desc),
+            savePathDesc(),
             BrowserStore.askSavePath,
-        ) { checked -> BrowserStore.askSavePath = checked }
+        ) { checked ->
+            if (!checked) {
+                BrowserStore.askSavePath = false
+                BrowserStore.downloadTreeUri = ""
+                render()
+            } else if (BrowserSaveDir.pickedUri() == null) {
+                BrowserStore.askSavePath = false
+                treePicker.launch(null)
+            } else {
+                BrowserStore.askSavePath = true
+                render()
+            }
+        }
+        row("存放目录", BrowserSaveDir.describe(this).ifBlank { "未选择（点击选择）" }) {
+            if (BrowserStore.askSavePath || BrowserStore.downloadTreeUri.isNotBlank()) {
+                treePicker.launch(null)
+            } else {
+                NbUi.toast(this, "请先打开「下载前询问保存位置」")
+            }
+        }
         switchRow(
             getString(R.string.nobody_browser_auto_pdf),
             getString(R.string.nobody_browser_auto_pdf_desc),
@@ -468,8 +507,13 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.allowDebug = it
             android.webkit.WebView.setWebContentsDebuggingEnabled(it)
         }
-        switchRow("禁用 Custom Tabs", "站外链接用内置浏览器打开", BrowserStore.disableCustomTabs) {
-            BrowserStore.disableCustomTabs = it
+        switchRow(
+            "站外链接一律留在浏览器",
+            "关闭后站外链接会询问是否用其他应用打开",
+            BrowserStore.disableCustomTabs || BrowserStore.blockExternal,
+        ) { checked ->
+            BrowserStore.disableCustomTabs = checked
+            BrowserStore.blockExternal = checked
         }
         switchRow(
             "忽略 SSL 证书警告",
@@ -590,6 +634,15 @@ class BrowserSettingsActivity : ThemedActivity() {
         box.addView(hint, params)
     }
 
+    private fun savePathDesc(): String {
+        val picked = BrowserSaveDir.describe(this)
+        return if (BrowserStore.askSavePath && picked.isNotBlank()) {
+            "下载完成后复制到 $picked"
+        } else {
+            getString(R.string.nobody_browser_ask_save_path_desc)
+        }
+    }
+
     private fun languageText(): String = when (BrowserStore.language) {
         "zh" -> "简体中文"
         "en" -> "English"
@@ -611,16 +664,7 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private fun applyLanguage() {
-        val code = BrowserStore.language
-        if (code == "system") {
-            recreate()
-            return
-        }
-        val locale = java.util.Locale(code)
-        java.util.Locale.setDefault(locale)
-        val config = android.content.res.Configuration(resources.configuration)
-        config.setLocale(locale)
-        resources.updateConfiguration(config, resources.displayMetrics)
+        io.nekohasekai.sagernet.nobody.NbLocale.applyNow()
         recreate()
     }
 

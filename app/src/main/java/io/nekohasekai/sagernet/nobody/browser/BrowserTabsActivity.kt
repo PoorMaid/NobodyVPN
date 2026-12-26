@@ -68,7 +68,7 @@ class BrowserTabsActivity : ThemedActivity() {
         val tabs = TabStore.load().toMutableList()
         if (index !in tabs.indices) return
         val removed = tabs.removeAt(index)
-        if (tabs.isEmpty()) tabs.add(TabStore.TAB_HOME)
+        if (tabs.isEmpty() && BrowserStore.tabZeroNew) tabs.add(TabStore.TAB_HOME)
         val active = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
         save(tabs, active)
         applyLayout()

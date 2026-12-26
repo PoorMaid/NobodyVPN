@@ -533,6 +533,10 @@ object BrowserStore {
         get() = prefs.getLong("adblock_bytes", 0L)
         set(value) = prefs.edit().putLong("adblock_bytes", value).apply()
 
+    var downloadTreeUri: String
+        get() = prefs.getString("download_tree_uri", "") ?: ""
+        set(value) = prefs.edit().putString("download_tree_uri", value).apply()
+
     var readLater: String
         get() = prefs.getString("read_later", "") ?: ""
         set(value) = prefs.edit().putString("read_later", value).apply()

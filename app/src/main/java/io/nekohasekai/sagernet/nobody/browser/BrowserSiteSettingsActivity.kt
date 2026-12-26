@@ -173,6 +173,10 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
                 SiteOptions.setOpenApp(this, host, !SiteOptions.openApp(this, host))
                 renderPerms()
             }
+            row("本站深色增强", if (SiteOptions.bool(this, host, "darkSite", false)) "已开启" else "跟随全局") {
+                SiteOptions.setBool(this, host, "darkSite", !SiteOptions.bool(this, host, "darkSite", false))
+                renderPerms()
+            }
             row("返回不重载", if (SiteOptions.backKeep(this, host)) "打开" else "关闭") {
                 SiteOptions.setBackKeep(this, host, !SiteOptions.backKeep(this, host))
                 renderPerms()
@@ -323,10 +327,15 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
         const val MODE_PERMS = "perms"
         const val MODE_LIST = "list"
 
-        fun open(context: android.content.Context, mode: String, host: String = "") {
+        fun intentOf(context: android.content.Context, mode: String, host: String = ""): android.content.Intent {
             val intent = android.content.Intent(context, BrowserSiteSettingsActivity::class.java)
             intent.putExtra(EXTRA_MODE, mode)
             if (host.isNotBlank()) intent.putExtra(EXTRA_HOST, host)
+            return intent
+        }
+
+        fun open(context: android.content.Context, mode: String, host: String = "") {
+            val intent = intentOf(context, mode, host)
             if (context !is android.app.Activity) intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }

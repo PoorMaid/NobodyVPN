@@ -219,6 +219,19 @@ object NbDownloader {
         slot.status = DONE
         if (slot.total > 0) slot.doneRef.set(slot.total)
         notifyChange(true)
+        deliver(app, slot)
+    }
+
+    private fun deliver(app: Context, slot: Slot) {
+        if (!BrowserStore.askSavePath) return
+        runCatching {
+            val saved = BrowserSaveDir.deliver(app, File(slot.path))
+            if (!saved.isNullOrBlank()) {
+                io.nekohasekai.sagernet.nobody.NbUi.post {
+                    io.nekohasekai.sagernet.nobody.NbUi.toast(app, "已复制到 " + saved)
+                }
+            }
+        }
     }
 
     private fun downloadSingle(slot: Slot, input: java.io.InputStream, target: File) {

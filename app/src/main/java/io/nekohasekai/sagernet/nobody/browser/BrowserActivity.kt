@@ -55,6 +55,7 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
 class BrowserActivity : ThemedActivity() {
@@ -316,14 +317,20 @@ class BrowserActivity : ThemedActivity() {
     private fun loadTabs() {
         tabs.clear()
         tabs.addAll(TabStore.load())
-        activeIndex = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
         if (!BrowserStore.restoreSession) {
             tabs.clear()
-            tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+            if (BrowserStore.tabZeroNew) tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
             activeIndex = 0
             loadHome()
             return
         }
+        if (tabs.isEmpty()) {
+            if (BrowserStore.tabZeroNew) tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+            activeIndex = 0
+            loadHome()
+            return
+        }
+        activeIndex = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
         val url = TabStore.urlOf(tabs[activeIndex])
         if (url == TabStore.TAB_HOME || url.isBlank()) {
             loadHome()
@@ -333,7 +340,14 @@ class BrowserActivity : ThemedActivity() {
     }
 
     private fun syncCurrentTab() {
-        if (tabs.isEmpty()) tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+        if (tabs.isEmpty() && BrowserStore.tabZeroNew) {
+            tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+        }
+        if (tabs.isEmpty()) {
+            TabStore.save(tabs, 0)
+            tabsBadge?.text = "标签 0"
+            return
+        }
         if (activeIndex !in tabs.indices) activeIndex = 0
         val url = binding.web.url
         val real = if (url.isNullOrBlank() || binding.startPage.visibility == View.VISIBLE) {
@@ -847,7 +861,7 @@ class BrowserActivity : ThemedActivity() {
             }
             return false
         }
-        if (BrowserStore.blockExternal) {
+        if (BrowserStore.blockExternal || BrowserStore.disableCustomTabs) {
             NbUi.toast(this, getString(R.string.nobody_browser_external_blocked))
             return true
         }
@@ -909,6 +923,46 @@ class BrowserActivity : ThemedActivity() {
         runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(binding.web.settings, BrowserStore.forceDark)
+            }
+        }
+    }
+
+    private val siteSettingsLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+            runCatching { binding.web.reload() }
+        }
+
+    private var lastWarmUp = 0L
+
+    private fun warmUpFrequentSites() {
+        if (!BrowserStore.preload) return
+        val now = System.currentTimeMillis()
+        if (now - lastWarmUp < 10 * 60 * 1000L) return
+        lastWarmUp = now
+        if (!io.nekohasekai.sagernet.nobody.core.NbCheckup.isWifi(this)) return
+        val ua = currentUserAgent()
+        NbTask.io {
+            val origins = LinkedHashSet<String>()
+            runCatching {
+                for (entry in BrowserStore.history().take(60)) {
+                    val uri = runCatching { android.net.Uri.parse(entry.url) }.getOrNull() ?: continue
+                    val scheme = uri.scheme.orEmpty()
+                    if (scheme != "http" && scheme != "https") continue
+                    val host = uri.host ?: continue
+                    origins.add(scheme + "://" + host + "/")
+                    if (origins.size >= 3) break
+                }
+            }
+            for (origin in origins) {
+                runCatching {
+                    val conn = java.net.URL(origin).openConnection() as java.net.HttpURLConnection
+                    conn.requestMethod = "HEAD"
+                    conn.connectTimeout = 4000
+                    conn.readTimeout = 4000
+                    conn.setRequestProperty("User-Agent", ua)
+                    conn.responseCode
+                    conn.disconnect()
+                }
             }
         }
     }
@@ -1605,7 +1659,7 @@ class BrowserActivity : ThemedActivity() {
                 startActivity(Intent(this, BrowserTabsActivity::class.java))
             },
             NbSheet.Action(getString(R.string.nobody_browser_site_settings), R.drawable.ic_action_settings) {
-                BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost)
+                siteSettingsLauncher.launch(BrowserSiteSettingsActivity.intentOf(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost))
             },
             NbSheet.Action(getString(R.string.nobody_browser_add_home), R.drawable.ic_baseline_home_24) {
                 addShortcut()
@@ -1732,6 +1786,8 @@ class BrowserActivity : ThemedActivity() {
         BrowserStore.uaCustom = ""
         BrowserStore.uaId = if (isDesktopUa()) "android" else "windows"
         binding.web.settings.userAgentString = currentUserAgent()
+        if (BrowserStore.bgVideo) runCatching { binding.web.onResume() }
+        warmUpFrequentSites()
         binding.web.reload()
     }
 
@@ -2379,6 +2435,9 @@ class BrowserActivity : ThemedActivity() {
         }
         if (BrowserStore.forceZoom) js.append(FORCE_VIEWPORT_JS).append(';')
         if (BrowserStore.videoEnhance) js.append(BrowserMedia.enhanceScript()).append(';')
+        if (BrowserStore.darkSite || SiteOptions.bool(this, host, "darkSite", false)) {
+            js.append(DARK_SITE_JS).append(';')
+        }
         if (BrowserStore.autofill && BrowserStore.savePrompt) js.append(AUTOSAVE_JS).append(';')
         if (!BrowserStore.webRtc) js.append(WEBRTC_JS).append(';')
         if (BrowserStore.homeCss.isNotBlank()) {
@@ -2623,7 +2682,7 @@ class BrowserActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserReadLaterActivity::class.java))
         })
         cells.add(NbSheet.Cell("网站设定", R.drawable.ic_action_lock, "页面", null) {
-            BrowserSiteSettingsActivity.open(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost)
+            siteSettingsLauncher.launch(BrowserSiteSettingsActivity.intentOf(this, BrowserSiteSettingsActivity.MODE_PERMS, lastHost))
         })
         cells.add(NbSheet.Cell("视频倍速", R.drawable.ic_baseline_layers_24, "媒体", null) { showVideoSpeed() })
         cells.add(NbSheet.Cell("小窗播放", R.drawable.ic_baseline_layers_24, "媒体", null) { enterPip() })
@@ -3080,11 +3139,15 @@ class BrowserActivity : ThemedActivity() {
         binding.webRefresh.isEnabled = BrowserStore.pullRefresh
         binding.web.settings.userAgentString = currentUserAgent()
         val stored = TabStore.load()
-        val storedActive = BrowserStore.activeTab.coerceIn(0, stored.size - 1)
+        val storedActive = BrowserStore.activeTab.coerceIn(0, (stored.size - 1).coerceAtLeast(0))
         if (stored != tabs) {
             tabs.clear()
             tabs.addAll(stored)
-            activeIndex = activeIndex.coerceIn(0, tabs.size - 1)
+            if (tabs.isEmpty() && BrowserStore.tabZeroNew) {
+                tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+            }
+            activeIndex = activeIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+            if (tabs.isEmpty()) loadHome()
         }
         if (storedActive != activeIndex && storedActive in tabs.indices) {
             openTabAt(storedActive)
@@ -3118,6 +3181,7 @@ class BrowserActivity : ThemedActivity() {
         AdBlockStats.flush()
         runCatching { unregisterReceiver(downloadReceiver) }
         CookieManager.getInstance().flush()
+        if (!BrowserStore.bgVideo) runCatching { binding.web.onPause() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -3126,7 +3190,7 @@ class BrowserActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
-        if (BrowserStore.clearOnExit) {
+        if (BrowserStore.clearOnExit && !(incognito && BrowserStore.keepIncognito)) {
             runCatching {
                 android.webkit.CookieManager.getInstance().removeAllCookies(null)
                 android.webkit.CookieManager.getInstance().flush()
@@ -3152,6 +3216,8 @@ class BrowserActivity : ThemedActivity() {
         private const val TRANSLATE_COLLECT_JS = "(function(){var els=[];var all=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th,div,span,a');for(var i=0;i<all.length;i++){var e=all[i];if(e.children.length>0)continue;var t=e.innerText||'';t=t.trim();if(t.length<2)continue;if(!/[a-zA-Z\u00C0-\u024F]/.test(t))continue;els.push(e);if(els.length>=120)break;}window.__nbTrans=els;var out=[];for(var j=0;j<els.length;j++){out.push(els[j].innerText);}return JSON.stringify(out);})()"
 
         private const val READER_PROBE_JS = "(function(){return document.querySelector('article,main,[role=main]')?'1':'0';})()"
+
+        private const val DARK_SITE_JS = "(function(){if(window.__nbDark)return;window.__nbDark=1;var s=document.createElement('style');s.id='nb_dark_site';s.textContent='html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}img,video,picture,canvas,svg,iframe,embed,object{filter:invert(1) hue-rotate(180deg)!important}';document.documentElement.appendChild(s);})()"
 
         private const val FORCE_VIEWPORT_JS = "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}if(m)m.content='width=device-width, initial-scale=1, maximum-scale=5, minimum-scale=0.5, user-scalable=yes';})()"
 

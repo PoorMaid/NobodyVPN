@@ -60,6 +60,8 @@ class SagerNet : Application(),
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
+        runCatching { io.nekohasekai.sagernet.nobody.NbLocale.applyNow() }
+
         if (isMainProcess || isBgProcess) {
             externalAssets.mkdirs()
             Seq.setContext(this)

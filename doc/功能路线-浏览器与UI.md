@@ -406,3 +406,28 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 - 线程收口：7 处裸 `Thread {}`（一言、AI、规则 reload/bootstrap/autoUpdate/download、规则页全量更新、翻译批次）并入 `NbTask`；`nobody` 包内不再自建线程。
 - 新增体检中心 `BrowserCheckupActivity`：五段判定（内容拦截 / 订阅与节点 / 隐私 / 翻译与 AI / 运行环境），逐项标「正常 / 要注意 / 异常」并给跳转，另提供重载规则、恢复被自动关闭的源、清临时文件。
 - 文档补齐：线程模型、规则缓存模型、存储键位表（见 `doc/架构与分类.md` 第十节）、代码索引增量表。
+
+### v1.60.1：抽屉跟手与温馨提示时序
+- 抽屉改经典跟手拖拽：遮罩与内容都能按住下拉，超 96dp 或 22% 高度走 180ms 位移动画关闭，不足则回弹；点遮罩等同关闭；内容滚到顶继续上滑仍关闭。
+- 「温馨提示」在新机只闪一下：由 `onCreate` 移到 `onWindowFocusChanged` 后延迟 320ms，加 `isAttachedToWindow` 复核与 `handled` 复位。
+
+### v1.61.0：规则缓存失效与按域名统计
+- 规则更新后旧判定缓存不失效：`RuleEngine.reload` 后清 `decisionCache`。
+- 新增 `RuleEngine.explain(url)`，广告拦截页可「为什么没拦住某个网址」，并一键把域名加进自定义规则。
+- 按域名拦截统计（上限 200 站，`hitHost`/`topHosts`/`hostCount`，随 `flush` 落盘 `BrowserStore.adblockHosts`）。
+- 内建域名匹配改后缀集合，免逐条拼接。
+- 新增稍后读板块 `BrowserReadLaterActivity` + `BrowserReadLater`。
+- WebView 渲染崩溃记住崩溃前 URL（`BrowserStore.restoreUrl` + `restoreAfterCrash`），补 `onTrimMemory`。
+- 体积格式化收口到 `NbFmt`；温馨提示倒计时与翻译回调加兜底。
+
+### v1.62.0：假开关接线
+- 语言：`applyLanguage` 原来只改当前页 resources（退出即失效、只影响一页），改 `NbLocale` + `AppCompatDelegate.setApplicationLocales` 全应用生效，`SagerNet.onCreate` 启动时套用。
+- 后台播放：`bgVideo` 之前无任何读取点，改 `onPause` 关掉时 `web.onPause()`、`onResume` 恢复。
+- 标签零新建：`tabZeroNew` 之前被 `closeTab` 硬编码忽略，改 `BrowserTabsActivity` 与 `loadTabs`/`syncCurrentTab`/`onResume` 全部尊重，并补 0 标签索引保护（`coerceIn(0, -1)` 崩溃隐患）。
+- 下载目录：`askSavePath` 之前无落点，改下载完成后用 SAF（`ACTION_OPEN_DOCUMENT_TREE` + `DocumentsContract`）复制到用户选定目录，失败不影响私有目录主流程。
+- 预热：`preload` 之前未实现，改 Wi-Fi 下对历史最多 3 个站点做 HEAD 预热，10 分钟内不重复。
+- 网页深色增强：`darkSite` 之前无读取点，改注入算法反色 CSS（图片二次反色），并新增站点级「本站深色增强」。
+- 浏览器走代理：原为假开关，改真入口行，点进分应用代理页。
+- 外链拦截：`disableCustomTabs` 与 `blockExternal` 合并为「站外链接一律留在浏览器」同一行为。
+- 无痕保留：`keepIncognito` 接入退出清数据判定，并补设置开关。
+- 站点设定返回后自动重载，改完立即生效。
