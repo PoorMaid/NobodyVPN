@@ -454,3 +454,10 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 - 稍后读新增离线正文快照：存稍后读时用 JS 取 `article/main` 的 `innerText`（上限 20 万字符），生成自带样式的本地 HTML 存 `cacheDir/nb_readlater`；列表里标「可离线读」，点开走 `EXTRA_READ_LATER` 由 `loadDataWithBaseURL` 直接渲染，断网可看；删除条目与清空时同步删快照。体检中心新增「稍后读离线正文」状态行。
 - 预览层拆文件：`serveFromPreview` / `revalidatePreview` / `capturePreview` / `showPreviewBar` / 稍后读快照抓取与渲染整体搬到 `BrowserPreviewHost.kt`（`internal fun BrowserActivity.xxx`），`BrowserActivity` 从 3542 行降到 3377 行；只把 `binding`、`currentTitle`、`incognito`、`currentUserAgent()`、`openInput()` 与两个预览状态字段放宽为 `internal`，行为零变更。
 - 标签上限保护：`newTab()` 达到 24 个时提示并中止，避免低内存机型把 WebView 实例堆到 OOM。
+
+### v1.65.1：主题对比度收口、菜单扁平化、面板分工、默认必应
+- 首页快捷图标兜底文字白字白底的问题：`quick_letter` 改为自带 accent 圆形底板，文字色由 `NbPalette.onAccent()` 按 accent 亮度算黑或白；`QuickAdapter.styleLetter()` 在每次绑定重算，切换任何主题都不会再出现文字与背景同色；`+` 号格子同享同一套底板。
+- 新增主题属性 `nobodyOnAccent`：九个 palette（Black/Teal/Cyan/Indigo/Blue/Green/Amber/Graphite/Purple）逐个给值（浅 accent 用深字），并把首页入口卡标题、连接页按钮文字从写死 `#FFFFFF` 换成该属性；快捷图标删除按钮的叉改固定白（底色是半透明黑）。
+- 菜单扁平化：去掉「更多设置」二级以及从它再进「浏览器设置」的三层跳转；主菜单只显示 `BrowserMenuConfig.DEFAULT_MAIN` 的 16 个常用动作（可在菜单定制里自己改），底部固定一个「浏览器设置」直达项。
+- 快捷板与工作台重新分工，两边不再有重复项：快捷板只放当前页面操作（刷新/前进后退/查找/翻译/阅读/电脑模式/截图/字号/缩放/方向/倍速/小窗/朗读/视频下载/稍后读/分享/复制链接/保存/打印/其它应用/桌面快捷方式/游戏模式）；工作台只放工具与入口（开发工具/嗅探/脚本/脚本大全/增强功能/网站设定/广告拦截/规则订阅/自动刷新/下载/稍后读/书签/历史/订阅源/扫一扫/添加到主页/体检/AI 设置/首页定制/菜单定制/浏览器设置）。
+- 搜索引擎默认改为必应：`BrowserDefaults.DEFAULT_ENGINE = "bing"`，未手动选过的用户自动落到必应；`engine()` 找不到 id 时也回落到必应而不是列表第一项。

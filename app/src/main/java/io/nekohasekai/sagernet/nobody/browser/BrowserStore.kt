@@ -46,6 +46,8 @@ data class UaProfile(
 
 object BrowserDefaults {
 
+    const val DEFAULT_ENGINE = "bing"
+
     const val GROUP_DEFAULT = "g_default"
 
     val engines: List<SearchEngine> = listOf(
@@ -169,7 +171,7 @@ object BrowserStore {
     private val gson = Gson()
 
     var currentEngineId: String
-        get() = prefs.getString(KEY_ENGINE, "google") ?: "google"
+        get() = prefs.getString(KEY_ENGINE, BrowserDefaults.DEFAULT_ENGINE) ?: BrowserDefaults.DEFAULT_ENGINE
         set(value) = prefs.edit().putString(KEY_ENGINE, value).apply()
 
     var uaId: String
@@ -744,8 +746,12 @@ object BrowserStore {
         prefs.edit().putString(KEY_ENGINES, gson.toJson(list)).apply()
     }
 
-    fun engine(id: String = currentEngineId): SearchEngine =
-        engines().firstOrNull { it.id == id } ?: engines().first()
+    fun engine(id: String = currentEngineId): SearchEngine {
+        val list = engines()
+        return list.firstOrNull { it.id == id }
+            ?: list.firstOrNull { it.id == BrowserDefaults.DEFAULT_ENGINE }
+            ?: list.first()
+    }
 
     fun addEngine(name: String, template: String): SearchEngine? {
         val trimmed = name.trim()

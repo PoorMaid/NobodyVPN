@@ -175,7 +175,7 @@
             android:layout_gravity="center_horizontal|bottom"
             android:layout_marginBottom="34dp"
             android:text="@string/nobody_connect_start"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/nobodyOnAccent"
             android:textSize="15sp"
             android:textStyle="bold" />
 

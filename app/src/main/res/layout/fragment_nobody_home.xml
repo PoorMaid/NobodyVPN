@@ -233,7 +233,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="@string/nobody_browser_entry"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="?attr/nobodyOnAccent"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 

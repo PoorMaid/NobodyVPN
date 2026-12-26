@@ -25,8 +25,9 @@
             android:id="@+id/quick_letter"
             android:layout_width="52dp"
             android:layout_height="52dp"
+            android:background="@drawable/nobody_quick_letter_bg"
             android:gravity="center"
-            android:textColor="@color/nobody_on_accent"
+            android:textColor="?attr/nobodyOnAccent"
             android:textSize="20sp"
             android:textStyle="bold" />
 
@@ -41,6 +42,7 @@
             android:contentDescription="@string/nobody_browser_quick_remove"
             android:padding="3dp"
             android:src="@drawable/ic_navigation_close"
+            android:tint="@color/nobody_on_accent"
             android:visibility="gone" />
     </FrameLayout>
 

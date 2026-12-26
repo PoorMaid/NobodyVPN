@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -7,6 +8,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.nobody.NbPalette
 
 class QuickAdapter(
     private val onOpen: (QuickItem) -> Unit,
@@ -40,6 +42,7 @@ class QuickAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val h = holder as Holder
+        styleLetter(h.letter)
         if (position >= items.size) {
             h.letter.visibility = TextView.VISIBLE
             h.letter.text = "+"
@@ -67,6 +70,15 @@ class QuickAdapter(
             true
         }
         h.remove.setOnClickListener { onRemove(item) }
+    }
+
+    private fun styleLetter(view: TextView) {
+        val accent = NbPalette.accent(view.context)
+        val background = GradientDrawable()
+        background.shape = GradientDrawable.OVAL
+        background.setColor(accent)
+        view.background = background
+        view.setTextColor(NbPalette.onAccent(view.context))
     }
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {

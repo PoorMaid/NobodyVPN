@@ -66,6 +66,25 @@ object BrowserMenuConfig {
         Entry("clear", "清除浏览数据", R.drawable.ic_action_description),
     )
 
+    val DEFAULT_MAIN = listOf(
+        "workbench",
+        "new_tab",
+        "incognito",
+        "tabs",
+        "refresh",
+        "find",
+        "bookmarks",
+        "history",
+        "downloads",
+        "translate",
+        "reader",
+        "desktop",
+        "share",
+        "capture",
+        "adblock_toggle",
+        "privacy",
+    )
+
     val longItems: List<Entry> = listOf(
         Entry("open_link", "打开链接", R.drawable.ic_baseline_link_24),
         Entry("copy_link", "复制链接", R.drawable.ic_baseline_link_24),
@@ -95,7 +114,7 @@ object BrowserMenuConfig {
 
     fun mainSelected(): List<String> {
         val saved = parse(BrowserStore.menuMain)
-        if (saved.isEmpty()) return mainItems.map { it.id }
+        if (saved.isEmpty()) return DEFAULT_MAIN
         val known = mainItems.map { it.id }
         return saved.filter { it in known }
     }
