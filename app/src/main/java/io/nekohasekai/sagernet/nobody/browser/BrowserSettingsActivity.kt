@@ -1,0 +1,380 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserSettingsBinding
+import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.ui.ThemedActivity
+
+class BrowserSettingsActivity : ThemedActivity() {
+
+    private lateinit var binding: ActivityNobodyBrowserSettingsBinding
+
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(BrowserStore.exportJson().toByteArray())
+            }
+            NbUi.toast(this, getString(R.string.nobody_browser_export_done))
+        }.onFailure {
+            NbUi.toast(this, getString(R.string.nobody_action_failed, it.message ?: ""))
+        }
+    }
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val raw = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+        if (raw.isNullOrBlank()) {
+            NbUi.toast(this, getString(R.string.nobody_browser_import_failed))
+            return@registerForActivityResult
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_import)
+            .setMessage(R.string.nobody_browser_import_mode)
+            .setNegativeButton(R.string.nobody_browser_import_merge) { _, _ -> doImport(raw, true) }
+            .setPositiveButton(R.string.nobody_browser_import_replace) { _, _ -> doImport(raw, false) }
+            .show()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NbPalette.apply(this)
+        binding = ActivityNobodyBrowserSettingsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        binding.btnSettingsBack.setOnClickListener { finish() }
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private fun render() {
+        val box = binding.settingsContainer
+        box.removeAllViews()
+        section(getString(R.string.nobody_browser_section_general))
+        switchRow(
+            getString(R.string.nobody_browser_force_dark),
+            getString(R.string.nobody_browser_force_dark_desc),
+            BrowserStore.forceDark,
+        ) { checked ->
+            BrowserStore.forceDark = checked
+        }
+        switchRow(
+            getString(R.string.nobody_browser_use_proxy),
+            getString(R.string.nobody_browser_use_proxy_desc),
+            BrowserStore.browserProxy,
+        ) { checked ->
+            BrowserStore.browserProxy = checked
+        }
+        row(
+            getString(R.string.nobody_browser_engine_manage),
+            BrowserStore.engine().name,
+        ) { showEngines() }
+        row(
+            getString(R.string.nobody_browser_identify),
+            currentUaName(),
+        ) { showUaPicker() }
+
+        section(getString(R.string.nobody_browser_section_data))
+        row(getString(R.string.nobody_browser_clear_title), getString(R.string.nobody_browser_clear_desc)) { showClear() }
+        row(getString(R.string.nobody_browser_site_data), getString(R.string.nobody_browser_site_data_desc)) { showSiteData() }
+        row(getString(R.string.nobody_browser_export), getString(R.string.nobody_browser_export_desc)) {
+            runCatching { exportLauncher.launch("nobody-browser-backup.json") }
+        }
+        row(getString(R.string.nobody_browser_import), getString(R.string.nobody_browser_import_desc)) {
+            runCatching { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        }
+        row(getString(R.string.nobody_browser_quick_reset), getString(R.string.nobody_browser_quick_reset_desc)) {
+            BrowserStore.resetQuick()
+            NbUi.toast(this, getString(R.string.nobody_browser_quick_reset_done))
+        }
+        row(getString(R.string.nobody_browser_downloads), null) {
+            runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+        }
+
+        section(getString(R.string.nobody_browser_section_about))
+        val hint = TextView(this)
+        hint.text = getString(R.string.nobody_browser_settings_footer)
+        hint.setTextColor(NbPalette.textSecondary(this))
+        hint.textSize = 12f
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.topMargin = dp(8)
+        box.addView(hint, params)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun currentUaName(): String {
+        if (BrowserStore.uaCustom.isNotBlank()) return getString(R.string.nobody_browser_ua_custom_value)
+        return BrowserDefaults.ua.firstOrNull { it.id == BrowserStore.uaId }?.name ?: "Android"
+    }
+
+    private fun section(title: String) {
+        val view = TextView(this)
+        view.text = title
+        view.setTextColor(NbPalette.accent(this))
+        view.textSize = 12f
+        view.letterSpacing = 0.08f
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.topMargin = dp(18)
+        params.bottomMargin = dp(4)
+        binding.settingsContainer.addView(view, params)
+    }
+
+    private fun row(title: String, subtitle: String?, onClick: () -> Unit) {
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.HORIZONTAL
+        root.gravity = Gravity.CENTER_VERTICAL
+        root.setPadding(dp(14), dp(12), dp(14), dp(12))
+        root.background = getDrawable(R.drawable.bg_nobody_row)
+        val text = LinearLayout(this)
+        text.orientation = LinearLayout.VERTICAL
+        val name = TextView(this)
+        name.text = title
+        name.setTextColor(NbPalette.textPrimary(this))
+        name.textSize = 15f
+        text.addView(name)
+        if (!subtitle.isNullOrBlank()) {
+            val sub = TextView(this)
+            sub.text = subtitle
+            sub.setTextColor(NbPalette.textSecondary(this))
+            sub.textSize = 12f
+            text.addView(sub)
+        }
+        root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.setOnClickListener { onClick() }
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.topMargin = dp(8)
+        binding.settingsContainer.addView(root, params)
+    }
+
+    private fun switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.HORIZONTAL
+        root.gravity = Gravity.CENTER_VERTICAL
+        root.setPadding(dp(14), dp(10), dp(10), dp(10))
+        root.background = getDrawable(R.drawable.bg_nobody_row)
+        val text = LinearLayout(this)
+        text.orientation = LinearLayout.VERTICAL
+        val name = TextView(this)
+        name.text = title
+        name.setTextColor(NbPalette.textPrimary(this))
+        name.textSize = 15f
+        text.addView(name)
+        if (!subtitle.isNullOrBlank()) {
+            val sub = TextView(this)
+            sub.text = subtitle
+            sub.setTextColor(NbPalette.textSecondary(this))
+            sub.textSize = 12f
+            text.addView(sub)
+        }
+        root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val switch = MaterialSwitch(this)
+        switch.isChecked = checked
+        switch.setOnCheckedChangeListener { _, value -> onChange(value) }
+        root.addView(switch)
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.topMargin = dp(8)
+        binding.settingsContainer.addView(root, params)
+    }
+
+    private fun showEngines() {
+        val engines = BrowserStore.engines()
+        val names = engines.map { if (it.builtIn) it.name else it.name + "（自定义）" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_engine_manage)
+            .setItems(names) { _, which ->
+                val engine = engines[which]
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(engine.name)
+                    .setItems(arrayOf(getString(R.string.nobody_browser_engine_use), getString(R.string.nobody_browser_engine_edit))) { _, pick ->
+                        if (pick == 0) {
+                            BrowserStore.currentEngineId = engine.id
+                            render()
+                        } else {
+                            editEngine(engine)
+                        }
+                    }
+                    .show()
+            }
+            .setNeutralButton(R.string.nobody_browser_engine_add) { _, _ -> editEngine(null) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun editEngine(existing: SearchEngine?) {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        container.setPadding(dp(20), dp(8), dp(20), 0)
+        val name = EditText(this)
+        name.hint = getString(R.string.nobody_browser_engine_name)
+        name.inputType = InputType.TYPE_CLASS_TEXT
+        name.setText(existing?.name ?: "")
+        container.addView(name)
+        val template = EditText(this)
+        template.hint = getString(R.string.nobody_browser_engine_template)
+        template.inputType = InputType.TYPE_TEXT_VARIATION_URI
+        template.setText(existing?.template ?: "")
+        container.addView(template)
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) R.string.nobody_browser_engine_add else R.string.nobody_browser_engine_edit)
+            .setView(container)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val n = name.text.toString().trim()
+                val t = template.text.toString().trim()
+                if (existing == null) {
+                    if (BrowserStore.addEngine(n, t) == null) {
+                        NbUi.toast(this, getString(R.string.nobody_browser_engine_invalid))
+                    }
+                } else if (n.isNotEmpty() && t.contains("%s")) {
+                    BrowserStore.updateEngine(existing.copy(name = n, template = t))
+                } else {
+                    NbUi.toast(this, getString(R.string.nobody_browser_engine_invalid))
+                }
+                render()
+            }
+        if (existing != null && !existing.builtIn) {
+            builder.setNeutralButton(R.string.nobody_browser_delete) { _, _ ->
+                BrowserStore.removeEngine(existing.id)
+                render()
+            }
+        }
+        builder.show()
+    }
+
+    private fun showUaPicker() {
+        val names = BrowserDefaults.ua.map { it.name }.toMutableList()
+        names.add(getString(R.string.nobody_browser_ua_custom))
+        val current = BrowserDefaults.ua.indexOfFirst { it.id == BrowserStore.uaId }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_identify)
+            .setSingleChoiceItems(names.toTypedArray(), if (BrowserStore.uaCustom.isNotBlank()) names.size - 1 else current) { dialog, which ->
+                dialog.dismiss()
+                if (which >= BrowserDefaults.ua.size) {
+                    showCustomUa()
+                } else {
+                    BrowserStore.uaId = BrowserDefaults.ua[which].id
+                    BrowserStore.uaCustom = ""
+                    render()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showCustomUa() {
+        val input = EditText(this)
+        input.setText(BrowserStore.uaCustom)
+        input.hint = BrowserDefaults.FALLBACK_UA
+        input.inputType = InputType.TYPE_CLASS_TEXT
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_ua_custom)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                BrowserStore.uaCustom = input.text.toString().trim()
+                render()
+            }
+            .show()
+    }
+
+    private fun showClear() {
+        val labels = arrayOf(
+            getString(R.string.nobody_browser_clear_10m),
+            getString(R.string.nobody_browser_clear_30m),
+            getString(R.string.nobody_browser_clear_1h),
+            getString(R.string.nobody_browser_clear_1d),
+            getString(R.string.nobody_browser_clear_all),
+        )
+        val spans = longArrayOf(10 * 60_000L, 30 * 60_000L, 60 * 60_000L, 24 * 60 * 60_000L, -1L)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_clear_title)
+            .setMessage(R.string.nobody_browser_clear_message)
+            .setItems(labels) { _, which ->
+                val span = spans[which]
+                if (span < 0) {
+                    BrowserStore.saveHistory(emptyList())
+                } else {
+                    BrowserStore.clearHistoryBefore(System.currentTimeMillis() - span)
+                }
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+                WebView(this).apply {
+                    clearCache(true)
+                    clearFormData()
+                    clearHistory()
+                    destroy()
+                }
+                NbUi.toast(this, getString(R.string.nobody_browser_cleared))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showSiteData() {
+        val hosts = BrowserStore.history()
+            .map { BrowserIcons.host(it.url) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(200)
+        if (hosts.isEmpty()) {
+            NbUi.toast(this, getString(R.string.nobody_browser_site_data_empty))
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.nobody_browser_site_data)
+            .setItems(hosts.toTypedArray()) { _, which ->
+                clearSite(hosts[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun clearSite(host: String) {
+        runCatching {
+            val manager = CookieManager.getInstance()
+            val cookies = manager.getCookie("https://$host") ?: ""
+            for (pair in cookies.split(";")) {
+                val name = pair.substringBefore("=").trim()
+                if (name.isEmpty()) continue
+                manager.setCookie("https://$host", "$name=; Max-Age=0; Path=/")
+            }
+            manager.flush()
+        }
+        NbUi.toast(this, getString(R.string.nobody_browser_site_cleared, host))
+    }
+
+    private fun doImport(raw: String, merge: Boolean) {
+        val ok = BrowserStore.importJson(raw, merge)
+        NbUi.toast(
+            this,
+            getString(if (ok) R.string.nobody_browser_import_done else R.string.nobody_browser_import_failed)
+        )
+        render()
+    }
+}

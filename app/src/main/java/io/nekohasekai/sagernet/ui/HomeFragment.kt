@@ -89,6 +89,9 @@ class HomeFragment : Fragment() {
             true
         }
 
+        b.rowBrowser.setOnClickListener {
+            io.nekohasekai.sagernet.nobody.browser.BrowserActivity.open(requireContext())
+        }
         b.rowWebsite.setOnClickListener { openExternal("https://nobady.bbroot.com") }
         b.rowGithub.setOnClickListener { openExternal("https://github.com/PoorMaid/NobodyVPN") }
         b.rowEmail.setOnClickListener {

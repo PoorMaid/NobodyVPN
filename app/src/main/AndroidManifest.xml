@@ -26,6 +26,12 @@
     <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS" />
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature
@@ -83,6 +89,32 @@
             android:name="io.nekohasekai.sagernet.nobody.SourceManagerActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTop"
+            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserLibraryActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserSettingsActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.nobody.AppProxyActivity"
             android:configChanges="uiMode"

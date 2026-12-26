@@ -1,0 +1,362 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import io.nekohasekai.sagernet.ktx.app
+import com.google.gson.Gson
+
+data class SearchEngine(
+    val id: String,
+    val name: String,
+    val template: String,
+    val builtIn: Boolean = false,
+)
+
+data class QuickItem(
+    val id: String,
+    val title: String,
+    val url: String,
+    val icon: String = "",
+)
+
+data class HistoryEntry(
+    val id: String,
+    val title: String,
+    val url: String,
+    val at: Long,
+)
+
+data class BookmarkGroup(
+    val id: String,
+    val name: String,
+)
+
+data class BookmarkEntry(
+    val id: String,
+    val title: String,
+    val url: String,
+    val groupId: String,
+    val at: Long,
+)
+
+data class UaProfile(
+    val id: String,
+    val name: String,
+    val ua: String,
+    val mobile: Boolean,
+)
+
+object BrowserDefaults {
+
+    const val GROUP_DEFAULT = "g_default"
+
+    val engines: List<SearchEngine> = listOf(
+        SearchEngine("google", "Google", "https://www.google.com/search?q=%s", true),
+        SearchEngine("bing", "Bing", "https://www.bing.com/search?q=%s", true),
+        SearchEngine("bingcn", "Bing 国内版", "https://cn.bing.com/search?q=%s", true),
+        SearchEngine("baidu", "百度", "https://www.baidu.com/s?wd=%s", true),
+        SearchEngine("sogou", "搜狗", "https://www.sogou.com/web?query=%s", true),
+        SearchEngine("so360", "360 搜索", "https://www.so.com/s?q=%s", true),
+        SearchEngine("shenma", "神马", "https://m.sm.cn/s?q=%s", true),
+        SearchEngine("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s", true),
+        SearchEngine("yandex", "Yandex", "https://yandex.com/search/?text=%s", true),
+        SearchEngine("brave", "Brave", "https://search.brave.com/search?q=%s", true),
+        SearchEngine("startpage", "Startpage", "https://www.startpage.com/sp/search?query=%s", true),
+        SearchEngine("qwant", "Qwant", "https://www.qwant.com/?q=%s", true),
+        SearchEngine("mojeek", "Mojeek", "https://www.mojeek.com/search?q=%s", true),
+        SearchEngine("ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s", true),
+        SearchEngine("yahoo", "Yahoo", "https://search.yahoo.com/search?p=%s", true),
+        SearchEngine("naver", "Naver", "https://search.naver.com/search.naver?query=%s", true),
+        SearchEngine("github", "GitHub", "https://github.com/search?q=%s", true),
+        SearchEngine("stackoverflow", "Stack Overflow", "https://stackoverflow.com/search?q=%s", true),
+        SearchEngine("wikipedia", "维基百科", "https://zh.wikipedia.org/wiki/Special:Search?search=%s", true),
+        SearchEngine("wikipedia-en", "Wikipedia", "https://en.wikipedia.org/wiki/Special:Search?search=%s", true),
+        SearchEngine("youtube", "YouTube", "https://www.youtube.com/results?search_query=%s", true),
+        SearchEngine("x", "X", "https://x.com/search?q=%s", true),
+        SearchEngine("zhihu", "知乎", "https://www.zhihu.com/search?type=content&q=%s", true),
+        SearchEngine("weibo", "微博", "https://s.weibo.com/weibo?q=%s", true),
+        SearchEngine("bilibili", "哔哩哔哩", "https://search.bilibili.com/all?keyword=%s", true),
+        SearchEngine("taobao", "淘宝", "https://s.taobao.com/search?q=%s", true),
+        SearchEngine("jd", "京东", "https://search.jd.com/Search?keyword=%s", true),
+        SearchEngine("douban", "豆瓣", "https://www.douban.com/search?q=%s", true),
+        SearchEngine("tieba", "贴吧", "https://tieba.baidu.com/f/search/res?qw=%s", true),
+        SearchEngine("magnet", "磁力链接", "https://www.bing.com/search?q=%s", true),
+    )
+
+    val quick: List<QuickItem> = listOf(
+        QuickItem("q_douyin", "抖音", "https://www.douyin.com"),
+        QuickItem("q_kuaishou", "快手", "https://www.kuaishou.com"),
+        QuickItem("q_bilibili", "哔哩哔哩", "https://www.bilibili.com"),
+        QuickItem("q_github", "GitHub", "https://github.com"),
+        QuickItem("q_home", "官网", "https://nobady.bbroot.com"),
+    )
+
+    val ua: List<UaProfile> = listOf(
+        UaProfile(
+            "android", "Android 手机",
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            true
+        ),
+        UaProfile(
+            "iphone", "iPhone",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1",
+            true
+        ),
+        UaProfile(
+            "ipad", "iPad",
+            "Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1",
+            true
+        ),
+        UaProfile(
+            "windows", "Windows 桌面",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            false
+        ),
+        UaProfile(
+            "mac", "macOS",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            false
+        ),
+    )
+
+    const val FALLBACK_UA =
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+}
+
+object BrowserStore {
+
+    private const val PREF = "nobody_browser_v1"
+    private const val KEY_ENGINES = "engines"
+    private const val KEY_ENGINE = "engine_id"
+    private const val KEY_QUICK = "quick"
+    private const val KEY_HISTORY = "history"
+    private const val KEY_GROUPS = "groups"
+    private const val KEY_BOOKMARKS = "bookmarks"
+    private const val KEY_UA = "ua_id"
+    private const val KEY_UA_CUSTOM = "ua_custom"
+    private const val KEY_FORCE_DARK = "force_dark"
+    private const val KEY_BROWSER_PROXY = "browser_proxy"
+
+    private const val HISTORY_LIMIT = 3000
+
+    private val prefs by lazy { app.getSharedPreferences(PREF, android.content.Context.MODE_PRIVATE) }
+    private val gson = Gson()
+
+    var currentEngineId: String
+        get() = prefs.getString(KEY_ENGINE, "google") ?: "google"
+        set(value) = prefs.edit().putString(KEY_ENGINE, value).apply()
+
+    var uaId: String
+        get() = prefs.getString(KEY_UA, "android") ?: "android"
+        set(value) = prefs.edit().putString(KEY_UA, value).apply()
+
+    var uaCustom: String
+        get() = prefs.getString(KEY_UA_CUSTOM, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_UA_CUSTOM, value).apply()
+
+    var forceDark: Boolean
+        get() = prefs.getBoolean(KEY_FORCE_DARK, false)
+        set(value) = prefs.edit().putBoolean(KEY_FORCE_DARK, value).apply()
+
+    var browserProxy: Boolean
+        get() = prefs.getBoolean(KEY_BROWSER_PROXY, true)
+        set(value) = prefs.edit().putBoolean(KEY_BROWSER_PROXY, value).apply()
+
+    fun engines(): List<SearchEngine> {
+        val raw = prefs.getString(KEY_ENGINES, null) ?: return BrowserDefaults.engines
+        return runCatching {
+            val arr = gson.fromJson(raw, Array<SearchEngine>::class.java)?.toList()
+            if (arr.isNullOrEmpty()) BrowserDefaults.engines else arr
+        }.getOrElse { BrowserDefaults.engines }
+    }
+
+    fun saveEngines(list: List<SearchEngine>) {
+        prefs.edit().putString(KEY_ENGINES, gson.toJson(list)).apply()
+    }
+
+    fun engine(id: String = currentEngineId): SearchEngine =
+        engines().firstOrNull { it.id == id } ?: engines().first()
+
+    fun addEngine(name: String, template: String): SearchEngine? {
+        val trimmed = name.trim()
+        val url = template.trim()
+        if (trimmed.isEmpty() || !url.contains("%s")) return null
+        val item = SearchEngine("e_" + System.currentTimeMillis(), trimmed, url, false)
+        saveEngines(engines() + item)
+        return item
+    }
+
+    fun updateEngine(item: SearchEngine) {
+        saveEngines(engines().map { if (it.id == item.id) item else it })
+    }
+
+    fun removeEngine(id: String) {
+        saveEngines(engines().filter { it.id != id })
+        if (currentEngineId == id) currentEngineId = "google"
+    }
+
+    fun quick(): List<QuickItem> {
+        val raw = prefs.getString(KEY_QUICK, null) ?: return BrowserDefaults.quick
+        return runCatching {
+            val arr = gson.fromJson(raw, Array<QuickItem>::class.java)?.toList()
+            if (arr.isNullOrEmpty()) BrowserDefaults.quick else arr
+        }.getOrElse { BrowserDefaults.quick }
+    }
+
+    fun saveQuick(list: List<QuickItem>) {
+        prefs.edit().putString(KEY_QUICK, gson.toJson(list)).apply()
+    }
+
+    fun resetQuick() = prefs.edit().remove(KEY_QUICK).apply()
+
+    fun history(): List<HistoryEntry> {
+        val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
+        return runCatching {
+            gson.fromJson(raw, Array<HistoryEntry>::class.java)?.toList() ?: emptyList()
+        }.getOrElse { emptyList() }
+    }
+
+    fun recordHistory(title: String, url: String) {
+        if (url.isBlank() || url.startsWith("about:")) return
+        val list = history().toMutableList()
+        val now = System.currentTimeMillis()
+        val first = list.firstOrNull()
+        if (first != null && first.url == url && now - first.at < 60_000L) {
+            list[0] = first.copy(title = title.ifBlank { first.title }, at = now)
+        } else {
+            list.add(0, HistoryEntry("h_" + now + "_" + (1000..9999).random(), title, url, now))
+        }
+        while (list.size > HISTORY_LIMIT) list.removeAt(list.size - 1)
+        prefs.edit().putString(KEY_HISTORY, gson.toJson(list)).apply()
+    }
+
+    fun deleteHistory(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        saveHistory(history().filter { it.id !in ids })
+    }
+
+    fun clearHistoryBefore(before: Long) {
+        saveHistory(history().filter { it.at >= before })
+    }
+
+    fun saveHistory(list: List<HistoryEntry>) {
+        prefs.edit().putString(KEY_HISTORY, gson.toJson(list)).apply()
+    }
+
+    fun groups(): List<BookmarkGroup> {
+        val raw = prefs.getString(KEY_GROUPS, null)
+        val list = runCatching {
+            gson.fromJson(raw, Array<BookmarkGroup>::class.java)?.toList()
+        }.getOrNull()
+        if (list.isNullOrEmpty()) {
+            val base = listOf(BookmarkGroup(BrowserDefaults.GROUP_DEFAULT, "默认分组"))
+            saveGroups(base)
+            return base
+        }
+        return list
+    }
+
+    fun saveGroups(list: List<BookmarkGroup>) {
+        prefs.edit().putString(KEY_GROUPS, gson.toJson(list)).apply()
+    }
+
+    fun addGroup(name: String): BookmarkGroup? {
+        val n = name.trim()
+        if (n.isEmpty()) return null
+        val item = BookmarkGroup("g_" + System.currentTimeMillis(), n)
+        saveGroups(groups() + item)
+        return item
+    }
+
+    fun renameGroup(id: String, name: String) {
+        saveGroups(groups().map { if (it.id == id) it.copy(name = name) else it })
+    }
+
+    fun removeGroup(id: String) {
+        if (id == BrowserDefaults.GROUP_DEFAULT) return
+        saveGroups(groups().filter { it.id != id })
+        saveBookmarks(bookmarks().filter { it.groupId != id })
+    }
+
+    fun bookmarks(): List<BookmarkEntry> {
+        val raw = prefs.getString(KEY_BOOKMARKS, null) ?: return emptyList()
+        return runCatching {
+            gson.fromJson(raw, Array<BookmarkEntry>::class.java)?.toList() ?: emptyList()
+        }.getOrElse { emptyList() }
+    }
+
+    fun saveBookmarks(list: List<BookmarkEntry>) {
+        prefs.edit().putString(KEY_BOOKMARKS, gson.toJson(list)).apply()
+    }
+
+    fun addBookmark(title: String, url: String, groupId: String = BrowserDefaults.GROUP_DEFAULT): Boolean {
+        if (url.isBlank()) return false
+        val list = bookmarks()
+        if (list.any { it.url == url && it.groupId == groupId }) return false
+        val item = BookmarkEntry(
+            "b_" + System.currentTimeMillis(),
+            title.ifBlank { url },
+            url,
+            groupId,
+            System.currentTimeMillis(),
+        )
+        saveBookmarks(listOf(item) + list)
+        return true
+    }
+
+    fun deleteBookmarks(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        saveBookmarks(bookmarks().filter { it.id !in ids })
+    }
+
+    fun moveBookmarks(ids: Set<String>, groupId: String) {
+        if (ids.isEmpty()) return
+        saveBookmarks(bookmarks().map { if (it.id in ids) it.copy(groupId = groupId) else it })
+    }
+
+    data class ExportPayload(
+        val history: List<HistoryEntry>,
+        val groups: List<BookmarkGroup>,
+        val bookmarks: List<BookmarkEntry>,
+    )
+
+    fun exportJson(): String = gson.toJson(
+        ExportPayload(history(), groups(), bookmarks())
+    )
+
+    fun importJson(raw: String, merge: Boolean): Boolean {
+        return runCatching {
+            val payload = gson.fromJson(raw, ExportPayload::class.java) ?: return false
+            if (merge) {
+                val oldHistory = history()
+                val mergedHistory = (payload.history + oldHistory)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.at }
+                saveHistory(mergedHistory)
+                val oldGroups = groups()
+                val groupMap = HashMap<String, String>()
+                val newGroups = oldGroups.toMutableList()
+                for (group in payload.groups ?: emptyList()) {
+                    val exist = oldGroups.firstOrNull { it.name == group.name }
+                    if (exist != null) {
+                        groupMap[group.id] = exist.id
+                    } else {
+                        newGroups.add(group)
+                        groupMap[group.id] = group.id
+                    }
+                }
+                saveGroups(newGroups)
+                val oldBookmarks = bookmarks()
+                val incoming = (payload.bookmarks ?: emptyList()).map {
+                    it.copy(groupId = groupMap[it.groupId] ?: BrowserDefaults.GROUP_DEFAULT)
+                }
+                saveBookmarks((incoming + oldBookmarks).distinctBy { it.id })
+            } else {
+                saveHistory(payload.history ?: emptyList())
+                val groups = payload.groups?.takeIf { it.isNotEmpty() }
+                    ?: listOf(BookmarkGroup(BrowserDefaults.GROUP_DEFAULT, "默认分组"))
+                saveGroups(groups)
+                saveBookmarks(payload.bookmarks ?: emptyList())
+            }
+            true
+        }.getOrElse { false }
+    }
+}

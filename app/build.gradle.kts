@@ -49,6 +49,7 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.5.6")
     implementation("androidx.viewpager2:viewpager2:1.0.0")
     implementation("androidx.browser:browser:1.5.0")
+    implementation("androidx.webkit:webkit:1.8.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.navigation:navigation-fragment-ktx:2.5.3")
