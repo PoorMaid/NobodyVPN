@@ -40,17 +40,12 @@ object NbPalette {
     fun subOn(context: Context): Int =
         if (NbGlass.isLight(context)) 0xFF5A6472.toInt() else 0xFFA7B0BB.toInt()
 
-    fun onAccent(context: Context): Int = 0xFFFFFFFF.toInt()
+    fun onAccent(context: Context): Int =
+        if (luminance(accent(context)) > 0.62f) 0xFF10141A.toInt() else 0xFFFFFFFF.toInt()
 
-    fun accent(context: Context): Int {
-        val value = TypedValue()
-        return if (context.theme.resolveAttribute(R.attr.nobodyAccent, value, true)) value.data else 0xFF00796B.toInt()
-    }
+    fun accent(context: Context): Int = NbGlass.colorOf(context, R.attr.nobodyAccent, 0xFF00796B.toInt())
 
-    fun accentSoft(context: Context): Int {
-        val value = TypedValue()
-        return if (context.theme.resolveAttribute(R.attr.nobodyAccentSoft, value, true)) value.data else 0xFF00897B.toInt()
-    }
+    fun accentSoft(context: Context): Int = NbGlass.colorOf(context, R.attr.nobodyAccentSoft, 0xFF00897B.toInt())
 
     fun textPrimary(context: Context): Int {
         val value = TypedValue()

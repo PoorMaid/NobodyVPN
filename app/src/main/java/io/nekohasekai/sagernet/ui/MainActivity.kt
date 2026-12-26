@@ -46,6 +46,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         io.nekohasekai.sagernet.nobody.NbPalette.apply(this)
         binding = LayoutMainNobodyBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        applyNavColors()
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
 
         pagerAdapter = NbPagerAdapter(this)
@@ -53,6 +54,15 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         binding.pager.adapter = pagerAdapter
         binding.pager.offscreenPageLimit = 3
         binding.pager.isUserInputEnabled = false
+        binding.bottomNav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val height = binding.bottomNav.height
+            if (height <= 0) return@addOnLayoutChangeListener
+            val params = binding.pager.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            if (params.bottomMargin != height) {
+                params.bottomMargin = height
+                binding.pager.layoutParams = params
+            }
+        }
 
         binding.pager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
@@ -116,6 +126,17 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         super.onNewIntent(intent)
         setIntent(intent)
         handleShortcut(intent)
+    }
+
+    private fun applyNavColors() {
+        val accent = io.nekohasekai.sagernet.nobody.NbPalette.accent(this)
+        val idle = io.nekohasekai.sagernet.nobody.NbPalette.textSecondary(this)
+        val colors = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(accent, idle)
+        )
+        binding.bottomNav.itemIconTintList = colors
+        binding.bottomNav.itemTextColor = colors
     }
 
     private fun handleShortcut(intent: android.content.Intent?) {

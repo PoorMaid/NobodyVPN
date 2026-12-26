@@ -50,7 +50,14 @@
             @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
         </item>
 
-    </style>
+    
+        <item name="colorSurface">@color/nobody_surface_color</item>
+        <item name="colorOnSurface">@color/nobody_on_surface_color</item>
+        <item name="colorOnSurfaceVariant">@color/nobody_on_surface_variant_color</item>
+        <item name="colorOutline">@color/nobody_outline_color</item>
+        <item name="colorError">@color/nobody_error_color</item>
+        <item name="colorOnError">@color/white</item>
+</style>
 
     <style name="Theme.SagerNet.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
         <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
@@ -622,6 +629,9 @@
         <item name="android:textColorHint">#8A94A4</item>
         <item name="nobodyGlass">@color/nobody_glass_surface</item>
         <item name="nobodyGlassStroke">@color/nobody_glass_outline</item>
+        <item name="colorSurface">@color/nobody_force_light_surface</item>
+        <item name="colorOnSurface">@color/nobody_force_light_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/nobody_force_light_on_surface_variant</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
@@ -638,83 +648,83 @@
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Teal" parent="">
-        <item name="colorPrimary">#009688</item>
-        <item name="colorPrimaryVariant">#009688</item>
-        <item name="colorSecondary">#00897B</item>
+        <item name="colorPrimary">@color/material_teal_500</item>
+        <item name="colorPrimaryVariant">@color/material_teal_500</item>
+        <item name="colorSecondary">@color/material_teal_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#00897B</item>
-        <item name="nobodyAccentSoft">#009688</item>
+        <item name="nobodyAccent">@color/material_teal_600</item>
+        <item name="nobodyAccentSoft">@color/material_teal_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Cyan" parent="">
-        <item name="colorPrimary">#00ACC1</item>
-        <item name="colorPrimaryVariant">#00ACC1</item>
-        <item name="colorSecondary">#0097A7</item>
+        <item name="colorPrimary">@color/material_cyan_500</item>
+        <item name="colorPrimaryVariant">@color/material_cyan_500</item>
+        <item name="colorSecondary">@color/material_cyan_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#0097A7</item>
-        <item name="nobodyAccentSoft">#00ACC1</item>
+        <item name="nobodyAccent">@color/material_cyan_600</item>
+        <item name="nobodyAccentSoft">@color/material_cyan_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Indigo" parent="">
-        <item name="colorPrimary">#3F51B5</item>
-        <item name="colorPrimaryVariant">#3F51B5</item>
-        <item name="colorSecondary">#3949AB</item>
+        <item name="colorPrimary">@color/material_indigo_500</item>
+        <item name="colorPrimaryVariant">@color/material_indigo_500</item>
+        <item name="colorSecondary">@color/material_indigo_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#3949AB</item>
-        <item name="nobodyAccentSoft">#3F51B5</item>
+        <item name="nobodyAccent">@color/material_indigo_600</item>
+        <item name="nobodyAccentSoft">@color/material_indigo_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Blue" parent="">
-        <item name="colorPrimary">#1E88E5</item>
-        <item name="colorPrimaryVariant">#1E88E5</item>
-        <item name="colorSecondary">#1976D2</item>
+        <item name="colorPrimary">@color/material_blue_500</item>
+        <item name="colorPrimaryVariant">@color/material_blue_500</item>
+        <item name="colorSecondary">@color/material_blue_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#1976D2</item>
-        <item name="nobodyAccentSoft">#1E88E5</item>
+        <item name="nobodyAccent">@color/material_blue_600</item>
+        <item name="nobodyAccentSoft">@color/material_blue_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Green" parent="">
-        <item name="colorPrimary">#43A047</item>
-        <item name="colorPrimaryVariant">#43A047</item>
-        <item name="colorSecondary">#388E3C</item>
+        <item name="colorPrimary">@color/material_green_500</item>
+        <item name="colorPrimaryVariant">@color/material_green_500</item>
+        <item name="colorSecondary">@color/material_green_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#388E3C</item>
-        <item name="nobodyAccentSoft">#43A047</item>
+        <item name="nobodyAccent">@color/material_green_600</item>
+        <item name="nobodyAccentSoft">@color/material_green_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Amber" parent="">
-        <item name="colorPrimary">#FFB300</item>
-        <item name="colorPrimaryVariant">#FFB300</item>
-        <item name="colorSecondary">#FF8F00</item>
-        <item name="colorOnPrimary">@color/nobody_on_accent</item>
-        <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#FF8F00</item>
-        <item name="nobodyAccentSoft">#FFB300</item>
+        <item name="colorPrimary">@color/material_amber_500</item>
+        <item name="colorPrimaryVariant">@color/material_amber_500</item>
+        <item name="colorSecondary">@color/material_amber_600</item>
+        <item name="colorOnPrimary">@color/nobody_on_accent_dark</item>
+        <item name="colorOnSecondary">@color/nobody_on_accent_dark</item>
+        <item name="nobodyAccent">@color/material_amber_600</item>
+        <item name="nobodyAccentSoft">@color/material_amber_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Graphite" parent="">
-        <item name="colorPrimary">#546E7A</item>
-        <item name="colorPrimaryVariant">#546E7A</item>
-        <item name="colorSecondary">#455A64</item>
+        <item name="colorPrimary">@color/material_blue_grey_500</item>
+        <item name="colorPrimaryVariant">@color/material_blue_grey_500</item>
+        <item name="colorSecondary">@color/material_blue_grey_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#455A64</item>
-        <item name="nobodyAccentSoft">#546E7A</item>
+        <item name="nobodyAccent">@color/material_blue_grey_600</item>
+        <item name="nobodyAccentSoft">@color/material_blue_grey_500</item>
     </style>
 
     <style name="ThemeOverlay.Nobody.Palette.Purple" parent="">
-        <item name="colorPrimary">#5E35B1</item>
-        <item name="colorPrimaryVariant">#5E35B1</item>
-        <item name="colorSecondary">#512DA8</item>
+        <item name="colorPrimary">@color/material_deep_purple_500</item>
+        <item name="colorPrimaryVariant">@color/material_deep_purple_500</item>
+        <item name="colorSecondary">@color/material_deep_purple_600</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>
         <item name="colorOnSecondary">@color/nobody_on_accent</item>
-        <item name="nobodyAccent">#512DA8</item>
-        <item name="nobodyAccentSoft">#5E35B1</item>
+        <item name="nobodyAccent">@color/material_deep_purple_600</item>
+        <item name="nobodyAccentSoft">@color/material_deep_purple_500</item>
     </style>
 
 </resources>

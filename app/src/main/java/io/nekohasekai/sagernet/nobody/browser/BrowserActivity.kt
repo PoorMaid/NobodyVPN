@@ -20,6 +20,7 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -70,6 +71,8 @@ class BrowserActivity : ThemedActivity() {
     private var tabsBadge: TextView? = null
 
     private var lastHost: String = ""
+
+    private var renderCrashed = false
     private var sessionRandomUa: String = ""
     private val perm = io.nekohasekai.sagernet.nobody.NbPerm(this)
     private var orientationBeforeFullscreen: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -444,6 +447,7 @@ class BrowserActivity : ThemedActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true
+            web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
         }
         applyDarkMode()
         CookieManager.getInstance().setAcceptCookie(true)
@@ -471,6 +475,11 @@ class BrowserActivity : ThemedActivity() {
             }
         }
         web.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                handleRenderCrash()
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 return handleUrl(url)
@@ -545,48 +554,7 @@ class BrowserActivity : ThemedActivity() {
                         BrowserStore.recordHistory(currentTitle.ifBlank { url }, url)
                     }
                 }
-                if (BrowserStore.adBlock && SiteOptions.adblock(this@BrowserActivity, lastHost)) {
-                    view.evaluateJavascript(BrowserAdBlock.script(), null)
-                }
-                lastHost = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
-                if (!url.isNullOrBlank() && url.startsWith("http")) {
-                    if (BrowserStore.forceZoom) {
-                        view.evaluateJavascript(
-                            "(function(){var m=document.querySelector('meta[name=viewport]');" +
-                                "if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}" +
-                                "if(m)m.content='width=device-width, initial-scale=1, maximum-scale=5, minimum-scale=0.5, user-scalable=yes';})()",
-                            null,
-                        )
-                    }
-                    if (BrowserStore.readerHint) {
-                        view.evaluateJavascript(
-                            "(function(){return document.querySelector('article,main,[role=main]')?'1':'0';})()"
-                        ) { flag ->
-                            if (flag?.contains("1") == true) {
-                                NbUi.toast(this@BrowserActivity, "这个页面可以进入阅读模式")
-                            }
-                        }
-                    }
-                    if (BrowserStore.scriptMaster) ScriptStore.inject(view, url)
-                    if (BrowserStore.videoEnhance) view.evaluateJavascript(BrowserMedia.enhanceScript(), null)
-                    if (BrowserStore.autofill && BrowserStore.savePrompt) {
-                        view.evaluateJavascript(AUTOSAVE_JS, null)
-                    }
-                    applyA11y(view)
-                }
-                if (!BrowserStore.webRtc) {
-                    view.evaluateJavascript(
-                        "(function(){try{if(window.RTCPeerConnection){window.RTCPeerConnection=function(){throw new Error('webrtc disabled');};window.webkitRTCPeerConnection=window.RTCPeerConnection;}}catch(e){}})()",
-                        null
-                    )
-                }
-                if (BrowserStore.homeCss.isNotBlank()) {
-                    view.evaluateJavascript(
-                        "(function(){var s=document.getElementById('nb_custom_css');if(!s){s=document.createElement('style');s.id='nb_custom_css';(document.head||document.documentElement).appendChild(s);}s.textContent=" +
-                            org.json.JSONObject.quote(BrowserStore.homeCss) + ";})()",
-                        null
-                    )
-                }
+                injectPage(view, url)
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
                 syncCurrentTab()
@@ -1457,9 +1425,6 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_devtools), R.drawable.ic_baseline_code_24) {
                 showDevtools()
             },
-            NbSheet.Action("控制台日志", R.drawable.ic_baseline_code_24) {
-                showConsole()
-            },
             NbSheet.Action("资源嗅探", R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserSniffActivity::class.java))
             },
@@ -1903,6 +1868,46 @@ class BrowserActivity : ThemedActivity() {
                 }
             }
             .show()
+    }
+
+    private fun injectPage(view: WebView, url: String?) {
+        val target = url.orEmpty()
+        if (!target.startsWith("http")) return
+        val host = runCatching { Uri.parse(target).host ?: "" }.getOrElse { "" }
+        lastHost = host
+        val js = StringBuilder()
+        if (BrowserStore.adBlock && SiteOptions.adblock(this, host)) {
+            js.append(BrowserAdBlock.script()).append(';')
+        }
+        if (BrowserStore.forceZoom) js.append(FORCE_VIEWPORT_JS).append(';')
+        if (BrowserStore.videoEnhance) js.append(BrowserMedia.enhanceScript()).append(';')
+        if (BrowserStore.autofill && BrowserStore.savePrompt) js.append(AUTOSAVE_JS).append(';')
+        if (!BrowserStore.webRtc) js.append(WEBRTC_JS).append(';')
+        if (BrowserStore.homeCss.isNotBlank()) {
+            js.append("(function(){var s=document.getElementById('nb_custom_css');if(!s){s=document.createElement('style');s.id='nb_custom_css';(document.head||document.documentElement).appendChild(s);}s.textContent=")
+                .append(org.json.JSONObject.quote(BrowserStore.homeCss))
+                .append(";})();")
+        }
+        if (js.isNotEmpty()) {
+            view.evaluateJavascript("(function(){" + js + "})()", null)
+        }
+        if (BrowserStore.readerHint) {
+            view.evaluateJavascript(READER_PROBE_JS) { flag ->
+                if (flag?.contains("1") == true) {
+                    NbUi.toast(this, "这个页面可以进入阅读模式")
+                }
+            }
+        }
+        if (BrowserStore.scriptMaster) ScriptStore.inject(view, target)
+        applyA11y(view)
+    }
+
+    private fun handleRenderCrash() {
+        if (renderCrashed) return
+        renderCrashed = true
+        syncCurrentTab()
+        NbUi.toast(this, "页面渲染进程崩溃，正在恢复")
+        NbUi.post { if (!isFinishing) recreate() }
     }
 
     private fun applyA11y(view: WebView) {
@@ -2444,6 +2449,12 @@ class BrowserActivity : ThemedActivity() {
         private const val MAX_CAPTURE_HEIGHT = 16000
 
         private const val TRANSLATE_COLLECT_JS = "(function(){var els=[];var all=document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th,div,span,a');for(var i=0;i<all.length;i++){var e=all[i];if(e.children.length>0)continue;var t=e.innerText||'';t=t.trim();if(t.length<2)continue;if(!/[a-zA-Z\u00C0-\u024F]/.test(t))continue;els.push(e);if(els.length>=120)break;}window.__nbTrans=els;var out=[];for(var j=0;j<els.length;j++){out.push(els[j].innerText);}return JSON.stringify(out);})()"
+
+        private const val READER_PROBE_JS = "(function(){return document.querySelector('article,main,[role=main]')?'1':'0';})()"
+
+        private const val FORCE_VIEWPORT_JS = "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}if(m)m.content='width=device-width, initial-scale=1, maximum-scale=5, minimum-scale=0.5, user-scalable=yes';})()"
+
+        private const val WEBRTC_JS = "(function(){try{if(window.RTCPeerConnection){window.RTCPeerConnection=function(){throw new Error('webrtc disabled');};window.webkitRTCPeerConnection=window.RTCPeerConnection;}}catch(e){}})()"
 
         private const val VIDEO_ENHANCE_JS = "(function(){var vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++){var v=vs[i];v.setAttribute('playsinline','');v.style.maxWidth='100%';v.style.background='#000';}return 'ok';})()"
 

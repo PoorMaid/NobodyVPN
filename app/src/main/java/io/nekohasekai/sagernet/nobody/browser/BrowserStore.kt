@@ -387,11 +387,14 @@ object BrowserStore {
         get() = prefs.getBoolean("do_not_sell", false)
         set(value) = prefs.edit().putBoolean("do_not_sell", value).apply()
 
+    private val MAX_TABS = 32
+
     fun tabs(): List<String> =
         prefs.getString(KEY_TABS, "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
 
     fun saveTabs(tabs: List<String>) {
-        prefs.edit().putString(KEY_TABS, tabs.filter { it.isNotBlank() }.joinToString("\n")).apply()
+        val clean = tabs.filter { it.isNotBlank() }.distinct().take(MAX_TABS)
+        prefs.edit().putString(KEY_TABS, clean.joinToString("\n")).apply()
     }
 
     var activeTab: Int

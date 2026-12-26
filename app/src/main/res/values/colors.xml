@@ -309,4 +309,15 @@
     <color name="nobody_glass_surface">#F2FFFFFF</color>
     <color name="nobody_glass_outline">#22000000</color>
     <color name="nobody_glass_line">#E6FFFFFF</color>
+    <color name="nobody_bottom_nav_active">#00897B</color>
+    <color name="nobody_bottom_nav_idle">#6B7280</color>
+    <color name="nobody_surface_color">#F4F7FC</color>
+    <color name="nobody_on_surface_color">#12151A</color>
+    <color name="nobody_on_surface_variant_color">#5A6472</color>
+    <color name="nobody_outline_color">#C7D0DC</color>
+    <color name="nobody_error_color">#C62828</color>
+    <color name="nobody_on_accent_dark">#101010</color>
+    <color name="nobody_force_light_surface">#F4F7FC</color>
+    <color name="nobody_force_light_on_surface">#12151A</color>
+    <color name="nobody_force_light_on_surface_variant">#5A6472</color>
 </resources>

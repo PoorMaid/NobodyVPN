@@ -20,6 +20,8 @@
         android:layout_gravity="bottom"
         android:background="?android:attr/colorBackground"
         app:elevation="8dp"
+        app:itemIconTint="@color/nobody_bottom_nav"
+        app:itemTextColor="@color/nobody_bottom_nav"
         app:labelVisibilityMode="labeled"
         app:menu="@menu/nobody_bottom_nav" />
 

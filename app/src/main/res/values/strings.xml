@@ -1328,7 +1328,7 @@
     <string name="nobody_browser_video_enhance">视频增强</string>
     <string name="nobody_browser_window_manager">窗口管理</string>
     <string name="nobody_browser_add_home">添加到主屏幕</string>
-    <string name="nobody_browser_devtools">Devtools</string>
+    <string name="nobody_browser_devtools">开发者工具</string>
     <string name="nobody_browser_open_in_app">在应用中打开</string>
     <string name="nobody_browser_clear_history">清除浏览记录</string>
     <string name="nobody_browser_reader">显示阅读模式</string>
