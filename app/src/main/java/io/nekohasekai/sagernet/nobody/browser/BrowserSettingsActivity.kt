@@ -333,8 +333,13 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.hideToolbar,
         ) { checked -> BrowserStore.hideToolbar = checked }
         switchRow(
-            getString(R.string.nobody_browser_pull_refresh),
-            null,
+            "左边缘滑动返回",
+            "从屏幕左边缘向右滑，返回上一页",
+            BrowserStore.gestureBack,
+        ) { checked -> BrowserStore.gestureBack = checked }
+        switchRow(
+            "下拉刷新",
+            "页面顶部下拉刷新当前网页",
             BrowserStore.pullRefresh,
         ) { checked -> BrowserStore.pullRefresh = checked }
         switchRow(
@@ -452,6 +457,43 @@ class BrowserSettingsActivity : ThemedActivity() {
             } else {
                 BrowserStore.askSavePath = true
                 render()
+            }
+        }
+        section(GENERAL, "缓存预览")
+        switchRow(
+            "缓存优先预览",
+            "访问过的页面先用本地副本秒开，再拿到最新内容覆盖",
+            BrowserStore.previewCache,
+        ) { checked ->
+            BrowserStore.previewCache = checked
+            render()
+        }
+        if (BrowserStore.previewCache) {
+            switchRow(
+                "自动覆盖最新内容",
+                "本地预览后拿到新内容自动刷新；关闭则弹提示由你决定",
+                BrowserStore.previewAutoRefresh,
+            ) { checked ->
+                BrowserStore.previewAutoRefresh = checked
+                render()
+            }
+            row("缓存上限", BrowserStore.previewLimitMb.toString() + " MB（点击调整）") {
+                pickPreviewLimit()
+            }
+            row(
+                "已用缓存",
+                io.nekohasekai.sagernet.nobody.core.NbFmt.size(BrowserCache.size(this)) +
+                    " · " + BrowserCache.count(this) + " 个页面",
+            ) {}
+            row(
+                "命中与节省",
+                BrowserCache.hits(this).toString() + " 次 · " +
+                    io.nekohasekai.sagernet.nobody.core.NbFmt.size(BrowserCache.savedBytes(this)),
+            ) {}
+            row("清空预览缓存", "删除全部本地页面副本，不影响 Cookie 与登录") {
+                BrowserCache.clear(this)
+                render()
+                NbUi.toast(this, "预览缓存已清空")
             }
         }
         row("存放目录", BrowserSaveDir.describe(this).ifBlank { "未选择（点击选择）" }) {
@@ -632,6 +674,20 @@ class BrowserSettingsActivity : ThemedActivity() {
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         box.addView(hint, params)
+    }
+
+    private fun pickPreviewLimit() {
+        val values = arrayOf(16, 32, 64, 128, 256, 512)
+        val labels = values.map { it.toString() + " MB" }.toTypedArray()
+        val current = values.indexOf(BrowserStore.previewLimitMb).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("预览缓存上限")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                BrowserStore.previewLimitMb = values[which]
+                dialog.dismiss()
+                render()
+            }
+            .show()
     }
 
     private fun savePathDesc(): String {

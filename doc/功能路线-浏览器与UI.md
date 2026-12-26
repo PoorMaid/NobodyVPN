@@ -431,3 +431,10 @@ v1.55.0 已给 `BottomNavigationView` 配 `itemIconTint`、并补齐主题 `colo
 - 外链拦截：`disableCustomTabs` 与 `blockExternal` 合并为「站外链接一律留在浏览器」同一行为。
 - 无痕保留：`keepIncognito` 接入退出清数据判定，并补设置开关。
 - 站点设定返回后自动重载，改完立即生效。
+
+### v1.63.0：缓存优先预览
+- 新增 `BrowserCache`：磁盘副本（`cacheDir/nb_preview`），单页上限 3MB，总量按 8–512MB 可调，超限按最旧淘汰。
+- 访问过的页面在主框架请求命中缓存时先回本地副本秒开，同时后台按 `If-None-Match` 重新取一次；内容变化后默认自动刷新覆盖，也可改成弹「立即刷新」提示由用户决定。
+- 安全边界：只处理主框架 GET；带 `Cookie`、`Range`、`X-Requested-With`、`application/json`、`text/event-stream` 的请求一律不碰；无痕与隐私模式不写缓存；`httpsOnly` 下不接管 http。
+- 设置页新增「缓存预览」段：开关、自动覆盖、上限档位、已用大小与页数、命中与节省流量、一键清空；体检中心显示状态与命中次数。
+- 左边缘滑动返回接线：`gestureBack` 之前无实现，改为 `dispatchTouchEvent` 边缘 28dp 起手、横向超 72dp 且竖向小于 48dp 触发 `goBack`，设置页可开关，默认关闭。

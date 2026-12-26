@@ -533,6 +533,18 @@ object BrowserStore {
         get() = prefs.getLong("adblock_bytes", 0L)
         set(value) = prefs.edit().putLong("adblock_bytes", value).apply()
 
+    var previewCache: Boolean
+        get() = prefs.getBoolean("preview_cache", false)
+        set(value) = prefs.edit().putBoolean("preview_cache", value).apply()
+
+    var previewAutoRefresh: Boolean
+        get() = prefs.getBoolean("preview_auto_refresh", true)
+        set(value) = prefs.edit().putBoolean("preview_auto_refresh", value).apply()
+
+    var previewLimitMb: Int
+        get() = prefs.getInt("preview_limit_mb", 64)
+        set(value) = prefs.edit().putInt("preview_limit_mb", value.coerceIn(8, 512)).apply()
+
     var downloadTreeUri: String
         get() = prefs.getString("download_tree_uri", "") ?: ""
         set(value) = prefs.edit().putString("download_tree_uri", value).apply()

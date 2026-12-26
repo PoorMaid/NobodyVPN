@@ -149,6 +149,16 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         row("WebView 内核", "系统 WebView 决定网页兼容性", webViewVersion())
         row("缓存占用", "临时文件、翻译缓存与图片缓存", cacheText)
         row(
+            "缓存预览",
+            "访问过的页面先用本地副本秒开，再覆盖为最新内容",
+            if (!BrowserStore.previewCache) {
+                "未开启"
+            } else {
+                io.nekohasekai.sagernet.nobody.core.NbFmt.size(BrowserCache.size(this)) + " / " +
+                    BrowserStore.previewLimitMb + " MB · 命中 " + BrowserCache.hits(this) + " 次"
+            },
+        ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
+        row(
             "界面主题",
             "跟随系统或强制深浅色",
             if (NbPalette.isDark(this)) "深色" else "浅色",
