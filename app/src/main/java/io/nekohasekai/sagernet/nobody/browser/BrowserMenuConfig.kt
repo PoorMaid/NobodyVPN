@@ -60,6 +60,10 @@ object BrowserMenuConfig {
         Entry("back", "后退", R.drawable.baseline_arrow_back_24),
         Entry("forward", "前进", R.drawable.baseline_arrow_forward_24),
         Entry("settings", "设置", R.drawable.ic_action_settings),
+        Entry("otherapp", "其它应用打开", R.drawable.ic_baseline_android_24),
+        Entry("print", "打印 / 保存 PDF", R.drawable.ic_baseline_save_24),
+        Entry("game", "游戏模式", R.drawable.ic_baseline_layers_24),
+        Entry("clear", "清除浏览数据", R.drawable.ic_action_description),
     )
 
     val longItems: List<Entry> = listOf(
@@ -77,6 +81,13 @@ object BrowserMenuConfig {
         Entry("page_info", "页面信息", R.drawable.ic_action_description),
         Entry("free_copy", "自由复制", R.drawable.ic_action_copyright),
         Entry("mark_ad", "标记广告", R.drawable.ic_baseline_bug_report_24),
+        Entry("new_tab", "新标签打开", R.drawable.ic_baseline_layers_24),
+        Entry("copy_link_text", "复制链接文字", R.drawable.ic_action_copyright),
+        Entry("qr", "识别二维码", R.drawable.ic_baseline_manage_search_24),
+        Entry("viewer", "看图模式", R.drawable.ic_baseline_manage_search_24),
+        Entry("share_image", "分享图片", R.drawable.ic_baseline_link_24),
+        Entry("copy_bitmap", "复制图片", R.drawable.ic_action_copyright),
+        Entry("download_image", "下载图片", R.drawable.ic_baseline_download_24),
     )
 
     private fun parse(raw: String): List<String> =

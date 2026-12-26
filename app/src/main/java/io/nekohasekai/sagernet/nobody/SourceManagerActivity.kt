@@ -1,5 +1,8 @@
 package io.nekohasekai.sagernet.nobody
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.text.InputType
 import android.view.LayoutInflater
@@ -146,14 +149,33 @@ class SourceManagerActivity : ThemedActivity() {
             row.root.setOnClickListener {
                 syncOne(source)
             }
-            if (!source.builtIn) {
-                row.root.setOnLongClickListener {
-                    confirmDelete(source)
-                    true
-                }
+            row.root.setOnLongClickListener {
+                showRowMenu(source)
+                true
             }
             binding.container.addView(row.root)
         }
+    }
+
+    private fun showRowMenu(source: NbSource) {
+        val items = if (source.builtIn) {
+            arrayOf(getString(R.string.nobody_sources_copy_link))
+        } else {
+            arrayOf(getString(R.string.nobody_sources_copy_link), getString(R.string.nobody_sources_delete))
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(source.name)
+            .setItems(items) { _, which ->
+                if (which == 0) copyLink(source.url) else confirmDelete(source)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun copyLink(url: String) {
+        val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText("subscription", url))
+        toast(getString(R.string.nobody_sources_copied))
     }
 
     private fun describe(state: SourceHealth): String {

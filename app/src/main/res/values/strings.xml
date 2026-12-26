@@ -645,6 +645,8 @@
     <string name="nobody_sources_add_url">订阅链接，https:// 开头</string>
     <string name="nobody_sources_add_invalid">链接无效，必须以 http:// 或 https:// 开头</string>
     <string name="nobody_sources_delete">删除</string>
+    <string name="nobody_sources_copy_link">复制订阅链接</string>
+    <string name="nobody_sources_copied">订阅链接已复制</string>
     <string name="nobody_sources_delete_confirm">确定删除这个自定义订阅？</string>
     <string name="nobody_sources_clear_cache">清理缓存</string>
     <string name="nobody_sources_cache_cleared">订阅缓存已清理</string>
@@ -714,6 +716,11 @@
     <string name="nobody_antilost_copy_title">复制订阅链接</string>
     <string name="nobody_antilost_fmt1">格式1</string>
     <string name="nobody_antilost_fmt2">格式2</string>
+    <string name="nobody_antilost_windscribe">Windscribe 10G</string>
+    <string name="nobody_antilost_hideme">hide.me 10G</string>
+    <string name="nobody_antilost_tunnelbear">TunnelBear 2G</string>
+    <string name="nobody_antilost_speedify">Speedify 2G</string>
+    <string name="nobody_antilost_sources_title">内置订阅源 · 点一下复制，长按加入订阅</string>
     <string name="nobody_antilost_footer">部分 App、订阅链接、节点和网站需要代理再使用</string>
     <string name="nobody_antilost_placeholder">内容待补充。</string>
     <string name="nobody_battery_warn">后台运行受限，连接可能被系统掐断</string>

@@ -494,6 +494,10 @@ object BrowserStore {
         get() = prefs.getBoolean("devtools_intercept", false)
         set(value) = prefs.edit().putBoolean("devtools_intercept", value).apply()
 
+    var clearOnExit: Boolean
+        get() = prefs.getBoolean("clear_on_exit", false)
+        set(value) = prefs.edit().putBoolean("clear_on_exit", value).apply()
+
     var translateTo: String
         get() = prefs.getString("translate_to", "zh-Hans") ?: "zh-Hans"
         set(value) = prefs.edit().putString("translate_to", value).apply()

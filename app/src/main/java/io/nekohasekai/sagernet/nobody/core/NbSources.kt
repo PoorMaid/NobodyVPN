@@ -28,6 +28,51 @@ object NbSources {
 
     val builtIn: List<NbSource> = listOf(
         NbSource(
+            "freefq", "freefq · free",
+            "https://raw.githubusercontent.com/freefq/free/master/v2",
+            true, true, "老牌免费池，base64 订阅，vmess 为主"
+        ),
+        NbSource(
+            "ermaozi", "ermaozi · get_subscribe",
+            "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+            true, true, "日更池，明文分享链接，节点量大"
+        ),
+        NbSource(
+            "ripaojiedian", "ripaojiedian · freenode",
+            "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
+            true, true, "小而精，走量少但连通率高"
+        ),
+        NbSource(
+            "tssffly", "ts-sf · fly",
+            "https://raw.githubusercontent.com/ts-sf/fly/main/v2",
+            true, true, "日更机场池，base64 订阅"
+        ),
+        NbSource(
+            "mahdibland", "mahdibland · ShadowsocksAggregator",
+            "https://raw.githubusercontent.com/mahdibland/ShadowsocksAggregator/master/Eternity.txt",
+            true, true, "高星聚合器，ss 协议为主"
+        ),
+        NbSource(
+            "roosterkid", "roosterkid · openproxylist",
+            "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_BASE64.txt",
+            true, true, "base64 聚合，vless 多"
+        ),
+        NbSource(
+            "barryfar", "barry-far · V2ray-Config 超大池",
+            "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
+            true, false, "近 2MB 超大池，协议杂，建议测速后用"
+        ),
+        NbSource(
+            "aliilapro", "ALIILAPRO · v2rayNG-Config",
+            "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
+            true, false, "海外大池，解析率一般，备用"
+        ),
+        NbSource(
+            "anaersub", "anaer · Sub（Clash）",
+            "https://raw.githubusercontent.com/anaer/Sub/main/clash.yaml",
+            true, false, "Clash yaml 格式，给 Clash 内核用"
+        ),
+        NbSource(
             "pawdroid", "Pawdroid Free-servers", "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
             true, true, "更新最勤，节点量大"
         ),
@@ -60,6 +105,18 @@ object NbSources {
             true, true, "Clash yaml 订阅，含分组与规则"
         ),
     )
+
+    init {
+        runCatching { migrateDefaults() }
+    }
+
+    private fun migrateDefaults() {
+        if (prefs.getBoolean("merged_defaults_v3", false)) return
+        val set = enabled()
+        builtIn.filter { it.defaultEnabled }.forEach { set.add(it.id) }
+        saveEnabled(set)
+        prefs.edit().putBoolean("merged_defaults_v3", true).apply()
+    }
 
     private fun enabled(): MutableSet<String> {
         val raw = prefs.getString(KEY_ENABLED, null) ?: return HashSet(builtIn.filter { it.defaultEnabled }.map { it.id })

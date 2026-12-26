@@ -67,6 +67,7 @@ class BrowserActivity : ThemedActivity() {
     private val tabs = ArrayList<String>()
     private var activeIndex = 0
     private var immersive = false
+    private var gameMode = false
     private var tts: TextToSpeech? = null
     private var readerOn = false
     private var incognito = false
@@ -1443,7 +1444,7 @@ class BrowserActivity : ThemedActivity() {
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
         "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
         "desktop", "adblock_toggle", "no_image", "privacy", "clear_history", "back", "forward",
-        "settings",
+        "settings", "otherapp", "print", "game", "clear",
     )
 
     private fun showMenu() {
@@ -1649,6 +1650,12 @@ class BrowserActivity : ThemedActivity() {
             NbSheet.Action(getString(R.string.nobody_browser_settings), R.drawable.ic_action_settings) {
                 startActivity(Intent(this, BrowserSettingsActivity::class.java))
             },
+            NbSheet.Action("其它应用打开", R.drawable.ic_baseline_android_24) { openInOtherApp() },
+            NbSheet.Action("打印 / 保存 PDF", R.drawable.ic_baseline_save_24) { printPage() },
+            NbSheet.Action(if (gameMode) "退出游戏模式" else "游戏模式", R.drawable.ic_baseline_layers_24) {
+                toggleGameMode()
+            },
+            NbSheet.Action("清除浏览数据", R.drawable.ic_action_description) { confirmClearData() },
         )
         val ids = MENU_IDS
         val ordered = if (ids.size == actions.size) {
@@ -1967,8 +1974,20 @@ class BrowserActivity : ThemedActivity() {
                             NbSheet.Action("后台打开", R.drawable.ic_baseline_layers_24) {
                                 openInBackground(extra)
                             },
+                            NbSheet.Action("新标签打开", R.drawable.ic_baseline_layers_24) {
+                                openInNewTab(extra)
+                            },
+                            NbSheet.Action("复制链接文字", R.drawable.ic_action_copyright) {
+                                copyLinkText(extra)
+                            },
+                            NbSheet.Action("识别二维码", R.drawable.ic_baseline_manage_search_24) {
+                                startActivity(Intent(this, BrowserScanActivity::class.java))
+                            },
                         )
-                    val linkIds = listOf("open_link", "copy_link", "download_page", "share", "other_app", "player", "background")
+                    val linkIds = listOf(
+                        "open_link", "copy_link", "download_page", "share", "other_app", "player",
+                        "background", "new_tab", "copy_link_text", "qr",
+                    )
                     if (linkIds.size == linkActions.size) {
                         linkIds.forEachIndexed { index, id -> linkMap[id] = linkActions[index] }
                         val pickedLinks = BrowserMenuConfig.longSelected().mapNotNull { linkMap[it] }
@@ -2016,10 +2035,23 @@ class BrowserActivity : ThemedActivity() {
                             NbSheet.Action(if (markMode) "完成标记广告" else "标记广告", R.drawable.ic_baseline_bug_report_24) {
                                 toggleMarkAd()
                             },
+                            NbSheet.Action("看图模式", R.drawable.ic_baseline_manage_search_24) {
+                                showImageViewer(extra)
+                            },
+                            NbSheet.Action("分享图片", R.drawable.ic_baseline_link_24) {
+                                shareImage(extra)
+                            },
+                            NbSheet.Action("复制图片", R.drawable.ic_action_copyright) {
+                                copyImageBitmap(extra)
+                            },
+                            NbSheet.Action("下载图片", R.drawable.ic_baseline_download_24) {
+                                startDownload(extra, currentUserAgent(), "", "image/*")
+                            },
                         )
                     val imageIds = listOf(
                         "open_image", "reverse", "player", "other_app", "save_image", "copy_image",
-                        "page_info", "free_copy", "mark_ad",
+                        "page_info", "free_copy", "mark_ad", "viewer", "share_image", "copy_bitmap",
+                        "download_image",
                     )
                     if (imageIds.size == imageActions.size) {
                         imageIds.forEachIndexed { index, id -> imageMap[id] = imageActions[index] }
@@ -2039,6 +2071,115 @@ class BrowserActivity : ThemedActivity() {
                 }
                 else -> false
             }
+        }
+    }
+
+    private fun openInNewTab(url: String) {
+        if (url.isBlank()) return
+        syncCurrentTab()
+        tabs.add(TabStore.encode(url, BrowserIcons.host(url)))
+        activeIndex = tabs.size - 1
+        TabStore.save(tabs, activeIndex)
+        openUrl(url)
+    }
+
+    private fun copyLinkText(url: String) {
+        val target = BrowserPageOps.quote(url)
+        val js = "(function(){var l=document.querySelectorAll('a[href]');for(var i=0;i<l.length;i++){" +
+            "var a=l[i];if(a.href===$target){var t=(a.innerText||a.textContent||'').trim();if(t)return t;}}" +
+            "return String(window.getSelection());})()"
+        binding.web.evaluateJavascript(js) { raw ->
+            val text = decodeJsString(raw)
+            if (text.isBlank()) {
+                NbUi.toast(this, "没取到链接文字，可先选中文字再试")
+            } else {
+                copyText(text)
+            }
+        }
+    }
+
+    private fun downloadImageToCache(url: String, done: (java.io.File?) -> Unit) {
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val file = runCatching {
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 25000
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("User-Agent", currentUserAgent())
+                conn.setRequestProperty("Referer", binding.web.url ?: url)
+                conn.inputStream.use { input ->
+                    val out = java.io.File(cacheDir, "nbimg_" + System.currentTimeMillis() + ".bin")
+                    out.outputStream().use { input.copyTo(it) }
+                    out
+                }
+            }.getOrNull()
+            runOnUiThread { done(file) }
+        }
+    }
+
+    private fun showImageViewer(url: String) {
+        val image = android.widget.ImageView(this)
+        image.setBackgroundColor(0xFF000000.toInt())
+        image.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dialog.setContentView(image)
+        var scale = 1f
+        val detector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+                scale = (scale * d.scaleFactor).coerceIn(1f, 6f)
+                image.scaleX = scale
+                image.scaleY = scale
+                return true
+            }
+        })
+        image.setOnClickListener { dialog.dismiss() }
+        image.setOnLongClickListener { dialog.dismiss(); true }
+        image.setOnTouchListener { view, event ->
+            detector.onTouchEvent(event)
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) view.performClick()
+            true
+        }
+        dialog.show()
+        downloadImageToCache(url) { file ->
+            val bitmap = file?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }
+            if (bitmap == null) {
+                NbUi.toast(this, "这张图加载失败")
+                dialog.dismiss()
+            } else {
+                image.setImageBitmap(bitmap)
+            }
+        }
+    }
+
+    private fun shareImage(url: String) {
+        downloadImageToCache(url) { file ->
+            if (file == null) {
+                NbUi.toast(this, "图片下载失败")
+                return@downloadImageToCache
+            }
+            runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".cache", file)
+                val intent = Intent(Intent.ACTION_SEND)
+                intent.type = "image/*"
+                intent.putExtra(Intent.EXTRA_STREAM, uri)
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(intent, "分享图片"))
+            }.onFailure { NbUi.toast(this, "没有可分享的应用") }
+        }
+    }
+
+    private fun copyImageBitmap(url: String) {
+        downloadImageToCache(url) { file ->
+            if (file == null) {
+                NbUi.toast(this, "图片下载失败")
+                return@downloadImageToCache
+            }
+            runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".cache", file)
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newUri(contentResolver, "image", uri))
+                NbUi.toast(this, "图片已复制")
+            }.onFailure { NbUi.toast(this, "复制失败") }
         }
     }
 
@@ -2544,6 +2685,95 @@ class BrowserActivity : ThemedActivity() {
         }
     }
 
+    private fun openInOtherApp() {
+        if (binding.startPage.visibility == View.VISIBLE) {
+            NbUi.toast(this, "先打开一个网页")
+            return
+        }
+        val url = binding.web.url
+        if (url.isNullOrBlank()) {
+            NbUi.toast(this, "当前没有可打开的链接")
+            return
+        }
+        runCatching {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "其它应用打开"))
+        }.onFailure { NbUi.toast(this, "没有可用的其它应用") }
+    }
+
+    private fun printPage() {
+        if (binding.startPage.visibility == View.VISIBLE) {
+            NbUi.toast(this, "先打开一个网页")
+            return
+        }
+        runCatching {
+            val manager = getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager
+            val adapter = binding.web.createPrintDocumentAdapter(currentTitle.ifBlank { "网页" })
+            val attrs = android.print.PrintAttributes.Builder()
+                .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
+                .build()
+            manager.print(currentTitle.ifBlank { "网页" }, adapter, attrs)
+            NbUi.toast(this, "已打开打印面板，可另存为 PDF")
+        }.onFailure { NbUi.toast(this, "当前页面不支持打印") }
+    }
+
+    private fun toggleGameMode() {
+        gameMode = !gameMode
+        binding.topBar.visibility = if (gameMode) View.GONE else View.VISIBLE
+        binding.bottomBar.visibility = if (gameMode) View.GONE else View.VISIBLE
+        if (gameMode) {
+            runCatching {
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            }
+        } else {
+            applyStatusBar()
+            binding.bottomBar.visibility = View.VISIBLE
+        }
+        NbUi.toast(this, if (gameMode) "游戏模式已开，连按返回键退出" else "游戏模式已关")
+    }
+
+    private fun confirmClearData() {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("清除浏览数据")
+            .setItems(
+                arrayOf("缓存", "Cookie", "浏览历史", "表单与密码记忆", "全部清掉")
+            ) { _, which ->
+                when (which) {
+                    0 -> {
+                        binding.web.clearCache(true)
+                        NbUi.toast(this, "缓存已清")
+                    }
+                    1 -> {
+                        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                        android.webkit.CookieManager.getInstance().flush()
+                        NbUi.toast(this, "Cookie 已清")
+                    }
+                    2 -> clearHistoryNow()
+                    3 -> {
+                        android.webkit.WebViewDatabase.getInstance(this).clearFormData()
+                        android.webkit.WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+                        NbUi.toast(this, "表单与密码记忆已清")
+                    }
+                    else -> {
+                        binding.web.clearCache(true)
+                        binding.web.clearFormData()
+                        binding.web.clearHistory()
+                        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                        android.webkit.CookieManager.getInstance().flush()
+                        android.webkit.WebStorage.getInstance().deleteAllData()
+                        android.webkit.WebViewDatabase.getInstance(this).clearFormData()
+                        android.webkit.WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+                        BrowserStore.clearHistoryBefore(System.currentTimeMillis() + 1000)
+                        NbUi.toast(this, "浏览数据已全部清掉")
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun toggleImmersive() {
         immersive = !immersive
         binding.topBar.visibility = if (immersive) View.GONE else View.VISIBLE
@@ -2788,6 +3018,16 @@ class BrowserActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
+        if (BrowserStore.clearOnExit) {
+            runCatching {
+                android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                android.webkit.CookieManager.getInstance().flush()
+                android.webkit.WebStorage.getInstance().deleteAllData()
+                binding.web.clearCache(true)
+                binding.web.clearFormData()
+                binding.web.clearHistory()
+            }
+        }
         stopAutoRefreshLoop()
         runCatching {
             binding.web.stopLoading()

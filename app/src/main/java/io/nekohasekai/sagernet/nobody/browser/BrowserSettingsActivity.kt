@@ -61,6 +61,48 @@ class BrowserSettingsActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserSettingsBinding
 
+    private fun showFontSize() {
+        val sizes = intArrayOf(80, 90, 100, 110, 120, 130, 150, 170, 200)
+        val labels = sizes.map { "$it%" }.toTypedArray()
+        val current = sizes.indexOfFirst { it >= BrowserStore.zoomPercent }.coerceAtLeast(2)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("字体大小")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                dialog.dismiss()
+                BrowserStore.zoomPercent = sizes[which]
+                NbUi.toast(this, "字号已存为 " + sizes[which] + "%，重进网页即生效")
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showGestureSettings() {
+        val items = arrayOf(
+            "强制缩放：" + onOffText(BrowserStore.forceZoom),
+            "视频手势与倍速：" + onOffText(BrowserStore.videoEnhance),
+            "底部栏定制",
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle("操作设定")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> BrowserStore.forceZoom = !BrowserStore.forceZoom
+                    1 -> BrowserStore.videoEnhance = !BrowserStore.videoEnhance
+                    else -> {
+                        startActivity(Intent(this, BrowserBottomBarActivity::class.java))
+                        return@setItems
+                    }
+                }
+                render()
+                showGestureSettings()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun onOffText(value: Boolean): String = if (value) "开" else "关"
+
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
         runCatching {
@@ -170,6 +212,21 @@ class BrowserSettingsActivity : ThemedActivity() {
         row("定制长按菜单", "长按链接或图片时弹出哪些操作") {
             startActivity(Intent(this, BrowserMenuActivity::class.java).putExtra(BrowserMenuActivity.EXTRA_TAB, 1))
         }
+        switchRow(
+            "退出时清除数据",
+            "退出浏览器时自动清缓存、Cookie 与网页存储",
+            BrowserStore.clearOnExit,
+        ) { checked -> BrowserStore.clearOnExit = checked }
+        row(
+            "字体大小",
+            "网页正文字号，跟着无障碍缩放一起算",
+            BrowserA11y.textZoom().toString() + "%",
+        ) { showFontSize() }
+        row(
+            "操作设定",
+            "手势、缩放、快捷方式与功能键",
+            "缩放 · 手势 · 底栏",
+        ) { showGestureSettings() }
         row("以图搜图", "长按图片搜图时用哪些站点", BrowserReverseImage.active().size.toString() + " 个站点") {
             startActivity(Intent(this, BrowserMenuActivity::class.java).putExtra(BrowserMenuActivity.EXTRA_TAB, 2))
         }
