@@ -24,6 +24,8 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.ActivityNobodyAppProxyBinding
 import io.nekohasekai.sagernet.ktx.readableMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,6 +37,7 @@ class AppProxyActivity : ThemedActivity() {
     private val selected: MutableSet<String> = mutableSetOf()
     private var query: String = ""
     private var bindingUi = false
+    private var reloadJob: Job? = null
 
     data class AppEntry(val pkg: String, val label: String)
 
@@ -50,17 +53,23 @@ class AppProxyActivity : ThemedActivity() {
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
 
+        binding.routeState.text = NbAppRoute.summary()
+
         binding.switchEnable.isChecked = DataStore.proxyApps
         binding.switchEnable.setOnCheckedChangeListener { _, _ ->
             updateEnabledState()
+            if (!bindingUi) autoSave()
         }
 
         binding.modeGroup.check(if (DataStore.bypass) R.id.mode_bypass else R.id.mode_only)
         binding.modeGroup.addOnButtonCheckedListener { _, _, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             updateModeLabel()
+            if (!bindingUi) autoSave()
         }
         updateModeLabel()
+
+        binding.btnSelf.setOnClickListener { onlySelf() }
 
         binding.search.doOnTextChanged { text, _, _, _ ->
             query = text?.toString()?.trim()?.lowercase() ?: ""
@@ -96,15 +105,65 @@ class AppProxyActivity : ThemedActivity() {
         NbUi.toastLong(this, getString(R.string.nobody_perm_hint))
     }
 
-    private fun applyNow() {
-        try {
+    private fun writeStore(): Boolean {
+        return try {
             DataStore.proxyApps = binding.switchEnable.isChecked
             DataStore.bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
             DataStore.individual = TextUtils.join("\n", selected.toList())
+            true
         } catch (e: Throwable) {
             NbUi.toastLong(this, e.readableMessage)
-            return
+            false
         }
+    }
+
+    private fun autoSave() {
+        if (binding.switchEnable.isChecked && selected.isEmpty() && DataStore.individual.isNotBlank()) {
+            selected.addAll(DataStore.individual.split("\n").filter { it.isNotBlank() })
+        }
+        if (!writeStore()) return
+        scheduleReload()
+    }
+
+    private fun scheduleReload() {
+        reloadJob?.cancel()
+        reloadJob = lifecycleScope.launch {
+            delay(700)
+            try {
+                withContext(Dispatchers.Default) { NobodySubscriptions.reloadForAppProxyChanged() }
+            } catch (e: Throwable) {
+                NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
+            }
+            binding.routeState.text = NbAppRoute.summary()
+        }
+    }
+
+    private fun onlySelf() {
+        bindingUi = true
+        selected.clear()
+        selected.add(packageName)
+        binding.switchEnable.isChecked = true
+        binding.modeGroup.check(R.id.mode_only)
+        bindingUi = false
+        updateEnabledState()
+        updateModeLabel()
+        applyFilter()
+        if (!writeStore()) return
+        reloadJob?.cancel()
+        reloadJob = lifecycleScope.launch {
+            delay(300)
+            try {
+                withContext(Dispatchers.Default) { NobodySubscriptions.reloadForAppProxyChanged() }
+            } catch (e: Throwable) {
+                NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
+            }
+            binding.routeState.text = NbAppRoute.summary()
+        }
+        NbUi.toastLong(this, "已设为仅代理本软件，正在重连")
+    }
+
+    private fun applyNow() {
+        if (!writeStore()) return
         NbUi.toast(this, getString(R.string.nobody_apply_done))
         lifecycleScope.launch {
             try {
@@ -145,12 +204,13 @@ class AppProxyActivity : ThemedActivity() {
                     emptyList()
                 }
                 val self = packageName
-                apps.asSequence()
+                val others = apps.asSequence()
                     .filter { it.packageName != self }
                     .map { info ->
                         AppEntry(info.packageName, runCatching { info.loadLabel(pm).toString() }.getOrDefault(info.packageName))
                     }
                     .toList()
+                listOf(AppEntry(self, "本软件（内置浏览器）")) + others
             }
             allApps = entries
             val raw = DataStore.individual
@@ -176,6 +236,7 @@ class AppProxyActivity : ThemedActivity() {
 
     fun toggle(pkg: String, checked: Boolean) {
         if (checked) selected.add(pkg) else selected.remove(pkg)
+        autoSave()
     }
 
     inner class AppAdapter : RecyclerView.Adapter<AppAdapter.Holder>() {

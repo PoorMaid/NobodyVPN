@@ -683,6 +683,16 @@ class BrowserActivity : ThemedActivity() {
                 if (BrowserStore.autoExpand) NbUi.post { BrowserPageOps.expand(view) }
                 if (BrowserStore.translateLive && !url.isNullOrBlank() && url.startsWith("http")) {
                     NbUi.post { liveTranslateStep(true) }
+                } else if (!url.isNullOrBlank() && url.startsWith("http")) {
+                    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+                    if (BrowserStore.isAutoTranslateHost(host)) {
+                        NbUi.post {
+                            if (isFinishing || isDestroyed) return@post
+                            BrowserTranslator.start(view, BrowserStore.translateTo, null) { ok, message ->
+                                if (!ok) NbUi.toast(this@BrowserActivity, message)
+                            }
+                        }
+                    }
                 }
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()

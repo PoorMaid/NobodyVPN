@@ -129,24 +129,114 @@ object BrowserTranslate {
         }.getOrNull()
     }
 
+    private val cache = android.util.LruCache<String, String>(2048)
+
+    private fun cacheKey(to: String, text: String): String = to + "\u0001" + text
+
+    fun cached(to: String, text: String): String? = cache.get(cacheKey(to, text))
+
     fun translateAll(texts: List<String>, to: String = "zh-Hans"): List<String>? {
         if (texts.isEmpty()) return emptyList()
         val result = ArrayList<String>(texts.size)
         var index = 0
+        var changed = false
         while (index < texts.size) {
-            val chunk = texts.subList(index, minOf(index + 20, texts.size))
-            val filtered = chunk.map { if (it.length > 1800) it.take(1800) else it }
-            val part = translateBatchOrNull(filtered, to) ?: googleBatch(filtered, to)
-            if (part == null) {
-                if (result.isEmpty()) return null
-                result.addAll(filtered)
-                index += 20
+            val end = minOf(index + 20, texts.size)
+            val chunk = texts.subList(index, end)
+            val part = translateChunk(chunk, to)
+            for (i in part.indices) {
+                if (part[i] != chunk[i]) changed = true
+                result.add(part[i])
+            }
+            index = end
+        }
+        return if (changed) result else null
+    }
+
+    private fun translateChunk(texts: List<String>, to: String): List<String> {
+        val out = arrayOfNulls<String>(texts.size)
+        val todo = ArrayList<Int>()
+        val todoText = ArrayList<String>()
+        for (i in texts.indices) {
+            val text = texts[i]
+            if (text.length > 1800) {
+                out[i] = text.take(1800)
                 continue
             }
-            result.addAll(part)
-            index += 20
+            val hit = cache.get(cacheKey(to, text))
+            if (hit != null) {
+                out[i] = hit
+                continue
+            }
+            todo.add(i)
+            todoText.add(text)
         }
-        return result
+        if (todoText.isNotEmpty()) {
+            var part = translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
+            if (part == null && todoText.size > 1) {
+                val half = todoText.size / 2
+                val left = translateChunk(todoText.subList(0, half), to)
+                val right = translateChunk(todoText.subList(half, todoText.size), to)
+                part = left + right
+            }
+            if (part == null) {
+                for (i in todo) out[i] = texts[i]
+            } else {
+                for (k in todo.indices) {
+                    val value = part.getOrElse(k) { todoText[k] }
+                    out[todo[k]] = value
+                    if (value.isNotBlank() && value != todoText[k]) {
+                        cache.put(cacheKey(to, todoText[k]), value)
+                    }
+                }
+            }
+        }
+        val list = ArrayList<String>(texts.size)
+        for (i in out.indices) list.add(out[i] ?: texts[i])
+        return list
+    }
+
+    fun detect(text: String): String {
+        var han = 0
+        var kana = 0
+        var hangul = 0
+        var cyrillic = 0
+        var arabic = 0
+        var thai = 0
+        var latin = 0
+        for (char in text) {
+            val code = char.code
+            when {
+                code in 0x4E00..0x9FFF -> han++
+                code in 0x3040..0x30FF -> kana++
+                code in 0xAC00..0xD7AF -> hangul++
+                code in 0x0400..0x04FF -> cyrillic++
+                code in 0x0600..0x06FF -> arabic++
+                code in 0x0E00..0x0E7F -> thai++
+                code in 0x41..0x7A -> latin++
+            }
+        }
+        val total = han + kana + hangul + cyrillic + arabic + thai + latin
+        if (total < 4) return ""
+        return when {
+            kana > total / 8 -> "ja"
+            hangul > total / 6 -> "ko"
+            han > total / 2 -> "zh"
+            cyrillic > total / 3 -> "ru"
+            arabic > total / 3 -> "ar"
+            thai > total / 3 -> "th"
+            latin > total / 2 -> "en"
+            else -> ""
+        }
+    }
+
+    fun sameLang(from: String, to: String): Boolean {
+        val a = from.substringBefore('-')
+        val b = to.substringBefore('-')
+        if (a.isBlank()) return false
+        if (a != b) return false
+        if (a != "zh") return true
+        return !(from == "zh-Hans" && to == "zh-Hant" || from == "zh-Hant" && to == "zh-Hans")
     }
 
     @Volatile private var lastEngine = ""
@@ -207,6 +297,8 @@ object BrowserTranslate {
         "vi" to "越南语",
         "id" to "印尼语",
         "tr" to "土耳其语",
+        "hi" to "印地语",
+        "ms" to "马来语",
     )
 
     fun targetLabel(code: String): String = targets.firstOrNull { it.first == code }?.second ?: code

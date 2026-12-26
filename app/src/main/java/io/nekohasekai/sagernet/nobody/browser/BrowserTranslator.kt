@@ -21,6 +21,8 @@ object BrowserTranslator {
 
     @Volatile private var translated = 0
 
+    @Volatile private var skipped = 0
+
     private var progress: ((String) -> Unit)? = null
 
     private var finish: ((Boolean, String) -> Unit)? = null
@@ -41,8 +43,14 @@ if(!window.__nbT){window.__nbT={list:[],orig:[],seen:new Set(),lang:document.doc
 var t=window.__nbT;
 var out=[];
 var start=t.list.length;
-if(start>=4000)return JSON.stringify({done:true,texts:[]});
-var walker=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,{acceptNode:function(node){
+if(start>=4000)return JSON.stringify({done:true,texts:[],start:start,total:start});
+var docs=[document];
+try{var fs=document.querySelectorAll('iframe');for(var f=0;f<fs.length&&f<8;f++){try{var d=fs[f].contentDocument;if(d&&(d.body||d.documentElement))docs.push(d);}catch(e){}}}catch(e){}
+for(var di=0;di<docs.length&&out.length<300;di++){
+var doc=docs[di];
+var root=doc.body||doc.documentElement;
+if(!root)continue;
+var walker=doc.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:function(node){
 var v=node.nodeValue;
 if(!v)return NodeFilter.FILTER_REJECT;
 var s=v.trim();
@@ -64,20 +72,22 @@ t.list.push(n);
 t.orig.push(n.nodeValue);
 out.push(n.nodeValue.trim());
 }
+}
 return JSON.stringify({start:start,texts:out,total:t.list.length});
 })()"""
 
-    private const val APPLY_JS = """(function(start,texts){
+    private const val APPLY_JS = """(function(items){
 var t=window.__nbT;
 if(!t)return 0;
 var hits=0;
-for(var i=0;i<texts.length;i++){
-var node=t.list[start+i];
+for(var i=0;i<items.length;i++){
+var idx=items[i][0];
+var node=t.list[idx];
 if(!node)continue;
-var origin=t.orig[start+i]||'';
-var lead=origin.match(/^\s*/)[0];
-var tail=origin.match(/\s*$/)[0];
-node.nodeValue=lead+texts[i]+tail;
+var origin=t.orig[idx]||'';
+var lead=(origin.match(/^\s*/)||[''])[0];
+var tail=(origin.match(/\s*$/)||[''])[0];
+node.nodeValue=lead+items[i][1]+tail;
 hits++;
 }
 return hits;
@@ -118,6 +128,7 @@ return hits;
         }
         running = true
         translated = 0
+        skipped = 0
         progress = onProgress
         finish = onFinish
         step(false)
@@ -168,23 +179,44 @@ return hits;
                     return@evaluateJavascript
                 }
                 val start = json.optInt("start", 0)
-                val texts = ArrayList<String>()
+                val rawList = ArrayList<String>()
                 val array = json.optJSONArray("texts")
                 if (array != null) {
                     for (i in 0 until array.length()) {
-                        val item = array.optString(i)
-                        if (item.isNotBlank()) texts.add(item)
+                        rawList.add(array.optString(i))
                     }
                 }
-                if (texts.isEmpty()) {
+                if (rawList.isEmpty()) {
                     busy = false
-                    if (!incremental) done(true, "整页已经翻译完了，共 " + translated + " 段")
+                    if (!incremental) done(true, resultText(true))
                     return@evaluateJavascript
                 }
-                progress?.invoke("正在翻译第 " + (start + 1) + " 段，共 " + (start + texts.size) + " 段…")
                 val target = BrowserStore.translateTo
+                val from = BrowserStore.translateFrom
+                val payload = ArrayList<String>()
+                val offsets = ArrayList<Int>()
+                for (i in rawList.indices) {
+                    val text = rawList[i]
+                    if (text.isBlank()) continue
+                    if (skipSame(text, from, target)) {
+                        skipped++
+                        continue
+                    }
+                    payload.add(text)
+                    offsets.add(start + i)
+                }
+                if (payload.isEmpty()) {
+                    busy = false
+                    if (json.optInt("total", 0) <= start + rawList.size) {
+                        done(true, resultText(true))
+                    } else {
+                        step(incremental)
+                    }
+                    return@evaluateJavascript
+                }
+                progress?.invoke("正在翻译 " + (start + 1) + " 到 " + (start + rawList.size) + " 段…")
                 io.nekohasekai.sagernet.nobody.core.NbTask.io {
-                    val result = BrowserTranslate.translateAll(texts, target)
+                    val result = BrowserTranslate.translateAll(payload, target)
                     handler.post {
                         busy = false
                         if (!view.isAttachedToWindow) return@post
@@ -192,15 +224,15 @@ return hits;
                             done(false, "翻译服务连不上，已试过微软与谷歌两条通道，请检查网络后重试")
                             return@post
                         }
-                        applyBatch(view, start, result)
+                        applyBatch(view, offsets, result)
                         translated += result.size
                         progress?.invoke("已翻译 " + translated + " 段")
                         if (translated >= MAX_NODES) {
-                            done(true, "已翻译 " + translated + " 段，长页面到上限了")
+                            done(true, resultText(false))
                             return@post
                         }
-                        if (result.size < BATCH_NODES && json.optInt("total", 0) <= start + texts.size) {
-                            done(true, "整页翻译完成，共 " + translated + " 段")
+                        if (json.optInt("total", 0) <= start + rawList.size) {
+                            done(true, resultText(true))
                         } else {
                             step(incremental)
                         }
@@ -213,11 +245,29 @@ return hits;
         }
     }
 
-    private fun applyBatch(view: WebView, start: Int, texts: List<String>) {
+    private fun applyBatch(view: WebView, offsets: List<Int>, texts: List<String>) {
         val array = org.json.JSONArray()
-        for (text in texts) array.put(text)
-        val script = APPLY_JS + "(" + start + "," + array.toString() + ");"
+        for (i in texts.indices) {
+            val pair = org.json.JSONArray()
+            pair.put(offsets.getOrElse(i) { 0 })
+            pair.put(texts[i])
+            array.put(pair)
+        }
+        val script = APPLY_JS + "(" + array.toString() + ");"
         runCatching { view.evaluateJavascript(script, null) }
+    }
+
+    private fun skipSame(text: String, from: String, to: String): Boolean {
+        if (!BrowserStore.translateSkipSame) return false
+        val source = if (from == "auto") BrowserTranslate.detect(text) else from
+        if (source.isBlank()) return false
+        return BrowserTranslate.sameLang(source, to)
+    }
+
+    private fun resultText(all: Boolean): String {
+        val done = if (all) "整页翻译完成" else "先翻到这儿"
+        val base = done + "，共 " + translated + " 段"
+        return if (skipped > 0) base + "，跳过 " + skipped + " 段（已经是目标语言）" else base
     }
 
     private fun done(success: Boolean, message: String) {

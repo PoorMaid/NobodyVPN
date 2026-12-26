@@ -135,6 +135,9 @@ class VpnService : BaseVpnService(),
             it[0].hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
         }
 
+        val added = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+
         if (proxyApps || needBypassRootUid) {
             val individual = mutableSetOf<String>()
             val allApps by lazy {
@@ -162,8 +165,6 @@ class VpnService : BaseVpnService(),
                 bypass = false
             }
 
-            val added = mutableListOf<String>()
-
             individual.apply {
                 // Allow Matsuri itself using VPN.
                 remove(packageName)
@@ -178,6 +179,7 @@ class VpnService : BaseVpnService(),
                     added.add(it)
                 } catch (ex: PackageManager.NameNotFoundException) {
                     Logs.w(ex)
+                    failed.add(it)
                 }
             }
 
@@ -186,9 +188,14 @@ class VpnService : BaseVpnService(),
             } else {
                 Logs.d("Add allow: ${added.joinToString(", ")}")
             }
+            io.nekohasekai.sagernet.nobody.NbAppRoute.record(proxyApps, bypass, added, failed)
+        } else {
+            io.nekohasekai.sagernet.nobody.NbAppRoute.recordAll()
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && DataStore.appendHttpProxy) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            DataStore.appendHttpProxy && !proxyApps && !needBypassRootUid
+        ) {
             builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOCALHOST, DataStore.mixedPort))
         }
 

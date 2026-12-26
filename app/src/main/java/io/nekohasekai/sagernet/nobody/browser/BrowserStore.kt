@@ -601,6 +601,36 @@ object BrowserStore {
         get() = prefs.getBoolean("translate_live", false)
         set(value) = prefs.edit().putBoolean("translate_live", value).apply()
 
+    var translateFrom: String
+        get() = prefs.getString("translate_from", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("translate_from", value).apply()
+
+    var translateSkipSame: Boolean
+        get() = prefs.getBoolean("translate_skip_same", true)
+        set(value) = prefs.edit().putBoolean("translate_skip_same", value).apply()
+
+    var translateAutoHosts: String
+        get() = prefs.getString("translate_auto_hosts", "") ?: ""
+        set(value) = prefs.edit().putString("translate_auto_hosts", value).apply()
+
+    fun autoTranslateHosts(): MutableSet<String> {
+        val set = linkedSetOf<String>()
+        translateAutoHosts.split(",").forEach { if (it.isNotBlank()) set.add(it.trim()) }
+        return set
+    }
+
+    fun isAutoTranslateHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        return autoTranslateHosts().contains(host)
+    }
+
+    fun setAutoTranslateHost(host: String?, on: Boolean) {
+        if (host.isNullOrBlank()) return
+        val set = autoTranslateHosts()
+        if (on) set.add(host) else set.remove(host)
+        translateAutoHosts = set.joinToString(",")
+    }
+
     var externalPlayerPkg: String
         get() = prefs.getString("external_player_pkg", "") ?: ""
         set(value) = prefs.edit().putString("external_player_pkg", value).apply()

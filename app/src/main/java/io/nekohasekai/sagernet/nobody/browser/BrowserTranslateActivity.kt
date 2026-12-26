@@ -18,8 +18,26 @@ class BrowserTranslateActivity : BrowserPageActivity() {
         section("当前页面", title.ifBlank { url.ifBlank { "还没有打开网页" } })
         if (url.isNotBlank()) hint(url)
 
-        section("目标语言", "翻译结果会写回网页，关掉持续翻译不会自动还原")
-        row(BrowserTranslate.targetLabel(BrowserStore.translateTo), "点击更换目标语言") { pickTarget() }
+        section("语言", "源语言选自动时会按每段文字判断，同语言直接跳过，不多跑流量")
+        row("翻译成", "点击更换目标语言", BrowserTranslate.targetLabel(BrowserStore.translateTo)) { pickTarget() }
+        row("源语言", "选自动就交给脚本判断；指定后更快更准", sourceLabel(BrowserStore.translateFrom)) { pickSource() }
+        switchRow(
+            "跳过同语言段落",
+            "已经是要翻的语言就原样留着，不再送去翻译",
+            BrowserStore.translateSkipSame,
+        ) { on ->
+            BrowserStore.translateSkipSame = on
+        }
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull().orEmpty()
+        if (host.isNotBlank()) {
+            switchRow(
+                "这个网站自动翻译",
+                "记住 " + host + "，以后打开就直接翻",
+                BrowserStore.isAutoTranslateHost(host),
+            ) { on ->
+                BrowserStore.setAutoTranslateHost(host, on)
+            }
+        }
 
         section("整页翻译", "逐段翻译可见文字，广告、按钮、评论都会翻到")
         button(if (BrowserTranslator.isRunning()) "正在翻译…" else "翻译整个页面") {
@@ -88,6 +106,35 @@ class BrowserTranslateActivity : BrowserPageActivity() {
             view.text = text + "\n翻译通道：" + BrowserTranslate.engineName() + "\n已翻译：" +
                 BrowserTranslator.translatedCount() + " 段"
         }
+    }
+
+    private fun sourceLabel(code: String): String =
+        when (code) {
+            "auto" -> "自动判断"
+            else -> BrowserTranslate.targetLabel(code)
+        }
+
+    private fun pickSource() {
+        val codes = ArrayList<String>()
+        val labels = ArrayList<String>()
+        codes.add("auto")
+        labels.add("自动判断")
+        for (item in BrowserTranslate.targets) {
+            codes.add(item.first)
+            labels.add(item.second)
+        }
+        val current = codes.indexOf(BrowserStore.translateFrom).coerceAtLeast(0)
+        NbUi.show(
+            this,
+            MaterialAlertDialogBuilder(this)
+                .setTitle("源语言")
+                .setSingleChoiceItems(labels.toTypedArray(), current) { dialog, which ->
+                    BrowserStore.translateFrom = codes[which]
+                    dialog.dismiss()
+                    recreate()
+                }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
     }
 
     private fun pickTarget() {

@@ -631,6 +631,7 @@
     <string name="nobody_current_mode_prefix">当前策略：%1$s</string>
     <string name="nobody_mode_bypass">绕过选中应用</string>
     <string name="nobody_mode_only">仅代理选中应用</string>
+    <string name="nobody_only_self">仅代理本软件（内置浏览器）</string>
     <string name="nobody_search_app">搜索应用</string>
     <string name="nobody_apply">应用</string>
     <string name="nobody_refresh_apps">刷新</string>
