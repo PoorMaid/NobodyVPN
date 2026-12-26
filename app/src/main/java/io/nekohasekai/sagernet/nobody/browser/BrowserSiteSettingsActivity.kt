@@ -220,20 +220,30 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
             binding.sitesContainer.addView(empty)
             return
         }
+        val formatter = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
         for (site in sites) {
             val parts = arrayListOf<String>()
+            parts.add(if (site.secure) "https" else "http")
             if (site.cookies > 0) parts.add(getString(R.string.nobody_browser_cookie_count, site.cookies))
             if (site.size > 0) parts.add(BrowserSiteData.format(site.size))
-            if (!site.secure) parts.add("http")
+            val last = SiteOptions.lastVisit(this, site.host)
+            if (last > 0L) parts.add("上次 " + formatter.format(java.util.Date(last)))
             row(site.host, parts.joinToString(" · ")) {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(site.host)
-                    .setMessage(getString(R.string.nobody_browser_site_clear_confirm))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                        BrowserSiteData.clear(site.host)
-                        NbUi.toast(this, getString(R.string.nobody_browser_site_cleared))
-                        renderSites(filter)
+                    .setItems(arrayOf("站点设置", "清除该站数据")) { _, which ->
+                        if (which == 0) {
+                            startActivity(
+                                android.content.Intent(this, BrowserSiteSettingsActivity::class.java)
+                                    .putExtra(EXTRA_MODE, MODE_PERMS)
+                                    .putExtra(EXTRA_HOST, site.host),
+                            )
+                        } else {
+                            BrowserSiteData.clear(site.host)
+                            SiteOptions.remove(this, site.host)
+                            NbUi.toast(this, getString(R.string.nobody_browser_site_cleared))
+                            renderSites(filter)
+                        }
                     }
                     .show()
             }

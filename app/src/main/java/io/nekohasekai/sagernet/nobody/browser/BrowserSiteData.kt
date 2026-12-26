@@ -90,10 +90,13 @@ object BrowserSiteData {
             BrowserStore.history().forEach { entry ->
                 runCatching { android.net.Uri.parse(entry.url).host }.getOrNull()?.let { known.add(it) }
             }
+            known.addAll(SiteOptions.hosts(io.nekohasekai.sagernet.ktx.app))
             for (host in known) {
                 if (map.containsKey(host)) continue
                 val cookies = countCookies("https://$host")
-                if (cookies > 0) map[host] = Site(host, cookies, 0L, true)
+                if (cookies > 0 || SiteOptions.lastVisit(io.nekohasekai.sagernet.ktx.app, host) > 0L) {
+                    map[host] = Site(host, cookies, 0L, true)
+                }
             }
         }
         return map.values.sortedBy { it.host }
