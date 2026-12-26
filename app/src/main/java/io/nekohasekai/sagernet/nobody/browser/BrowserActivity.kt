@@ -518,6 +518,7 @@ class BrowserActivity : ThemedActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                markMode = false
                 if (url != null) binding.addrInput.setText(url)
                 spinReload(true)
                 val host = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
@@ -1894,11 +1895,8 @@ class BrowserActivity : ThemedActivity() {
                 WebView.HitTestResult.SRC_ANCHOR_TYPE,
                 WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
                     if (extra.isNullOrBlank()) return@setOnLongClickListener false
-                    NbSheet.showMenu(
-                        this,
-                        getString(R.string.nobody_browser_link_actions),
-                        extra,
-                        arrayListOf(
+                    val linkMap = LinkedHashMap<String, NbSheet.Action>()
+                    val linkActions = arrayListOf(
                             NbSheet.Action(getString(R.string.nobody_browser_open_link), R.drawable.ic_baseline_link_24) {
                                 openUrl(extra)
                             },
@@ -1921,16 +1919,27 @@ class BrowserActivity : ThemedActivity() {
                                 openInBackground(extra)
                             },
                         )
+                    val linkIds = listOf("open_link", "copy_link", "download_page", "share", "other_app", "player", "background")
+                    if (linkIds.size == linkActions.size) {
+                        linkIds.forEachIndexed { index, id -> linkMap[id] = linkActions[index] }
+                        val pickedLinks = BrowserMenuConfig.longSelected().mapNotNull { linkMap[it] }
+                        if (pickedLinks.isNotEmpty()) {
+                            linkActions.clear()
+                            linkActions.addAll(pickedLinks)
+                        }
+                    }
+                    NbSheet.showMenu(
+                        this,
+                        getString(R.string.nobody_browser_link_actions),
+                        extra,
+                        linkActions,
                     )
                     true
                 }
                 WebView.HitTestResult.IMAGE_TYPE -> {
                     if (extra.isNullOrBlank()) return@setOnLongClickListener false
-                    NbSheet.showMenu(
-                        this,
-                        getString(R.string.nobody_browser_image_actions),
-                        if (extra.startsWith("data:")) null else extra,
-                        arrayListOf(
+                    val imageMap = LinkedHashMap<String, NbSheet.Action>()
+                    val imageActions = arrayListOf(
                             NbSheet.Action(getString(R.string.nobody_browser_open_image), R.drawable.ic_baseline_link_24) {
                                 openUrl(extra)
                             },
@@ -1949,7 +1958,33 @@ class BrowserActivity : ThemedActivity() {
                             NbSheet.Action(getString(R.string.nobody_browser_copy_image), R.drawable.ic_baseline_link_24) {
                                 copyText(extra)
                             },
+                            NbSheet.Action("页面信息", R.drawable.ic_action_description) {
+                                showPageInfo()
+                            },
+                            NbSheet.Action("自由复制", R.drawable.ic_action_copyright) {
+                                forceCopy()
+                            },
+                            NbSheet.Action(if (markMode) "完成标记广告" else "标记广告", R.drawable.ic_baseline_bug_report_24) {
+                                toggleMarkAd()
+                            },
                         )
+                    val imageIds = listOf(
+                        "open_image", "reverse", "player", "other_app", "save_image", "copy_image",
+                        "page_info", "free_copy", "mark_ad",
+                    )
+                    if (imageIds.size == imageActions.size) {
+                        imageIds.forEachIndexed { index, id -> imageMap[id] = imageActions[index] }
+                        val pickedImages = BrowserMenuConfig.longSelected().mapNotNull { imageMap[it] }
+                        if (pickedImages.isNotEmpty()) {
+                            imageActions.clear()
+                            imageActions.addAll(pickedImages)
+                        }
+                    }
+                    NbSheet.showMenu(
+                        this,
+                        getString(R.string.nobody_browser_image_actions),
+                        if (extra.startsWith("data:")) null else extra,
+                        imageActions,
                     )
                     true
                 }
@@ -1964,6 +1999,59 @@ class BrowserActivity : ThemedActivity() {
         tabs.add(TabStore.encode(url, BrowserIcons.host(url)))
         TabStore.save(tabs, BrowserStore.activeTab)
         NbUi.toast(this, "已在后台新标签打开，共 " + tabs.size + " 个")
+    }
+
+    private var markMode = false
+
+    private fun showPageInfo() {
+        val url = binding.web.url.orEmpty()
+        val host = BrowserIcons.host(url)
+        val body = StringBuilder()
+        body.append("标题：").append(currentTitle.ifBlank { "无" }).append("\n")
+        body.append("地址：").append(url).append("\n")
+        body.append("域名：").append(host).append("\n")
+        body.append("标识：").append(binding.web.settings.userAgentString).append("\n")
+        body.append("脚本：").append(if (binding.web.settings.javaScriptEnabled) "允许" else "禁止").append("\n")
+        body.append("Cookie：").append(if (CookieManager.getInstance().acceptCookie()) "允许" else "禁止")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("页面信息")
+            .setMessage(body.toString())
+            .setPositiveButton("复制") { _, _ -> copyText(body.toString()) }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun toggleMarkAd() {
+        if (!markMode) {
+            markMode = true
+            NbUi.post { binding.web.evaluateJavascript(BrowserPageOps.markAdScript(), null) }
+            NbUi.toast(this, "进入标记模式：点一下页面上要拦掉的广告元素，然后再长按选「完成标记广告」")
+            return
+        }
+        markMode = false
+        binding.web.evaluateJavascript(BrowserPageOps.selectorHintScript()) { raw ->
+            val selector = parseJsonString(raw)
+            if (selector.isBlank()) {
+                NbUi.toast(this, "还没点到元素，先去点一下广告区域")
+                return@evaluateJavascript
+            }
+            val rule = BrowserPageOps.cssForElement(selector)
+            val old = RuleStore.custom()
+            val merged = if (old.isBlank()) rule else old.trimEnd() + "\n" + rule
+            RuleStore.setCustom(merged)
+            RuleEngine.reload()
+            NbUi.toast(this, "已加入自定义规则：" + selector)
+            binding.web.reload()
+        }
+    }
+
+    private fun parseJsonString(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return ""
+        return runCatching {
+            var value: Any? = org.json.JSONTokener(raw).nextValue()
+            if (value is String) value = org.json.JSONTokener(value).nextValue()
+            value as? String ?: ""
+        }.getOrDefault("")
     }
 
     private fun reverseSearch(imageUrl: String) {

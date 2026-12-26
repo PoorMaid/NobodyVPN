@@ -63,24 +63,20 @@ object BrowserMenuConfig {
     )
 
     val longItems: List<Entry> = listOf(
-        Entry("copy_link", "复制链接", R.drawable.ic_baseline_link_24),
-        Entry("copy_link_text", "复制链接文本", R.drawable.ic_baseline_link_24),
         Entry("open_link", "打开链接", R.drawable.ic_baseline_link_24),
-        Entry("background", "后台打开", R.drawable.ic_baseline_layers_24),
-        Entry("new_tab", "新标签打开", R.drawable.ic_baseline_layers_24),
+        Entry("copy_link", "复制链接", R.drawable.ic_baseline_link_24),
+        Entry("download_page", "下载链接", R.drawable.ic_baseline_download_24),
         Entry("share", "分享", R.drawable.ic_baseline_link_24),
-        Entry("copy_image", "复制图片", R.drawable.ic_baseline_link_24),
-        Entry("share_image", "分享图片", R.drawable.ic_baseline_link_24),
-        Entry("reverse", "以图搜图", R.drawable.ic_baseline_manage_search_24),
-        Entry("view_image", "看图模式", R.drawable.ic_baseline_layers_24),
-        Entry("page_info", "页面信息", R.drawable.ic_action_description),
-        Entry("mark_ad", "标记广告", R.drawable.ic_baseline_bug_report_24),
-        Entry("save_image", "保存图片", R.drawable.ic_baseline_download_24),
-        Entry("download_image", "下载图片", R.drawable.ic_baseline_download_24),
-        Entry("free_copy", "自由复制", R.drawable.ic_action_copyright),
-        Entry("scan", "扫描二维码", R.drawable.ic_baseline_manage_search_24),
         Entry("other_app", "其它应用打开", R.drawable.ic_baseline_android_24),
         Entry("player", "外置播放器", R.drawable.ic_baseline_layers_24),
+        Entry("background", "后台打开", R.drawable.ic_baseline_layers_24),
+        Entry("open_image", "打开图片", R.drawable.ic_baseline_link_24),
+        Entry("reverse", "以图搜图", R.drawable.ic_baseline_manage_search_24),
+        Entry("save_image", "保存图片", R.drawable.ic_baseline_download_24),
+        Entry("copy_image", "复制图片地址", R.drawable.ic_baseline_link_24),
+        Entry("page_info", "页面信息", R.drawable.ic_action_description),
+        Entry("free_copy", "自由复制", R.drawable.ic_action_copyright),
+        Entry("mark_ad", "标记广告", R.drawable.ic_baseline_bug_report_24),
     )
 
     private fun parse(raw: String): List<String> =
