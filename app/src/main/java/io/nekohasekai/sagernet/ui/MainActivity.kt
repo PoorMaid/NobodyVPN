@@ -121,11 +121,6 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         ensureNotification()
     }
 
-    override fun onResume() {
-        super.onResume()
-        ensureNotification()
-    }
-
     private fun ensureNotification() {
         if (io.nekohasekai.sagernet.nobody.core.NbPerm.notifyGranted(this)) return
         if (io.nekohasekai.sagernet.nobody.core.NbPerm.notifyPrompted(this)) return
@@ -210,6 +205,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     override fun onResume() {
         super.onResume()
         showNobodyNotice()
+        ensureNotification()
     }
 
     private fun showNobodyNotice() {

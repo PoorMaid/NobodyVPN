@@ -84,6 +84,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private var renderCrashed = false
     private var sessionRandomUa: String = ""
+    private var folderHandled = ""
     private val perm = io.nekohasekai.sagernet.nobody.NbPerm(this)
     private var orientationBeforeFullscreen: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
@@ -874,6 +875,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                if (url != null && url.startsWith("file://")) maybeFolderFallback(url)
                 spinReload(false)
                 syncFavIcon()
                 if (!url.isNullOrBlank() && url.startsWith("http")) {
@@ -1160,6 +1162,34 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun handleUrl(url: Uri): Boolean {
         val scheme = url.scheme?.lowercase() ?: return false
+        if (scheme == "intent") {
+            val target = BrowserIntentUrl.parse(url.toString())
+            if (target == null) {
+                NbUi.toast(this, "链接格式无法识别")
+                return true
+            }
+            val started = runCatching {
+                startActivity(target)
+                true
+            }.getOrDefault(false)
+            if (!started) {
+                val fallback = BrowserIntentUrl.fallbackUri(url.toString())
+                if (fallback != null) {
+                    binding.web.loadUrl(fallback.toString())
+                } else {
+                    NbUi.toast(this, getString(R.string.nobody_browser_no_app))
+                }
+            }
+            return true
+        }
+        if (scheme == "file") {
+            val file = runCatching { java.io.File(url.path.orEmpty()) }.getOrNull()
+            if (file != null && file.isDirectory) {
+                openFolder(file.absolutePath)
+                return true
+            }
+            return false
+        }
         if (scheme == "http" || scheme == "https") {
             if (BrowserStore.videoMode == 1 && isMediaLink(url.toString())) {
                 if (BrowserOpen.media(this, url.toString(), BrowserOpen.guessMime(url.toString()))) return true
@@ -1210,6 +1240,25 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun openFolder(path: String) {
+        runCatching {
+            startActivity(
+                Intent(this, BrowserFilesActivity::class.java)
+                    .putExtra(BrowserFilesActivity.EXTRA_PATH, path)
+            )
+        }.onFailure { NbUi.toast(this, "打不开文件列表") }
+    }
+
+    private fun maybeFolderFallback(raw: String) {
+        if (!raw.startsWith("file://")) return
+        val file = runCatching { java.io.File(Uri.parse(raw).path.orEmpty()) }.getOrNull() ?: return
+        if (!file.isDirectory) return
+        if (folderHandled == raw) return
+        folderHandled = raw
+        runCatching { binding.web.goBack() }
+        openFolder(file.absolutePath)
+    }
+
     private fun schemeHint(scheme: String): String = when (scheme) {
         "weixin" -> "com.tencent.mm"
         "alipays" -> "com.eg.android.AlipayGphone"
@@ -1219,6 +1268,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     internal fun currentUserAgent(): String {
+        val resolved = resolveUserAgent()
+        return if (resolved.contains("; wv")) resolved.replace("; wv", "") else resolved
+    }
+
+    private fun resolveUserAgent(): String {
         val custom = BrowserStore.uaCustom
         if (custom.isNotBlank()) return custom
         if (BrowserStore.randomUa) {
@@ -1779,7 +1833,19 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     internal fun openInput(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
-        openUrl(normalize(text))
+        if (BrowserIntentUrl.isIntentUrl(text)) {
+            val uri = runCatching { Uri.parse(text) }.getOrNull()
+            if (uri != null && handleUrl(uri)) return
+        }
+        val target = normalize(text)
+        if (target.startsWith("file://")) {
+            val file = runCatching { java.io.File(Uri.parse(target).path.orEmpty()) }.getOrNull()
+            if (file != null && file.isDirectory) {
+                openFolder(file.absolutePath)
+                return
+            }
+        }
+        openUrl(target)
     }
 
     private fun normalize(text: String): String =

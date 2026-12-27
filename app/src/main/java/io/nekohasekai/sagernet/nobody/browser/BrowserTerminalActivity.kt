@@ -41,7 +41,11 @@ class BrowserTerminalActivity : ThemedActivity() {
         styleWindow()
         bindActions()
         refreshState()
-        onBackPressedDispatcher.addCallback(this) { finish() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                finish()
+            }
+        })
     }
 
     private fun styleWindow() {
