@@ -247,7 +247,7 @@ object NbSheet {
                 } catch (e: Throwable) {
                 }
             }
-            if (searchable) rowHolder.add(row to (action.label.toString() + " " + action.detail.orEmpty()))
+            if (searchable) rowHolder.add(row to (action.label.toString() + " " + action.detail?.toString().orEmpty()))
             list.addView(row)
         }
         dialog.setContentView(root)

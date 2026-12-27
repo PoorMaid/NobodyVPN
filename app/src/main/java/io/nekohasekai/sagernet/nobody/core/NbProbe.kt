@@ -44,7 +44,7 @@ object NbProbe {
         }
     }
 
-    private fun urlProbe(entity: ProxyEntity, timeout: Int): Int {
+    private suspend fun urlProbe(entity: ProxyEntity, timeout: Int): Int {
         val first = try {
             UrlTest(timeout).doTest(entity)
         } catch (e: Throwable) {
@@ -60,7 +60,7 @@ object NbProbe {
         }
     }
 
-    private fun googleProbe(entity: ProxyEntity, timeout: Int): Int {
+    private suspend fun googleProbe(entity: ProxyEntity, timeout: Int): Int {
         val result = try {
             UrlTest(timeout, GOOGLE_PROBE_URL).doTest(entity)
         } catch (e: Throwable) {
