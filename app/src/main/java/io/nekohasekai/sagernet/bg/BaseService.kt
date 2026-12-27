@@ -50,6 +50,7 @@ class BaseService {
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
                 Action.RELOAD -> service.reload()
+                Action.RELOAD_ROUTE -> service.reloadRoute()
                 // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -197,6 +198,15 @@ class BaseService {
                 s == State.Stopped -> startRunner()
                 s.canStop -> stopRunner(true)
                 else -> Logs.w("Illegal state $s when invoking use")
+            }
+        }
+
+        fun reloadRoute() {
+            val state = data.state
+            when {
+                state == State.Stopped -> startRunner()
+                state.canStop -> stopRunner(true)
+                else -> Logs.w("Illegal state $state when reloading route")
             }
         }
 

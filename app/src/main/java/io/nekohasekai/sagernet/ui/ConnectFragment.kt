@@ -154,56 +154,63 @@ class ConnectFragment : Fragment() {
     }
 
     private fun showRouteModeDialog() {
-        val modes = intArrayOf(
-            io.nekohasekai.sagernet.nobody.core.NbRouteMode.RULE,
-            io.nekohasekai.sagernet.nobody.core.NbRouteMode.GLOBAL,
-            io.nekohasekai.sagernet.nobody.core.NbRouteMode.APP_ONLY,
-            io.nekohasekai.sagernet.nobody.core.NbRouteMode.DIRECT,
+        val route = io.nekohasekai.sagernet.nobody.core.NbRoute
+        val entries = route.entries(requireContext())
+        val current = route.current()
+        val actions = ArrayList<io.nekohasekai.sagernet.nobody.NbSheet.Action>(entries.size)
+        for (entry in entries) {
+            actions.add(
+                io.nekohasekai.sagernet.nobody.NbSheet.Action(
+                    label = entry.title,
+                    icon = entry.icon,
+                    detail = entry.detail,
+                    badge = if (entry.mode == current) getString(R.string.nobody_route_current_tag) else null,
+                ) { applyRouteMode(entry.mode) },
+            )
+        }
+        val subtitle = getString(R.string.nobody_route_sheet_sub, route.describe(requireContext())) + "\n" + route.applied()
+        io.nekohasekai.sagernet.nobody.NbSheet.showMenu(
+            requireActivity(),
+            getString(R.string.nobody_route_title),
+            subtitle,
+            actions,
         )
-        val labels = arrayOf(
-            getString(R.string.nobody_route_rule),
-            getString(R.string.nobody_route_global),
-            getString(R.string.nobody_route_app_only),
-            getString(R.string.nobody_route_direct),
-        )
-        val current = modes.indexOf(io.nekohasekai.sagernet.nobody.core.NbRouteMode.sanitize(NbPrefs.routeMode))
-            .coerceAtLeast(0)
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.nobody_route_title)
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                dialog.dismiss()
-                applyRouteMode(modes[which])
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     private fun applyRouteMode(mode: Int) {
-        val label = io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(mode)
-        NbPrefs.routeMode = mode
+        val route = io.nekohasekai.sagernet.nobody.core.NbRoute
+        val label = route.label(mode)
+        val wasConnected = DataStore.serviceState.canStop
+        route.setMode(mode, rebuild = false)
         updateModeText()
-        io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式切换为 " + label)
-        if (!DataStore.serviceState.canStop) {
-            io.nekohasekai.sagernet.nobody.NbUi.toast(requireContext(), getString(R.string.nobody_route_applied, label))
+        if (!wasConnected) {
+            io.nekohasekai.sagernet.nobody.NbUi.toast(
+                requireContext(),
+                getString(R.string.nobody_route_applied, label) + "，" + getString(R.string.nobody_route_none_applied),
+            )
             return
         }
         io.nekohasekai.sagernet.nobody.NbUi.toast(requireContext(), getString(R.string.nobody_route_reloading, label))
         viewLifecycleOwner.lifecycleScope.launch {
-            runCatching {
-                io.nekohasekai.sagernet.SagerNet.reloadService()
-            }.onSuccess {
-                io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式生效: " + label)
-                if (isAdded) {
-                    io.nekohasekai.sagernet.nobody.NbUi.toast(requireContext(), getString(R.string.nobody_route_applied, label))
+            runCatching { route.rebuild() }
+                .onSuccess {
+                    io.nekohasekai.sagernet.nobody.core.NbEventLog.record("分流模式重建隧道: " + label)
+                    if (isAdded) {
+                        io.nekohasekai.sagernet.nobody.NbUi.toast(
+                            requireContext(),
+                            getString(R.string.nobody_route_applied, label) + "，" + getString(R.string.nobody_route_tunnel_rebuilt),
+                        )
+                        updateModeText()
+                    }
                 }
-            }.onFailure {
-                if (isAdded) {
-                    io.nekohasekai.sagernet.nobody.NbUi.toast(
-                        requireContext(),
-                        getString(R.string.nobody_action_failed, it.message ?: ""),
-                    )
+                .onFailure {
+                    if (isAdded) {
+                        io.nekohasekai.sagernet.nobody.NbUi.toast(
+                            requireContext(),
+                            getString(R.string.nobody_action_failed, it.message ?: ""),
+                        )
+                    }
                 }
-            }
         }
     }
 
@@ -321,9 +328,11 @@ class ConnectFragment : Fragment() {
         )
         val scene = NbSceneSheet.statusLine()
         val prefer = NbPrefs.preferRegion
+        val route = io.nekohasekai.sagernet.nobody.core.NbRoute
+        val appliedTag = if (DataStore.serviceState.canStop && route.matchesApplied()) " · " + getString(R.string.nobody_route_current_tag) else ""
         binding.routeText.text = getString(
             R.string.nobody_route_line,
-            io.nekohasekai.sagernet.nobody.core.NbRouteMode.label(NbPrefs.routeMode),
+            route.label(NbPrefs.routeMode) + appliedTag,
         ) + if (prefer.isBlank()) "" else " · " + getString(
             R.string.nobody_prefer_region_line,
             io.nekohasekai.sagernet.nobody.core.NbRegion.label(prefer),

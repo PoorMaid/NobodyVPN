@@ -1402,6 +1402,20 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun addrHeroDeltas(bar: android.view.View, box: android.view.View): FloatArray {
+        if (bar.width <= 0 || bar.height <= 0 || box.width <= 0 || box.height <= 0) {
+            return floatArrayOf(0f, -dp(18).toFloat(), 0.92f)
+        }
+        val barLoc = IntArray(2)
+        val boxLoc = IntArray(2)
+        bar.getLocationOnScreen(barLoc)
+        box.getLocationOnScreen(boxLoc)
+        val dx = (boxLoc[0] + box.width / 2f) - (barLoc[0] + bar.width / 2f)
+        val dy = (boxLoc[1] + box.height / 2f) - (barLoc[1] + bar.height / 2f)
+        val sx = (box.width.toFloat() / bar.width.toFloat()).coerceIn(0.35f, 1f)
+        return floatArrayOf(dx, dy, sx)
+    }
+
     private fun openAddrFocus() {
         if (!NbUi.alive(this) || addrFocusOpen) return
         runCatching {
@@ -1412,23 +1426,27 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             binding.addrScrim.alpha = 0f
             binding.addrScrim.visibility = View.VISIBLE
             binding.addrFocusBar.alpha = 0f
-            binding.addrFocusBar.translationY = -dp(16).toFloat()
-            binding.addrFocusBar.scaleX = 0.88f
-            binding.addrFocusBar.scaleY = 0.88f
             binding.addrFocusBar.visibility = View.VISIBLE
             addrFocusOpen = true
             binding.addrScrim.animate().alpha(1f).setDuration(addrFocusDuration).start()
-            binding.addrFocusBar.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setInterpolator(DecelerateInterpolator())
-                .setDuration(addrFocusDuration)
-                .start()
-            binding.addrFocusInput.post {
+            binding.addrFocusBar.post {
                 runCatching {
                     if (!NbUi.alive(this)) return@runCatching
+                    if (!addrFocusOpen) return@runCatching
+                    val deltas = addrHeroDeltas(binding.addrFocusBar, binding.addrBox)
+                    binding.addrFocusBar.translationX = deltas[0]
+                    binding.addrFocusBar.translationY = deltas[1]
+                    binding.addrFocusBar.scaleX = deltas[2]
+                    binding.addrFocusBar.scaleY = deltas[2]
+                    binding.addrFocusBar.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setInterpolator(DecelerateInterpolator())
+                        .setDuration(addrFocusDuration + 60L)
+                        .start()
                     binding.addrFocusInput.requestFocus()
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                     imm.showSoftInput(binding.addrFocusInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
@@ -1445,16 +1463,25 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             binding.addrInput.setText(picked)
             binding.addrFocusInput.clearFocus()
             hideIme()
+            binding.addrFocusBar.animate().cancel()
+            val deltas = addrHeroDeltas(binding.addrFocusBar, binding.addrBox)
             binding.addrFocusBar.animate()
                 .alpha(0f)
-                .translationY(-dp(16).toFloat())
-                .scaleX(0.88f)
-                .scaleY(0.88f)
+                .translationX(deltas[0])
+                .translationY(deltas[1])
+                .scaleX(deltas[2])
+                .scaleY(deltas[2])
+                .setInterpolator(DecelerateInterpolator())
                 .setDuration(addrFocusDuration)
                 .withEndAction {
                     runCatching {
                         if (!NbUi.alive(this)) return@runCatching
                         binding.addrFocusBar.visibility = View.GONE
+                        binding.addrFocusBar.translationX = 0f
+                        binding.addrFocusBar.translationY = 0f
+                        binding.addrFocusBar.scaleX = 1f
+                        binding.addrFocusBar.scaleY = 1f
+                        binding.addrFocusBar.alpha = 0f
                     }
                 }
                 .start()

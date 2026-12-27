@@ -21,6 +21,8 @@ object NbSheet {
         val danger: Boolean = false,
         val emphasized: Boolean = false,
         val section: String? = null,
+        val detail: CharSequence? = null,
+        val badge: String? = null,
         val onClick: () -> Unit,
     )
 
@@ -221,7 +223,16 @@ object NbSheet {
             } else {
                 icon.setImageResource(action.icon)
             }
-            text.text = action.label
+            text.text = if (action.badge.isNullOrBlank()) action.label else action.label.toString() + " · " + action.badge
+            val detailView = row.findViewById<TextView>(R.id.action_detail)
+            if (detailView != null) {
+                if (action.detail.isNullOrBlank()) {
+                    detailView.visibility = View.GONE
+                } else {
+                    detailView.text = action.detail
+                    detailView.visibility = View.VISIBLE
+                }
+            }
             when {
                 action.danger -> text.setTextColor(NbPalette.danger(activity))
                 action.emphasized -> {
@@ -236,7 +247,7 @@ object NbSheet {
                 } catch (e: Throwable) {
                 }
             }
-            if (searchable) rowHolder.add(row to action.label.toString())
+            if (searchable) rowHolder.add(row to (action.label.toString() + " " + action.detail.orEmpty()))
             list.addView(row)
         }
         dialog.setContentView(root)

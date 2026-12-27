@@ -53,7 +53,7 @@ class AppProxyActivity : ThemedActivity() {
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
 
-        binding.routeState.text = NbAppRoute.summary()
+        binding.routeState.text = routeSummary()
 
         binding.switchEnable.isChecked = DataStore.proxyApps
         binding.switchEnable.setOnCheckedChangeListener { _, _ ->
@@ -81,6 +81,14 @@ class AppProxyActivity : ThemedActivity() {
 
         loadApps()
         updateEnabledState()
+    }
+
+    private fun routeSummary(): String {
+        val parts = ArrayList<String>(3)
+        parts.add(getString(R.string.nobody_proxy_mode_line, io.nekohasekai.sagernet.nobody.core.NbRoute.describe(this)))
+        parts.add(NbAppRoute.summary())
+        io.nekohasekai.sagernet.nobody.core.NbRoute.warnings(this).forEach { parts.add(it) }
+        return parts.joinToString("\n")
     }
 
     private fun hasAppListPermission(): Boolean {
@@ -111,8 +119,11 @@ class AppProxyActivity : ThemedActivity() {
         return try {
             val bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
             if (binding.switchEnable.isChecked && !bypass && selected.isEmpty()) {
-                NbUi.toastLong(this, "至少选一个应用；名单为空会变成代理全部应用")
+                NbUi.toastLong(this, getString(R.string.nobody_proxy_need_one))
                 return false
+            }
+            if (binding.switchEnable.isChecked && bypass && selected.isEmpty()) {
+                NbUi.toastLong(this, getString(R.string.nobody_proxy_bypass_empty))
             }
             DataStore.proxyApps = binding.switchEnable.isChecked
             DataStore.bypass = bypass
@@ -125,12 +136,27 @@ class AppProxyActivity : ThemedActivity() {
         }
     }
 
+    private var pendingApply = false
+
     private fun autoSave() {
         if (binding.switchEnable.isChecked && selected.isEmpty() && DataStore.individual.isNotBlank()) {
             selected.addAll(DataStore.individual.split("\n").filter { it.isNotBlank() })
         }
         if (!writeStore()) return
-        scheduleReload()
+        pendingApply = true
+        binding.routeState.text = routeSummary() + "\n" + getString(R.string.nobody_proxy_pending)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!pendingApply) return
+        pendingApply = false
+        if (!writeStore()) return
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.Default) { NobodySubscriptions.reloadForAppProxyChanged() }
+            }
+        }
     }
 
     private fun scheduleReload() {
@@ -142,7 +168,7 @@ class AppProxyActivity : ThemedActivity() {
             } catch (e: Throwable) {
                 NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
             }
-            binding.routeState.text = NbAppRoute.summary()
+            binding.routeState.text = routeSummary()
         }
     }
 
@@ -166,13 +192,14 @@ class AppProxyActivity : ThemedActivity() {
             } catch (e: Throwable) {
                 NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
             }
-            binding.routeState.text = NbAppRoute.summary()
+            binding.routeState.text = routeSummary()
         }
         NbUi.toastLong(this, "已设为仅代理本软件，正在重连")
     }
 
     private fun applyNow() {
         if (!writeStore()) return
+        pendingApply = false
         NbUi.toast(this, getString(R.string.nobody_apply_done))
         lifecycleScope.launch {
             try {

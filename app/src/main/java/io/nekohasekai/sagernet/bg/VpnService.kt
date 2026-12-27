@@ -128,8 +128,9 @@ class VpnService : BaseVpnService(),
 
         // app route
         val packageName = packageName
-        val proxyApps = DataStore.proxyApps
-        var bypass = DataStore.bypass
+        val routePlan = io.nekohasekai.sagernet.nobody.core.NbRoute.plan()
+        val proxyApps = if (routePlan.selfOnly) true else DataStore.proxyApps
+        var bypass = if (routePlan.selfOnly) false else DataStore.bypass
         val workaroundSYSTEM = false /* DataStore.tunImplementation == TunImplementation.SYSTEM */
         val needBypassRootUid = workaroundSYSTEM || data.proxy!!.config.trafficMap.values.any {
             it[0].hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
@@ -151,7 +152,9 @@ class VpnService : BaseVpnService(),
                     it.packageName
                 }
             }
-            if (proxyApps) {
+            if (proxyApps && routePlan.selfOnly) {
+                individual.add(packageName)
+            } else if (proxyApps) {
                 for (line in DataStore.individual.split('\n')) {
                     val item = line.trim()
                     if (item.isEmpty()) continue
@@ -206,13 +209,15 @@ class VpnService : BaseVpnService(),
             } else {
                 Logs.d("Add allow: ${added.joinToString(", ")}")
             }
-            io.nekohasekai.sagernet.nobody.NbAppRoute.record(proxyApps, bypass, added, failed)
+            io.nekohasekai.sagernet.nobody.NbAppRoute.record(proxyApps, bypass, added, failed, routePlan.mode)
         } else {
-            io.nekohasekai.sagernet.nobody.NbAppRoute.recordAll()
+            io.nekohasekai.sagernet.nobody.NbAppRoute.recordAll(routePlan.mode)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            DataStore.appendHttpProxy && !proxyApps && !needBypassRootUid
+            DataStore.appendHttpProxy && !proxyApps && !needBypassRootUid &&
+            routePlan.mode != io.nekohasekai.sagernet.nobody.core.NbRouteMode.DIRECT &&
+            routePlan.mode != io.nekohasekai.sagernet.nobody.core.NbRouteMode.APP_ONLY
         ) {
             builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOCALHOST, DataStore.mixedPort))
         }

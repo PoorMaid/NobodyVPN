@@ -11,16 +11,74 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 object NbProbe {
 
+    enum class Mode(val label: String) {
+        TCPING("TCPing"),
+        URL("URL Test"),
+        GOOGLE("Google"),
+    }
+
+    const val GOOGLE_PROBE_URL = "https://www.google.com/generate_204"
+
     private fun concurrency(): Int = NbPrefs.probeConcurrency.coerceIn(1, 32)
+
+    fun tcpPing(entity: ProxyEntity, timeout: Int): Int {
+        val bean = runCatching { entity.requireBean() }.getOrNull() ?: return -1
+        val host = bean.serverAddress
+        val port = bean.serverPort ?: 0
+        if (host.isNullOrBlank() || port <= 0) return -1
+        val started = System.currentTimeMillis()
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(host, port), timeout)
+            }
+            (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
+        } catch (e: Throwable) {
+            -1
+        }
+    }
+
+    private fun urlProbe(entity: ProxyEntity, timeout: Int): Int {
+        val first = try {
+            UrlTest(timeout).doTest(entity)
+        } catch (e: Throwable) {
+            Logs.d("probe failed: ${e.message}")
+            -1
+        }
+        if (first >= 0) return first
+        return try {
+            UrlTest(timeout, NbConfig.FALLBACK_PROBE_URL).doTest(entity)
+        } catch (e: Throwable) {
+            Logs.d("probe retry failed: ${e.message}")
+            -1
+        }
+    }
+
+    private fun googleProbe(entity: ProxyEntity, timeout: Int): Int {
+        val result = try {
+            UrlTest(timeout, GOOGLE_PROBE_URL).doTest(entity)
+        } catch (e: Throwable) {
+            Logs.d("google probe failed: ${e.message}")
+            -1
+        }
+        if (result >= 0) return result
+        return try {
+            UrlTest(timeout, "https://www.google.com/generate_204").doTest(entity)
+        } catch (e: Throwable) {
+            -1
+        }
+    }
 
     suspend fun test(
         list: List<ProxyEntity>,
         budgetMs: Long = 0L,
+        mode: Mode = Mode.URL,
         onItem: ((ProbeOutcome) -> Unit)? = null,
         onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): List<ProbeOutcome> {
@@ -38,19 +96,10 @@ object NbProbe {
                         sem.withPermit {
                             if (budgetMs > 0L && System.currentTimeMillis() - startedAt > budgetMs) return@withPermit
                             val timeout = NbPrefs.probeTimeoutMs
-                            var delayMs = try {
-                                UrlTest(timeout).doTest(entity)
-                            } catch (e: Throwable) {
-                                Logs.d("probe failed: ${e.message}")
-                                -1
-                            }
-                            if (delayMs < 0) {
-                                delayMs = try {
-                                    UrlTest(timeout, NbConfig.FALLBACK_PROBE_URL).doTest(entity)
-                                } catch (e: Throwable) {
-                                    Logs.d("probe retry failed: ${e.message}")
-                                    -1
-                                }
+                            val delayMs = when (mode) {
+                                Mode.TCPING -> tcpPing(entity, timeout)
+                                Mode.GOOGLE -> googleProbe(entity, timeout)
+                                else -> urlProbe(entity, timeout)
                             }
                             val alive = delayMs >= 0
                             val ping = if (alive) delayMs.coerceAtLeast(1) else 0

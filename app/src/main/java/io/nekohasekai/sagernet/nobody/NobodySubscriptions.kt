@@ -346,17 +346,21 @@ object NobodySubscriptions {
         runCatching { DataStore.runningTest = false }
     }
 
-    suspend fun testUrlBatch(list: List<ProxyEntity>): List<UrlTestResult> {
+    suspend fun testUrlBatch(
+        list: List<ProxyEntity>,
+        mode: NbProbe.Mode = NbProbe.Mode.URL,
+    ): List<UrlTestResult> {
         val total = list.size
         val counter = java.util.concurrent.atomic.AtomicInteger(0)
         val outcomes = NbProbe.test(
             list,
+            mode = mode,
             onItem = { item ->
                 val done = counter.incrementAndGet()
                 val tail = if (item.alive) " ${item.ping}ms" else " 失败"
-                setStatus("测速 $done/$total · ${item.name}$tail")
+                setStatus(mode.label + " $done/$total · ${item.name}$tail")
             },
-            onProgress = { done, all -> setStatus("测速 $done/$all") },
+            onProgress = { done, all -> setStatus(mode.label + " $done/$all") },
         )
         notifyList()
         publishStats()
@@ -459,7 +463,7 @@ object NobodySubscriptions {
 
     suspend fun reloadForAppProxyChanged() {
         if (DataStore.serviceState.canStop) {
-            SagerNet.reloadService()
+            SagerNet.reloadRoute()
         }
     }
 

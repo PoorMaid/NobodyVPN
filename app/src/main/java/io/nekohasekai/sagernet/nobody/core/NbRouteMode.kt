@@ -53,41 +53,68 @@ object NbRouteMode {
         return false
     }
 
+    private fun outboundTags(root: JsonObject): Set<String> = runCatching {
+        root.getAsJsonArray("outbounds")?.mapNotNull { element ->
+            if (element.isJsonObject) element.asJsonObject.get("tag")?.takeIf { it.isJsonPrimitive }?.asString else null
+        }?.toSet() ?: emptySet()
+    }.getOrElse { emptySet() }
+
+    private fun pickTag(tags: Set<String>, vararg candidates: String): String? =
+        candidates.firstOrNull { tags.contains(it) }
+
+    private fun dnsTags(root: JsonObject): Set<String> = runCatching {
+        root.getAsJsonObject("dns")?.getAsJsonArray("servers")?.mapNotNull { element ->
+            if (element.isJsonObject) element.asJsonObject.get("tag")?.takeIf { it.isJsonPrimitive }?.asString else null
+        }?.toSet() ?: emptySet()
+    }.getOrElse { emptySet() }
+
     fun apply(configJson: String, forTest: Boolean): String {
         if (forTest) return configJson
         val mode = sanitize(NbPrefs.routeMode)
         if (mode == RULE) return configJson
         return try {
             val root = JsonParser.parseString(configJson).asJsonObject
-            val route = root.getAsJsonObject("route")
-            if (route != null) {
-                val kept = JsonArray()
-                route.getAsJsonArray("rules")?.forEach { element ->
-                    if (element.isJsonObject && mustKeep(element.asJsonObject)) kept.add(element)
-                }
-                route.add("rules", kept)
-                route.addProperty("final", if (mode == GLOBAL) TAG_PROXY else TAG_DIRECT)
-                if (mode == GLOBAL) {
-                    route.remove("rule_set")
-                }
+            val route = root.getAsJsonObject("route") ?: return configJson
+            val tags = outboundTags(root)
+            val proxyTag = pickTag(tags, TAG_PROXY, "select")
+            if (proxyTag == null) {
+                NbLog.add("route", "配置缺少 proxy 出站，分流模式未生效")
+                return configJson
             }
-            if (mode == DIRECT) {
-                root.getAsJsonObject("dns")?.addProperty("final", "dns-direct")
+            val directTag = pickTag(tags, TAG_DIRECT, "bypass") ?: TAG_DIRECT
+            val kept = JsonArray()
+            route.getAsJsonArray("rules")?.forEach { element ->
+                if (element.isJsonObject && mustKeep(element.asJsonObject)) kept.add(element)
             }
-            if (mode == APP_ONLY && route != null) {
-                val appRule = JsonObject()
-                val packages = JsonArray()
-                appPackages().forEach { packages.add(it) }
-                appRule.add("package_name", packages)
-                appRule.addProperty("outbound", TAG_PROXY)
-                val rules = JsonArray()
-                rules.add(appRule)
-                route.getAsJsonArray("rules")?.forEach { rules.add(it) }
-                route.add("rules", rules)
-                route.addProperty("final", TAG_DIRECT)
+            when (mode) {
+                GLOBAL -> {
+                    route.add("rules", kept)
+                    route.addProperty("final", proxyTag)
+                }
+                DIRECT -> {
+                    route.add("rules", kept)
+                    route.addProperty("final", directTag)
+                    val dns = root.getAsJsonObject("dns")
+                    if (dns != null && dnsTags(root).contains("dns-direct")) {
+                        dns.addProperty("final", "dns-direct")
+                    }
+                }
+                APP_ONLY -> {
+                    val appRule = JsonObject()
+                    val packages = JsonArray()
+                    appPackages().forEach { packages.add(it) }
+                    appRule.add("package_name", packages)
+                    appRule.addProperty("outbound", proxyTag)
+                    val rules = JsonArray()
+                    rules.add(appRule)
+                    kept.forEach { rules.add(it) }
+                    route.add("rules", rules)
+                    route.addProperty("final", directTag)
+                }
             }
             gson.toJson(root)
         } catch (e: Throwable) {
+            NbLog.add("route", "分流配置生成失败：" + (e.message ?: e.javaClass.simpleName))
             configJson
         }
     }

@@ -166,8 +166,209 @@ class ServersFragment : androidx.fragment.app.Fragment() {
 
         binding.toolbar.inflateMenu(R.menu.nobody_server_menu)
         syncMenu()
-        binding.toolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
+        binding.toolbar.setOnMenuItemClickListener { item -> handleMenuId(item.itemId) }
+        binding.btnMenu.setOnClickListener { openMenuSheet() }
+        hideOverflow()
+
+        }
+
+        binding.batchFav.setOnClickListener { batchFavorite() }
+        binding.batchTest.setOnClickListener { batchTest() }
+        binding.batchTag.setOnClickListener { batchTag() }
+        binding.batchDelete.setOnClickListener { batchDelete() }
+
+        binding.swipeRefresh.setOnRefreshListener {
+            binding.swipeRefresh.isRefreshing = false
+            NobodySubscriptions.fullRefresh(force = false)
+            refreshList()
+        }
+
+        NobodySubscriptions.addListener(listener)
+
+        refreshList()
+    }
+
+    override fun onDestroyView() {
+        testJob?.cancel()
+        refreshJob?.cancel()
+        debounceJob?.cancel()
+        runCatching { NobodySubscriptions.removeListener(listener) }
+        _binding = null
+        super.onDestroyView()
+    }
+
+    fun handleBack(): Boolean {
+        if (selectionMode) {
+            exitSelection()
+            return true
+        }
+        return false
+    }
+
+    private fun ui(block: () -> Unit) {
+        val root = _binding?.root ?: return
+        root.post { if (_binding != null) runCatching { block() } }
+    }
+
+    private val listener = object : NobodySubscriptions.Listener {
+        override fun onList() {
+            ui { refreshDebounced() }
+        }
+
+        override fun onStatus(text: String) {
+            ui { binding.toolbar.subtitle = text }
+        }
+
+        override fun onStats(stats: PoolStats) {
+            ui { renderStats(stats) }
+        }
+    }
+
+    private fun enterSelection() {
+        selectionMode = true
+        checkedItems.clear()
+        binding.toolbar.title = getString(R.string.nobody_selected_count, 0)
+        binding.batchBar.visibility = android.view.View.VISIBLE
+        adapter.setSelectionMode(true, emptySet())
+        syncSelectionMenu()
+    }
+
+    private fun syncSelectionMenu() {
+        binding.btnMenu.visibility = android.view.View.VISIBLE
+    }
+
+    private fun selectAllFiltered() {
+        if (lastFiltered.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        checkedItems.clear()
+        for (entity in lastFiltered) checkedItems[entity.id] = entity
+        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
+        adapter.updateChecked(checkedItems.keys.toSet())
+        toast(getString(R.string.nobody_select_all_done, checkedItems.size))
+    }
+
+    private fun invertSelection() {
+        if (lastFiltered.isEmpty()) return
+        val next = HashMap<Long, ProxyEntity>()
+        for (entity in lastFiltered) {
+            if (!checkedItems.containsKey(entity.id)) next[entity.id] = entity
+        }
+        checkedItems.clear()
+        checkedItems.putAll(next)
+        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
+        adapter.updateChecked(checkedItems.keys.toSet())
+    }
+
+    private fun exitSelection() {
+        selectionMode = false
+        checkedItems.clear()
+        binding.toolbar.title = getString(R.string.nobody_server_list)
+        binding.batchBar.visibility = android.view.View.GONE
+        adapter.setSelectionMode(false, emptySet())
+        syncSelectionMenu()
+    }
+
+    private fun toggleChecked(entity: ProxyEntity) {
+        if (checkedItems.containsKey(entity.id)) {
+            checkedItems.remove(entity.id)
+        } else {
+            checkedItems[entity.id] = entity
+        }
+        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
+        adapter.updateChecked(checkedItems.keys.toSet())
+    }
+
+    private fun batchFavorite() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        var count = 0
+        checkedItems.values.forEach { entity ->
+            if (NbFavs.add(entity)) count++
+        }
+        toast(getString(R.string.nobody_batch_fav_done, count))
+        refreshList()
+    }
+
+    private fun batchTest() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        runPingTest(false, checkedItems.values.toList())
+    }
+
+    private fun batchDelete() {
+        if (checkedItems.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        val targets = checkedItems.values.toList()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setMessage(getString(R.string.nobody_batch_delete_confirm, targets.size))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val removed = withContext(Dispatchers.IO) { NbPool.deleteAll(targets) }
+                    withContext(Dispatchers.Main) {
+                        targets.forEach { NbFavs.remove(it) }
+                        toast(getString(R.string.nobody_batch_delete_done, removed))
+                        exitSelection()
+                        refreshList()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun chooseProtocol() {
+        val source = lastAll
+        if (source.isEmpty()) {
+            toast(getString(R.string.nobody_selection_empty))
+            return
+        }
+        val types = source.map { it.type }.distinct().sorted()
+        val labels = ArrayList<String>()
+        labels.add(getString(R.string.nobody_proto_all))
+        for (type in types) labels.add(protocolName(type))
+        val checked = if (protoFilter < 0) 0 else types.indexOf(protoFilter) + 1
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.nobody_proto_filter)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                protoFilter = if (which == 0) -1 else types[which - 1]
+                dialog.dismiss()
+                refreshList()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun protocolName(type: Int): String = NodeTexts.protocolName(type)
+
+    private fun syncMenu() {
+        binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
+        binding.toolbar.menu.findItem(R.id.menu_auto_improve)?.isChecked = NbPrefs.autoImprove
+        binding.toolbar.menu.findItem(R.id.menu_auto_connect)?.isChecked = NbPrefs.autoConnect
+        val sortItem = when (NbPrefs.sortMode) {
+            NbPrefs.SORT_NAME -> R.id.menu_sort_name
+            NbPrefs.SORT_FAV -> R.id.menu_sort_fav
+            NbPrefs.SORT_STABLE -> R.id.menu_sort_stable
+            else -> R.id.menu_sort_ping
+        }
+        binding.toolbar.menu.findItem(sortItem)?.isChecked = true
+    }
+
+    private fun hideOverflow() {
+        val menu = binding.toolbar.menu
+        for (index in 0 until menu.size()) {
+            menu.getItem(index).isVisible = false
+        }
+    }
+
+    private fun handleMenuId(id: Int): Boolean = when (id) {
                 R.id.menu_auto_heal -> {
                     NbPrefs.autoHeal = !NbPrefs.autoHeal
                     syncMenu()
@@ -325,200 +526,118 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                     true
                 }
                 else -> false
-            }
-        }
-
-        binding.batchFav.setOnClickListener { batchFavorite() }
-        binding.batchTest.setOnClickListener { batchTest() }
-        binding.batchTag.setOnClickListener { batchTag() }
-        binding.batchDelete.setOnClickListener { batchDelete() }
-
-        binding.swipeRefresh.setOnRefreshListener {
-            binding.swipeRefresh.isRefreshing = false
-            NobodySubscriptions.fullRefresh(force = false)
-            refreshList()
-        }
-
-        NobodySubscriptions.addListener(listener)
-
-        refreshList()
     }
 
-    override fun onDestroyView() {
-        testJob?.cancel()
-        refreshJob?.cancel()
-        debounceJob?.cancel()
-        runCatching { NobodySubscriptions.removeListener(listener) }
-        _binding = null
-        super.onDestroyView()
-    }
-
-    fun handleBack(): Boolean {
-        if (selectionMode) {
-            exitSelection()
-            return true
-        }
-        return false
-    }
-
-    private fun ui(block: () -> Unit) {
-        val root = _binding?.root ?: return
-        root.post { if (_binding != null) runCatching { block() } }
-    }
-
-    private val listener = object : NobodySubscriptions.Listener {
-        override fun onList() {
-            ui { refreshDebounced() }
-        }
-
-        override fun onStatus(text: String) {
-            ui { binding.toolbar.subtitle = text }
-        }
-
-        override fun onStats(stats: PoolStats) {
-            ui { renderStats(stats) }
-        }
-    }
-
-    private fun enterSelection() {
-        selectionMode = true
-        checkedItems.clear()
-        binding.toolbar.title = getString(R.string.nobody_selected_count, 0)
-        binding.batchBar.visibility = android.view.View.VISIBLE
-        adapter.setSelectionMode(true, emptySet())
-        syncSelectionMenu()
-    }
-
-    private fun syncSelectionMenu() {
+    private fun openMenuSheet() {
         val menu = binding.toolbar.menu
-        menu.findItem(R.id.menu_select_all)?.isVisible = selectionMode
-        menu.findItem(R.id.menu_select_invert)?.isVisible = selectionMode
-        menu.findItem(R.id.menu_select_clear)?.isVisible = selectionMode
-        menu.findItem(R.id.menu_multi_select)?.isVisible = !selectionMode
-    }
-
-    private fun selectAllFiltered() {
-        if (lastFiltered.isEmpty()) {
-            toast(getString(R.string.nobody_selection_empty))
-            return
-        }
-        checkedItems.clear()
-        for (entity in lastFiltered) checkedItems[entity.id] = entity
-        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
-        adapter.updateChecked(checkedItems.keys.toSet())
-        toast(getString(R.string.nobody_select_all_done, checkedItems.size))
-    }
-
-    private fun invertSelection() {
-        if (lastFiltered.isEmpty()) return
-        val next = HashMap<Long, ProxyEntity>()
-        for (entity in lastFiltered) {
-            if (!checkedItems.containsKey(entity.id)) next[entity.id] = entity
-        }
-        checkedItems.clear()
-        checkedItems.putAll(next)
-        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
-        adapter.updateChecked(checkedItems.keys.toSet())
-    }
-
-    private fun exitSelection() {
-        selectionMode = false
-        checkedItems.clear()
-        binding.toolbar.title = getString(R.string.nobody_server_list)
-        binding.batchBar.visibility = android.view.View.GONE
-        adapter.setSelectionMode(false, emptySet())
-        syncSelectionMenu()
-    }
-
-    private fun toggleChecked(entity: ProxyEntity) {
-        if (checkedItems.containsKey(entity.id)) {
-            checkedItems.remove(entity.id)
-        } else {
-            checkedItems[entity.id] = entity
-        }
-        binding.toolbar.title = getString(R.string.nobody_selected_count, checkedItems.size)
-        adapter.updateChecked(checkedItems.keys.toSet())
-    }
-
-    private fun batchFavorite() {
-        if (checkedItems.isEmpty()) {
-            toast(getString(R.string.nobody_selection_empty))
-            return
-        }
-        var count = 0
-        checkedItems.values.forEach { entity ->
-            if (NbFavs.add(entity)) count++
-        }
-        toast(getString(R.string.nobody_batch_fav_done, count))
-        refreshList()
-    }
-
-    private fun batchTest() {
-        if (checkedItems.isEmpty()) {
-            toast(getString(R.string.nobody_selection_empty))
-            return
-        }
-        runPingTest(false, checkedItems.values.toList())
-    }
-
-    private fun batchDelete() {
-        if (checkedItems.isEmpty()) {
-            toast(getString(R.string.nobody_selection_empty))
-            return
-        }
-        val targets = checkedItems.values.toList()
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
-            .setMessage(getString(R.string.nobody_batch_delete_confirm, targets.size))
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val removed = withContext(Dispatchers.IO) { NbPool.deleteAll(targets) }
-                    withContext(Dispatchers.Main) {
-                        targets.forEach { NbFavs.remove(it) }
-                        toast(getString(R.string.nobody_batch_delete_done, removed))
-                        exitSelection()
-                        refreshList()
-                    }
+        val actions = ArrayList<NbSheet.Action>(menu.size() + 4)
+        val common = getString(R.string.nobody_menu_group_common)
+        fun walk(source: android.view.Menu, section: String) {
+            for (index in 0 until source.size()) {
+                val item = source.getItem(index)
+                val sub = item.subMenu
+                if (sub != null) {
+                    walk(sub, item.title?.toString() ?: section)
+                } else {
+                    val title = item.title?.toString() ?: continue
+                    actions.add(
+                        NbSheet.Action(
+                            label = title,
+                            icon = menuIcon(item.itemId),
+                            section = section,
+                            badge = menuBadge(item.itemId),
+                        ) { handleMenuId(item.itemId) },
+                    )
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
+        walk(menu, common)
+        if (selectionMode) {
+            actions.add(
+                NbSheet.Action(
+                    label = getString(R.string.nobody_select_all),
+                    icon = R.drawable.ic_baseline_grid_3x3_24,
+                    section = getString(R.string.nobody_multi_select),
+                ) { handleMenuId(R.id.menu_select_all) },
+            )
+            actions.add(
+                NbSheet.Action(
+                    label = getString(R.string.nobody_select_invert),
+                    icon = R.drawable.ic_baseline_compare_arrows_24,
+                    section = getString(R.string.nobody_multi_select),
+                ) { handleMenuId(R.id.menu_select_invert) },
+            )
+            actions.add(
+                NbSheet.Action(
+                    label = getString(R.string.nobody_select_clear),
+                    icon = R.drawable.ic_baseline_low_priority_24,
+                    section = getString(R.string.nobody_multi_select),
+                ) { handleMenuId(R.id.menu_select_clear) },
+            )
+        }
+        val all = lastAll
+        val alive = all.count { it.status != NobodySubscriptions.STATUS_DEAD }
+        NbSheet.showMenu(
+            act,
+            getString(R.string.nobody_menu_sheet_title),
+            getString(R.string.nobody_menu_sheet_sub, all.size, alive),
+            actions,
+            searchable = true,
+            headerIcon = R.drawable.ic_baseline_more_vert_24,
+        )
     }
 
-    private fun chooseProtocol() {
-        val source = lastAll
-        if (source.isEmpty()) {
-            toast(getString(R.string.nobody_selection_empty))
-            return
+    private fun menuBadge(id: Int): String? {
+        val on = getString(R.string.nobody_on)
+        val off = getString(R.string.nobody_off)
+        return when (id) {
+            R.id.menu_auto_heal -> if (NbPrefs.autoHeal) on else off
+            R.id.menu_auto_improve -> if (NbPrefs.autoImprove) on else off
+            R.id.menu_auto_connect -> if (NbPrefs.autoConnect) on else off
+            R.id.menu_sort_ping, R.id.menu_sort_name, R.id.menu_sort_fav, R.id.menu_sort_stable ->
+                if (sortId() == id) getString(R.string.nobody_route_current_tag) else null
+            R.id.menu_ping_filter -> NodeMenuSpec.pingLabel(ctx, NbPrefs.maxPingFilter)
+            else -> null
         }
-        val types = source.map { it.type }.distinct().sorted()
-        val labels = ArrayList<String>()
-        labels.add(getString(R.string.nobody_proto_all))
-        for (type in types) labels.add(protocolName(type))
-        val checked = if (protoFilter < 0) 0 else types.indexOf(protoFilter) + 1
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.nobody_proto_filter)
-            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
-                protoFilter = if (which == 0) -1 else types[which - 1]
-                dialog.dismiss()
-                refreshList()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
-    private fun protocolName(type: Int): String = NodeTexts.protocolName(type)
+    private fun sortId(): Int = when (NbPrefs.sortMode) {
+        NbPrefs.SORT_NAME -> R.id.menu_sort_name
+        NbPrefs.SORT_FAV -> R.id.menu_sort_fav
+        NbPrefs.SORT_STABLE -> R.id.menu_sort_stable
+        else -> R.id.menu_sort_ping
+    }
 
-    private fun syncMenu() {
-        binding.toolbar.menu.findItem(R.id.menu_auto_heal)?.isChecked = NbPrefs.autoHeal
-        binding.toolbar.menu.findItem(R.id.menu_auto_improve)?.isChecked = NbPrefs.autoImprove
-        binding.toolbar.menu.findItem(R.id.menu_auto_connect)?.isChecked = NbPrefs.autoConnect
-        val sortItem = when (NbPrefs.sortMode) {
-            NbPrefs.SORT_NAME -> R.id.menu_sort_name
-            NbPrefs.SORT_FAV -> R.id.menu_sort_fav
-            NbPrefs.SORT_STABLE -> R.id.menu_sort_stable
-            else -> R.id.menu_sort_ping
-        }
-        binding.toolbar.menu.findItem(sortItem)?.isChecked = true
+    private fun menuIcon(id: Int): Int = when (id) {
+        R.id.menu_auto_heal -> R.drawable.nobody_ic_sync
+        R.id.menu_auto_improve -> R.drawable.ic_baseline_timelapse_24
+        R.id.menu_auto_connect -> R.drawable.nobody_ic_power
+        R.id.menu_sort_ping -> R.drawable.ic_baseline_speed_24
+        R.id.menu_sort_name -> R.drawable.ic_baseline_format_align_left_24
+        R.id.menu_sort_fav -> R.drawable.ic_nobody_star
+        R.id.menu_sort_stable -> R.drawable.ic_baseline_multiline_chart_24
+        R.id.menu_multi_select -> R.drawable.ic_baseline_layers_24
+        R.id.menu_scene_config -> R.drawable.ic_baseline_rule_folder_24
+        R.id.menu_proto_filter -> R.drawable.ic_baseline_http_24
+        R.id.menu_region_filter -> R.drawable.ic_baseline_location_on_24
+        R.id.menu_source_filter -> R.drawable.ic_baseline_stream_24
+        R.id.menu_backfill_owner -> R.drawable.ic_baseline_import_contacts_24
+        R.id.menu_tag_filter -> R.drawable.ic_nobody_label
+        R.id.menu_ping_filter -> R.drawable.ic_baseline_shutter_speed_24
+        R.id.menu_filter_clear -> R.drawable.ic_baseline_sanitizer_24
+        R.id.menu_clean_egress -> R.drawable.ic_baseline_center_focus_weak_24
+        R.id.menu_clean_dead -> R.drawable.ic_nobody_delete
+        R.id.menu_copy_fav -> R.drawable.ic_nobody_copy
+        R.id.menu_probe_settings -> R.drawable.ic_baseline_speed_24
+        R.id.menu_egress_settings -> R.drawable.ic_baseline_nat_24
+        R.id.menu_dns_settings -> R.drawable.ic_baseline_domain_24
+        R.id.menu_backup -> R.drawable.ic_baseline_save_24
+        R.id.menu_checkup -> R.drawable.ic_nobody_verified
+        R.id.menu_diag -> R.drawable.ic_baseline_multiline_chart_24
+        R.id.menu_events -> R.drawable.ic_baseline_view_list_24
+        R.id.menu_notice -> R.drawable.ic_nobody_notice
+        R.id.menu_export_diag -> R.drawable.ic_baseline_download_24
+        else -> R.drawable.ic_baseline_more_vert_24
     }
 
     private fun showBackupDialog() {
@@ -1501,21 +1620,134 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         }
     }
 
+    private enum class TestScope { DEAD, HEAD, ALL, ALIVE }
+
     private fun chooseTest() {
-        val options = arrayOf(
-            getString(R.string.nobody_quick_test),
-            getString(R.string.nobody_deep_test),
-            getString(R.string.nobody_dead_test),
+        val modes = listOf(
+            Triple(
+                io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.TCPING,
+                R.string.nobody_test_way_tcping,
+                R.string.nobody_test_way_tcping_detail,
+            ),
+            Triple(
+                io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.URL,
+                R.string.nobody_test_way_url,
+                R.string.nobody_test_way_url_detail,
+            ),
+            Triple(
+                io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.GOOGLE,
+                R.string.nobody_test_way_google,
+                R.string.nobody_test_way_google_detail,
+            ),
         )
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.nobody_test_choose)
-            .setItems(options) { _, which ->
-                when (which) {
-                    2 -> runPingTest(deep = false, onlyDead = true)
-                    else -> runPingTest(deep = which == 1)
+        val badges = arrayOf(
+            R.string.nobody_test_way_badge_tcping,
+            R.string.nobody_test_way_badge_url,
+            R.string.nobody_test_way_badge_google,
+        )
+        val actions = modes.mapIndexed { index, item ->
+            NbSheet.Action(
+                label = getString(item.second),
+                icon = when (item.first) {
+                    io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.TCPING -> R.drawable.ic_baseline_multiple_stop_24
+                    io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.GOOGLE -> R.drawable.ic_baseline_domain_24
+                    else -> R.drawable.ic_baseline_speed_24
+                },
+                detail = getString(item.third),
+                badge = getString(badges[index]),
+            ) { chooseScope(item.first) }
+        }
+        NbSheet.showMenu(
+            act,
+            getString(R.string.nobody_test_way_title),
+            getString(R.string.nobody_test_way_sub),
+            actions,
+            headerIcon = R.drawable.ic_baseline_speed_24,
+        )
+    }
+
+    private fun chooseScope(mode: io.nekohasekai.sagernet.nobody.core.NbProbe.Mode) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
+            val dead = all.count { it.status == NobodySubscriptions.STATUS_DEAD }
+            val alive = all.size - dead
+            val head = minOf(NbConfig.QUICK_PLAN, all.size)
+            val sub = getString(R.string.nobody_test_scope_sub, mode.label, all.size)
+            val actions = listOf(
+                NbSheet.Action(
+                    label = getString(R.string.nobody_test_scope_dead),
+                    icon = R.drawable.ic_baseline_warning_24,
+                    detail = if (dead > 0) null else getString(R.string.nobody_dead_test_none),
+                    badge = getString(R.string.nobody_test_scope_count, dead),
+                ) { runProbe(mode, TestScope.DEAD) },
+                NbSheet.Action(
+                    label = getString(R.string.nobody_test_scope_head),
+                    icon = R.drawable.ic_baseline_fast_forward_24,
+                    badge = getString(R.string.nobody_test_scope_count, head),
+                ) { runProbe(mode, TestScope.HEAD) },
+                NbSheet.Action(
+                    label = getString(R.string.nobody_test_scope_all),
+                    icon = R.drawable.ic_baseline_view_list_24,
+                    badge = getString(R.string.nobody_test_scope_count, all.size),
+                ) { runProbe(mode, TestScope.ALL) },
+                NbSheet.Action(
+                    label = getString(R.string.nobody_test_scope_alive),
+                    icon = R.drawable.ic_nobody_verified,
+                    badge = getString(R.string.nobody_test_scope_count, alive),
+                ) { runProbe(mode, TestScope.ALIVE) },
+            )
+            if (!isAdded) return@launch
+            NbSheet.showMenu(
+                act,
+                getString(R.string.nobody_test_scope_title),
+                sub,
+                actions,
+                headerIcon = R.drawable.ic_baseline_grid_3x3_24,
+            )
+        }
+    }
+
+    private fun runProbe(mode: io.nekohasekai.sagernet.nobody.core.NbProbe.Mode, scope: TestScope) {
+        if (DataStore.runningTest) return
+        DataStore.runningTest = true
+        binding.btnTestAll.isEnabled = false
+        binding.btnTestAll.text = getString(R.string.nobody_testing)
+        testAnim?.start()
+        testJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val all = withContext(Dispatchers.IO) { NobodySubscriptions.allServersSorted() }
+                val list = when (scope) {
+                    TestScope.DEAD -> all.filter { it.status == NobodySubscriptions.STATUS_DEAD }
+                    TestScope.ALIVE -> all.filter { it.status != NobodySubscriptions.STATUS_DEAD }
+                    TestScope.HEAD -> all.take(NbConfig.QUICK_PLAN)
+                    TestScope.ALL -> all
                 }
+                if (list.isEmpty()) {
+                    toast(getString(R.string.nobody_test_scope_empty))
+                    return@launch
+                }
+                if (scope == TestScope.DEAD) {
+                    list.forEach { entity ->
+                        runCatching {
+                            io.nekohasekai.sagernet.nobody.core.NbParser.key(entity.requireBean())
+                        }.getOrNull()?.let {
+                            io.nekohasekai.sagernet.nobody.core.NbHealthStore.clearDead(it)
+                        }
+                    }
+                }
+                toast(getString(R.string.nobody_test_started, mode.label, list.size.toString() + " 个节点"))
+                withContext(Dispatchers.IO) { NobodySubscriptions.testUrlBatch(list, mode) }
+            } catch (e: Throwable) {
+                toast(getString(R.string.nobody_action_failed, e.message ?: e.javaClass.simpleName))
+            } finally {
+                testAnim?.cancel()
+                binding.btnTestAll.alpha = 1f
+                binding.btnTestAll.text = getString(R.string.nobody_test_speed)
+                binding.btnTestAll.isEnabled = true
+                DataStore.runningTest = false
+                refreshList()
             }
-            .show()
+        }
     }
 
     private fun toggleFavorite(entity: ProxyEntity) {
@@ -1565,7 +1797,12 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         }
     }
 
-    private fun runPingTest(deep: Boolean, targets: List<ProxyEntity>? = null, onlyDead: Boolean = false) {
+    private fun runPingTest(
+        deep: Boolean,
+        targets: List<ProxyEntity>? = null,
+        onlyDead: Boolean = false,
+        mode: io.nekohasekai.sagernet.nobody.core.NbProbe.Mode = io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.URL,
+    ) {
         if (DataStore.runningTest) return
         DataStore.runningTest = true
         binding.btnTestAll.isEnabled = false
@@ -1595,7 +1832,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                     else -> all.take(NbConfig.QUICK_PLAN)
                 }
                 withContext(Dispatchers.IO) {
-                    NobodySubscriptions.testUrlBatch(list)
+                    NobodySubscriptions.testUrlBatch(list, mode)
                 }
             } catch (e: Throwable) {
                 toast(getString(R.string.nobody_action_failed, e.message ?: e.javaClass.simpleName))

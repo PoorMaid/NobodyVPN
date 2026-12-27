@@ -16,8 +16,16 @@ object NbAppRoute {
     private fun prefs(): SharedPreferences =
         SagerNet.application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
-    fun record(proxyApps: Boolean, bypass: Boolean, allowed: List<String>, failed: List<String>) {
+    fun record(
+        proxyApps: Boolean,
+        bypass: Boolean,
+        allowed: List<String>,
+        failed: List<String>,
+        routeMode: Int = io.nekohasekai.sagernet.nobody.core.NbRouteMode.RULE,
+    ) {
         val mode = when {
+            routeMode == io.nekohasekai.sagernet.nobody.core.NbRouteMode.DIRECT -> "direct"
+            routeMode == io.nekohasekai.sagernet.nobody.core.NbRouteMode.APP_ONLY -> "app_only"
             !proxyApps -> "all"
             bypass -> "bypass"
             else -> "only"
@@ -34,15 +42,16 @@ object NbAppRoute {
         NbLog.add("route", "模式=" + mode + " 列表=" + allowed.size + " 失败=" + failed.size)
     }
 
-    fun recordAll() {
+    fun recordAll(routeMode: Int = io.nekohasekai.sagernet.nobody.core.NbRouteMode.RULE) {
+        val direct = routeMode == io.nekohasekai.sagernet.nobody.core.NbRouteMode.DIRECT
         prefs().edit()
-            .putString(KEY_MODE, "all")
+            .putString(KEY_MODE, if (direct) "direct" else "all")
             .putString(KEY_ALLOWED, "")
             .putString(KEY_BYPASSED, "")
             .putString(KEY_FAILED, "")
             .putLong(KEY_AT, System.currentTimeMillis())
             .apply()
-        NbLog.add("route", "模式=all 全部应用走代理")
+        NbLog.add("route", if (direct) "模式=direct 全部应用直连" else "模式=all 全部应用走代理")
     }
 
     fun mode(): String = prefs().getString(KEY_MODE, "") ?: ""
@@ -58,6 +67,8 @@ object NbAppRoute {
         val bypassed = p.getString(KEY_BYPASSED, null)
         val failed = p.getString(KEY_FAILED, null)
         val head = when (mode) {
+            "direct" -> "上次生效：直连，全程不走代理"
+            "app_only" -> "上次生效：仅本软件走代理"
             "all" -> "上次生效：全部应用走代理"
             "bypass" -> "上次生效：绕过 " + count(bypassed) + " 个应用，其余走代理"
             else -> "上次生效：仅代理 " + count(allowed) + " 个应用"
@@ -76,6 +87,8 @@ object NbAppRoute {
         val sb = StringBuilder()
         sb.append("模式：").append(
             when (mode) {
+                "direct" -> "直连"
+                "app_only" -> "仅本软件"
                 "all" -> "全部应用"
                 "bypass" -> "绕过所选"
                 else -> "仅代理所选"
