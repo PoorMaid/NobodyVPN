@@ -112,6 +112,7 @@
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTop"

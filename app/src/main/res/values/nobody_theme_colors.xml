@@ -10,4 +10,6 @@
     <color name="nobody_surface_dark">#FF161A21</color>
     <color name="nobody_outline_light">#FFC7D0DC</color>
     <color name="nobody_outline_dark">#FF2A313A</color>
+    <color name="nobody_field_light">#FFF2F5FA</color>
+    <color name="nobody_field_dark">#FF1D242F</color>
 </resources>

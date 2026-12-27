@@ -9,6 +9,20 @@ object NbInsets {
 
     fun applyBottom(root: View) = apply(root, top = false, bottom = true)
 
+    fun applyCutoutSides(view: View) {
+        val baseLeft = view.paddingLeft
+        val baseRight = view.paddingRight
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            v.updatePadding(
+                left = baseLeft + cut.left,
+                right = baseRight + cut.right,
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(view)
+    }
+
     fun apply(root: View, top: Boolean = true, bottom: Boolean = true) {
         val baseTop = root.paddingTop
         val baseBottom = root.paddingBottom

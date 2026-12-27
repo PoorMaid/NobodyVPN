@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <resources>
+
+    <attr name="nobodyField" format="color" />
     <attr name="colorMaterial100" format="color" />
     <attr name="colorMaterial300" format="color" />
     <attr name="accentOrTextSecondary" format="color" />

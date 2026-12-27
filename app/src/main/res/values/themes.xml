@@ -30,6 +30,7 @@
         <item name="nobodyOnAccent">@color/nobody_on_accent</item>
         <item name="nobodyGlass">@color/nobody_glass_surface</item>
         <item name="nobodyGlassStroke">@color/nobody_glass_outline</item>
+        <item name="nobodyField">@color/nobody_field_light</item>
 
         <item name="windowActionModeOverlay">true</item>
 
@@ -273,6 +274,7 @@
     </style>
 
     <style name="Theme.Nobody.Light" parent="Theme.SagerNet">
+        <item name="nobodyField">@color/nobody_field_light</item>
         <item name="android:colorBackground">@color/nobody_page_light</item>
         <item name="android:windowBackground">@color/nobody_page_light</item>
         <item name="colorSurface">@color/nobody_surface_light</item>
@@ -293,6 +295,7 @@
     </style>
 
     <style name="Theme.Nobody.Dark" parent="Theme.SagerNet">
+        <item name="nobodyField">@color/nobody_field_dark</item>
         <item name="android:colorBackground">@color/nobody_page_dark</item>
         <item name="android:windowBackground">@color/nobody_page_dark</item>
         <item name="colorSurface">@color/nobody_surface_dark</item>

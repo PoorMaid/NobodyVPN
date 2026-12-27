@@ -92,6 +92,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private var fullscreenOverlay: android.widget.FrameLayout? = null
 
     private var addrFocusOpen = false
+    private var darkSnapshot = false
     private val addrFocusDuration = 220L
 
     inner class SaveBridge {
@@ -152,7 +153,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         binding = ActivityNobodyBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.applyCutoutSides(binding.topBar)
+        darkSnapshot = NbPalette.isDark(this)
         setupToolbar()
+        tintTopChrome()
         setupWebView()
         setupStartPage()
         applyHomeSkin()
@@ -424,6 +428,45 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         binding.btnFav.imageTintList = android.content.res.ColorStateList.valueOf(tint)
     }
 
+    private fun tintTopChrome() {
+        runCatching {
+            val main = android.content.res.ColorStateList.valueOf(NbPalette.textOn(this))
+            val sub = android.content.res.ColorStateList.valueOf(NbPalette.subOn(this))
+            binding.btnClose.imageTintList = main
+            binding.btnBack.imageTintList = main
+            binding.btnForward.imageTintList = main
+            binding.btnReload.imageTintList = main
+            binding.btnTabs.imageTintList = main
+            binding.btnMenu.imageTintList = main
+            binding.btnGo.imageTintList = main
+            binding.addrExpand.imageTintList = android.content.res.ColorStateList.valueOf(NbPalette.accent(this))
+            binding.btnSearch.imageTintList = sub
+            binding.searchInput.setTextColor(NbPalette.textOn(this))
+            binding.searchInput.setHintTextColor(NbPalette.subOn(this))
+            binding.addrInput.setTextColor(NbPalette.textOn(this))
+            binding.addrInput.setHintTextColor(NbPalette.subOn(this))
+            binding.addrFocusInput.setTextColor(NbPalette.textOn(this))
+            binding.addrFocusInput.setHintTextColor(NbPalette.subOn(this))
+            syncFavIcon()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        val wasDark = darkSnapshot
+        super.onConfigurationChanged(newConfig)
+        val nowDark = NbPalette.isDark(this)
+        if (wasDark != nowDark) {
+            runCatching { syncCurrentTab() }
+            binding.root.post {
+                runCatching {
+                    if (NbUi.alive(this)) recreate()
+                }
+            }
+            return
+        }
+        tintTopChrome()
+    }
+
     private fun toggleFav() {
         val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
         if (url.isBlank() || url == "about:blank") {
@@ -469,6 +512,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         })
         binding.btnMenu.setOnClickListener { showMenu() }
         binding.addrBox.setOnClickListener { openAddrFocus() }
+        binding.addrBox.setOnLongClickListener {
+            openAddrFocus()
+            true
+        }
         binding.addrExpand.setOnClickListener { openAddrFocus() }
         binding.addrScrim.setOnClickListener { closeAddrFocus() }
         binding.addrFocusGo.setOnClickListener { submitFocusedAddress() }

@@ -66,7 +66,7 @@
                 android:id="@+id/addr_input"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_nobody_row"
+                android:background="@drawable/bg_nobody_field"
                 android:focusable="false"
                 android:focusableInTouchMode="false"
                 android:hint="@string/nobody_browser_addr_hint"
@@ -74,22 +74,25 @@
                 android:inputType="textUri"
                 android:maxLines="1"
                 android:paddingStart="14dp"
-                android:paddingEnd="10dp"
+                android:paddingEnd="34dp"
                 android:selectAllOnFocus="true"
                 android:singleLine="true"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="?attr/colorOnSurface"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
                 android:textSize="14sp" />
 
             <ImageView
                 android:id="@+id/addr_expand"
-                android:layout_width="15dp"
-                android:layout_height="15dp"
-                android:layout_gravity="start|top"
-                android:layout_marginStart="7dp"
-                android:layout_marginTop="5dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_nobody_ripple_round"
                 android:contentDescription="@string/nobody_browser_expand"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_nobody_expand"
-                android:tint="?android:attr/textColorSecondary" />
+                android:tint="?attr/nobodyAccent" />
         </FrameLayout>
 
         <ImageButton
@@ -519,11 +522,14 @@
     <LinearLayout
         android:id="@+id/addr_focus_bar"
         android:layout_width="0dp"
-        android:layout_height="54dp"
-        android:background="@drawable/bg_nobody_row"
+        android:layout_height="56dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_nobody_field"
+        android:elevation="18dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
+        android:paddingStart="14dp"
         android:paddingEnd="6dp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -542,10 +548,12 @@
             android:imeOptions="actionGo"
             android:inputType="textUri"
             android:maxLines="1"
+            android:paddingStart="4dp"
             android:paddingEnd="8dp"
             android:selectAllOnFocus="true"
             android:singleLine="true"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="?attr/colorOnSurface"
+            android:textColorHint="?attr/colorOnSurfaceVariant"
             android:textSize="16sp" />
 
         <ImageButton
