@@ -462,7 +462,7 @@ object NobodySubscriptions {
                 return locked
             }
         }
-        return runConnectFlow()
+        return runConnectFlow(flowToken.incrementAndGet())
     }
 
     suspend fun pickBest(groupId: Long?): ProxyEntity? {

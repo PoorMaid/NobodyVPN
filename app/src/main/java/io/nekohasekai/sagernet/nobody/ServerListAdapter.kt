@@ -181,7 +181,7 @@ class ServerListAdapter(
         when (holder) {
             is CardHolder -> (rows[position] as? Row.Node)?.let { holder.bind(it.entity) }
             is CompactHolder -> (rows[position] as? Row.Node)?.let { holder.bind(it.entity) }
-            is GroupHolder -> (rows[position] as? Row.Group)?.let { holder.bind(it) }
+            is GroupHolder -> (rows[position] as? Row.Group)?.let { holder.bind(it.tier) }
         }
     }
 
@@ -260,15 +260,15 @@ class ServerListAdapter(
 
     inner class GroupHolder(val binding: ItemNobodyGroupBinding) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(group: Row.Group) {
+        fun bind(tier: Int) {
             val context = binding.root.context
-            binding.groupTitle.text = titleOf(context, group.tier)
-            binding.groupNote.text = context.getString(R.string.nobody_group_note, countOf(group.tier))
-            binding.groupDot.setBackgroundColor(toneOf(context, group.tier))
+            binding.groupTitle.text = titleOf(context, tier)
+            binding.groupNote.text = context.getString(R.string.nobody_group_note, countOf(tier))
+            binding.groupDot.setBackgroundColor(toneOf(context, tier))
             binding.groupTitle.setTextColor(
-                if (group.tier == TIER_UNTESTED) NbPalette.textSecondary(context) else NbPalette.textPrimary(context)
+                if (tier == TIER_UNTESTED) NbPalette.textSecondary(context) else NbPalette.textPrimary(context)
             )
-            binding.root.setOnClickListener { onGroupClick(group.tier) }
+            binding.root.setOnClickListener { onGroupClick(tier) }
         }
     }
 
