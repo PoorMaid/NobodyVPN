@@ -209,7 +209,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         BrowserLock.show(this) {
             if (!isFinishing) BrowserStartup.show(this)
         }
-        BrowserAutoBackup.schedule(this)
+        runCatching { BrowserAutoBackup.schedule(this) }
     }
 
     private fun restoreAfterCrash() {
@@ -2044,6 +2044,15 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun loadHome() {
+        val custom = BrowserStore.homeUrl
+        if (custom.isNotBlank()) {
+            binding.startPage.visibility = View.GONE
+            binding.web.visibility = View.VISIBLE
+            binding.webRefresh.visibility = View.VISIBLE
+            openInput(custom)
+            syncCurrentTab()
+            return
+        }
         binding.web.stopLoading()
         binding.web.loadUrl("about:blank")
         binding.web.visibility = View.GONE
@@ -2402,7 +2411,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
         "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
         "desktop", "adblock_toggle", "no_image", "privacy", "clear_history", "back", "forward",
-        "settings", "otherapp", "print", "game", "clear",
+        "settings", "otherapp", "print", "game", "clear", "tts", "set_home",
     )
 
     private fun menuActionList(): List<NbSheet.Action> {
@@ -2632,6 +2641,16 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 toggleGameMode()
             },
             NbSheet.Action("清除浏览数据", R.drawable.ic_action_description) { confirmClearData() },
+            NbSheet.Action(
+                if (BrowserTts.speaking()) "朗读控制" else "朗读网页",
+                R.drawable.ic_action_description,
+                detail = if (BrowserTts.speaking()) BrowserTts.describe() else "用系统语音朗读正文",
+            ) { readPage() },
+            NbSheet.Action(
+                if (BrowserStore.homeUrl.isBlank()) "设为主页" else "修改主页",
+                R.drawable.ic_baseline_home_24,
+                detail = if (BrowserStore.homeUrl.isBlank()) "把当前页面设为主页" else BrowserStore.homeUrl,
+            ) { homeMenu() },
         )
     }
 
@@ -3383,19 +3402,173 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         BrowserA11y.apply(view)
     }
 
+    private fun homeMenu() {
+        val actions = ArrayList<NbSheet.Action>()
+        val current = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        val usable = current.startsWith("http://") || current.startsWith("https://")
+        if (usable) {
+            actions.add(NbSheet.Action("将当前页面设为主页", emphasized = true, detail = current) {
+                BrowserStore.homeUrl = current
+                NbUi.toast(this, "已设为主页：" + BrowserIcons.host(current))
+            })
+        }
+        actions.add(NbSheet.Action("输入主页地址", detail = "手动填写一个网址，打开浏览器时直接进入") {
+            NbSheet.showInput(
+                this,
+                "主页地址",
+                "留空则恢复内置首页",
+                BrowserStore.homeUrl,
+                "https://",
+                confirm = "保存",
+            ) { value ->
+                val trimmed = value.trim()
+                if (trimmed.isEmpty()) {
+                    BrowserStore.homeUrl = ""
+                    NbUi.toast(this, "已恢复内置首页")
+                } else {
+                    val normalized = if (trimmed.startsWith("http")) trimmed else "https://" + trimmed
+                    BrowserStore.homeUrl = normalized
+                    NbUi.toast(this, "主页已设为 " + BrowserIcons.host(normalized))
+                }
+            }
+        })
+        if (BrowserStore.homeUrl.isNotBlank()) {
+            actions.add(NbSheet.Action("取消自定义主页", danger = true, detail = "回到内置首页") {
+                BrowserStore.homeUrl = ""
+                NbUi.toast(this, "已恢复内置首页")
+            })
+        }
+        NbSheet.showMenu(
+            this,
+            "主页",
+            if (BrowserStore.homeUrl.isBlank()) "当前为内置首页" else "当前：" + BrowserStore.homeUrl,
+            actions,
+            searchable = false,
+        )
+    }
+
+    private fun toggleThirdPartyCookie() {
+        val next = !BrowserStore.thirdPartyCookie
+        BrowserStore.thirdPartyCookie = next
+        runCatching {
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, next)
+        }
+        io.nekohasekai.sagernet.nobody.core.NbEventLog.record(if (next) "[隐私] 允许跨站 Cookie" else "[隐私] 拦截跨站 Cookie")
+        NbUi.toast(this, if (next) "已允许第三方 Cookie，刷新后生效" else "已拦截第三方 Cookie，刷新后生效")
+        if (!next) {
+            NbSheet.showConfirm(
+                this,
+                "需要刷新页面吗",
+                "新的 Cookie 策略在下次加载页面时生效，部分站点的登录状态可能失效。",
+                "刷新",
+                "稍后",
+            ) { reloadNow() }
+        }
+    }
+
+    private fun reloadNow() {
+        runCatching { binding.web.reload() }
+    }
+
     private fun readPage() {
-        binding.web.evaluateJavascript(
-            """(function(){var t=document.body?document.body.innerText:'';return t.replace(/\s+/g,' ').slice(0,6000);})()"""
-        ) { raw ->
-            val text = raw?.trim()?.removePrefix("\"")?.removeSuffix("\"") ?: ""
-            if (text.isBlank() || text == "null") {
+        if (BrowserTts.speaking()) {
+            ttsMenu()
+            return
+        }
+        binding.web.evaluateJavascript(BrowserTts.SCRIPT_EXTRACT) { raw ->
+            val text = runCatching {
+                val decoded = if (raw.isNullOrBlank() || raw == "null") "" else {
+                    if (raw.startsWith("\"") && raw.endsWith("\"")) {
+                        org.json.JSONTokener(raw).nextValue().toString()
+                    } else {
+                        raw
+                    }
+                }
+                decoded.replace(Regex("\\s+"), " ").trim()
+            }.getOrDefault("")
+            if (text.isBlank()) {
                 NbUi.toast(this, "当前页面没有可朗读的文字")
+                return@evaluateJavascript
+            }
+            val failure = BrowserTts.speak(this, text, currentTitle)
+            if (failure != null) {
+                NbUi.toast(this, failure)
             } else {
-                speak(text)
-                NbUi.toast(this, "开始朗读网页")
+                NbUi.toast(this, "开始朗读 · 语速 " + BrowserStore.ttsRate + "%")
             }
         }
     }
+
+    private fun ttsMenu() {
+        val actions = ArrayList<NbSheet.Action>()
+        val state = BrowserTts.state()
+        if (state == BrowserTts.STATE_SPEAKING) {
+            actions.add(NbSheet.Action("暂停朗读", emphasized = true) {
+                if (BrowserTts.pause()) NbUi.toast(this, "已暂停") else NbUi.toast(this, "暂停失败")
+            })
+        }
+        if (state == BrowserTts.STATE_PAUSED) {
+            actions.add(NbSheet.Action("继续朗读", emphasized = true) {
+                if (BrowserTts.resume()) NbUi.toast(this, "继续朗读") else NbUi.toast(this, "没有可继续的内容")
+            })
+        }
+        actions.add(NbSheet.Action("停止朗读", danger = true) {
+            BrowserTts.stop()
+            NbUi.toast(this, "已停止朗读")
+        })
+        actions.add(NbSheet.Action("重新朗读本页", detail = "从头开始读当前页面正文") {
+            BrowserTts.stop()
+            readPage()
+        })
+        actions.add(NbSheet.Action("朗读设置", detail = "语速、音调与系统语音引擎") {
+            showTtsSettings()
+        })
+        NbSheet.showMenu(this, "语音朗读", BrowserTts.describe(), actions, searchable = false)
+    }
+
+    private fun showTtsSettings() {
+        val actions = ArrayList<NbSheet.Action>()
+        val rates = listOf(60, 80, 100, 120, 150, 180)
+        for (rate in rates) {
+            actions.add(NbSheet.Action(
+                "语速 " + rate + "%",
+                checked = BrowserStore.ttsRate == rate,
+                detail = if (rate <= 80) "慢速，适合听长文" else if (rate >= 150) "快速" else "标准",
+            ) {
+                BrowserStore.ttsRate = rate
+                NbUi.toast(this, "语速已设为 " + rate + "%")
+                if (BrowserTts.state() == BrowserTts.STATE_PAUSED) BrowserTts.resume()
+            })
+        }
+        actions.add(NbSheet.Action("自定义语速", detail = "输入 40 到 220 之间的数值") {
+            NbSheet.showInput(
+                this,
+                "自定义语速",
+                "数值越大越快，标准为 100",
+                BrowserStore.ttsRate.toString(),
+                "例如 130",
+                confirm = "保存",
+            ) { value ->
+                val parsed = value.trim().toIntOrNull()
+                if (parsed == null) {
+                    NbUi.toast(this, "请输入数字")
+                } else {
+                    BrowserStore.ttsRate = parsed
+                    NbUi.toast(this, "语速已设为 " + BrowserStore.ttsRate + "%")
+                }
+            }
+        })
+        actions.add(NbSheet.Action("系统语音设置", detail = "更换语音包、下载离线语音") {
+            runCatching {
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            }.onFailure {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                NbUi.toast(this, "请在系统设置的语音合成中调整")
+            }
+        })
+        NbSheet.showMenu(this, "朗读设置", BrowserTts.describe(), actions, searchable = false)
+    }
+
 
     private fun showVideoSpeed() {
         val labels = BrowserMedia.speeds.map { BrowserMedia.speedLabel(it) }.toTypedArray()
@@ -3599,7 +3772,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             BrowserMedia.speedLabel(BrowserStore.videoSpeed),
         ) { showVideoSpeed() })
         items.add(NbSheet.BoardItem("小窗播放", "将当前页面切换到画中画窗口", R.drawable.ic_baseline_layers_24, "媒体") { enterPip() })
-        items.add(NbSheet.BoardItem("朗读网页", "使用系统语音朗读当前页面正文", R.drawable.ic_action_description, "媒体") { readPage() })
+        items.add(NbSheet.BoardItem(
+            if (BrowserTts.speaking()) "朗读控制" else "朗读网页",
+            if (BrowserTts.speaking()) BrowserTts.describe() else "用系统语音朗读当前页面正文，支持暂停与停止",
+            R.drawable.ic_action_description,
+            "媒体",
+        ) { readPage() })
         items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面中的视频", R.drawable.ic_baseline_download_24, "媒体") { showVideoDownload() })
         items.add(NbSheet.BoardItem("扫描页面媒体", "读取页面里的视频、音频与媒体链接，逐条下载或复制", R.drawable.ic_baseline_layers_24, "媒体") { scanPageMedia() })
         items.add(NbSheet.BoardItem("清理遮挡浮层", "隐藏盖住正文的全屏广告层，只处理当前页面", R.drawable.ic_baseline_bug_report_24, "媒体") { tidyOverlay() })
@@ -3665,6 +3843,18 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         })
         items.add(NbSheet.BoardItem(
+            if (BrowserStore.homeUrl.isBlank()) "设为主页" else "修改主页",
+            if (BrowserStore.homeUrl.isBlank()) "把当前页面设为打开浏览器时的主页" else "当前主页：" + BrowserStore.homeUrl,
+            R.drawable.ic_baseline_home_24,
+            "站点与调试",
+        ) { homeMenu() })
+        items.add(NbSheet.BoardItem(
+            "第三方 Cookie",
+            if (BrowserStore.thirdPartyCookie) "当前允许跨站 Cookie，点击改为拦截" else "当前已拦截跨站 Cookie，点击改为允许",
+            R.drawable.ic_action_lock,
+            "站点与调试",
+        ) { toggleThirdPartyCookie() })
+        items.add(NbSheet.BoardItem(
             getString(R.string.nobody_browser_open_local),
             "打开设备中的本地网页文件",
             R.drawable.ic_baseline_code_24,
@@ -3693,23 +3883,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private fun dp(value: Int): Int = NbB.dp(this, value)
 
     private fun speak(text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        val chinese = clean.any { it.code in 0x4E00..0x9FFF }
-        if (tts == null) {
-            tts = TextToSpeech(this) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    tts?.language = if (chinese) Locale.CHINA else Locale.US
-                    tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nobody")
-                } else {
-                    NbUi.toast(this, getString(R.string.nobody_browser_tts_failed))
-                }
-            }
-        } else {
-            tts?.stop()
-            tts?.language = if (chinese) Locale.CHINA else Locale.US
-            tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nobody")
-        }
+        val failure = BrowserTts.speak(this, text, currentTitle)
+        if (failure != null) NbUi.toast(this, failure)
     }
 
     private fun pickTranslateTarget(onPick: (String) -> Unit) {
@@ -4326,6 +4501,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             binding.web.destroy()
         }
         runCatching { tts?.shutdown() }
+        runCatching { BrowserTts.stop() }
         super.onDestroy()
     }
 

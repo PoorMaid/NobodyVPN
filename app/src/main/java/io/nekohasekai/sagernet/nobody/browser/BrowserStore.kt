@@ -166,6 +166,9 @@ object BrowserStore {
     private const val KEY_ZOOM = "zoom_percent"
     private const val KEY_ADAPT = "adapt_width"
     private const val KEY_THIRD_COOKIE = "third_cookie"
+    private const val KEY_HOME_URL = "home_url"
+    private const val KEY_TTS_RATE = "tts_rate"
+    private const val KEY_TTS_PITCH = "tts_pitch"
     private const val KEY_DNT = "dnt"
     private const val KEY_HTTPS_ONLY = "https_only"
     private const val KEY_ADDR_BOTTOM = "addr_bottom"
@@ -419,6 +422,18 @@ object BrowserStore {
     var thirdPartyCookie: Boolean
         get() = prefs.getBoolean(KEY_THIRD_COOKIE, true)
         set(value) = prefs.edit().putBoolean(KEY_THIRD_COOKIE, value).apply()
+
+    var homeUrl: String
+        get() = prefs.getString(KEY_HOME_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_HOME_URL, value.trim()).apply()
+
+    var ttsRate: Int
+        get() = prefs.getInt(KEY_TTS_RATE, 100)
+        set(value) = prefs.edit().putInt(KEY_TTS_RATE, value.coerceIn(40, 220)).apply()
+
+    var ttsPitch: Int
+        get() = prefs.getInt(KEY_TTS_PITCH, 100)
+        set(value) = prefs.edit().putInt(KEY_TTS_PITCH, value.coerceIn(50, 200)).apply()
 
     var doNotTrack: Boolean
         get() = prefs.getBoolean(KEY_DNT, false)

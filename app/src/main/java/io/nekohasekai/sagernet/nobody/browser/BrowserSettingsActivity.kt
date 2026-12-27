@@ -173,6 +173,62 @@ class BrowserSettingsActivity : ThemedActivity() {
         render()
     }
 
+    private fun showHomeSetting() {
+        NbSheet.showInput(
+            this,
+            "主页地址",
+            "留空则使用内置首页；填写后打开浏览器直接进入该网址",
+            BrowserStore.homeUrl,
+            "例如 https://www.example.com",
+            confirm = "保存",
+        ) { value ->
+            val trimmed = value.trim()
+            if (trimmed.isEmpty()) {
+                BrowserStore.homeUrl = ""
+                NbUi.toast(this, "已恢复内置首页")
+            } else {
+                val normalized = if (trimmed.startsWith("http")) trimmed else "https://" + trimmed
+                BrowserStore.homeUrl = normalized
+                NbUi.toast(this, "主页已设为 " + BrowserIcons.host(normalized))
+            }
+            render()
+        }
+    }
+
+    private fun showTtsSetting() {
+        val actions = ArrayList<NbSheet.Action>()
+        for (rate in listOf(60, 80, 100, 120, 150, 180)) {
+            actions.add(NbSheet.Action(
+                "语速 " + rate + "%",
+                checked = BrowserStore.ttsRate == rate,
+                detail = if (rate <= 80) "偏慢，适合长文" else if (rate >= 150) "偏快" else "标准",
+            ) {
+                BrowserStore.ttsRate = rate
+                NbUi.toast(this, "语速已设为 " + rate + "%")
+            })
+        }
+        actions.add(NbSheet.Action("自定义语速", detail = "40 到 220 之间") {
+            NbSheet.showInput(this, "自定义语速", "标准为 100", BrowserStore.ttsRate.toString(), "130") { value ->
+                val parsed = value.trim().toIntOrNull()
+                if (parsed == null) {
+                    NbUi.toast(this, "请输入数字")
+                } else {
+                    BrowserStore.ttsRate = parsed
+                    NbUi.toast(this, "语速已设为 " + BrowserStore.ttsRate + "%")
+                }
+            }
+        })
+        actions.add(NbSheet.Action("停止朗读", danger = true) {
+            BrowserTts.stop()
+            NbUi.toast(this, "已停止朗读")
+        })
+        actions.add(NbSheet.Action("系统语音设置", detail = "更换语音包、下载离线语音") {
+            runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+            NbUi.toast(this, "若未打开，请在系统设置的语音合成中调整")
+        })
+        NbSheet.showMenu(this, "语音朗读", BrowserTts.describe(), actions, searchable = false)
+    }
+
     private fun render() {
         val box = binding.settingsContainer
         box.removeAllViews()
@@ -227,6 +283,16 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.adBlock = checked
         }
+        row(
+            "主页",
+            "打开浏览器时进入的页面，可填任意网址，留空为内置首页",
+            if (BrowserStore.homeUrl.isBlank()) "内置首页" else BrowserIcons.host(BrowserStore.homeUrl),
+        ) { showHomeSetting() }
+        row(
+            "语音朗读",
+            "朗读网页正文，可调语速与音调、随时暂停或停止",
+            BrowserTts.describe(),
+        ) { showTtsSetting() }
         row("定制菜单", "决定主菜单显示哪些项、按什么顺序排") {
             startActivity(Intent(this, BrowserMenuActivity::class.java).putExtra(BrowserMenuActivity.EXTRA_TAB, 0))
         }
@@ -413,10 +479,13 @@ class BrowserSettingsActivity : ThemedActivity() {
 
         section(PRIVACY, getString(R.string.nobody_browser_section_privacy))
         switchRow(
-            getString(R.string.nobody_browser_third_cookie),
-            null,
+            "允许第三方 Cookie",
+            "关闭后拦截跨站 Cookie，减少跟踪；部分站点的第三方登录会失效，重新加载页面后生效",
             BrowserStore.thirdPartyCookie,
-        ) { checked -> BrowserStore.thirdPartyCookie = checked }
+        ) { checked ->
+            BrowserStore.thirdPartyCookie = checked
+            NbUi.toast(this, if (checked) "已允许第三方 Cookie" else "已拦截第三方 Cookie，重新加载页面后生效")
+        }
         switchRow(
             getString(R.string.nobody_browser_dnt),
             null,

@@ -96,10 +96,7 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
         handleShortcut(intent)
 
-        io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
-        io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
-            io.nekohasekai.sagernet.nobody.core.NbAutoSync.tick()
-        }
+        runCatching { io.nekohasekai.sagernet.nobody.core.NbAutoSync.start() }
 
         onBackPressedDispatcher.addCallback(this) {
             val position = binding.pager.currentItem
@@ -119,6 +116,22 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         DataStore.configurationStore.registerChangeListener(this)
 
         ensureNotification()
+        reportLastCrash()
+    }
+
+    private fun reportLastCrash() {
+        val report = runCatching { io.nekohasekai.sagernet.nobody.core.NbCrashReport.pending(this) }.getOrNull() ?: return
+        runCatching { io.nekohasekai.sagernet.nobody.core.NbCrashReport.markShown(this) }
+        val lines = report.split("\n").take(36)
+        io.nekohasekai.sagernet.nobody.NbSheet.showDetail(
+            this,
+            "上次启动异常退出",
+            "已记录堆栈，可复制后反馈；若反复出现请清除数据后重试",
+            lines,
+            onCopy = {
+                runCatching { io.nekohasekai.sagernet.SagerNet.trySetPrimaryClip(report) }
+            },
+        )
     }
 
     private fun ensureNotification() {

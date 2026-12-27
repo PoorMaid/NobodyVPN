@@ -41,13 +41,33 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         runCatching {
             val mirrorFile = app.getExternalFilesDir(null) ?: app.cacheDir
             File(mirrorFile, "nobody_crash.log").appendText(
-                "[CRASH] ${thread.name}: $crashMsg\n\n"
+                "[CRASH] ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) ${thread.name}: $crashMsg\n\n"
+            )
+        }
+
+        runCatching {
+            File(app.filesDir, "crash_last.txt").writeText(
+                "版本 ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE})\nSDK ${Build.VERSION.SDK_INT}\n时间 ${getCurrentMilliSecondUTCTimeStamp()}\n线程 ${thread.name}\n\n$crashMsg"
             )
         }
 
         runCatching {
             val lines = crashMsg.split("\n").take(4).joinToString(" | ")
             io.nekohasekai.sagernet.nobody.core.NbEventLog.record("[崩溃] " + lines.take(320))
+        }
+
+        val last = app.getSharedPreferences("nobody_crash_guard", android.content.Context.MODE_PRIVATE)
+        val previous = last.getLong("last_at", 0L)
+        val now = System.currentTimeMillis()
+        val burst = now - previous < 60_000L
+        runCatching {
+            last.edit().putLong("last_at", now).putInt("count", if (burst) last.getInt("count", 0) + 1 else 1).apply()
+        }
+
+        if (burst) {
+            runCatching { Log.e(thread.toString(), "连续崩溃，停止自动重启以免循环") }
+            runCatching { android.os.Process.killProcess(android.os.Process.myPid()) }
+            return
         }
 
         ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {

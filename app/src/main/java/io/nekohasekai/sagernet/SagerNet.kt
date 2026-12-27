@@ -81,27 +81,50 @@ class SagerNet : Application(),
             }
 
             // fix multi process issue in Android 9+
-            JavaUtil.handleWebviewDir(this)
+            try {
+                JavaUtil.handleWebviewDir(this)
+            } catch (e: Throwable) {
+                NobodyLog.checkpoint("SagerNet.handleWebviewDir ERROR ${e.javaClass.simpleName}: ${e.message}")
+            }
 
             runOnDefaultDispatcher {
-                PackageCache.register()
-                cleanWebview()
+                try {
+                    PackageCache.register()
+                } catch (e: Throwable) {
+                    NobodyLog.checkpoint("SagerNet.PackageCache ERROR ${e.javaClass.simpleName}: ${e.message}")
+                }
+                try {
+                    cleanWebview()
+                } catch (e: Throwable) {
+                    NobodyLog.checkpoint("SagerNet.cleanWebview ERROR ${e.javaClass.simpleName}: ${e.message}")
+                }
             }
         }
 
         if (isMainProcess) {
-            Theme.apply(this)
-            Theme.applyNightTheme(2)
+            try {
+                Theme.apply(this)
+                Theme.applyNightTheme(2)
+            } catch (e: Throwable) {
+                NobodyLog.checkpoint("SagerNet.Theme ERROR ${e.javaClass.simpleName}: ${e.message}")
+            }
             try {
                 io.nekohasekai.sagernet.nobody.core.NbAutoSync.start()
             } catch (_: Throwable) {
             }
             runOnDefaultDispatcher {
-                DefaultNetworkListener.start(this) {
-                    underlyingNetwork = it
+                try {
+                    DefaultNetworkListener.start(this) {
+                        underlyingNetwork = it
+                    }
+                } catch (e: Throwable) {
+                    NobodyLog.checkpoint("SagerNet.DefaultNetworkListener ERROR ${e.javaClass.simpleName}: ${e.message}")
                 }
-
-                updateNotificationChannels()
+                try {
+                    updateNotificationChannels()
+                } catch (e: Throwable) {
+                    NobodyLog.checkpoint("SagerNet.updateNotificationChannels ERROR ${e.javaClass.simpleName}: ${e.message}")
+                }
             }
         }
 

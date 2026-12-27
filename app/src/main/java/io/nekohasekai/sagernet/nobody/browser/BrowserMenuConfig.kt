@@ -65,6 +65,8 @@ object BrowserMenuConfig {
         Entry("print", "打印 / 保存 PDF", R.drawable.ic_baseline_save_24),
         Entry("game", "游戏模式", R.drawable.ic_baseline_layers_24),
         Entry("clear", "清除浏览数据", R.drawable.ic_action_description),
+        Entry("tts", "朗读网页", R.drawable.ic_action_description),
+        Entry("set_home", "设为主页", R.drawable.ic_baseline_home_24),
     )
 
     val PINNED = setOf("bookmarks", "history", "downloads")
