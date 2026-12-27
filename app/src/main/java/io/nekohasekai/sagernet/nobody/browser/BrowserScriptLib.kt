@@ -1,6 +1,13 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.ktx.app
 import org.json.JSONObject
+
+data class ScriptLibResult(
+    val list: List<LibScript>,
+    val note: String,
+    val online: Boolean,
+)
 
 data class LibScript(
     val id: String,
@@ -43,23 +50,34 @@ object BrowserScriptLib {
         return if (custom.isBlank()) builtInSources else listOf(custom) + builtInSources
     }
 
-    fun load(): Pair<List<LibScript>, String> {
+    fun load(): ScriptLibResult {
         var lastError = "没有可用的脚本源"
-        for (source in sources()) {
-            val text = runCatching { BrowserMedia.fetchText(source, 12000) }.getOrNull()
+        val candidates = sources().take(3)
+        for (source in candidates) {
+            val text = runCatching { BrowserMedia.fetchText(source, 7000) }.getOrNull()
             if (text.isNullOrBlank()) {
-                lastError = "源不可用：" + source
+                lastError = "无法连接脚本源"
                 continue
             }
             val parsed = runCatching { parse(text) }.getOrNull()
             if (parsed.isNullOrEmpty()) {
-                lastError = "源内容为空或格式不对：" + source
+                lastError = "脚本源内容为空或格式不符"
                 continue
             }
-            return parsed to ""
+            return ScriptLibResult(parsed, "在线脚本库 · 共 " + parsed.size + " 个脚本", true)
         }
-        return emptyList<LibScript>() to lastError
+        val offline = bundled()
+        return if (offline.isEmpty()) {
+            ScriptLibResult(emptyList(), lastError, false)
+        } else {
+            ScriptLibResult(offline, "内置离线清单 · 共 " + offline.size + " 个脚本（" + lastError + "）", false)
+        }
     }
+
+    fun bundled(): List<LibScript> = runCatching {
+        val text = app.assets.open("scripts_seed.json").bufferedReader().use { it.readText() }
+        parse(text)
+    }.getOrDefault(emptyList())
 
     private fun parse(text: String): List<LibScript> {
         val root = JSONObject(text)

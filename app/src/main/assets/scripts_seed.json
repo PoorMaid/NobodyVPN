@@ -1,0 +1,1685 @@
+{
+"scripts": [
+{
+"id": "123_____user",
+"names": {
+"zh-CN": "123云盘会员"
+},
+"descriptions": {
+"zh-CN": "专业的123云盘增强脚本 - 完美解锁会员功能、突破下载限制、去广告、支持自定义用户信息。支持个人网盘与分享页面，可在线配置，界面精美，功能强大，让你的123云盘体验更美好！"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/123云盘会员.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/123云盘会员.user.js"
+}
+},
+{
+"id": "n_lib_10_user",
+"names": {
+"zh-CN": "N-lib"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/n-lib-10.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/n-lib-10.user.js"
+}
+},
+{
+"id": "___________user",
+"names": {
+"zh-CN": "Zhihu Desktop on Mobile"
+},
+"descriptions": {
+"zh-CN": "Use full-featured desktop web zhihu on your phone."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/知乎桌面版适配移动端.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/知乎桌面版适配移动端.user.js"
+}
+},
+{
+"id": "bilibili_____________________37_user",
+"names": {
+"zh-CN": "Bilibili - 在未登录的情况下自动并无限试用最高画质"
+},
+"descriptions": {
+"zh-CN": "在未登录的情况下自动并无限试用最高画质 | V1.5 代码优化 & 新增自定义设置面板"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-在未登录的情况下自动并无限试用最高画质-37.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-在未登录的情况下自动并无限试用最高画质-37.user.js"
+}
+},
+{
+"id": "bilibili_____41_user",
+"names": {
+"zh-CN": "bilibili视频下载"
+},
+"descriptions": {
+"zh-CN": "支持Web、RPC、Blob、Aria等下载方式；支持下载flv、dash、mp4视频格式；支持下载港区番剧；支持下载字幕弹幕；支持换源播放等功能"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili视频下载-41.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili视频下载-41.user.js"
+}
+},
+{
+"id": "csdn_____54_user",
+"names": {
+"zh-CN": "CSDN超强防护"
+},
+"descriptions": {
+"zh-CN": "手机端专用！自动展开全部内容，免登录复制，去除广告，增加搜索框，手机端专用。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/csdn超强防护-54.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/csdn超强防护-54.user.js"
+}
+},
+{
+"id": "bilibili_____lite_57_user",
+"names": {
+"zh-CN": "Bilibili Mobile Lite"
+},
+"descriptions": {
+"zh-CN": "view bilibili mobile page recommended video directly"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-移动端-lite-57.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-移动端-lite-57.user.js"
+}
+},
+{
+"id": "csdn___53_user",
+"names": {
+"zh-CN": "CSDN优化"
+},
+"descriptions": {
+"zh-CN": "支持PC和手机端、屏蔽广告、优化浏览体验、重定向拦截的Url、自动展开全文、自动展开代码块、全文居中、允许复制内容、去除复制内容的小尾巴、自定义屏蔽元素等"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/csdn优化-53.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/csdn优化-53.user.js"
+}
+},
+{
+"id": "bilibili_____56_user",
+"names": {
+"zh-CN": "bilibili 移动端"
+},
+"descriptions": {
+"zh-CN": "Safari打开电脑模式，其它浏览器关闭电脑模式修改网站UA，获取舒适的移动端体验。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-移动端-56.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-移动端-56.user.js"
+}
+},
+{
+"id": "csdn_____9_user",
+"names": {
+"zh-CN": "CSDN自动展开"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/csdn自动展开-9.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/csdn自动展开-9.user.js"
+}
+},
+{
+"id": "bilibili___________8k______hdr_______pro_42_user",
+"names": {
+"zh-CN": "Bilibili 解鎖杜比全景聲 & 8K & 開啟 HDR & 直播畫質PRO"
+},
+"descriptions": {
+"zh-CN": "為 B站 Windows 平台 解鎖杜比全景聲 & 8K &開啟 HDR &直播畫質PRO"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-解锁杜比全景声-&-8k-&-开启-hdr-&-直播画质pro-42.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-解锁杜比全景声-&-8k-&-开启-hdr-&-直播画质pro-42.user.js"
+}
+},
+{
+"id": "bilibili_________________39_user",
+"names": {
+"zh-CN": "Bilibili - 防止在首页下拉刷新时被要求登录"
+},
+"descriptions": {
+"zh-CN": "防止在首页下拉刷新时被要求登录"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-防止在首页下拉刷新时被要求登录-39.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-防止在首页下拉刷新时被要求登录-39.user.js"
+}
+},
+{
+"id": "disable_youtube_autopause_68_user",
+"names": {
+"zh-CN": "Disable YouTube AutoPause"
+},
+"descriptions": {
+"zh-CN": "\"Video paused. Continue watching?\" and \"Still watching? Video will pause soon\" will not appear anymore."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/disable-youtube-autopause-68.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/disable-youtube-autopause-68.user.js"
+}
+},
+{
+"id": "github_________7_user",
+"names": {
+"zh-CN": "Github Enhancement - High Speed Download"
+},
+"descriptions": {
+"zh-CN": "High-speed download of Git Clone/SSH, Release, Raw, Code(ZIP) and other files (Based on public welfare), project list file quick download (☁)"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/github-增强-高速下载-7.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/github-增强-高速下载-7.user.js"
+}
+},
+{
+"id": "github_______43_user",
+"names": {
+"zh-CN": "GitHub 中文化插件"
+},
+"descriptions": {
+"zh-CN": "中文化 GitHub 界面的部分菜单及内容。原作者为楼教主(http://www.52cik.com/)。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/github-中文化插件-43.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/github-中文化插件-43.user.js"
+}
+},
+{
+"id": "github_____2_user",
+"names": {
+"zh-CN": "GitHub Internationalization"
+},
+"descriptions": {
+"zh-CN": "Translate GitHub.com"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/github汉化插件-2.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/github汉化插件-2.user.js"
+}
+},
+{
+"id": "github_______1_user",
+"names": {
+"zh-CN": "github一键在线编辑"
+},
+"descriptions": {
+"zh-CN": "github一键跳转在线编辑,实现在网页端上通过线上vsCode直观的对代码进行浏览与编译"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/github一键在线编辑-1.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/github一键在线编辑-1.user.js"
+}
+},
+{
+"id": "greasyfork___55_user",
+"names": {
+"zh-CN": "GreasyFork优化"
+},
+"descriptions": {
+"zh-CN": "自动登录账号、快捷寻找自己库被其他脚本引用、更新自己的脚本列表、库、优化图片浏览、美化页面、Markdown复制按钮"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/greasyfork优化-55.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/greasyfork优化-55.user.js"
+}
+},
+{
+"id": "h5______8_user",
+"names": {
+"zh-CN": "H5视频调速器"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/h5视频调速器-8.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/h5视频调速器-8.user.js"
+}
+},
+{
+"id": "pure_______30_user",
+"names": {
+"zh-CN": "pure百度美化皮肤"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/pure百度美化皮肤-30.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/pure百度美化皮肤-30.user.js"
+}
+},
+{
+"id": "quark_download_78_user",
+"names": {
+"zh-CN": "Quark Download"
+},
+"descriptions": {
+"zh-CN": "点击鼠标中键直接下载夸克网盘内容，无需下载客户端"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/quark-download-78.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/quark-download-78.user.js"
+}
+},
+{
+"id": "twitter_kaizen_72_user",
+"names": {
+"zh-CN": "Twitter kaizen"
+},
+"descriptions": {
+"zh-CN": "Twitterの表示を改善するスクリプト"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/twitter-kaizen-72.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/twitter-kaizen-72.user.js"
+}
+},
+{
+"id": "twitter______75_user",
+"names": {
+"zh-CN": "Twitter/X Media Downloader"
+},
+"descriptions": {
+"zh-CN": "Save Video/Photo by One-Click."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/twitter-媒体下载-75.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/twitter-媒体下载-75.user.js"
+}
+},
+{
+"id": "twitter________73_user",
+"names": {
+"zh-CN": "Twitter image viewing enhancement"
+},
+"descriptions": {
+"zh-CN": "Make Twitter photo viewing more humane"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/twitter-图片查看增强-73.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/twitter-图片查看增强-73.user.js"
+}
+},
+{
+"id": "twitter________74_user",
+"names": {
+"zh-CN": "Twitter remove content warning"
+},
+"descriptions": {
+"zh-CN": "Remove twitter content warning"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/twitter-移除内容警告-74.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/twitter-移除内容警告-74.user.js"
+}
+},
+{
+"id": "twitter______71_user",
+"names": {
+"zh-CN": "Twitter External Translator"
+},
+"descriptions": {
+"zh-CN": "Adds external & internal translators to various sites."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/twitter外部翻译器-71.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/twitter外部翻译器-71.user.js"
+}
+},
+{
+"id": "vconsole___12_user",
+"names": {
+"zh-CN": "vconsole调试"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/vconsole调试-12.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/vconsole调试-12.user.js"
+}
+},
+{
+"id": "youtube_cpu_tamer_by_animationframe_69_user",
+"names": {
+"zh-CN": "YouTube CPU Tamer by AnimationFrame"
+},
+"descriptions": {
+"zh-CN": "Reduce Browser's Energy Impact for playing YouTube Video"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/youtube-cpu-tamer-by-animationframe-69.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/youtube-cpu-tamer-by-animationframe-69.user.js"
+}
+},
+{
+"id": "youtube______70_user",
+"names": {
+"zh-CN": "YouTube Super Fast Chat"
+},
+"descriptions": {
+"zh-CN": "Ultimate Performance Boost for YouTube Live Chats"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/youtube-超快聊天-70.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/youtube-超快聊天-70.user.js"
+}
+},
+{
+"id": "youtube_________25_user",
+"names": {
+"zh-CN": "Youtube dual subtitle"
+},
+"descriptions": {
+"zh-CN": "Fix for mobile devices on YouTube bilingual captions. It works on both mobile and desktop, and supports the Via browser."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/youtube-双语字幕全平台-25.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/youtube-双语字幕全平台-25.user.js"
+}
+},
+{
+"id": "youtube_______66_user",
+"names": {
+"zh-CN": "YouTube Fixed Video Quality"
+},
+"descriptions": {
+"zh-CN": "Remember video quality without any additional user interface."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/youtube固定视频画质-66.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/youtube固定视频画质-66.user.js"
+}
+},
+{
+"id": "youtube____21_user",
+"names": {
+"zh-CN": "youtube-adb"
+},
+"descriptions": {
+"zh-CN": "A script to remove YouTube ads, including static ads and video ads, without interfering with the network and ensuring safety."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/youtube去广告-21.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/youtube去广告-21.user.js"
+}
+},
+{
+"id": "___________22_user",
+"names": {
+"zh-CN": "【移动端】百度系优化"
+},
+"descriptions": {
+"zh-CN": "用于【移动端】的百度系列产品优化，包括【百度搜索】、【百家号】、【百度贴吧】、【百度文库】、【百度经验】、【百度百科】、【百度知道】、【百度翻译】、【百度图片】、【百度地图】、【百度好看视频】、【百度爱企查】、【百度问题】、【百度识图】等"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/【移动端】百度系优化-22.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/【移动端】百度系优化-22.user.js"
+}
+},
+{
+"id": "__________51_user",
+"names": {
+"zh-CN": "【移动端】微博优化"
+},
+"descriptions": {
+"zh-CN": "劫持自动跳转登录，修复用户主页正确跳转，伪装客户端，可查看名人堂日程表，解锁视频清晰度(1080p、2K、2K-60、4K、4K-60)"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/【移动端】微博优化-51.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/【移动端】微博优化-51.user.js"
+}
+},
+{
+"id": "_____11_user",
+"names": {
+"zh-CN": "安全安装"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/安全安装-11.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/安全安装-11.user.js"
+}
+},
+{
+"id": "____csdn_______27_user",
+"names": {
+"zh-CN": "被优化的CSDN优化脚本 ("
+},
+"descriptions": {
+"zh-CN": "不含使用情况统计及广告的CSDNGreener~|🕶无需登录CSDN，获得比会员更佳的体验|🖥自定义背景图，分辨率自适配，分屏不用滚动|💾超级预优化|🔖独家超级免会员|🏷独家原创文章免登录展开|🔌独家推荐内容自由开关|📠独家免登录复制|🔗独家防外链重定向|📝独家论坛未登录自动展开文章、评论|🌵全面净化|📈沉浸阅读|🧴净化剪贴板|📕作者信息文章顶部展示"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/被优化的csdn优化脚本-(-27.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/被优化的csdn优化脚本-(-27.user.js"
+}
+},
+{
+"id": "______19_user",
+"names": {
+"zh-CN": "播放器增强"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/播放器增强-19.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/播放器增强-19.user.js"
+}
+},
+{
+"id": "___greasyfork_14_user",
+"names": {
+"zh-CN": "Greasyfork Search with Sleazyfork Results include"
+},
+"descriptions": {
+"zh-CN": "Merge adult results of sleazyfork into greasyfork when the script is no longer anonymously available, add rating score and version for scripts then"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/大人的greasyfork-14.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/大人的greasyfork-14.user.js"
+}
+},
+{
+"id": "________58_user",
+"names": {
+"zh-CN": "抖音网页版优化"
+},
+"descriptions": {
+"zh-CN": "抖音网页版推荐、直播优化，网页全屏，全黑，自动按浏览器窗口调整大小"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/抖音网页版优化-58.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/抖音网页版优化-58.user.js"
+}
+},
+{
+"id": "____________44_user",
+"names": {
+"zh-CN": "防止未经授权的自动复制"
+},
+"descriptions": {
+"zh-CN": "在非选词复制时显示小红点提示用户以防止未经授权的自动复制。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/防止未经授权的自动复制-44.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/防止未经授权的自动复制-44.user.js"
+}
+},
+{
+"id": "_______63_user",
+"names": {
+"zh-CN": "更好的智学网"
+},
+"descriptions": {
+"zh-CN": "让智学网变得更好"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/更好的智学网-63.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/更好的智学网-63.user.js"
+}
+},
+{
+"id": "_________31_user",
+"names": {
+"zh-CN": "谷歌原生网页翻译"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/谷歌原生网页翻译-31.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/谷歌原生网页翻译-31.user.js"
+}
+},
+{
+"id": "_________45_user",
+"names": {
+"zh-CN": "黑白网页恢复彩色"
+},
+"descriptions": {
+"zh-CN": "黑白网页恢复彩色，匹配所有网页，即装即用。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/黑白网页恢复彩色-45.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/黑白网页恢复彩色-45.user.js"
+}
+},
+{
+"id": "_____52_user",
+"names": {
+"zh-CN": "简书优化"
+},
+"descriptions": {
+"zh-CN": "支持手机端和PC端、屏蔽广告、优化浏览体验、重定向链接、全文居中、自动展开全文、允许复制文字、劫持唤醒/跳转App、自定义屏蔽元素等"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/简书优化-52.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/简书优化-52.user.js"
+}
+},
+{
+"id": "_______32_user",
+"names": {
+"zh-CN": "简书自动展开"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/简书自动展开-32.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/简书自动展开-32.user.js"
+}
+},
+{
+"id": "__b______36_user",
+"names": {
+"zh-CN": "解除B站区域限制"
+},
+"descriptions": {
+"zh-CN": "通过替换获取视频地址接口的方式, 实现解除B站区域限制;"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/解除b站区域限制-36.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/解除b站区域限制-36.user.js"
+}
+},
+{
+"id": "_________via_46_user",
+"names": {
+"zh-CN": "网盘自动填写访问码via"
+},
+"descriptions": {
+"zh-CN": "修改自 网盘有效性检查。兼容性较好，兼容包括新版via浏览器和X浏览器3.8.5。隐藏了自动识别并检查链接状态功能，只自动填写密码并跳转，以大幅降低资源占用，避免浏览器卡死。现已支持 ✅百度网盘 ✅蓝奏云 ✅腾讯微云 ✅阿里云盘 ✅天翼云盘 ✅123网盘 ✅迅雷云盘 ✅夸克网盘 ✅奶牛网盘 ✅文叔叔 ✅115网盘 ✅移动彩云"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/网盘自动填写访问码via-46.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/网盘自动填写访问码via-46.user.js"
+}
+},
+{
+"id": "____________47_user",
+"names": {
+"zh-CN": "蓝奏云重定向+记住密码"
+},
+"descriptions": {
+"zh-CN": "自动将所有蓝奏云链接重定向至lanzn.com。自动记住并填写蓝奏云密码。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/蓝奏云重定向+记住密码-47.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/蓝奏云重定向+记住密码-47.user.js"
+}
+},
+{
+"id": "_____3_user",
+"names": {
+"zh-CN": "强制缩放"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/强制缩放-3.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/强制缩放-3.user.js"
+}
+},
+{
+"id": "_________26_user",
+"names": {
+"zh-CN": "Userscript Runtime"
+},
+"descriptions": {
+"zh-CN": "Try to make userscripts work on non-tempermonkey environments(e.g. X Browser, Via Browser, etc.) as well. Attention: All data that are expected to be saved in browser storage will actually NOT be saved, that means, everytime the userscript executes will act as this is the first time."
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/用户脚本运行环境-26.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/用户脚本运行环境-26.user.js"
+}
+},
+{
+"id": "_______6_user",
+"names": {
+"zh-CN": "让链接可点击"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/让链接可点击-6.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/让链接可点击-6.user.js"
+}
+},
+{
+"id": "______twitter_toolkit_76_user",
+"names": {
+"zh-CN": "推特工具箱 | twitter toolkit"
+},
+"descriptions": {
+"zh-CN": "鼠标🖱放到用户ID(.e.g @author)上时显示用户的注册时间 - 显示更多信息以便识别网络水军"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/推特工具箱-twitter-toolkit-76.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/推特工具箱-twitter-toolkit-76.user.js"
+}
+},
+{
+"id": "______59_user",
+"names": {
+"zh-CN": "小红书优化"
+},
+"descriptions": {
+"zh-CN": "屏蔽登录弹窗、屏蔽广告、优化评论浏览、优化图片浏览、允许复制、禁止唤醒App、禁止唤醒弹窗、修复正确跳转等"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/小红书优化-59.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/小红书优化-59.user.js"
+}
+},
+{
+"id": "________61_user",
+"names": {
+"zh-CN": "External Link Auto Redirect"
+},
+"descriptions": {
+"zh-CN": "redirect to the real URL directly when clicking on a link that contains a redirect URL. Please manually add this site when entering the redirect page the first time"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/外链自动重定向-61.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/外链自动重定向-61.user.js"
+}
+},
+{
+"id": "_____17_user",
+"names": {
+"zh-CN": "网页翻译"
+},
+"descriptions": {
+"zh-CN": "给每个非中文的网页右下角（可以调整到左下角）添加一个google翻译图标,直接调用 Google 的翻译接口对非中文网页进行翻译"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/网页翻译-17.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/网页翻译-17.user.js"
+}
+},
+{
+"id": "_________4_user",
+"names": {
+"zh-CN": "网页复制限制解除"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/网页复制限制解除-4.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/网页复制限制解除-4.user.js"
+}
+},
+{
+"id": "______62_user",
+"names": {
+"zh-CN": "网页加速器"
+},
+"descriptions": {
+"zh-CN": "自动帮你加速网页中的超链接，加快打开网页的速度，实测符合条件的网页打开速度减少50%以上。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/网页加速器-62.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/网页加速器-62.user.js"
+}
+},
+{
+"id": "_______33_user",
+"names": {
+"zh-CN": "网页元素标识"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/网页元素标识-33.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/网页元素标识-33.user.js"
+}
+},
+{
+"id": "_________16_user",
+"names": {
+"zh-CN": "网页中英双显互译"
+},
+"descriptions": {
+"zh-CN": "中-英-外互转，双语显示。支持谷歌，微软等API，为用户提供了快速准确的中英文翻译服务。无论是在工作中处理文件、学习外语、还是在日常生活中与国际友人交流，这个脚本都能够帮助用户轻松应对语言障碍。通过简单的操作，用户只需点击就会立即把网页翻译，节省了用户手动查词或使用在线翻译工具的时间，提高工作效率。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/网页中英双显互译-16.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/网页中英双显互译-16.user.js"
+}
+},
+{
+"id": "__123______________49_user",
+"names": {
+"zh-CN": "隐藏123云盘广告并调整下载按钮位置"
+},
+"descriptions": {
+"zh-CN": "隐藏123云盘页面中的广告，并调整下载按钮的位置，提升用户体验。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/隐藏123云盘广告并调整下载按钮位置-49.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/隐藏123云盘广告并调整下载按钮位置-49.user.js"
+}
+},
+{
+"id": "_________5_user",
+"names": {
+"zh-CN": "自由编辑页面文字"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/自由编辑页面文字-5.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/自由编辑页面文字-5.user.js"
+}
+},
+{
+"id": "__________29_user",
+"names": {
+"zh-CN": "微信公众号音频下载"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/微信公众号音频下载-29.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/微信公众号音频下载-29.user.js"
+}
+},
+{
+"id": "_________13_user",
+"names": {
+"zh-CN": "长按触发鼠标悬停"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/长按触发鼠标悬停-13.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/长按触发鼠标悬停-13.user.js"
+}
+},
+{
+"id": "______________50_user",
+"names": {
+"zh-CN": "知乎修改器移动版-持续更新"
+},
+"descriptions": {
+"zh-CN": "知乎修改器的移动版：首页可持续加载内容，回答可以查看全部回答和评论，文章可以查看全部评论，回答内容、文章、评论可直接点赞、反对，去除禁止复制的限制，列表标题类别显示功能设置，收起按钮悬浮设置，列表、问题详情、回答、文章内容置顶创建和修改时间设置，一键获取内容链接设置，问题详情添加查看问题日志按钮，自定义样式，隐藏模块，缓存列表和浏览历史记录等功能。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/知乎修改器移动版-持续更新-50.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/知乎修改器移动版-持续更新-50.user.js"
+}
+},
+{
+"id": "_____15_user",
+"names": {
+"zh-CN": "Zhihu enhancement"
+},
+"descriptions": {
+"zh-CN": "A more personalized Zhihu experience~"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/知乎增强-15.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/知乎增强-15.user.js"
+}
+},
+{
+"id": "______18_user",
+"names": {
+"zh-CN": "知乎直接看"
+},
+"descriptions": {
+"zh-CN": "暂无描述"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/知乎直接看-18.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/知乎直接看-18.user.js"
+}
+},
+{
+"id": "_______64_user",
+"names": {
+"zh-CN": "智学网排行榜"
+},
+"descriptions": {
+"zh-CN": "智学网排名计算"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/智学网排行榜-64.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/智学网排行榜-64.user.js"
+}
+},
+{
+"id": "123_________48_user",
+"names": {
+"zh-CN": "123盘自动填写提取码"
+},
+"descriptions": {
+"zh-CN": "自动填写提取码"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/123盘自动填写提取码-48.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/123盘自动填写提取码-48.user.js"
+}
+},
+{
+"id": "mt___24_user",
+"names": {
+"zh-CN": "MT论坛"
+},
+"descriptions": {
+"zh-CN": "MT论坛效果增强，如自动签到、自动展开帖子、滚动加载评论、显示UID、自定义屏蔽、手机版小黑屋、编辑器优化、在线用户查看、便捷式图床、自定义用户标签、积分商城商品上架提醒等"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/mt论坛-24.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/mt论坛-24.user.js"
+}
+},
+{
+"id": "_________________28_user",
+"names": {
+"zh-CN": "自动跳转百度智能小程序至真实地址"
+},
+"descriptions": {
+"zh-CN": "在百度智能小程序的mbd.baidu.com和po.baidu.com域名中自动跳转至真实地址。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/自动跳转百度智能小程序至真实地址-28.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/自动跳转百度智能小程序至真实地址-28.user.js"
+}
+},
+{
+"id": "bilibili________________38_user",
+"names": {
+"zh-CN": "Bilibili - 在未登录的情况下照常加载评论"
+},
+"descriptions": {
+"zh-CN": "在未登录的情况下照常加载评论 | V5.3 修复因官方offset格式更新造成的无法加载评论的问题"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-在未登录的情况下照常加载评论-38.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-在未登录的情况下照常加载评论-38.user.js"
+}
+},
+{
+"id": "bilibili_merged_flv_mp4_ass_enhance_34_user",
+"names": {
+"zh-CN": "bilibili merged flv+mp4+ass+enhance"
+},
+"descriptions": {
+"zh-CN": "bilibili/哔哩哔哩:超清FLV下载,FLV合并,原生MP4下载,弹幕ASS下载,CC字幕转码ASS下载,AAC音频下载,MKV打包,播放体验增强,原生appsecret,不借助其他网站"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-merged-flv+mp4+ass+enhance-34.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-merged-flv+mp4+ass+enhance-34.user.js"
+}
+},
+{
+"id": "bilibili__________________40_user",
+"names": {
+"zh-CN": "Bilibili - 防止视频被自动暂停及弹出登录窗口"
+},
+"descriptions": {
+"zh-CN": "让您在未登录的情况下看B站视频时不再被自动暂停视频及要求登录账号 | V1.3 针对Edge作兼容性调整"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/bilibili-防止视频被自动暂停及弹出登录窗口-40.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/bilibili-防止视频被自动暂停及弹出登录窗口-40.user.js"
+}
+},
+{
+"id": "via__________23_user",
+"names": {
+"zh-CN": "via浏览器本地密码填充"
+},
+"descriptions": {
+"zh-CN": "让via浏览器有一个自动填充的功能"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/via浏览器本地密码填充-23.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/via浏览器本地密码填充-23.user.js"
+}
+},
+{
+"id": "__huggingface______77_user",
+"names": {
+"zh-CN": "汉化huggingface 菜单汉化"
+},
+"descriptions": {
+"zh-CN": "汉化 huggingface界面的部分菜单及内容"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/汉化huggingface-菜单汉化-77.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/汉化huggingface-菜单汉化-77.user.js"
+}
+},
+{
+"id": "_____it__________60_user",
+"names": {
+"zh-CN": "手机网页版IT之家去除广告和干扰"
+},
+"descriptions": {
+"zh-CN": "手机网页版IT之家去除广告，文章页去除分享、评分相关文章等。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/手机网页版it之家去除广告和干扰-60.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/手机网页版it之家去除广告和干扰-60.user.js"
+}
+},
+{
+"id": "csdn_______________________35_user",
+"names": {
+"zh-CN": "CSDN/知乎/哔哩哔哩/简书免登录去除弹窗广告 🛡"
+},
+"descriptions": {
+"zh-CN": "登录个锤子  🌭 +适配移动端📱 | 去除所有广告🥽 | 任意文本复制🖱︎ | 界面优化让阅读更轻松📄"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/csdn-知乎-哔哩哔哩-简书免登录去除弹窗广告-🛡-35.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/csdn-知乎-哔哩哔哩-简书免登录去除弹窗广告-🛡-35.user.js"
+}
+},
+{
+"id": "__youtube______________67_user",
+"names": {
+"zh-CN": "显示YouTube好评/差评比例(好评占比)"
+},
+"descriptions": {
+"zh-CN": "治好了我每次看到好评和差评时都忍不住心算一下好评占比的强迫症"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/显示youtube好评-差评比例(好评占比)-67.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/显示youtube好评-差评比例(好评占比)-67.user.js"
+}
+},
+{
+"id": "____youtube___youtube_ad_blocker__block_all_ad___including_blocking_youtube_music__65_user",
+"names": {
+"zh-CN": "屏蔽所有Youtube广告 Youtube AD blocker (Block all ad). Including blocking Youtube Music."
+},
+"descriptions": {
+"zh-CN": "Block all video ads, insert ads, page ads. Including Youtube Music. 屏蔽所有视频广告、插入广告、页面广告。包括Youtube Music"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@1.9.8/Script/屏蔽所有youtube广告-youtube-ad-blocker-(block-all-ad).-including-blocking-youtube-music.-65.user.js",
+"url1": "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/Script/屏蔽所有youtube广告-youtube-ad-blocker-(block-all-ad).-including-blocking-youtube-music.-65.user.js"
+}
+},
+{
+"id": "kiss简约翻译",
+"names": {
+"zh-CN": "KISS简约翻译"
+},
+"descriptions": {
+"zh-CN": "设置页有菜单选项，体积1.7MB。功能完善，默认翻译策略为先翻译当前视口，后续实时翻译（可更改），翻译响应迅速。缺点是开箱即用性稍差，常需自行调整。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/472840.user.js",
+"url1": "https://fishjar.github.io/kiss-translator/kiss-translator.user.js"
+}
+},
+{
+"id": "沉浸式翻译",
+"names": {
+"zh-CN": "沉浸式翻译"
+},
+"descriptions": {
+"zh-CN": "设置页有菜单选项，单一依赖，体积3MB。功能齐全（相较于Kiss系列缺少划词翻译），翻译策略为先翻译当前视口，后续实时翻译（可更改），翻译速度适中。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://download.immersivetranslate.com/immersive-translate.user.js",
+"url1": "https://scriptcat.org/scripts/code/931/.user.js"
+}
+},
+{
+"id": "网页中英双显互译",
+"names": {
+"zh-CN": "网页中英双显互译"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，依赖/资源较多，体积128KB。功能齐全（相较于Kiss系列缺少划词翻译），翻译策略为整页同时翻译（不可更改），处理长网页时可能出现卡顿。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/469073.user.js",
+"url1": "https://scriptcat.org/scripts/code/1116/.user.js"
+}
+},
+{
+"id": "网页翻译_翻译为中文",
+"names": {
+"zh-CN": "网页翻译—翻译为中文"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，无依赖，体积156KB。核心功能为通过谷歌翻译转换文本，需要代理。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/424966.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/424966.user.js"
+}
+},
+{
+"id": "yandex翻译",
+"names": {
+"zh-CN": "YanDex翻译"
+},
+"descriptions": {
+"zh-CN": "体积2KB。核心功能为通过Yandex v1翻译转换文本，无需代理。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/490152.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/490152.user.js"
+}
+},
+{
+"id": "划词翻译_多词典查询",
+"names": {
+"zh-CN": "划词翻译:多词典查询"
+},
+"descriptions": {
+"zh-CN": "体积66KB。仅支持划词翻译，选中文字后长按并点击翻译按钮即可。第一个按钮展示聚合翻译结果，第二个按钮调用谷歌翻译。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/376313.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/376313.user.js"
+}
+},
+{
+"id": "简繁自由切换",
+"names": {
+"zh-CN": "简繁自由切换"
+},
+"descriptions": {
+"zh-CN": "配置页有菜单选项，单一资源，体积超100KB。当前体验最佳且配置便捷的网页文本替换脚本，可在配置页自定义规则。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/24300.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/24300.user.js"
+}
+},
+{
+"id": "github中文化插件",
+"names": {
+"zh-CN": "GitHub中文化插件"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，单一依赖，体积20KB。专用于GitHub站点的汉化。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/435208.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/435208.user.js"
+}
+},
+{
+"id": "e站注射器ehsyringe",
+"names": {
+"zh-CN": "E站注射器EhSyringe"
+},
+"descriptions": {
+"zh-CN": "体积1.3MB。专用于E-Hentai站点的汉化。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/407833.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/407833.user.js"
+}
+},
+{
+"id": "ᵒʳyoutube双语字幕版",
+"names": {
+"zh-CN": "ᵒʳYoutube双语字幕版"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，单一依赖，体积11KB。为YouTube字幕提供翻译支持，可将任意语言翻译成中文或指定目标语言。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/504796.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/504796.user.js"
+}
+},
+{
+"id": "ᵒʳyoutube双语字幕全平台",
+"names": {
+"zh-CN": "ᵒʳYoutube双语字幕全平台"
+},
+"descriptions": {
+"zh-CN": "单一依赖，体积5KB。为YouTube字幕提供翻译支持，可将任意语言翻译成默认语言。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/464879.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/464879.user.js"
+}
+},
+{
+"id": "朱紫蓝之圆盘汉化",
+"names": {
+"zh-CN": "朱紫蓝之圆盘汉化"
+},
+"descriptions": {
+"zh-CN": "单一依赖，体积918KB。用于宝可梦对战网页游戏的汉化。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/432623.user.js",
+"url1": "https://scriptcat.org/scripts/code/2701/.user.js"
+}
+},
+{
+"id": "去除链接重定向",
+"names": {
+"zh-CN": "去除链接重定向"
+},
+"descriptions": {
+"zh-CN": "体积40KB。精简网页内部链接，方便快速访问。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/483475.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/483475.user.js"
+}
+},
+{
+"id": "跳转链接修复",
+"names": {
+"zh-CN": "跳转链接修复"
+},
+"descriptions": {
+"zh-CN": "体积27KB。自动跳过拦截页面的点击确认步骤，实现自动跳转。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/395970.user.js",
+"url1": "https://scriptcat.org/scripts/code/3211/.user.js"
+}
+},
+{
+"id": "外链自动重定向",
+"names": {
+"zh-CN": "外链自动重定向"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积4KB。默认无操作，需在脚本菜单中为特定域名启用后，方可自动跳过拦截页面。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/462796.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/462796.user.js"
+}
+},
+{
+"id": "自动无缝翻页",
+"names": {
+"zh-CN": "自动无缝翻页"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积178KB。依据对应规则为脚本实现翻页功能，外置规则可通过选项更新。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/419215.user.js",
+"url1": "https://bitbucket.org/xiu2/userscript/raw/master/Autopage.user.js"
+}
+},
+{
+"id": "东方永页机",
+"names": {
+"zh-CN": "东方永页机"
+},
+"descriptions": {
+"zh-CN": "配置页有菜单选项，体积515KB。依据通用规则为网页实现自动翻页，对应规则需在配置页更新。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/438684.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/438684.user.js"
+}
+},
+{
+"id": "复制限制解除_本地版_",
+"names": {
+"zh-CN": "复制限制解除(本地版)"
+},
+"descriptions": {
+"zh-CN": "无依赖，体积4KB。部分解除网页对文本选择与复制的限制。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/487607.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/487607.user.js"
+}
+},
+{
+"id": "强制复制",
+"names": {
+"zh-CN": "强制复制"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积1KB。部分解除文本复制限制。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/458145.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/458145.user.js"
+}
+},
+{
+"id": "网页瞬间加载",
+"names": {
+"zh-CN": "网页瞬间加载"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积131KB。打开网页后自动预加载页面内链接，若遇卡顿或闪退可在选项中调整配置。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/493851.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/493851.user.js"
+}
+},
+{
+"id": "网页加速器",
+"names": {
+"zh-CN": "网页加速器"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，双依赖/资源，体积27KB。鼠标悬停链接后开始预加载目标网页，可在选项中查看加速次数统计。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://www.youxiaohou.com/instantpage.user.js"
+}
+},
+{
+"id": "手机浏览器触摸手势",
+"names": {
+"zh-CN": "手机浏览器触摸手势"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积59KB。手势支持全面且可自定义，缺点是脚本持续活跃，资源占用和网络消耗相对较高。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/375806.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/375806.user.js"
+}
+},
+{
+"id": "手机助手",
+"names": {
+"zh-CN": "手机助手"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积90KB。网页上会显示浮动控制面板，建议查阅介绍了解详情。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/471432.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/471432.user.js"
+}
+},
+{
+"id": "自动展开全文阅读更多",
+"names": {
+"zh-CN": "自动展开全文阅读更多"
+},
+"descriptions": {
+"zh-CN": "体积80KB。自动展开不完整或折叠的文章及网页内容。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/440400.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/440400.user.js"
+}
+},
+{
+"id": "骚扰拦截",
+"names": {
+"zh-CN": "骚扰拦截"
+},
+"descriptions": {
+"zh-CN": "体积36KB。自动拦截或移除下载弹窗、悬浮按钮等干扰元素。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/440871.user.js",
+"url1": "https://scriptcat.org/scripts/code/724/.user.js",
+"url2": "https://fastly.jsdelivr.net/gh/AirBashX/UserScript@master/AnnoyancesInterception.user.js"
+}
+},
+{
+"id": "移除广告内嵌脚本",
+"names": {
+"zh-CN": "移除广告内嵌脚本"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积19KB。移除网页内嵌广告，拦截自动跳转行为。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/521454.user.js",
+"url1": "https://scriptcat.org/scripts/code/2796/.user.js"
+}
+},
+{
+"id": "防止未经授权的自动复制",
+"names": {
+"zh-CN": "防止未经授权的自动复制"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积5KB。当网页尝试复制内容到剪贴板时显示提示，并尽可能拦截某些站点的频繁写入行为。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/461625.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/461625.user.js"
+}
+},
+{
+"id": "ᵒʳ网页调试",
+"names": {
+"zh-CN": "ᵒʳ网页调试"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，多依赖/资源，体积121KB。支持使用Erdua、VConsole、PageSpy、Chii等工具调试网页（通过脚本菜单切换），功能类似桌面浏览器控制台。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/475228.user.js",
+"url1": "https://scriptcat.org/scripts/code/2537/.user.js"
+}
+},
+{
+"id": "ᵒʳeruda控制台",
+"names": {
+"zh-CN": "ᵒʳEruda控制台"
+},
+"descriptions": {
+"zh-CN": "体积2KB。仅支持使用Erdua调试网页，为上述脚本的简化版。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/463452.user.js",
+"url1": "https://scriptcat.org/scripts/code/1124/.user.js"
+}
+},
+{
+"id": "搜索引擎去广告",
+"names": {
+"zh-CN": "搜索引擎去广告"
+},
+"descriptions": {
+"zh-CN": "体积138KB。屏蔽并拦截搜索引擎的广告内容。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/437351.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/437351.user.js"
+}
+},
+{
+"id": "网站综合去元素框架",
+"names": {
+"zh-CN": "网站综合去元素框架"
+},
+"descriptions": {
+"zh-CN": "体积281KB。适用于其他常用网站的广告屏蔽，支持添加站点并反馈。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/498122.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/498122.user.js"
+}
+},
+{
+"id": "_移动端_百度系优化",
+"names": {
+"zh-CN": "【移动端】百度系优化"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，多依赖/资源，体积1.1MB。对百度系列网站进行全面功能优化，功能丰富，可通过脚本菜单自定义。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/418349.user.js",
+"url1": "https://scriptcat.org/scripts/code/2529/.user.js",
+"url2": "https://fastly.jsdelivr.net/gh/WhiteSevs/TamperMonkeyScript/scripts-vite/%E3%80%90%E7%A7%BB%E5%8A%A8%E7%AB%AF%E3%80%91%E7%99%BE%E5%BA%A6%E7%B3%BB%E4%BC%98%E5%8C%96/dist/%E3%80%90%E7%A7%BB%E5%8A%A8%E7%AB%AF%E3%80%91%E7%99%BE%E5%BA%A6%E7%B3%BB%E4%BC%98%E5%8C%96.user.js"
+}
+},
+{
+"id": "ᵖᶜ优雅的搜索引擎助手",
+"names": {
+"zh-CN": "ᵖᶜ优雅的搜索引擎助手"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积230KB。主要针对电脑网页优化，移动端百度、谷歌等搜索引擎亦可使用，核心功能为拦截特定关键词或站点。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/12909.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/12909.user.js"
+}
+},
+{
+"id": "http重定向至https",
+"names": {
+"zh-CN": "HTTP重定向至HTTPS"
+},
+"descriptions": {
+"zh-CN": "体积5KB。自动将HTTP协议网址转换为更安全的HTTPS协议。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/495629.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/495629.user.js"
+}
+},
+{
+"id": "边缘下滑刷新_改",
+"names": {
+"zh-CN": "边缘下滑刷新•改"
+},
+"descriptions": {
+"zh-CN": "体积5KB。在页面左右边缘内侧一定区域下滑，待刷新标志变蓝后松手即可刷新页面。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/482126.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/482126.user.js"
+}
+},
+{
+"id": "记录页面滚动",
+"names": {
+"zh-CN": "记录页面滚动"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积18KB。记录页面滚动容器和位置，待下次页面加载完成后自动恢复。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/499828.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/499828.user.js"
+}
+},
+{
+"id": "中英文之间加空白",
+"names": {
+"zh-CN": "中英文之间加空白"
+},
+"descriptions": {
+"zh-CN": "单一依赖，体积5KB。自动在中文与英文/数字之间添加空格，优化文本排版视觉效果。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/470865.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/470865.user.js"
+}
+},
+{
+"id": "滚动到顶_底",
+"names": {
+"zh-CN": "滚动到顶/底"
+},
+"descriptions": {
+"zh-CN": "体积5KB。提供一键返回页面顶部或底部的功能。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/482125.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/482125.user.js"
+}
+},
+{
+"id": "黑白网页恢复彩色",
+"names": {
+"zh-CN": "黑白网页恢复彩色"
+},
+"descriptions": {
+"zh-CN": "体积10KB。旨在提供屏蔽网页特定内容的选项。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/455684.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/455684.user.js"
+}
+},
+{
+"id": "强制缩放与桌面模式",
+"names": {
+"zh-CN": "强制缩放与桌面模式"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，体积5KB。当浏览器标识为手机时启用强制缩放，否则启用桌面模式，可在选项中单独设置桌面模式宽度或全局宽度。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/450368.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/450368.user.js"
+}
+},
+{
+"id": "字体渲染_自用脚本_",
+"names": {
+"zh-CN": "字体渲染(自用脚本)"
+},
+"descriptions": {
+"zh-CN": "有菜单选项，单一依赖，体积363KB。优化字体渲染清晰度，支持自定义。"
+},
+"category": "其他类",
+"downloadUrls": {
+"url0": "https://update.greasyfork.org/scripts/416688.user.js",
+"url1": "https://update.gf.qytechs.cn/scripts/416688.user.js"
+}
+}
+]
+}

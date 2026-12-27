@@ -2595,14 +2595,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun captureFullPage() {
         val web = binding.web
-        if (binding.startPage.visibility == View.VISIBLE) {
-            NbUi.toast(this, getString(R.string.nobody_browser_capture_failed))
+        if (binding.startPage.visibility == View.VISIBLE || web.url.isNullOrBlank()) {
+            NbUi.toast(this, getString(R.string.nobody_browser_capture_no_page))
             return
         }
         val width = web.width
         val viewport = web.height
         if (width <= 0 || viewport <= 0) {
-            NbUi.toast(this, getString(R.string.nobody_browser_capture_failed))
+            NbUi.toast(this, getString(R.string.nobody_browser_capture_no_page))
             return
         }
         NbUi.toast(this, getString(R.string.nobody_browser_capture_start))
@@ -2635,12 +2635,25 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             if (ok) {
                 NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_done, name))
             } else {
-                NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_failed))
+                NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_save_failed))
             }
         }
     }
 
-    private fun saveBitmap(bitmap: Bitmap, name: String): Boolean = runCatching {
+    private fun saveBitmap(bitmap: Bitmap, name: String): Boolean {
+        val published = runCatching { saveBitmapToGallery(bitmap, name) }.getOrDefault(false)
+        if (published) return true
+        return runCatching {
+            val dir = getExternalFilesDir("shot") ?: java.io.File(filesDir, "shot")
+            if (!dir.exists()) dir.mkdirs()
+            java.io.File(dir, name).outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun saveBitmapToGallery(bitmap: Bitmap, name: String): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = android.content.ContentValues()
             values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -2665,8 +2678,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         }
-        true
-    }.getOrElse { false }
+        return true
+    }
 
     private fun saveArchive() {
         if (binding.startPage.visibility == View.VISIBLE) {
@@ -3090,6 +3103,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
         if (BrowserStore.forceZoom) js.append(FORCE_VIEWPORT_JS).append(';')
         if (BrowserStore.videoEnhance) js.append(BrowserMedia.enhanceScript()).append(';')
+        if (BrowserStore.adPopupBlock) js.append(BrowserPageOps.popupBlockScript()).append(';')
         if (BrowserStore.darkSite || SiteOptions.bool(this, host, "darkSite", false)) {
             js.append(DARK_SITE_JS).append(';')
         }
@@ -3200,6 +3214,75 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun tidyOverlay() {
+        runCatching {
+            binding.web.evaluateJavascript(BrowserPageOps.overlayCleanScript()) { raw ->
+                val hit = raw?.trim()?.replace("\"", "")?.toIntOrNull() ?: 0
+                NbUi.toast(this, if (hit > 0) "已隐藏 " + hit + " 个遮挡浮层" else "当前页面没有发现遮挡浮层")
+            }
+        }
+    }
+
+    private fun scanPageMedia() {
+        runCatching {
+            binding.web.evaluateJavascript(BrowserPageOps.mediaScanScript()) { raw ->
+                val list = parseMediaList(raw)
+                if (list.isEmpty()) {
+                    NbUi.toast(this, "本页没有直接可取的媒体地址，可试试「资源嗅探」")
+                    return@evaluateJavascript
+                }
+                showMediaList(list)
+            }
+        }
+    }
+
+    private data class PageMedia(val url: String, val kind: String)
+
+    private fun parseMediaList(raw: String?): List<PageMedia> {
+        if (raw.isNullOrBlank() || raw == "null") return emptyList()
+        val json = runCatching { org.json.JSONArray(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()
+            ?: return emptyList()
+        val out = ArrayList<PageMedia>()
+        for (i in 0 until json.length()) {
+            val item = json.optJSONObject(i) ?: continue
+            val url = item.optString("u")
+            if (url.isBlank()) continue
+            out.add(PageMedia(url, item.optString("t").ifBlank { "media" }))
+        }
+        return out
+    }
+
+    private fun showMediaList(list: List<PageMedia>) {
+        val actions = ArrayList<NbSheet.Action>()
+        for ((index, media) in list.withIndex()) {
+            val name = NbFiles.typeLabel(media.url.substringBefore('?').substringAfterLast('/', "媒体")).ifBlank { "媒体" }
+            actions.add(NbSheet.Action(
+                "第 " + (index + 1) + " 个 · " + name,
+                R.drawable.ic_baseline_download_24,
+                emphasized = index == 0,
+                detail = media.url,
+            ) { showMediaAction(media) })
+        }
+        NbSheet.showMenu(this, "页面媒体", "共 " + list.size + " 条可直接取用的地址", actions, searchable = true)
+    }
+
+    private fun showMediaAction(media: PageMedia) {
+        val actions = listOf(
+            NbSheet.Action("下载到本机", R.drawable.ic_baseline_download_24, emphasized = true) {
+                val fileName = NbDownloader.suggestName(media.url, null, null)
+                startDownload(media.url, currentUserAgent(), "", NbFiles.mimeOf(fileName))
+            },
+            NbSheet.Action("复制地址", R.drawable.ic_baseline_link_24) { copyText(media.url) },
+            NbSheet.Action("用其它应用打开", R.drawable.ic_baseline_android_24) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(media.url))) }
+            },
+            NbSheet.Action("在内核中播放", R.drawable.ic_baseline_layers_24) {
+                binding.web.loadUrl(media.url)
+            },
+        )
+        NbSheet.showMenu(this, "媒体地址", media.url, actions, searchable = false)
+    }
+
     private fun showVideoDownload() {
         startActivity(Intent(this, BrowserSniffActivity::class.java).putExtra(BrowserSniffActivity.EXTRA_KIND, "媒体"))
     }
@@ -3276,6 +3359,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("小窗播放", "将当前页面切换到画中画窗口", R.drawable.ic_baseline_layers_24, "媒体") { enterPip() })
         items.add(NbSheet.BoardItem("朗读网页", "使用系统语音朗读当前页面正文", R.drawable.ic_action_description, "媒体") { readPage() })
         items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面中的视频", R.drawable.ic_baseline_download_24, "媒体") { showVideoDownload() })
+        items.add(NbSheet.BoardItem("扫描页面媒体", "读取页面里的视频、音频与媒体链接，逐条下载或复制", R.drawable.ic_baseline_layers_24, "媒体") { scanPageMedia() })
+        items.add(NbSheet.BoardItem("清理遮挡浮层", "隐藏盖住正文的全屏广告层，只处理当前页面", R.drawable.ic_baseline_bug_report_24, "媒体") { tidyOverlay() })
 
         items.add(NbSheet.BoardItem("整页截图", "将当前完整页面保存为长图", R.drawable.ic_baseline_layers_24, "提取与分享") { captureFullPage() })
         items.add(NbSheet.BoardItem("存为稍后读", "保存当前页面供稍后阅读", R.drawable.ic_nobody_star, "提取与分享") {

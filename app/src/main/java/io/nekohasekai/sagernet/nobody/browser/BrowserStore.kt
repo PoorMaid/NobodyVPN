@@ -222,6 +222,10 @@ object BrowserStore {
         get() = prefs.getBoolean(KEY_AD_BLOCK, true)
         set(value) = prefs.edit().putBoolean(KEY_AD_BLOCK, value).apply()
 
+    var adPopupBlock: Boolean
+        get() = prefs.getBoolean("ad_popup_block", true)
+        set(value) = prefs.edit().putBoolean("ad_popup_block", value).apply()
+
     var noImage: Boolean
         get() = prefs.getBoolean(KEY_NO_IMAGE, false)
         set(value) = prefs.edit().putBoolean(KEY_NO_IMAGE, value).apply()

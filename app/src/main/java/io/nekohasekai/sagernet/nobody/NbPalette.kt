@@ -95,6 +95,22 @@ object NbPalette {
     fun danger(context: Context): Int =
         if (isLight(context)) 0xFFC62828.toInt() else 0xFFFF8A80.toInt()
 
+    fun ok(context: Context): Int =
+        if (isLight(context)) 0xFF2E7D32.toInt() else 0xFF81C784.toInt()
+
+    fun warn(context: Context): Int =
+        if (isLight(context)) 0xFFB26A00.toInt() else 0xFFFFCC80.toInt()
+
+    fun info(context: Context): Int =
+        if (isLight(context)) 0xFF1565C0.toInt() else 0xFF90CAF9.toInt()
+
+    fun status(context: Context, state: Int): Int = when (state) {
+        1 -> ok(context)
+        2 -> danger(context)
+        3 -> info(context)
+        else -> textSecondary(context)
+    }
+
     fun isNight(context: Context): Boolean = isDark(context)
 
     private fun resolveColor(context: Context, value: TypedValue): Int {

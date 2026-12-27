@@ -38,6 +38,14 @@ class BrowserAdBlockActivity : BrowserPageActivity() {
             enabledSources.toString() + " 个启用",
         ) { startActivity(Intent(this, BrowserRulesActivity::class.java).putExtra(BrowserRulesActivity.EXTRA_TAB, 0)) }
         switchRow(
+            "拦截广告弹窗",
+            "拦截脚本自动弹出的窗口，并清掉盖住正文的全屏广告浮层；你主动点击的弹窗不受影响",
+            BrowserStore.adPopupBlock,
+        ) { enabled ->
+            BrowserStore.adPopupBlock = enabled
+            toast(if (enabled) "已开启，刷新网页生效" else "已关闭弹窗拦截")
+        }
+        switchRow(
             "自动展开网页全文",
             "打开网页时自动点掉“展开全文”，把折叠内容摊开",
             BrowserStore.autoExpand,

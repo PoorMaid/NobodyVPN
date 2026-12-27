@@ -14,8 +14,10 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
     override val pageTitle: String = "脚本大全"
 
     private var loading = false
+    private var reqId = 0
     private var all: List<LibScript> = emptyList()
     private var error = ""
+    private var note = ""
     private var keyword = ""
     private var listHolder: LinearLayout? = null
     private var stamp = ""
@@ -32,25 +34,56 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         hint("从公开脚本库拉取常用浏览器脚本，安装后会出现在「脚本」里，可随时停用或删除。")
         row("脚本设置") { startActivity(android.content.Intent(this, BrowserScriptsActivity::class.java)) }
         row("刷新列表") { load() }
-        hint("正在拉取脚本库…")
+        row("使用内置清单") { useBundled() }
+        row("自定义脚本源", if (BrowserStore.scriptLibSource.isBlank()) "当前使用公开源" else "已自定义") { editSource() }
+        hint("正在拉取脚本库…网络较慢时会自动改用内置清单")
+        val token = ++reqId
         NbTask.io {
             val result = BrowserScriptLib.load()
             NbUi.post {
-                if (!NbUi.alive(this)) return@post
+                if (!NbUi.alive(this) || token != reqId) return@post
                 loading = false
-                all = result.first
-                error = result.second
+                all = result.list
+                note = result.note
+                error = if (result.list.isEmpty()) result.note else ""
                 render()
             }
         }
     }
 
+    private fun editSource() {
+        val input = NbB.input(this, "https://…/scripts.json", BrowserStore.scriptLibSource)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("自定义脚本源")
+            .setMessage("填写一个返回 JSON 的脚本清单地址，留空恢复公开源。")
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("保存") { _, _ ->
+                BrowserStore.scriptLibSource = input.text.toString().trim()
+                toast("已保存脚本源")
+                load()
+            }
+            .show()
+    }
+
+    private fun useBundled() {
+        reqId++
+        loading = false
+        val list = BrowserScriptLib.bundled()
+        all = list
+        note = "内置离线清单 · 共 " + list.size + " 个脚本"
+        error = if (list.isEmpty()) "内置清单不可用" else ""
+        render()
+    }
+
     private fun render() {
         pageBody.removeAllViews()
         listHolder = null
-        hint("脚本来自公开合集，安装后立即启用，可在「脚本设置」里停用或删除。")
+        hint(if (note.isBlank()) "脚本来自公开合集，安装后立即启用，可在「脚本设置」里停用或删除。" else "数据来源：" + note)
         row("脚本设置") { startActivity(android.content.Intent(this, BrowserScriptsActivity::class.java)) }
         row("刷新列表") { load() }
+        row("使用内置清单") { useBundled() }
+        row("自定义脚本源", if (BrowserStore.scriptLibSource.isBlank()) "当前使用公开源" else "已自定义") { editSource() }
 
         val input = EditText(this)
         input.hint = "搜索脚本名称或说明"
@@ -86,7 +119,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
 
     private fun renderList() {
         val holder = listHolder ?: return
-        val key = keyword + ":" + expanded.size
+        val key = keyword + ":" + expanded.sorted().joinToString(",")
         if (key == stamp) return
         stamp = key
         holder.removeAllViews()
@@ -135,7 +168,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                 })
             }
         }
-        holder.addView(hintView("数据来源：" + BrowserScriptLib.sources().first()))
+        holder.addView(hintView(if (note.isBlank()) "数据来源：公开脚本库" else "数据来源：" + note))
     }
 
     private fun hintView(text: String): TextView {
@@ -148,7 +181,8 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
     }
 
     private fun scriptRow(holder: LinearLayout, item: LibScript): LinearLayout {
-        val row = NbB.row(holder, item.name, item.description.ifBlank { "轻触查看并安装" })
+        val installed = ScriptStore.list().any { it.name == item.name }
+        val row = NbB.row(holder, item.name, if (installed) "已安装 · 轻触重新安装" else item.description.ifBlank { "轻触查看并安装" })
         row.setOnClickListener { showInstall(item) }
         return row
     }

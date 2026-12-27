@@ -1223,6 +1223,8 @@
     <string name="nobody_browser_capture_start">正在拼接整页截图…</string>
     <string name="nobody_browser_capture_done">整页截图已保存：%1$s</string>
     <string name="nobody_browser_capture_failed">截图失败，请先打开一个网页</string>
+    <string name="nobody_browser_capture_no_page">当前没有已打开的网页，先打开一个页面再截图</string>
+    <string name="nobody_browser_capture_save_failed">截图保存失败，请检查可用存储空间后重试</string>
     <string name="nobody_browser_save_archive">保存网页（含图片）</string>
     <string name="nobody_browser_archive_done">网页已保存：%1$s</string>
     <string name="nobody_browser_archive_failed">网页保存失败</string>
