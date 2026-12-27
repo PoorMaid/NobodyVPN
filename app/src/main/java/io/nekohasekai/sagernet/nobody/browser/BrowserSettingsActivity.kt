@@ -726,6 +726,9 @@ class BrowserSettingsActivity : ThemedActivity() {
         row("密码管理", PasswordStore.list().size.toString() + " 个账号") {
             startActivity(Intent(this, BrowserPasswordActivity::class.java))
         }
+        row("云资源", "浏览器主页、个性化预设与脚本库，均带备用镜像", "共 3 类") {
+            startActivity(Intent(this, BrowserFeedActivity::class.java))
+        }
         row("数据与同步", "云端多版本备份、本地 zip 导入导出、连接配置备份") {
             startActivity(Intent(this, BrowserBackupActivity::class.java))
         }

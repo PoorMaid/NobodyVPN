@@ -295,7 +295,15 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         stamp = key
         holder.removeAllViews()
         if (all.isEmpty()) {
-            holder.addView(hintView(if (error.isBlank()) "脚本库暂时没有内容，点「刷新列表」再试" else error))
+            val box = NbB.card(holder)
+            NbB.empty(
+                box,
+                "脚本库暂无可显示内容",
+                if (error.isBlank()) "在线清单尚未拉取成功，可先载入内置清单再刷新" else error,
+            )
+            NbB.solidButton(box, "载入内置清单") { useBundled() }
+            NbB.button(box, "重新拉取在线清单") { refresh(false) }
+            NbB.button(box, "查看镜像状态") { showTried() }
             return
         }
         val filtered = if (keyword.isBlank()) all else all.filter {

@@ -18,6 +18,7 @@ object NbPerm {
 
     const val REQ_STORAGE = 4101
     const val REQ_NOTIFY = 4102
+    private const val NOTIFY_COOLDOWN = 3L * 24 * 60 * 60 * 1000
 
     fun storageGranted(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -63,11 +64,34 @@ object NbPerm {
     private fun prefs(context: android.content.Context): android.content.SharedPreferences =
         context.getSharedPreferences("nb_perm", android.content.Context.MODE_PRIVATE)
 
-    fun notifyPrompted(context: android.content.Context): Boolean =
-        prefs(context).getBoolean("notify_prompted", false)
+    fun notifyPrompted(context: android.content.Context): Boolean {
+        val at = prefs(context).getLong("notify_prompt_at", 0L)
+        if (at <= 0L) return false
+        return System.currentTimeMillis() - at < NOTIFY_COOLDOWN
+    }
 
     fun markNotifyPrompted(context: android.content.Context) {
-        prefs(context).edit().putBoolean("notify_prompted", true).apply()
+        prefs(context).edit().putLong("notify_prompt_at", System.currentTimeMillis()).apply()
+    }
+
+    fun resetNotifyPrompt(context: android.content.Context) {
+        prefs(context).edit().putLong("notify_prompt_at", 0L).apply()
+    }
+
+    fun openNotifySettings(activity: Activity) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val done = runCatching { activity.startActivity(intent) }.isSuccess
+        if (!done) {
+            runCatching {
+                activity.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(Uri.fromParts("package", activity.packageName, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
     }
 
     fun notifyGranted(context: Context): Boolean {

@@ -37,7 +37,9 @@ object BrowserScriptLib {
 
     data class Mirror(val label: String, val url: String, val domestic: Boolean = false)
 
-    val mirrors = listOf(
+    val mirrors: List<Mirror> = BrowserFeed.mirrors("scripts.json").map {
+        Mirror(it.label, it.url, it.domestic)
+    } + listOf(
         Mirror("jsDelivr 国内", "https://jsd.onmicrosoft.cn/gh/$REPO_CDN", true),
         Mirror("jsDelivr 主线", "https://cdn.jsdelivr.net/gh/$REPO_CDN", true),
         Mirror("jsDelivr 备用 CDN", "https://jsdelivr.b-cdn.net/gh/$REPO_CDN"),

@@ -112,8 +112,8 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
         row("存储访问", "读写公共目录与 SD 卡", if (NbPerm.storageGranted(this)) "已授权" else "未授权") {
             NbPerm.requestStorage(this)
         }
-        row("通知", "连接状态与流量信息显示在通知栏", if (NbPerm.notifyGranted(this)) "已授权" else "未授权") {
-            NbPerm.requestNotify(this)
+        row("通知", "连接状态、当前节点与实时流量显示在通知栏", if (NbPerm.notifyGranted(this)) "已授权" else "未授权") {
+            notifyMenu()
         }
         row("使用情况", "应用管理中的今日用量统计", if (NbPerm.usageGranted(this)) "已授权" else "未授权") {
             NbPerm.requestUsage(this)
@@ -128,6 +128,35 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
         button("查看诊断信息") {
             NbSheet.showDetail(this, "诊断信息", NbPriv.label(status.best), diag)
         }
+    }
+
+    private fun notifyMenu() {
+        val granted = NbPerm.notifyGranted(this)
+        val actions = ArrayList<NbSheet.Action>()
+        if (!granted) {
+            actions.add(NbSheet.Action("申请通知权限", emphasized = true, detail = "系统弹窗中允许即可，通知栏会显示连接与流量") {
+                NbPerm.resetNotifyPrompt(this)
+                if (!NbPerm.requestNotify(this)) toast("系统版本低于 Android 13，无需单独授权")
+            })
+        }
+        actions.add(NbSheet.Action("打开系统通知设置", detail = "调整通知渠道、重要性、锁屏显示与声音") {
+            NbPerm.openNotifySettings(this)
+        })
+        actions.add(NbSheet.Action("通知栏显示内容", detail = "连接状态、当前节点名称与上下行速率") {
+            NbSheet.showDetail(
+                this,
+                "通知栏显示内容",
+                if (granted) "当前已授权" else "当前未授权，授权后自动显示",
+                listOf(
+                    "连接状态：已连接、正在连接、已断开",
+                    "当前节点：所选节点或订阅名称",
+                    "实时流量：上行与下行速率，随连接状态刷新",
+                    "快捷操作：通知内可直接断开或重连",
+                    "被系统省电策略限制时，通知可能延后刷新",
+                ),
+            )
+        })
+        NbSheet.showMenu(this, "通知", if (granted) "已授权" else "未授权", actions, searchable = false)
     }
 
     private fun shizukuMenu(status: NbPriv.Status) {

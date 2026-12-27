@@ -14,7 +14,7 @@ import io.nekohasekai.sagernet.nobody.core.NbTask
 
 class BrowserHomeThemeActivity : BrowserPageActivity() {
 
-    override val pageTitle: String = "主页主题"
+    override val pageTitle: String = "浏览器主页"
 
     private var loading = false
     private var token = 0
@@ -33,10 +33,10 @@ class BrowserHomeThemeActivity : BrowserPageActivity() {
         token = current
         pageBody.removeAllViews()
         listBox = null
-        hint("主题来自公开主页主题库，应用后首页会换成整套主题页面，搜索、快捷入口与壁纸都由主题自带；随时可以恢复原生主页。")
+        hint("浏览器主页是整套起始页模版：搜索框、常驻快捷入口与壁纸都由模版自带，应用后新标签页直接使用；随时可恢复原生主页。")
         row("当前主页", currentThemeLabel(), null) { }
         row("恢复原生主页", "关闭主题，回到内置首页") { restore() }
-        row("刷新主题列表", "重新从主题库拉取，附预览图与作者") { load() }
+        row("刷新主页列表", "重新从模版库拉取，附预览图与作者") { load() }
         hint("正在拉取主题库…")
         NbTask.io {
             val result = NbHomeTheme.list(this)
@@ -72,10 +72,10 @@ class BrowserHomeThemeActivity : BrowserPageActivity() {
     private fun render() {
         pageBody.removeAllViews()
         listBox = null
-        hint(if (note.isBlank()) "主页主题" else "数据来源：" + note)
+        hint(if (note.isBlank()) "浏览器主页" else "数据来源：" + note)
         row("当前主页", currentThemeLabel(), null) { }
         row("恢复原生主页", "关闭主题，回到内置首页") { restore() }
-        row("刷新主题列表", "重新从主题库拉取，附预览图与作者") { load() }
+        row("刷新主页列表", "重新从模版库拉取，附预览图与作者") { load() }
 
         if (themes.isEmpty()) {
             hint(if (note.isBlank()) "主题库暂时没有内容，稍后重试" else note)

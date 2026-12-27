@@ -31,7 +31,10 @@ class BrowserAppearanceActivity : BrowserPageActivity() {
     )
 
     override fun onPageCreate() {
-        row("主页主题", "从公开主题库挑一套现成的首页，含搜索与壁纸", homeThemeLabel()) {
+        row("云端预设", "一次套用圆角、玻璃、模糊与字号", if (BrowserPreset.current().isBlank()) "未套用" else "已套用") {
+            startActivity(android.content.Intent(this, BrowserPresetActivity::class.java))
+        }
+        row("浏览器主页", "从模版库挑一套起始页，含搜索框与壁纸", homeThemeLabel()) {
             startActivity(android.content.Intent(this, BrowserHomeThemeActivity::class.java))
         }
         buildPreview()

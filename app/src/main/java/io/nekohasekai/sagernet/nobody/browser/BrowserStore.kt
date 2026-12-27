@@ -715,6 +715,10 @@ object BrowserStore {
         get() = prefs.getString("home_theme_id", "") ?: ""
         set(value) = prefs.edit().putString("home_theme_id", value).apply()
 
+    var presetId: String
+        get() = prefs.getString("preset_id", "") ?: ""
+        set(value) = prefs.edit().putString("preset_id", value).apply()
+
     var scriptLibMirror: String
         get() = prefs.getString("script_lib_mirror", "") ?: ""
         set(value) = prefs.edit().putString("script_lib_mirror", value).apply()

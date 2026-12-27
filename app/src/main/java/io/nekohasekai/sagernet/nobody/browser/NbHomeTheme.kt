@@ -22,7 +22,7 @@ object NbHomeTheme {
     private const val SEED_JSON = "home_themes_seed.json"
     private const val SEED_DIR = "home_themes"
 
-    val sources = listOf(
+    val sources: List<String> = BrowserFeed.urls("themes.json") + listOf(
         "https://jsd.onmicrosoft.cn/gh/JiGuroLGC/CDN@main/themes_new.json",
         "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/themes_new.json",
         "https://fastly.jsdelivr.net/gh/JiGuroLGC/CDN@main/themes_new.json",

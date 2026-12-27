@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "updated": "2026-12-27",
+  "presets": [
+    {
+      "id": "clean-light",
+      "name": "清爽浅色",
+      "author": "NobodyVPN",
+      "desc": "标准圆角与字号，玻璃层轻薄，日常浏览最省电",
+      "corner": 18,
+      "glass": 60,
+      "blur": 12,
+      "aurora": false,
+      "motion": true,
+      "fontScale": 100,
+      "themeId": ""
+    },
+    {
+      "id": "focus-dark",
+      "name": "专注阅读",
+      "author": "NobodyVPN",
+      "desc": "圆角收敛、字号略大、动效关闭，长时间阅读更省眼",
+      "corner": 14,
+      "glass": 45,
+      "blur": 8,
+      "aurora": false,
+      "motion": false,
+      "fontScale": 105,
+      "themeId": ""
+    },
+    {
+      "id": "compact",
+      "name": "紧凑信息",
+      "author": "NobodyVPN",
+      "desc": "小圆角、字号略小，一屏显示更多条目",
+      "corner": 10,
+      "glass": 70,
+      "blur": 10,
+      "aurora": false,
+      "motion": true,
+      "fontScale": 95,
+      "themeId": ""
+    },
+    {
+      "id": "aurora",
+      "name": "极光质感",
+      "author": "NobodyVPN",
+      "desc": "开启极光背景与玻璃模糊，视觉层次更明显",
+      "corner": 22,
+      "glass": 75,
+      "blur": 18,
+      "aurora": true,
+      "motion": true,
+      "fontScale": 100,
+      "themeId": ""
+    }
+  ]
+}
