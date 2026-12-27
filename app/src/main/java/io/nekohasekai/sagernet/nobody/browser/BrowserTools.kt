@@ -68,7 +68,7 @@ object BrowserTranslate {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
     @Volatile private var cachedToken: String? = null
@@ -135,7 +135,11 @@ object BrowserTranslate {
 
     fun cached(to: String, text: String): String? = cache.get(cacheKey(to, text))
 
-    fun translateAll(texts: List<String>, to: String = "zh-Hans"): List<String>? {
+    fun translateAll(
+        texts: List<String>,
+        to: String = "zh-Hans",
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
+    ): List<String>? {
         if (texts.isEmpty()) return emptyList()
         val result = ArrayList<String>(texts.size)
         var index = 0
@@ -147,6 +151,7 @@ object BrowserTranslate {
             if (part.second) answered = true
             result.addAll(part.first)
             index = end
+            onProgress?.invoke(index, texts.size)
         }
         return if (answered) result else null
     }

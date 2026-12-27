@@ -65,7 +65,11 @@ object BrowserAi {
 
     fun ask(question: String, context: String, onDone: (Boolean, String) -> Unit) {
         if (!ready()) {
-            onDone(false, "还没配置 AI 服务。到 AI 设置里选一个提供商，填上密钥。")
+            if (BrowserStore.aiWebEnabled) {
+                BrowserAiWeb.ask(question + if (context.isBlank()) "" else "\n\n【页面内容】\n" + context.take(4000), onDone)
+                return
+            }
+            onDone(false, "当前没有可用的 AI 通道。请在内置通道与自定义服务之间选择一项。")
             return
         }
         val base = baseUrl()

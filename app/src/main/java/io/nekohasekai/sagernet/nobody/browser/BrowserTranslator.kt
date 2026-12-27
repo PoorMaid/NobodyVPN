@@ -26,6 +26,7 @@ object BrowserTranslator {
     @Volatile private var phase = "idle"
 
     @Volatile private var totalNodes = 0
+    private var retried = false
 
     private var progress: ((String) -> Unit)? = null
 
@@ -79,6 +80,8 @@ out.push(n.nodeValue.trim());
 }
 return JSON.stringify({start:start,texts:out,total:t.list.length});
 })()"""
+
+    private const val RESET_JS = """(function(){try{window.__nbT=null;}catch(e){}return 1;})()"""
 
     private const val APPLY_JS = """(function(items){
 var t=window.__nbT;
@@ -148,10 +151,12 @@ return hits;
         running = true
         translated = 0
         skipped = 0
+        retried = false
         phase = "collect"
         totalNodes = 0
         progress = onProgress
         finish = onFinish
+        view.evaluateJavascript(RESET_JS, null)
         step(false)
     }
 
@@ -211,7 +216,20 @@ return hits;
                 }
                 if (rawList.isEmpty()) {
                     busy = false
-                    if (!incremental) done(true, resultText(true))
+                    if (incremental) return@evaluateJavascript
+                    if (translated > 0 && total > 0 && translated >= total) {
+                        done(true, resultText(true))
+                        return@evaluateJavascript
+                    }
+                    if (!retried && total > 0) {
+                        retried = true
+                        translated = 0
+                        progress?.invoke("正在重新收集页面文字…")
+                        view.evaluateJavascript(RESET_JS, null)
+                        step(false)
+                        return@evaluateJavascript
+                    }
+                    done(false, "未能从页面收集到可翻译文字，请刷新页面后重试")
                     return@evaluateJavascript
                 }
                 val target = BrowserStore.translateTo
@@ -234,7 +252,11 @@ return hits;
                 if (outgoing.isEmpty()) {
                     busy = false
                     if (json.optInt("total", 0) <= start + rawList.size) {
-                        done(true, resultText(true))
+                        if (skipped > 0 && translated == 0 && !incremental) {
+                            done(false, "本页文字与目标语言相同，已跳过 " + skipped + " 段。如需强制翻译，请关闭「跳过同语言段落」后重试")
+                        } else {
+                            done(true, resultText(true))
+                        }
                     } else {
                         step(incremental)
                     }
@@ -242,8 +264,15 @@ return hits;
                 }
                 phase = "translate"
                 progress?.invoke("正在翻译 " + (start + 1) + " 到 " + (start + rawList.size) + " 段…")
+                val base = translated
                 io.nekohasekai.sagernet.nobody.core.NbTask.io {
-                    val result = BrowserTranslate.translateAll(outgoing, target)
+                    val result = BrowserTranslate.translateAll(outgoing, target) { done, total ->
+                        handler.post {
+                            if (!view.isAttachedToWindow) return@post
+                            translated = base + done
+                            progress?.invoke("正在翻译 " + translated + "/" + (base + total) + " 段")
+                        }
+                    }
                     handler.post {
                         busy = false
                         if (!view.isAttachedToWindow) return@post
@@ -255,17 +284,25 @@ return hits;
                         for (i in result.indices) {
                             restored.add(BrowserGlossary.restore(result[i], shields.getOrElse(i) { emptyList() }))
                         }
-                        applyBatch(view, offsets, restored)
-                        translated += result.size
-                        progress?.invoke("已翻译 " + translated + " 段")
-                        if (translated >= MAX_NODES) {
-                            done(true, resultText(false))
-                            return@post
-                        }
-                        if (json.optInt("total", 0) <= start + rawList.size) {
-                            done(true, resultText(true))
-                        } else {
-                            step(incremental)
+                        applyBatch(view, offsets, restored) { hits ->
+                            handler.post {
+                                if (!view.isAttachedToWindow) return@post
+                                if (hits <= 0) {
+                                    done(false, "翻译结果未能写入页面，请刷新页面后重试")
+                                    return@post
+                                }
+                                translated = base + result.size
+                                progress?.invoke("已翻译 " + translated + " 段")
+                                if (translated >= MAX_NODES) {
+                                    done(true, resultText(false))
+                                    return@post
+                                }
+                                if (json.optInt("total", 0) <= start + rawList.size) {
+                                    done(true, resultText(true))
+                                } else {
+                                    step(incremental)
+                                }
+                            }
                         }
                     }
                 }
@@ -276,7 +313,11 @@ return hits;
         }
     }
 
-    private fun applyBatch(view: WebView, offsets: List<Int>, texts: List<String>) {
+    private fun applyBatch(view: WebView, offsets: List<Int>, texts: List<String>, onHits: (Int) -> Unit) {
+        if (texts.isEmpty()) {
+            onHits(0)
+            return
+        }
         val array = org.json.JSONArray()
         for (i in texts.indices) {
             val pair = org.json.JSONArray()
@@ -285,7 +326,14 @@ return hits;
             array.put(pair)
         }
         val script = APPLY_JS + "(" + array.toString() + ");"
-        runCatching { view.evaluateJavascript(script, null) }
+        val applied = runCatching {
+            view.evaluateJavascript(script) { raw ->
+                val hits = raw?.trim()?.toIntOrNull() ?: 0
+                onHits(hits)
+            }
+            true
+        }.getOrDefault(false)
+        if (!applied) onHits(0)
     }
 
     private fun skipSame(text: String, from: String, to: String): Boolean {

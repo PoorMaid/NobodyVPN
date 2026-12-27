@@ -1344,9 +1344,20 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun ensureAiChannel() {
+        if (!BrowserStore.aiWebEnabled) return
+        if (BrowserAi.ready()) return
+        if (BrowserAiWeb.isReady()) return
+        runCatching {
+            val root = binding.root
+            if (root is android.view.ViewGroup) BrowserAiWeb.attach(root)
+        }
+    }
+
     private fun syncAiFab() {
+        ensureAiChannel()
         val fab = binding.aiFab
-        val available = BrowserStore.aiExperimental && BrowserAiAgent.available() && !BrowserStore.aiFabHidden
+        val available = BrowserAiAgent.available() && !BrowserStore.aiFabHidden
         if (!available) {
             fab.visibility = android.view.View.GONE
             return
@@ -1361,6 +1372,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         fab.elevation = dp(6).toFloat()
         fab.setOnClickListener {
             runCatching {
+                ensureAiChannel()
                 startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
             }.onFailure {
                 NbUi.toast(this, "AI 助手暂时不可用")
@@ -3960,6 +3972,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         runCatching { BrowserTranslator.stopLive() }
         runCatching { binding.web.let { DevtoolsAgent.detach(it) } }
         runCatching { BrowserAiAgent.cancel() }
+        runCatching { BrowserAiWeb.detach() }
         gestureEngine.release()
         runCatching {
             binding.web.stopLoading()

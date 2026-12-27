@@ -45,7 +45,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
                 BrowserAiWeb.attach(pageRoot)
                 toast("已启动，第一次提问会加载站点")
             } else {
-                BrowserAiWeb.detach()
+                BrowserAiWeb.detach(force = true)
                 toast("已关闭内置通道")
             }
         }
@@ -154,7 +154,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
                 if (text.isBlank()) return@setPositiveButton
                 val normalized = if (text.startsWith("http")) text else "https://" + text
                 BrowserStore.aiWebUrl = normalized
-                BrowserAiWeb.detach()
+                BrowserAiWeb.detach(force = true)
                 toast("已保存，下次提问会用新站点")
             }
             .show()

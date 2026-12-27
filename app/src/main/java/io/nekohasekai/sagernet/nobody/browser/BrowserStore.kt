@@ -775,7 +775,7 @@ object BrowserStore {
         set(value) = prefs.edit().putString("ai_prompt", value).apply()
 
     var aiWebEnabled: Boolean
-        get() = prefs.getBoolean("ai_web_enabled", false)
+        get() = prefs.getBoolean("ai_web_enabled", true)
         set(value) = prefs.edit().putBoolean("ai_web_enabled", value).apply()
 
     var aiExperimental: Boolean

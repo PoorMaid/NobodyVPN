@@ -15,12 +15,15 @@ object BrowserAiWeb {
     private var callback: ((Boolean, String) -> Unit)? = null
     private var watchdog: android.os.Handler? = null
 
+    private var owners = 0
+
     fun isReady(): Boolean = web != null
 
     fun currentUrl(): String = BrowserStore.aiWebUrl
 
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(parent: ViewGroup) {
+        owners++
         if (web != null) return
         val context = parent.context
         val view = WebView(context)
@@ -44,7 +47,9 @@ object BrowserAiWeb {
         web = view
     }
 
-    fun detach() {
+    fun detach(force: Boolean = false) {
+        owners = if (force) 0 else (owners - 1).coerceAtLeast(0)
+        if (owners > 0) return
         runCatching { web?.stopLoading() }
         runCatching { web?.destroy() }
         web = null
