@@ -48,6 +48,8 @@ object NbPriv {
         val dhizukuInstalled: Boolean,
         val dhizukuReady: Boolean,
         val dhizukuGranted: Boolean,
+        val shizukuRoute: String = "",
+        val dhizukuRoute: String = "",
     ) {
         val best: Int
             get() = when {
@@ -107,12 +109,37 @@ object NbPriv {
     fun status(context: Context): Status {
         val root = rootAvailable()
         val szInstalled = isInstalled(context, PKG_SHIZUKU) || isInstalled(context, PKG_SHEVERY)
-        val szAlive = shizukuPing()
-        val szGranted = szAlive && shizukuGranted()
-        val dzInstalled = isInstalled(context, PKG_DHIZUKU)
-        val dzReady = dzInstalled && dhizukuInit(context)
-        val dzGranted = dzReady && cls(CLS_DHIZUKU)?.let { dhizukuGranted(it) } == true
-        return Status(root, szInstalled, szAlive, szGranted, dzInstalled, dzReady, dzGranted)
+        val official = shizukuPing()
+        val direct = NbSzDirect.connected()
+        val szAlive = official || direct
+        val szGranted = (official && shizukuGranted()) || (direct && NbSzDirect.granted())
+        val dzDirect = NbDzDirect.available()
+        val dzOfficial = dhizukuInit(context)
+        val dzInstalled = isInstalled(context, PKG_DHIZUKU) || dzDirect
+        val dzReady = dzOfficial || dzDirect
+        val dzGranted = (dzOfficial && cls(CLS_DHIZUKU)?.let { dhizukuGranted(it) } == true) ||
+            (dzDirect && NbDzDirect.granted())
+        val szRoute = when {
+            official && direct -> "官方 binder + 直连"
+            official -> "官方 binder"
+            direct -> "直连 " + NbSzDirect.route()
+            else -> ""
+        }
+        val dzRoute = when {
+            dzOfficial && dzDirect -> "官方 + 直连"
+            dzOfficial -> "官方"
+            dzDirect -> "直连 " + NbDzDirect.route()
+            else -> ""
+        }
+        return Status(
+            root, szInstalled, szAlive, szGranted, dzInstalled, dzReady, dzGranted, szRoute, dzRoute
+        )
+    }
+
+    fun warmUp(context: Context) {
+        if (!NbSzDirect.connected()) runCatching { NbSzDirect.connect(context) }
+        runCatching { refreshShizuku(context) }
+        if (!NbDzDirect.available()) runCatching { NbDzDirect.connect(context) }
     }
 
     fun rootAvailable(): Boolean = runCatching {
@@ -179,13 +206,21 @@ object NbPriv {
             }.getOrNull()
 
             SHIZUKU -> runCatching {
-                val m = szNewProcess() ?: return null
-                m.invoke(null, argv, ENV + env, dir) as? Process
+                val m = szNewProcess()
+                if (m != null) {
+                    val p = m.invoke(null, argv, ENV + env, dir) as? Process
+                    if (p != null) return p
+                }
+                NbSzDirect.process(argv, dir, env)
             }.getOrNull()
 
             DHIZUKU -> runCatching {
-                val m = dzNewProcess() ?: return null
-                m.invoke(null, argv, ENV + env, File(dir)) as? Process
+                val m = dzNewProcess()
+                if (m != null) {
+                    val p = m.invoke(null, argv, ENV + env, File(dir)) as? Process
+                    if (p != null) return p
+                }
+                NbDzDirect.process(argv, dir)
             }.getOrNull()
 
             else -> runCatching {
@@ -265,8 +300,9 @@ object NbPriv {
 
     fun channelReady(context: Context, channel: Int): Boolean = when (channel) {
         ROOT -> rootAvailable()
-        SHIZUKU -> shizukuPing() && shizukuGranted()
-        DHIZUKU -> cls(CLS_DHIZUKU)?.let { dhizukuInit(context) && dhizukuGranted(it) } == true
+        SHIZUKU -> (shizukuPing() && shizukuGranted()) || (NbSzDirect.connected() && NbSzDirect.granted())
+        DHIZUKU -> (cls(CLS_DHIZUKU)?.let { dhizukuInit(context) && dhizukuGranted(it) } == true) ||
+            (NbDzDirect.available() && NbDzDirect.granted())
         else -> true
     }
 
@@ -277,28 +313,41 @@ object NbPriv {
     }
 
     fun refreshShizuku(context: Context) {
-        val c = cls(CLS_SHIZUKU) ?: return
         runCatching {
-            val provider = cls("rikka.shizuku.ShizukuProvider") ?: return
+            val provider = cls("rikka.shizuku.ShizukuProvider") ?: return@runCatching
             provider.getMethod("requestBinderForNonProviderProcess", Context::class.java)
                 .invoke(null, context)
         }
-        runCatching { c.getMethod("pingBinder").invoke(null) }
+        runCatching { cls(CLS_SHIZUKU)?.getMethod("pingBinder")?.invoke(null) }
     }
 
     fun requestShizuku(activity: Activity, onResult: (Boolean, String) -> Unit) {
+        Thread {
+            runCatching { if (!shizukuPing()) NbSzDirect.connect(activity) }
+            handler.post { requestShizukuOnMain(activity, onResult) }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun requestShizukuOnMain(activity: Activity, onResult: (Boolean, String) -> Unit) {
         val c = cls(CLS_SHIZUKU)
         if (c == null) {
             onResult(false, "缺少 Shizuku 组件")
             return
         }
-        if (!shizukuPing()) {
-            openApp(activity, PKG_SHIZUKU, PKG_SHEVERY)
-            onResult(false, "Shizuku 服务未运行，已打开 Shizuku")
+        val official = shizukuPing()
+        val direct = NbSzDirect.connected()
+        if (!official && !direct) {
+            openApp(activity, PKG_SHEVERY, PKG_SHIZUKU)
+            onResult(false, "服务未连接，已打开 Shevery/Shizuku，请先确认服务在运行")
             return
         }
-        if (shizukuGranted()) {
+        if ((official && shizukuGranted()) || (direct && NbSzDirect.granted())) {
             onResult(true, "已获得 Shizuku 授权")
+            return
+        }
+        if (!official && direct) {
+            openApp(activity, PKG_SHEVERY, PKG_SHIZUKU)
+            onResult(false, "直连已通，请在其「应用管理」里给本应用打勾")
             return
         }
         val iface = cls("rikka.shizuku.Shizuku\$OnRequestPermissionResultListener")
@@ -348,18 +397,32 @@ object NbPriv {
     }
 
     fun requestDhizuku(activity: Activity, onResult: (Boolean, String) -> Unit) {
+        Thread {
+            runCatching { if (!NbDzDirect.available()) NbDzDirect.connect(activity) }
+            handler.post { requestDhizukuOnMain(activity, onResult) }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun requestDhizukuOnMain(activity: Activity, onResult: (Boolean, String) -> Unit) {
         val c = cls(CLS_DHIZUKU)
         if (c == null) {
             onResult(false, "缺少 Dhizuku 组件")
             return
         }
-        if (!dhizukuInit(activity)) {
+        val official = dhizukuInit(activity)
+        val direct = NbDzDirect.available()
+        if (!official && !direct) {
             openApp(activity, PKG_DHIZUKU)
-            onResult(false, "Dhizuku 未就绪，已打开 Dhizuku")
+            onResult(false, "Dhizuku 未连接，已打开 Dhizuku")
             return
         }
-        if (dhizukuGranted(c)) {
+        if ((official && dhizukuGranted(c)) || (direct && NbDzDirect.granted())) {
             onResult(true, "已获得 Dhizuku 授权")
+            return
+        }
+        if (!official && direct) {
+            openApp(activity, PKG_DHIZUKU)
+            onResult(false, "直连已通，请在 Dhizuku 白名单中放行本应用")
             return
         }
         val sent = runCatching {
@@ -390,26 +453,26 @@ object NbPriv {
     fun diag(context: Context): List<String> {
         val s = status(context)
         val lines = ArrayList<String>()
-        lines.add("Root：" + (if (s.root) "可用" else "不可用"))
+        lines.add("Root：" + (if (s.root) "可用" else "不可用，未装 su 或未被允许"))
+        lines.add("Shizuku 官方 binder：" + if (shizukuPing()) "已连接" else "未连接")
         lines.add(
-            "Shizuku：" + when {
-                !s.shizukuInstalled -> "未安装"
-                !s.shizukuAlive -> "已安装，服务未运行"
-                !s.shizukuGranted -> "服务运行中，未授权本应用"
-                else -> "可用"
-            }
+            "Shizuku 直连：" + if (NbSzDirect.connected())
+                NbSzDirect.route() + " v" + NbSzDirect.version() + " uid=" + NbSzDirect.uid()
+            else "未连接" + if (NbSzDirect.error().isBlank()) "" else "（" + NbSzDirect.error() + "）"
         )
+        lines.add("Shizuku 授权：" + if (s.shizukuGranted) "已允许本应用" else "未允许，需在其应用管理里勾选")
         lines.add(
-            "Dhizuku：" + when {
-                !s.dhizukuInstalled -> "未安装"
-                !s.dhizukuReady -> "已安装，未初始化"
-                !s.dhizukuGranted -> "已初始化，未授权本应用"
-                else -> "可用"
-            }
+            "Dhizuku 直连：" + if (NbDzDirect.available())
+                NbDzDirect.route() + " v" + NbDzDirect.versionName()
+            else "未连接" + if (NbDzDirect.error().isBlank()) "" else "（" + NbDzDirect.error() + "）"
         )
+        lines.add("Dhizuku 授权：" + if (s.dhizukuGranted) "已允许本应用" else "未允许，需在其白名单里放行")
+        lines.add("已装服务端：" + listOf(PKG_SHEVERY, PKG_SHIZUKU, PKG_DHIZUKU)
+            .filter { isInstalled(context, it) }
+            .joinToString(", ").ifBlank { "无" })
         lines.add("当前通道：" + label(s.best))
         val probe = execAny(context, "id", 8)
-        lines.add("命令测试：" + label(probe.channel) + " 返回 " + probe.output.trim().take(120))
+        lines.add("命令测试：" + label(probe.channel) + " → " + probe.output.trim().replace("\n", " ").take(120))
         return lines
     }
 }

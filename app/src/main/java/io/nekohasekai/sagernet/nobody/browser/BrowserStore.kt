@@ -92,11 +92,18 @@ object BrowserDefaults {
         SearchEngine("magnet", "磁力链接", "https://www.bing.com/search?q=%s", true),
     )
 
+    val seedQuick: List<QuickItem> = listOf(
+        QuickItem("q_poki", "Poki 游戏", "https://poki.com"),
+        QuickItem("q_oldpods", "Oldpods", "https://oldpods.cn/"),
+    )
+
     val quick: List<QuickItem> = listOf(
         QuickItem("q_douyin", "抖音", "https://www.douyin.com"),
         QuickItem("q_kuaishou", "快手", "https://www.kuaishou.com"),
         QuickItem("q_bilibili", "哔哩哔哩", "https://www.bilibili.com"),
         QuickItem("q_github", "GitHub", "https://github.com"),
+        QuickItem("q_poki", "Poki 游戏", "https://poki.com"),
+        QuickItem("q_oldpods", "Oldpods", "https://oldpods.cn/"),
         QuickItem("q_home", "官网", "https://nobady.bbroot.com"),
     )
 
@@ -140,6 +147,8 @@ object BrowserStore {
     private const val KEY_ENGINES = "engines"
     private const val KEY_ENGINE = "engine_id"
     private const val KEY_QUICK = "quick"
+
+    private const val KEY_QUICK_SEEDED = "quick_seeded_v1"
 
     private const val KEY_QUICK_TAKE_BOOKMARKS = "quick_take_bookmarks"
     private const val KEY_HISTORY = "history"
@@ -1175,11 +1184,27 @@ object BrowserStore {
     }
 
     fun quick(): List<QuickItem> {
-        val raw = prefs.getString(KEY_QUICK, null) ?: return BrowserDefaults.quick
-        return runCatching {
-            val arr = gson.fromJson(raw, Array<QuickItem>::class.java)?.toList()
-            if (arr.isNullOrEmpty()) BrowserDefaults.quick else arr
-        }.getOrElse { BrowserDefaults.quick }
+        val raw = prefs.getString(KEY_QUICK, null)
+        val list = if (raw == null) {
+            BrowserDefaults.quick
+        } else {
+            runCatching {
+                val arr = gson.fromJson(raw, Array<QuickItem>::class.java)?.toList()
+                if (arr.isNullOrEmpty()) BrowserDefaults.quick else arr
+            }.getOrElse { BrowserDefaults.quick }
+        }
+        return seedQuick(list)
+    }
+
+    private fun seedQuick(list: List<QuickItem>): List<QuickItem> {
+        if (prefs.getBoolean(KEY_QUICK_SEEDED, false)) return list
+        prefs.edit().putBoolean(KEY_QUICK_SEEDED, true).apply()
+        val have = list.map { it.url.trim().trimEnd('/').lowercase() }.toHashSet()
+        val add = BrowserDefaults.seedQuick.filter { it.url.trim().trimEnd('/').lowercase() !in have }
+        if (add.isEmpty()) return list
+        val merged = list + add
+        runCatching { saveQuick(merged) }
+        return merged
     }
 
     var quickTakeBookmarks: Boolean

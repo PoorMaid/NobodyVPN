@@ -45,3 +45,8 @@
 -dontwarn org.openjsse.javax.net.ssl.SSLSocket
 -dontwarn org.openjsse.net.ssl.OpenJSSE
 -dontwarn java.beans.PropertyVetoException
+
+-keep class com.rosan.dhizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class io.nekohasekai.sagernet.nobody.core.NbShizukuProvider { *; }

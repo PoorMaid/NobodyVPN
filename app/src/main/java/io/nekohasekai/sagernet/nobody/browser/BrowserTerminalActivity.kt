@@ -207,6 +207,7 @@ class BrowserTerminalActivity : ThemedActivity() {
 
     private fun showChannelMenu() {
         NbTask.io {
+            NbPriv.warmUp(this)
             val status = NbPriv.status(this)
             NbUi.post {
                 val actions = ArrayList<NbSheet.Action>()

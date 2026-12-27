@@ -38,6 +38,7 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
     private fun load() {
         busy = true
         NbTask.io {
+            NbPriv.warmUp(this@BrowserPrivilegeActivity)
             val status = NbPriv.status(this@BrowserPrivilegeActivity)
             val diag = NbPriv.diag(this@BrowserPrivilegeActivity)
             NbUi.post {
@@ -49,16 +50,16 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
     }
 
     private fun shizukuValue(status: NbPriv.Status): String = when {
-        !status.shizukuInstalled -> "未安装"
-        !status.shizukuAlive -> "服务未运行"
-        !status.shizukuGranted -> "未授权"
+        !status.shizukuInstalled && !status.shizukuAlive -> "未安装"
+        !status.shizukuAlive -> "服务未连接"
+        !status.shizukuGranted -> "待授权"
         else -> "可用"
     }
 
     private fun dhizukuValue(status: NbPriv.Status): String = when {
-        !status.dhizukuInstalled -> "未安装"
-        !status.dhizukuReady -> "未初始化"
-        !status.dhizukuGranted -> "未授权"
+        !status.dhizukuInstalled && !status.dhizukuReady -> "未安装"
+        !status.dhizukuReady -> "服务未连接"
+        !status.dhizukuGranted -> "待授权"
         else -> "可用"
     }
 
@@ -68,20 +69,24 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
         val stateCard = card()
         row("当前通道", "所有特权操作默认使用的身份", NbPriv.label(status.best))
         row("Root", "超级用户授权", if (status.root) "可用" else "不可用")
-        row("Shizuku", "以 shell 身份执行系统命令", shizukuValue(status)) {
+        row(
+            "Shizuku",
+            "以 shell 身份执行系统命令" + if (status.shizukuRoute.isBlank()) "" else "（" + status.shizukuRoute + "）",
+            shizukuValue(status)
+        ) {
             shizukuMenu(status)
         }
-        row("Dhizuku", "以设备所有者身份执行系统设置", dhizukuValue(status)) {
+        row(
+            "Dhizuku",
+            "以设备所有者身份执行系统设置" + if (status.dhizukuRoute.isBlank()) "" else "（" + status.dhizukuRoute + "）",
+            dhizukuValue(status)
+        ) {
             dhizukuMenu(status)
         }
 
         section("授权操作")
         button("申请 Shizuku 授权") {
-            if (!status.shizukuAlive) {
-                NbPriv.openApp(this, NbPriv.PKG_SHIZUKU, NbPriv.PKG_SHEVERY)
-                toast("已打开 Shizuku，请先启动服务")
-                return@button
-            }
+            NbTask.io { NbPriv.warmUp(this) }
             NbPriv.requestShizuku(this) { ok, message ->
                 toast(message)
                 load()
@@ -93,7 +98,7 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
                 load()
             }
         }
-        button("打开 Shizuku") { NbPriv.openApp(this, NbPriv.PKG_SHIZUKU, NbPriv.PKG_SHEVERY) }
+        button("打开 Shizuku") { NbPriv.openApp(this, NbPriv.PKG_SHEVERY, NbPriv.PKG_SHIZUKU) }
         button("打开 Dhizuku") { NbPriv.openApp(this, NbPriv.PKG_DHIZUKU) }
 
         section("连接稳定性", "通过特权通道调整系统对本应用的后台限制，减少连接被系统回收造成的掉线")
@@ -167,10 +172,14 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
                 load()
             }
         })
-        actions.add(NbSheet.Action("打开 Shizuku") { NbPriv.openApp(this, NbPriv.PKG_SHIZUKU, NbPriv.PKG_SHEVERY) })
-        actions.add(NbSheet.Action("重新绑定服务") {
-            NbPriv.refreshShizuku(this)
-            load()
+        actions.add(NbSheet.Action("打开 Shizuku", detail = "在应用管理里给本应用打勾") {
+            NbPriv.openApp(this, NbPriv.PKG_SHEVERY, NbPriv.PKG_SHIZUKU)
+        })
+        actions.add(NbSheet.Action("重新绑定服务", detail = "重新走官方 binder 与直连握手") {
+            NbTask.io {
+                NbPriv.warmUp(this@BrowserPrivilegeActivity)
+                load()
+            }
         })
         NbSheet.showMenu(this, "Shizuku", shizukuValue(status), actions)
     }

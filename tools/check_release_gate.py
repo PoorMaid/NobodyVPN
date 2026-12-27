@@ -11,6 +11,9 @@ REQUIRED_DEX = [
     'moe/shizuku/api/BinderContainer',
     'io/nekohasekai/sagernet/nobody/core/NbShizukuProvider',
     'io/nekohasekai/sagernet/nobody/core/NbPriv',
+    'io/nekohasekai/sagernet/nobody/core/NbReflect',
+    'io/nekohasekai/sagernet/nobody/core/NbSzDirect',
+    'io/nekohasekai/sagernet/nobody/core/NbDzDirect',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 
