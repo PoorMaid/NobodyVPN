@@ -90,6 +90,11 @@ object NbRouteMode {
                 GLOBAL -> {
                     route.add("rules", kept)
                     route.addProperty("final", proxyTag)
+                    val dns = root.getAsJsonObject("dns")
+                    if (dns != null && dnsTags(root).contains("dns-remote")) {
+                        dns.addProperty("final", "dns-remote")
+                        dns.add("rules", JsonArray())
+                    }
                 }
                 DIRECT -> {
                     route.add("rules", kept)

@@ -131,6 +131,14 @@ class ServersFragment : androidx.fragment.app.Fragment() {
 
         binding.toolbar.navigationIcon = null
         binding.btnTestAll.setOnClickListener { chooseTest() }
+        binding.btnTestAll.setOnLongClickListener {
+            if (DataStore.runningTest) {
+                stopTesting()
+                true
+            } else {
+                false
+            }
+        }
         binding.btnSources.setOnClickListener {
             startActivity(Intent(ctx, SourceManagerActivity::class.java))
         }
@@ -169,8 +177,6 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         binding.toolbar.setOnMenuItemClickListener { item -> handleMenuId(item.itemId) }
         binding.btnMenu.setOnClickListener { openMenuSheet() }
         hideOverflow()
-
-        }
 
         binding.batchFav.setOnClickListener { batchFavorite() }
         binding.batchTest.setOnClickListener { batchTest() }
@@ -539,6 +545,12 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                 if (sub != null) {
                     walk(sub, item.title?.toString() ?: section)
                 } else {
+                    if (item.itemId == R.id.menu_select_all ||
+                        item.itemId == R.id.menu_select_invert ||
+                        item.itemId == R.id.menu_select_clear
+                    ) {
+                        continue
+                    }
                     val title = item.title?.toString() ?: continue
                     actions.add(
                         NbSheet.Action(
@@ -1672,7 +1684,12 @@ class ServersFragment : androidx.fragment.app.Fragment() {
             val dead = all.count { it.status == NobodySubscriptions.STATUS_DEAD }
             val alive = all.size - dead
             val head = minOf(NbConfig.QUICK_PLAN, all.size)
-            val sub = getString(R.string.nobody_test_scope_sub, mode.label, all.size)
+            val sub = getString(R.string.nobody_test_scope_sub, mode.label, all.size) +
+                if (mode == io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.GOOGLE) {
+                    "\n" + getString(R.string.nobody_test_google_hint)
+                } else {
+                    ""
+                }
             val actions = listOf(
                 NbSheet.Action(
                     label = getString(R.string.nobody_test_scope_dead),

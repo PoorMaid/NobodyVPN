@@ -609,7 +609,7 @@
     <string name="nobody_connect_stop">断开</string>
     <string name="nobody_connect_init">初始化</string>
     <string name="nobody_server_list">服务器列表</string>
-    <string name="nobody_test_interrupted">已停止测速，正在连接</string>
+    <string name="nobody_test_interrupted">已停止测速</string>
     <string name="nobody_test_speed">测速</string>
     <string name="nobody_no_servers">暂无可用节点</string>
     <string name="nobody_status_idle">未连接</string>
@@ -1436,4 +1436,6 @@
     <string name="nobody_test_way_badge_url">推荐</string>
     <string name="nobody_test_way_badge_google">最严格</string>
     <string name="nobody_proxy_pending">改动暂未应用，点「应用」立即生效，返回时也会自动生效</string>
+    <string name="nobody_check_route_stale">设置与实际生效不一致，重连后按新设置生效</string>
+    <string name="nobody_test_google_hint">Google 模式只验证能否访问境外站点，直连国内节点会显示失败</string>
 </resources>

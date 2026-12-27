@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.nobody.NbAppRoute
 import io.nekohasekai.sagernet.database.DataStore
 
 object NbCheckup {
@@ -111,10 +112,13 @@ object NbCheckup {
             )
         }
 
+        val appliedRoute = NbAppRoute.summary()
+        val routeMatched = NbRoute.matchesApplied()
         items += Item(
             context.getString(R.string.nobody_check_route),
-            Level.OK,
-            NbRouteMode.label(NbPrefs.routeMode),
+            if (NbAppRoute.mode().isBlank() || routeMatched) Level.OK else Level.WARN,
+            NbRouteMode.label(NbPrefs.routeMode) + " · " + appliedRoute +
+                if (NbAppRoute.mode().isBlank() || routeMatched) "" else " · " + context.getString(R.string.nobody_check_route_stale),
         )
 
         items += Item(
