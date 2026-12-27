@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -83,7 +84,7 @@ class BrowserMediaViewActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 if (bitmap == null) {
-                    NbUi.toast(this, "无法解析该图片，可尝试用其他应用打开")
+                    NbUi.toast(this@BrowserMediaViewActivity, "无法解析该图片，可尝试用其他应用打开")
                 } else {
                     image.showImage(bitmap)
                 }
@@ -122,10 +123,10 @@ class BrowserMediaViewActivity : AppCompatActivity() {
         val target = file ?: return
         val actions = arrayListOf(
             NbSheet.Action("用其他应用打开") { NbFiles.openExternal(this, target) },
-            NbSheet.Action(getString(io.nekohasekai.sagernet.R.string.nobody_browser_share)) {
+            NbSheet.Action(getString(R.string.nobody_browser_share)) {
                 NbFiles.share(this, target)
             },
-            NbSheet.Action(getString(io.nekohasekai.sagernet.R.string.nobody_browser_rename)) { rename(target) },
+            NbSheet.Action(getString(R.string.nobody_browser_rename)) { rename(target) },
             NbSheet.Action("文件信息") {
                 val size = if (target.exists()) NbFiles.sizeText(target.length()) else "未知"
                 NbSheet.showDetail(
@@ -141,7 +142,7 @@ class BrowserMediaViewActivity : AppCompatActivity() {
                     null,
                 )
             },
-            NbSheet.Action(getString(io.nekohasekai.sagernet.R.string.nobody_browser_delete), 0, danger = true) {
+            NbSheet.Action(getString(R.string.nobody_browser_delete), 0, danger = true) {
                 deleteFile(target)
             },
         )
