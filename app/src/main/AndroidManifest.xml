@@ -166,6 +166,14 @@
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserCertificateActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAppearanceActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserGestureActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />

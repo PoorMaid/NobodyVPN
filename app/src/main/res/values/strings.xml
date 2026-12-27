@@ -1389,4 +1389,5 @@
     <string name="nobody_browser_local_copied">本地文件已载入</string>
     <string name="nobody_browser_local_failed">这个文件读不出来</string>
     <string name="nobody_browser_www_retry">打不开，换 www 试试</string>
+    <string name="nobody_browser_ai">AI 助手</string>
 </resources>

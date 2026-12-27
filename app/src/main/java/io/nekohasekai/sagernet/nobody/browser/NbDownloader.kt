@@ -36,6 +36,8 @@ object NbDownloader {
         val status: Int,
         val error: String,
         val at: Long,
+        val speed: Long,
+        val tries: Int,
     )
 
     private class Slot(
@@ -48,6 +50,10 @@ object NbDownloader {
         var status: Int = WAITING,
         var error: String = "",
         val at: Long = System.currentTimeMillis(),
+        @Volatile var speed: Long = 0L,
+        @Volatile var lastDone: Long = 0L,
+        @Volatile var lastAt: Long = System.currentTimeMillis(),
+        @Volatile var tries: Int = 0,
     )
 
     private val slots = CopyOnWriteArrayList<Slot>()
@@ -74,8 +80,10 @@ object NbDownloader {
     }
 
     fun tasks(): List<Task> = slots.map {
-        Task(it.id, it.url, it.name, it.path, it.total, it.doneRef.get(), it.status, it.error, it.at)
+        Task(it.id, it.url, it.name, it.path, it.total, it.doneRef.get(), it.status, it.error, it.at, it.speed, it.tries)
     }
+
+    fun task(id: Long): Task? = tasks().firstOrNull { it.id == id }
 
     fun observe(block: () -> Unit) {
         if (!listeners.contains(block)) listeners.add(block)
@@ -87,9 +95,87 @@ object NbDownloader {
 
     private fun notifyChange(force: Boolean = false) {
         val now = System.currentTimeMillis()
+        sampleSpeed(now)
         if (!force && now - lastNotice < 350L) return
         lastNotice = now
         for (block in listeners) runCatching { block() }
+    }
+
+    private fun sampleSpeed(now: Long) {
+        for (slot in slots) {
+            if (slot.status != RUNNING) {
+                slot.speed = 0L
+                slot.lastDone = slot.doneRef.get()
+                slot.lastAt = now
+                continue
+            }
+            val done = slot.doneRef.get()
+            val span = now - slot.lastAt
+            if (span >= 700L) {
+                slot.speed = (done - slot.lastDone) * 1000L / span
+                slot.lastDone = done
+                slot.lastAt = now
+            }
+        }
+    }
+
+    private val gateLock = Object()
+    private var runningCount = 0
+
+    private fun acquireGate(slot: Slot) {
+        synchronized(gateLock) {
+            while (slot.status != CANCELED && runningCount >= BrowserStore.downloadConcurrent) {
+                gateLock.wait(300L)
+            }
+            runningCount++
+        }
+    }
+
+    private fun releaseGate() {
+        synchronized(gateLock) {
+            if (runningCount > 0) runningCount--
+            gateLock.notifyAll()
+        }
+    }
+
+    private object Limiter {
+        private var windowAt = System.currentTimeMillis()
+        private var windowBytes = 0L
+
+        fun consume(bytes: Int) {
+            val limit = BrowserStore.downloadLimitKbps
+            if (limit <= 0) return
+            val budget = limit.toLong() * 1024L
+            windowBytes += bytes
+            val now = System.currentTimeMillis()
+            val span = now - windowAt
+            if (span < 1000L) return
+            val over = windowBytes - budget * span / 1000L
+            if (over > 0) {
+                val waitMs = (over * 1000L / budget).coerceAtMost(1000L)
+                runCatching { Thread.sleep(waitMs) }
+            }
+            windowAt = System.currentTimeMillis()
+            windowBytes = 0L
+        }
+    }
+
+    fun dirFor(context: Context, name: String): File {
+        val root = dir(context)
+        if (!BrowserStore.downloadClassify) return root
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val folder = when (ext) {
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "svg" -> "图片"
+            "mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m3u8" -> "视频"
+            "mp3", "m4a", "flac", "wav", "ogg", "aac", "opus" -> "音频"
+            "apk", "apks", "xapk", "apkm", "aab" -> "安装包"
+            "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso" -> "压缩包"
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub", "csv" -> "文档"
+            else -> "其它"
+        }
+        val target = File(root, folder)
+        if (!target.exists()) target.mkdirs()
+        return target
     }
 
     fun suggestName(url: String, suggested: String?, mime: String?): String {
@@ -100,23 +186,42 @@ object NbDownloader {
 
     fun start(context: Context, url: String, userAgent: String, name: String, threads: Int): Task {
         val app = context.applicationContext
-        val safeName = uniqueName(dir(app), name)
-        val target = File(dir(app), safeName)
+        val folder = dirFor(app, name)
+        val safeName = uniqueName(folder, name)
+        val target = File(folder, safeName)
         val slot = Slot(seq.incrementAndGet(), url, safeName, target.absolutePath)
         slots.add(0, slot)
         notifyChange(true)
         jobs[slot.id] = NbTask.scope.launch(Dispatchers.IO) {
-            runCatching { run(app, slot, userAgent, threads.coerceIn(1, 8)) }
-                .onFailure {
-                    if (slot.status != CANCELED) {
-                        slot.status = FAILED
-                        slot.error = it.message ?: it.javaClass.simpleName
-                    }
-                }
+            runWithRetry(app, slot, userAgent, threads.coerceIn(1, 8))
             jobs.remove(slot.id)
             notifyChange(true)
         }
         return tasks().first { it.id == slot.id }
+    }
+
+    private suspend fun runWithRetry(app: Context, slot: Slot, userAgent: String, threads: Int) {
+        val maxRetry = BrowserStore.downloadAutoRetry
+        var attempt = 0
+        while (true) {
+            val failure = runCatching { run(app, slot, userAgent, threads) }.exceptionOrNull()
+            if (failure == null || slot.status == CANCELED || slot.status == DONE) return
+            if (attempt >= maxRetry) {
+                slot.status = FAILED
+                slot.error = failure.message ?: failure.javaClass.simpleName
+                notifyChange(true)
+                return
+            }
+            attempt++
+            slot.tries = attempt
+            slot.status = WAITING
+            slot.error = ""
+            slot.doneRef.set(0L)
+            notifyChange(true)
+            runCatching { File(slot.path).delete() }
+            kotlinx.coroutines.delay(1500L * attempt)
+            if (slot.status == CANCELED) return
+        }
     }
 
     fun cancel(id: Long) {
@@ -132,6 +237,13 @@ object NbDownloader {
         val slot = slots.firstOrNull { it.id == id } ?: return null
         slots.remove(slot)
         return start(context, slot.url, userAgent, slot.name, threads)
+    }
+
+    fun remove(id: Long) {
+        val slot = slots.firstOrNull { it.id == id } ?: return
+        cancel(id)
+        slots.remove(slot)
+        notifyChange(true)
     }
 
     fun clearFinished() {
@@ -154,6 +266,7 @@ object NbDownloader {
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mimeOf(file.name))
                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         }.onFailure {
@@ -195,7 +308,18 @@ object NbDownloader {
     }
 
     private suspend fun run(app: Context, slot: Slot, userAgent: String, threads: Int) {
+        acquireGate(slot)
+        try {
+            runLocked(app, slot, userAgent, threads)
+        } finally {
+            releaseGate()
+        }
+    }
+
+    private suspend fun runLocked(app: Context, slot: Slot, userAgent: String, threads: Int) {
         slot.status = RUNNING
+        slot.lastAt = System.currentTimeMillis()
+        slot.lastDone = slot.doneRef.get()
         notifyChange(true)
         val probe = client.newCall(
             Request.Builder().url(slot.url).header("User-Agent", userAgent).build()
@@ -223,13 +347,23 @@ object NbDownloader {
     }
 
     private fun deliver(app: Context, slot: Slot) {
-        if (!BrowserStore.askSavePath) return
-        runCatching {
-            val saved = BrowserSaveDir.deliver(app, File(slot.path))
-            if (!saved.isNullOrBlank()) {
-                io.nekohasekai.sagernet.nobody.NbUi.post {
-                    io.nekohasekai.sagernet.nobody.NbUi.toast(app, "已复制到 " + saved)
+        if (BrowserStore.askSavePath) {
+            runCatching {
+                val saved = BrowserSaveDir.deliver(app, File(slot.path))
+                if (!saved.isNullOrBlank()) {
+                    io.nekohasekai.sagernet.nobody.NbUi.post {
+                        io.nekohasekai.sagernet.nobody.NbUi.toast(app, "已复制到 " + saved)
+                    }
                 }
+            }
+        }
+        when (BrowserStore.downloadDoneAction) {
+            1 -> io.nekohasekai.sagernet.nobody.NbUi.post {
+                runCatching { open(app, tasks().firstOrNull { it.id == slot.id } ?: return@post) }
+            }
+            2 -> io.nekohasekai.sagernet.nobody.NbUi.post {
+                runCatching { BrowserReadLater.add(slot.url, slot.name) }
+                io.nekohasekai.sagernet.nobody.NbUi.toast(app, "已加入稍后读")
             }
         }
     }
@@ -244,6 +378,7 @@ object NbDownloader {
                 if (read <= 0) break
                 output.write(buffer, 0, read)
                 slot.doneRef.addAndGet(read.toLong())
+                Limiter.consume(read)
                 notifyChange()
             }
         }
@@ -279,6 +414,7 @@ object NbDownloader {
                                 channel.write(ByteBuffer.wrap(buffer, 0, read), position)
                                 position += read
                                 slot.doneRef.addAndGet(read.toLong())
+                                Limiter.consume(read)
                                 notifyChange()
                             }
                         }

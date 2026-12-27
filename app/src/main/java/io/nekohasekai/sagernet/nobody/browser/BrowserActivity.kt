@@ -1117,8 +1117,99 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun syncAiFab() {
+        val fab = binding.aiFab
+        val available = BrowserStore.aiExperimental && BrowserAiAgent.available() && !BrowserStore.aiFabHidden
+        if (!available) {
+            fab.visibility = android.view.View.GONE
+            return
+        }
+        fab.visibility = android.view.View.VISIBLE
+        fab.background = io.nekohasekai.sagernet.nobody.ui.NbKit.tintedBackground(
+            this,
+            io.nekohasekai.sagernet.nobody.NbPalette.accent(this),
+            23,
+        )
+        fab.setTextColor(io.nekohasekai.sagernet.nobody.NbPalette.onAccent(this))
+        fab.elevation = dp(6).toFloat()
+        fab.setOnClickListener {
+            runCatching {
+                startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
+            }.onFailure {
+                NbUi.toast(this, "AI 助手暂时不可用")
+            }
+        }
+        var startX = 0f
+        var startY = 0f
+        var originX = 0f
+        var originY = 0f
+        var moved = false
+        fab.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    startY = event.rawY
+                    originX = view.translationX
+                    originY = view.translationY
+                    moved = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - startX
+                    val dy = event.rawY - startY
+                    if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) moved = true
+                    view.translationX = (originX + dx).coerceIn(-(view.left).toFloat(), dp(60).toFloat())
+                    view.translationY = (originY + dy).coerceIn(-dp(360).toFloat(), dp(60).toFloat())
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!moved) view.performClick()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.S)
+    private fun blurBackdrop(view: android.view.View, radiusPx: Float) {
+        runCatching {
+            view.setRenderEffect(
+                android.graphics.RenderEffect.createBlurEffect(
+                    radiusPx,
+                    radiusPx,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            )
+        }
+    }
+
+    private fun applyHomeBackdrop() {
+        if (!io.nekohasekai.sagernet.nobody.ui.NbAppearance.aurora()) {
+            binding.startPage.setBackgroundColor(NbPalette.pageBackground(this))
+            return
+        }
+        if (binding.startPage.background is io.nekohasekai.sagernet.nobody.ui.NbAuroraDrawable) return
+        binding.startPage.background = io.nekohasekai.sagernet.nobody.ui.NbAuroraDrawable(this)
+    }
+
+    private fun applyBackdropBlur(view: android.view.View) {
+        val blur = io.nekohasekai.sagernet.nobody.ui.NbAppearance.glassBlur()
+        if (blur <= 0) {
+            view.alpha = BrowserStore.homeBgAlpha / 100f
+            return
+        }
+        if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.supportsBlur()) {
+            blurBackdrop(view, blur * resources.displayMetrics.density)
+            view.alpha = BrowserStore.homeBgAlpha / 100f
+        } else {
+            view.alpha = (BrowserStore.homeBgAlpha / 100f) * 0.55f
+        }
+    }
+
     private fun applyHomeSkin() {
         applyGlass()
+        applyHomeBackdrop()
         val bgPath = BrowserStore.homeBg
         if (bgPath.isNotBlank()) {
             val bitmap = runCatching { android.graphics.BitmapFactory.decodeFile(bgPath) }.getOrNull()
@@ -1126,6 +1217,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 binding.startBg.setImageBitmap(bitmap)
                 binding.startBg.visibility = View.VISIBLE
                 binding.startBg.alpha = BrowserStore.homeBgAlpha / 100f
+                applyBackdropBlur(binding.startBg)
             } else {
                 binding.startBg.setImageDrawable(null)
                 binding.startBg.visibility = View.GONE
@@ -1341,6 +1433,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         binding.addrInput.setText("")
         binding.searchInput.setText("")
         refreshStartPage()
+        if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
+            binding.startPage.alpha = 0f
+            binding.startPage.animate().alpha(1f).setDuration(200L).start()
+        }
         syncCurrentTab()
     }
 
@@ -2857,6 +2953,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
+        cells.add(NbSheet.Cell("网站证书", R.drawable.ic_action_lock, BrowserPanels.DEBUG, null) {
+            startActivity(Intent(this, BrowserCertificateActivity::class.java))
+        })
         cells.add(NbSheet.Cell("AI 助手", R.drawable.ic_action_description, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
         })
@@ -3290,6 +3389,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     override fun onResume() {
         super.onResume()
+        syncAiFab()
         startAutoRefreshLoop(false)
         runCatching {
             registerReceiver(

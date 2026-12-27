@@ -72,7 +72,7 @@ class NbGlassCard @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
 
     var accentEdge: Boolean = false
-    var cornerDp: Float = 20f
+    var cornerDp: Float = -1f
     var solid: Boolean = false
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -100,7 +100,7 @@ class NbGlassCard @JvmOverloads constructor(
         val stroke = NbGlass.stroke(context)
         val accent = NbPalette.accent(context)
         val light = NbGlass.isLight(context)
-        val radius = dp(cornerDp)
+        val radius = dp(if (cornerDp > 0f) cornerDp else io.nekohasekai.sagernet.nobody.ui.NbAppearance.cardRadius().toFloat())
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         clip.reset()
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)

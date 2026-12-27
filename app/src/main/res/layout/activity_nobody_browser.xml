@@ -470,4 +470,19 @@
                 android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/ai_fab"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="16dp"
+        android:contentDescription="@string/nobody_browser_ai"
+        android:gravity="center"
+        android:text="AI"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/bottom_bar"
+        app:layout_constraintEnd_toEndOf="parent" />
 </androidx.constraintlayout.widget.ConstraintLayout>

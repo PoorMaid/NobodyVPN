@@ -95,9 +95,13 @@ abstract class BrowserPageActivity : ThemedActivity() {
         NbPalette.apply(this)
         pageRoot = LinearLayout(this)
         pageRoot.orientation = LinearLayout.VERTICAL
-        pageRoot.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
         setContentView(pageRoot)
-        io.nekohasekai.sagernet.nobody.NbGlass.apply(pageRoot)
+        if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.aurora()) {
+            pageRoot.background = io.nekohasekai.sagernet.nobody.ui.NbAuroraDrawable(this)
+        } else {
+            pageRoot.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
+            io.nekohasekai.sagernet.nobody.NbGlass.apply(pageRoot)
+        }
         if (BrowserStore.screenProtect) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         BrowserEye.attach(this)
         NbInsets.applyBottom(pageRoot)
@@ -125,6 +129,11 @@ abstract class BrowserPageActivity : ThemedActivity() {
         scroll.addView(pageBody)
         pageRoot.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         onPageCreate()
+        if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
+            scroll.alpha = 0f
+            scroll.translationY = dp(12).toFloat()
+            scroll.animate().alpha(1f).translationY(0f).setDuration(220L).start()
+        }
     }
 
     protected open fun onBarExtra(bar: LinearLayout) = Unit

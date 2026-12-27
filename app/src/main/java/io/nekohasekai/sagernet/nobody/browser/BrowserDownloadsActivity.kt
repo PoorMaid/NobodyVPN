@@ -54,14 +54,24 @@ class BrowserDownloadsActivity : ThemedActivity() {
         binding.dlList.adapter = adapter
     }
 
+    private val downloadWatcher: () -> Unit = {
+        NbUi.post { if (!isFinishing) refresh() }
+    }
+
     override fun onResume() {
         super.onResume()
+        NbDownloader.observe(downloadWatcher)
         refresh()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        NbDownloader.forget(downloadWatcher)
     }
 
     private fun refresh() {
         val items = load()
-        adapter.submit(items)
+        adapter.submit(items, NbDownloader.tasks())
         val root = Environment.getExternalStorageDirectory()
         val usable = runCatching { root.usableSpace }.getOrDefault(0L)
         val total = runCatching { root.totalSpace }.getOrDefault(0L)
@@ -118,6 +128,38 @@ class BrowserDownloadsActivity : ThemedActivity() {
             }
         }
         return list.sortedByDescending { it.time }
+    }
+
+    private fun showBuiltinMenu(task: NbDownloader.Task) {
+        val actions = arrayListOf<NbSheet.Action>()
+        if (task.status == NbDownloader.DONE) {
+            actions.add(NbSheet.Action("打开文件") { NbDownloader.open(this, task) })
+        }
+        if (task.status == NbDownloader.RUNNING || task.status == NbDownloader.WAITING) {
+            actions.add(NbSheet.Action("取消下载") { NbDownloader.cancel(task.id); refresh() })
+        }
+        if (task.status == NbDownloader.FAILED || task.status == NbDownloader.CANCELED) {
+            actions.add(NbSheet.Action("重新下载") {
+                NbDownloader.retry(
+                    this,
+                    task.id,
+                    BrowserDefaults.FALLBACK_UA,
+                    BrowserStore.downloadThreads,
+                )
+                refresh()
+            })
+        }
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_copy_link)) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("url", task.url))
+            NbUi.toast(this, getString(R.string.nobody_browser_link_copied))
+        })
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_delete), 0, danger = true) {
+            NbDownloader.remove(task.id)
+            refresh()
+        })
+        val size = if (task.totalBytes > 0) formatSize(task.totalBytes) else formatSize(task.doneBytes)
+        NbSheet.showMenu(this, task.name, size + " · " + BrowserIcons.host(task.url), actions)
     }
 
     private fun openDownload(item: DownloadItem) {
@@ -244,11 +286,20 @@ class BrowserDownloadsActivity : ThemedActivity() {
             notifyDataSetChanged()
         }
 
-        override fun getItemViewType(position: Int): Int = if (rows[position] is String) 1 else 0
+        override fun getItemViewType(position: Int): Int = when (rows[position]) {
+            is String -> 1
+            is NbDownloader.Task -> 2
+            else -> 0
+        }
 
         override fun getItemCount(): Int = rows.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            if (viewType == 2) {
+                val view = LayoutInflater.from(parent.context)
+                    .inflate(R.layout.item_nobody_download, parent, false)
+                return BuiltinHolder(view)
+            }
             return if (viewType == 1) {
                 val view = LayoutInflater.from(parent.context)
                     .inflate(R.layout.item_nobody_download_header, parent, false)
@@ -264,6 +315,10 @@ class BrowserDownloadsActivity : ThemedActivity() {
             val row = rows[position]
             if (row is String && holder is HeaderHolder) {
                 holder.text.text = row
+                return
+            }
+            if (row is NbDownloader.Task && holder is BuiltinHolder) {
+                bindBuiltin(holder, row)
                 return
             }
             if (row !is DownloadItem || holder !is RowHolder) return
@@ -285,6 +340,45 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 onMenu(row)
                 true
             }
+        }
+
+        private fun bindBuiltin(holder: BuiltinHolder, row: NbDownloader.Task) {
+            holder.name.text = row.name
+            val percent = if (row.totalBytes > 0) {
+                (row.doneBytes * 100L / row.totalBytes).coerceIn(0L, 100L).toString() + "%"
+            } else {
+                formatSize(row.doneBytes)
+            }
+            val speed = if (row.speed > 0L) " · " + io.nekohasekai.sagernet.nobody.core.NbFmt.compactSize(row.speed) + "/s" else ""
+            val base = when (row.status) {
+                NbDownloader.RUNNING -> "下载中 " + percent
+                NbDownloader.WAITING -> "排队中"
+                NbDownloader.DONE -> "已完成 " + formatSize(if (row.totalBytes > 0) row.totalBytes else row.doneBytes)
+                NbDownloader.FAILED -> "失败" + if (row.error.isBlank()) "" else " · " + row.error
+                else -> "已取消"
+            }
+            val retry = if (row.tries > 0) " · 重试 " + row.tries else ""
+            holder.meta.text = base + speed + retry
+            holder.icon.setImageResource(
+                if (row.status == NbDownloader.RUNNING) R.drawable.ic_baseline_download_24
+                else R.drawable.ic_action_description
+            )
+            holder.itemView.setOnClickListener {
+                if (row.status == NbDownloader.DONE) NbDownloader.open(this@BrowserDownloadsActivity, row)
+                else showBuiltinMenu(row)
+            }
+            holder.more.setOnClickListener { showBuiltinMenu(row) }
+            holder.itemView.setOnLongClickListener {
+                showBuiltinMenu(row)
+                true
+            }
+        }
+
+        inner class BuiltinHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.dl_icon)
+            val name: TextView = view.findViewById(R.id.dl_name)
+            val meta: TextView = view.findViewById(R.id.dl_meta)
+            val more: ImageButton = view.findViewById(R.id.dl_more)
         }
 
         inner class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {

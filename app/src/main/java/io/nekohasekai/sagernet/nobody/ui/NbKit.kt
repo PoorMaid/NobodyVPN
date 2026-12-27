@@ -10,12 +10,36 @@ import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import io.nekohasekai.sagernet.R
+import android.graphics.drawable.GradientDrawable
+import io.nekohasekai.sagernet.nobody.NbGlass
 import io.nekohasekai.sagernet.nobody.NbPalette
 
 object NbKit {
 
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+
+    fun cardBackground(context: Context, radiusDp: Int = NbAppearance.cardRadius()): GradientDrawable {
+        val base = NbGlass.fill(context)
+        val alpha = NbAppearance.glassAlpha() * 255 / 100
+        val color = (base and 0x00FFFFFF) or (alpha shl 24)
+        val drawable = GradientDrawable()
+        drawable.cornerRadius = dp(context, radiusDp).toFloat()
+        drawable.setColor(color)
+        drawable.setStroke(dp(context, 1), NbGlass.stroke(context))
+        return drawable
+    }
+
+    fun tintedBackground(context: Context, color: Int, radiusDp: Int = NbAppearance.cardRadius()): GradientDrawable {
+        val drawable = GradientDrawable()
+        drawable.cornerRadius = dp(context, radiusDp).toFloat()
+        drawable.setColor(color)
+        return drawable
+    }
+
+    fun applyCard(view: View, radiusDp: Int = NbAppearance.cardRadius()) {
+        view.background = cardBackground(view.context, radiusDp)
+    }
 
     fun section(parent: LinearLayout, title: String, desc: String? = null): TextView {
         val label = TextView(parent.context)
@@ -39,7 +63,7 @@ object NbKit {
         val card = LinearLayout(parent.context)
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(parent.context, 16), dp(parent.context, 14), dp(parent.context, 16), dp(parent.context, 14))
-        card.setBackgroundResource(R.drawable.bg_nobody_glass)
+        card.background = cardBackground(parent.context)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.bottomMargin = dp(parent.context, 10)
         parent.addView(card, params)
@@ -52,7 +76,7 @@ object NbKit {
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(context, 16), dp(context, 13), dp(context, 16), dp(context, 13))
-        row.setBackgroundResource(R.drawable.bg_nobody_glass)
+        row.background = cardBackground(context, (NbAppearance.cardRadius() - 4).coerceAtLeast(6))
         val texts = LinearLayout(context)
         texts.orientation = LinearLayout.VERTICAL
         val titleView = TextView(context)
@@ -90,7 +114,7 @@ object NbKit {
         val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(context, 16), dp(context, 11), dp(context, 12), dp(context, 11))
-        row.setBackgroundResource(R.drawable.bg_nobody_glass)
+        row.background = cardBackground(context, (NbAppearance.cardRadius() - 4).coerceAtLeast(6))
         val texts = LinearLayout(context)
         texts.orientation = LinearLayout.VERTICAL
         val titleView = TextView(context)
@@ -170,7 +194,7 @@ object NbKit {
         val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(context, 16), dp(context, 11), dp(context, 12), dp(context, 11))
-        row.setBackgroundResource(R.drawable.bg_nobody_glass)
+        row.background = cardBackground(context, (NbAppearance.cardRadius() - 4).coerceAtLeast(6))
         val texts = LinearLayout(context)
         texts.orientation = LinearLayout.VERTICAL
         val titleView = TextView(context)

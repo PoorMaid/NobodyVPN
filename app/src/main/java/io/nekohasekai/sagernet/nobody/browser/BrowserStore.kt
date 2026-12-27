@@ -170,6 +170,11 @@ object BrowserStore {
     private const val KEY_TAB_GROUP_FOLDED = "tab_group_folded"
     private const val KEY_RECENT_CLOSED = "recent_closed"
     private const val KEY_LAST_VISIT = "last_visit"
+    private const val KEY_GLASS_ALPHA = "glass_alpha"
+    private const val KEY_GLASS_BLUR = "glass_blur"
+    private const val KEY_CARD_RADIUS = "card_radius"
+    private const val KEY_AURORA = "aurora_bg"
+    private const val KEY_MOTION = "motion_fx"
     private const val KEY_GESTURE_ENABLED = "gesture_enabled"
     private const val KEY_GESTURE_LEFT = "gesture_left_width"
     private const val KEY_GESTURE_RIGHT = "gesture_right_width"
@@ -249,6 +254,26 @@ object BrowserStore {
     var downloadWifiOnly: Boolean
         get() = prefs.getBoolean("download_wifi_only", false)
         set(value) = prefs.edit().putBoolean("download_wifi_only", value).apply()
+
+    var downloadConcurrent: Int
+        get() = prefs.getInt("download_concurrent", 2)
+        set(value) = prefs.edit().putInt("download_concurrent", value.coerceIn(1, 3)).apply()
+
+    var downloadLimitKbps: Int
+        get() = prefs.getInt("download_limit", 0)
+        set(value) = prefs.edit().putInt("download_limit", value.coerceIn(0, 20480)).apply()
+
+    var downloadClassify: Boolean
+        get() = prefs.getBoolean("download_classify", true)
+        set(value) = prefs.edit().putBoolean("download_classify", value).apply()
+
+    var downloadDoneAction: Int
+        get() = prefs.getInt("download_done_action", 0)
+        set(value) = prefs.edit().putInt("download_done_action", value.coerceIn(0, 2)).apply()
+
+    var downloadAutoRetry: Int
+        get() = prefs.getInt("download_auto_retry", 2)
+        set(value) = prefs.edit().putInt("download_auto_retry", value.coerceIn(0, 5)).apply()
 
     var restoreSession: Boolean
         get() = prefs.getBoolean(KEY_RESTORE, true)
@@ -419,6 +444,26 @@ object BrowserStore {
     var tabGroupFolded: String
         get() = prefs.getString(KEY_TAB_GROUP_FOLDED, "") ?: ""
         set(value) = prefs.edit().putString(KEY_TAB_GROUP_FOLDED, value).apply()
+
+    var glassAlpha: Int
+        get() = prefs.getInt(KEY_GLASS_ALPHA, 62)
+        set(value) = prefs.edit().putInt(KEY_GLASS_ALPHA, value.coerceIn(0, 100)).apply()
+
+    var glassBlur: Int
+        get() = prefs.getInt(KEY_GLASS_BLUR, 0)
+        set(value) = prefs.edit().putInt(KEY_GLASS_BLUR, value.coerceIn(0, 25)).apply()
+
+    var cardRadius: Int
+        get() = prefs.getInt(KEY_CARD_RADIUS, 18)
+        set(value) = prefs.edit().putInt(KEY_CARD_RADIUS, value.coerceIn(6, 30)).apply()
+
+    var auroraBg: Boolean
+        get() = prefs.getBoolean(KEY_AURORA, true)
+        set(value) = prefs.edit().putBoolean(KEY_AURORA, value).apply()
+
+    var motionFx: Boolean
+        get() = prefs.getBoolean(KEY_MOTION, true)
+        set(value) = prefs.edit().putBoolean(KEY_MOTION, value).apply()
 
     var lastVisit: String
         get() = prefs.getString(KEY_LAST_VISIT, "") ?: ""
@@ -643,6 +688,14 @@ object BrowserStore {
     var aiWebEnabled: Boolean
         get() = prefs.getBoolean("ai_web_enabled", false)
         set(value) = prefs.edit().putBoolean("ai_web_enabled", value).apply()
+
+    var aiExperimental: Boolean
+        get() = prefs.getBoolean("ai_experimental", false)
+        set(value) = prefs.edit().putBoolean("ai_experimental", value).apply()
+
+    var aiFabHidden: Boolean
+        get() = prefs.getBoolean("ai_fab_hidden", false)
+        set(value) = prefs.edit().putBoolean("ai_fab_hidden", value).apply()
 
     var aiWebUrl: String
         get() = prefs.getString("ai_web_url", "")?.takeIf { it.isNotBlank() } ?: BrowserDefaults.AI_WEB_URL

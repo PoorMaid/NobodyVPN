@@ -282,7 +282,22 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.aiWebEnabled = checked
             render()
+        }        switchRow(
+            "启用实验性 AI",
+            "总开关：开启后显示悬浮入口，可在任意页面唤起 AI 助手",
+            BrowserStore.aiExperimental,
+        ) { checked ->
+            BrowserStore.aiExperimental = checked
+            render()
         }
+        switchRow(
+            "隐藏悬浮入口",
+            "关闭悬浮球，仍可从工作台进入 AI 助手",
+            BrowserStore.aiFabHidden,
+        ) { checked ->
+            BrowserStore.aiFabHidden = checked
+        }
+
         switchRow(
             "允许 AI 操作页面",
             "打开后 AI 才能点击与输入，关着只能读",
@@ -587,11 +602,23 @@ class BrowserSettingsActivity : ThemedActivity() {
                 if (pkg == "跟随系统分享") pkg else BrowserApps.labelOf(this, BrowserStore.externalPlayerPkg)
             },
         ) { pickPlayerApp() }
-        row("内建下载任务", "查看进度、取消、打开已下载的文件") {
-            startActivity(Intent(this, BrowserDownloaderActivity::class.java))
-        }
-        row(getString(R.string.nobody_browser_downloads), "系统下载管理器的记录") {
+        row("下载中心", "内建任务与系统下载统一查看：进度、速度、重试、打开") {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
+        }
+        row("同时下载任务数", BrowserStore.downloadConcurrent.toString() + " 个任务（点击调整）") {
+            pickConcurrent()
+        }
+        row("下载限速", limitLabel() + "（点击调整）") {
+            pickLimit()
+        }
+        switchRow("按类型分目录", "图片、视频、音频、安装包、压缩包、文档自动分文件夹", BrowserStore.downloadClassify) {
+            BrowserStore.downloadClassify = it
+        }
+        row("完成后动作", doneActionLabel() + "（点击切换）") {
+            pickDoneAction()
+        }
+        row("失败自动重试", BrowserStore.downloadAutoRetry.toString() + " 次（点击调整）") {
+            pickRetry()
         }
 
         section(PRO, "高级")
@@ -703,6 +730,9 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         switchRow("边缘手势", "屏幕边缘滑动触发返回、前进等动作", BrowserStore.gestureEnabled) {
             BrowserStore.gestureEnabled = it
+        }
+        row("外观与动效", "主题色、圆角、玻璃透明度、波粒背景、动画") {
+            startActivity(Intent(this, BrowserAppearanceActivity::class.java))
         }
         row("隐私看板", "看这个站点带了哪些第三方、占了多少存储") {
             startActivity(Intent(this, BrowserPrivacyActivity::class.java))
@@ -946,6 +976,73 @@ class BrowserSettingsActivity : ThemedActivity() {
             .setTitle("下载方式")
             .setSingleChoiceItems(labels, BrowserStore.downloaderKind.coerceIn(0, 2)) { dialog, which ->
                 BrowserStore.downloaderKind = which
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun limitLabel(): String {
+        val limit = BrowserStore.downloadLimitKbps
+        return if (limit <= 0) "不限速" else limit.toString() + " KB/s"
+    }
+
+    private fun doneActionLabel(): String = when (BrowserStore.downloadDoneAction) {
+        1 -> "完成后自动打开"
+        2 -> "完成后加入稍后读"
+        else -> "完成后只通知"
+    }
+
+    private fun pickConcurrent() {
+        val values = arrayOf("1 个（最省流量）", "2 个（推荐）", "3 个（最快）")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("同时下载任务数")
+            .setSingleChoiceItems(values, BrowserStore.downloadConcurrent - 1) { dialog, which ->
+                BrowserStore.downloadConcurrent = which + 1
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickLimit() {
+        val values = arrayOf("不限速", "256 KB/s", "512 KB/s", "1 MB/s", "2 MB/s", "4 MB/s", "8 MB/s")
+        val keys = intArrayOf(0, 256, 512, 1024, 2048, 4096, 8192)
+        val current = keys.indexOfFirst { it == BrowserStore.downloadLimitKbps }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("下载限速")
+            .setSingleChoiceItems(values, current) { dialog, which ->
+                BrowserStore.downloadLimitKbps = keys[which]
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickDoneAction() {
+        val values = arrayOf("完成后只通知", "完成后自动打开", "完成后加入稍后读")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("下载完成后动作")
+            .setSingleChoiceItems(values, BrowserStore.downloadDoneAction) { dialog, which ->
+                BrowserStore.downloadDoneAction = which
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickRetry() {
+        val values = arrayOf("不重试", "1 次", "2 次（推荐）", "3 次", "5 次")
+        val keys = intArrayOf(0, 1, 2, 3, 5)
+        val current = keys.indexOfFirst { it == BrowserStore.downloadAutoRetry }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("失败自动重试")
+            .setSingleChoiceItems(values, current) { dialog, which ->
+                BrowserStore.downloadAutoRetry = keys[which]
                 dialog.dismiss()
                 render()
             }
