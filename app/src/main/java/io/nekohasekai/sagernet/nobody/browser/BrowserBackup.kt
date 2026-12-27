@@ -296,9 +296,13 @@ object BrowserBackup {
                 entries["bookmarks.json"],
                 object : TypeToken<List<BookmarkEntry>>() {}.type,
             ) ?: emptyList()
-            val importedGroups: List<BookmarkGroup> = entries["groups.json"]?.let {
-                gson.fromJson(it, object : TypeToken<List<BookmarkGroup>>() {}.type)
-            } ?: emptyList()
+            val groupsRaw = entries["groups.json"]
+            val importedGroups: List<BookmarkGroup> = if (groupsRaw == null) {
+                emptyList()
+            } else {
+                gson.fromJson<ArrayList<BookmarkGroup>>(groupsRaw, object : TypeToken<ArrayList<BookmarkGroup>>() {}.type)
+                    ?: emptyList()
+            }
             if (overwrite) {
                 BrowserStore.saveBookmarks(imported)
                 if (importedGroups.isNotEmpty()) BrowserStore.saveGroups(importedGroups)
@@ -374,9 +378,13 @@ object BrowserBackup {
                 }
                 BrowserStore.restoreAiConfig(map, overwrite)
             }
-            val historyList: List<AiHistoryEntry> = payload?.optJSONArray("history")?.toString()?.let {
-                gson.fromJson(it, object : TypeToken<List<AiHistoryEntry>>() {}.type)
-            } ?: emptyList()
+            val historyRaw = payload?.optJSONArray("history")?.toString()
+            val historyList: List<AiHistoryEntry> = if (historyRaw == null) {
+                emptyList()
+            } else {
+                gson.fromJson<ArrayList<AiHistoryEntry>>(historyRaw, object : TypeToken<ArrayList<AiHistoryEntry>>() {}.type)
+                    ?: emptyList()
+            }
             if (overwrite) {
                 BrowserStore.replaceAiHistory(historyList)
             } else {
