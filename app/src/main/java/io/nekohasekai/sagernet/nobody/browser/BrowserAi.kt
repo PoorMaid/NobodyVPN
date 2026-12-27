@@ -18,13 +18,18 @@ object BrowserAi {
         val keyHint: String,
     )
 
+    const val KIND_NONE = 0
+    const val KIND_BUILTIN = 1
+    const val KIND_API = 2
+
     val providers = listOf(
-        Provider("none", "无", "", "", ""),
+        Provider("builtin", "内置 AI（免密钥，默认）", "", "", ""),
         Provider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", "sk- 开头的密钥"),
         Provider("openai", "OpenAI 兼容", "https://api.openai.com/v1", "gpt-4o-mini", "sk- 开头的密钥"),
         Provider("moonshot", "Kimi 月之暗面", "https://api.moonshot.cn/v1", "moonshot-v1-8k", "sk- 开头的密钥"),
         Provider("zhipu", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", "密钥"),
         Provider("custom", "自定义中转站", "", "", "按你的服务商填写"),
+        Provider("none", "关闭 AI", "", "", ""),
     )
 
     val defaultPrompt = "你是网页阅读助手。回答要短、直接、分点，不要客套话。"
@@ -51,12 +56,24 @@ object BrowserAi {
         return current().model
     }
 
-    fun ready(): Boolean {
+    fun apiReady(): Boolean {
         val provider = current()
-        if (provider.id == "none") return false
+        if (provider.id == "none" || provider.id == "builtin") return false
         if (BrowserStore.aiKey.isBlank()) return false
         return baseUrl().isNotBlank() && modelName().isNotBlank()
     }
+
+    fun kind(): Int {
+        val provider = current()
+        if (provider.id == "builtin") return KIND_BUILTIN
+        if (provider.id == "none") return KIND_NONE
+        if (apiReady()) return KIND_API
+        return if (BrowserStore.aiWebEnabled) KIND_BUILTIN else KIND_NONE
+    }
+
+    fun ready(): Boolean = kind() != KIND_NONE
+
+    fun builtinActive(): Boolean = kind() == KIND_BUILTIN
 
     fun prompt(): String {
         val custom = BrowserStore.aiPrompt.trim()
@@ -64,12 +81,17 @@ object BrowserAi {
     }
 
     fun ask(question: String, context: String, onDone: (Boolean, String) -> Unit) {
-        if (!ready()) {
-            if (BrowserStore.aiWebEnabled) {
-                BrowserAiWeb.ask(question + if (context.isBlank()) "" else "\n\n【页面内容】\n" + context.take(4000), onDone)
+        val payload = question + if (context.isBlank()) "" else "\n\n【页面内容】\n" + context.take(4000)
+        if (kind() == KIND_BUILTIN) {
+            if (!BrowserStore.aiWebEnabled) {
+                onDone(false, "内置 AI 已关闭。请在 AI 设置里重新打开，或填入自己的密钥。")
                 return
             }
-            onDone(false, "当前没有可用的 AI 通道。请在内置通道与自定义服务之间选择一项。")
+            BrowserAiWeb.ask(payload, onDone)
+            return
+        }
+        if (kind() == KIND_NONE) {
+            onDone(false, "AI 当前是关闭状态。请在 AI 设置里选择「内置 AI」或填入自己的密钥。")
             return
         }
         val base = baseUrl()
@@ -89,6 +111,10 @@ object BrowserAi {
                     error is java.net.SocketTimeoutException -> "请求超时，服务商可能在排队"
                     else -> "请求失败：" + (error.message ?: "未知错误")
                 }
+                if (BrowserStore.aiWebEnabled) {
+                    BrowserAiWeb.ask(payload, onDone)
+                    return@io
+                }
                 onDone(false, reason)
             } else {
                 onDone(true, text)
@@ -96,16 +122,20 @@ object BrowserAi {
         }
     }
 
-    fun channelName(): String = when {
-        ready() -> providerName()
-        BrowserStore.aiWebEnabled -> "内置免费通道"
-        else -> "未配置"
+    fun channelName(): String = when (kind()) {
+        KIND_BUILTIN -> "内置 AI"
+        KIND_API -> providerName()
+        else -> "AI 已关闭"
     }
 
     fun chat(history: List<Pair<String, String>>): String {
-        if (ready()) return chatRequest(history)
-        if (BrowserStore.aiWebEnabled) return BrowserAiWeb.chatSync(history)
-        throw IllegalStateException("没有可用的 AI 通道：填一个 API 密钥，或打开内置免费通道")
+        if (kind() == KIND_API) {
+            return runCatching { chatRequest(history) }.getOrElse {
+                if (BrowserStore.aiWebEnabled) BrowserAiWeb.chatSync(history) else throw it
+            }
+        }
+        if (kind() == KIND_BUILTIN && BrowserStore.aiWebEnabled) return BrowserAiWeb.chatSync(history)
+        throw IllegalStateException("AI 当前不可用：请在内置 AI 与自有密钥之间选择一项")
     }
 
     private fun chatRequest(history: List<Pair<String, String>>): String {

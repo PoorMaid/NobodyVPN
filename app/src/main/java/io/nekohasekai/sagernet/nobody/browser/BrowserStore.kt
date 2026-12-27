@@ -771,7 +771,7 @@ object BrowserStore {
         set(value) = prefs.edit().putBoolean("ai_confirm_writes", value).apply()
 
     var aiProvider: String
-        get() = prefs.getString("ai_provider", "") ?: ""
+        get() = prefs.getString("ai_provider", "builtin")?.takeIf { it.isNotBlank() } ?: "builtin"
         set(value) = prefs.edit().putString("ai_provider", value).apply()
 
     var aiBaseUrl: String

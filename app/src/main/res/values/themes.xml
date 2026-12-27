@@ -116,7 +116,13 @@
         <item name="android:textStyle">bold</item>
     </style>
 
+    <style name="ShapeAppearance.Nobody.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">22dp</item>
+    </style>
+
     <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Nobody.Dialog</item>
         <item name="buttonBarPositiveButtonStyle">
             @style/Widget.MaterialComponents.Button.TextButton.Dialog.Primary
         </item>
@@ -669,6 +675,7 @@
     
 
     <style name="ThemeOverlay.Nobody.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Nobody.Dialog</item>
         <item name="colorPrimary">?attr/nobodyAccent</item>
         <item name="colorSecondary">?attr/nobodyAccent</item>
         <item name="colorOnPrimary">@color/nobody_on_accent</item>

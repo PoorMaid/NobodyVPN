@@ -1441,7 +1441,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun ensureAiChannel() {
         if (!BrowserStore.aiWebEnabled) return
-        if (BrowserAi.ready()) return
+        if (BrowserAi.kind() == BrowserAi.KIND_NONE) return
+        if (BrowserAi.kind() == BrowserAi.KIND_API) return
         if (BrowserAiWeb.isReady()) return
         runCatching {
             val root = binding.root
