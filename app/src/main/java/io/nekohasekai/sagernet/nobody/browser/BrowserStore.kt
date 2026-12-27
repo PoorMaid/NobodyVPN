@@ -600,6 +600,14 @@ object BrowserStore {
         get() = prefs.getString("script_lib_source", "") ?: ""
         set(value) = prefs.edit().putString("script_lib_source", value).apply()
 
+    var scriptLibMirror: String
+        get() = prefs.getString("script_lib_mirror", "") ?: ""
+        set(value) = prefs.edit().putString("script_lib_mirror", value).apply()
+
+    var scriptLibLastGood: String
+        get() = prefs.getString("script_lib_last_good", "") ?: ""
+        set(value) = prefs.edit().putString("script_lib_last_good", value).apply()
+
     var videoEnhance: Boolean
         get() = prefs.getBoolean("video_enhance", true)
         set(value) = prefs.edit().putBoolean("video_enhance", value).apply()

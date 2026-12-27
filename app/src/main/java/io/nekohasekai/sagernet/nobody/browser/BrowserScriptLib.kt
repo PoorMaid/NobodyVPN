@@ -19,13 +19,38 @@ data class LibScript(
 
 object BrowserScriptLib {
 
-    val builtInSources = listOf(
-        "https://raw.githubusercontent.com/JiGuroLGC/BetterVia/main/scripts.json",
-        "https://cdn.jsdelivr.net/gh/JiGuroLGC/BetterVia@main/scripts.json",
-        "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/scripts.json",
-        "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/scripts.json",
-        "https://ghproxy.net/https://raw.githubusercontent.com/JiGuroLGC/BetterVia/main/scripts.json",
+    private const val REPO_RAW = "JiGuroLGC/BetterVia/main/scripts.json"
+    private const val REPO_CDN = "JiGuroLGC/BetterVia@main/scripts.json"
+
+    data class Mirror(val label: String, val url: String)
+
+    val mirrors = listOf(
+        Mirror("jsDelivr 主线", "https://cdn.jsdelivr.net/gh/" + REPO_CDN),
+        Mirror("jsDelivr 国际", "https://fastly.jsdelivr.net/gh/" + REPO_CDN),
+        Mirror("jsDelivr 亚太", "https://gcore.jsdelivr.net/gh/" + REPO_CDN),
+        Mirror("jsDelivr 备用", "https://testingcf.jsdelivr.net/gh/" + REPO_CDN),
+        Mirror("gh-proxy 反代", "https://gh-proxy.com/https://raw.githubusercontent.com/" + REPO_RAW),
+        Mirror("ghproxy.net 反代", "https://ghproxy.net/https://raw.githubusercontent.com/" + REPO_RAW),
+        Mirror("GitHub 直连", "https://raw.githubusercontent.com/" + REPO_RAW),
+        Mirror("GitHub 备用仓", "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/scripts.json"),
     )
+
+    val builtInSources: List<String> = mirrors.map { it.url }
+
+    fun mirrorLabel(url: String): String =
+        mirrors.firstOrNull { it.url == url }?.label ?: if (url.isBlank()) "自动" else "自定义"
+
+    fun candidates(): List<String> {
+        val out = ArrayList<String>()
+        val custom = BrowserStore.scriptLibSource
+        if (custom.isNotBlank()) out.add(custom)
+        val fixed = BrowserStore.scriptLibMirror
+        if (fixed.isNotBlank()) out.add(fixed)
+        val last = BrowserStore.scriptLibLastGood
+        if (last.isNotBlank()) out.add(last)
+        for (mirror in mirrors) if (mirror.url !in out) out.add(mirror.url)
+        return out
+    }
 
     fun categorize(name: String, description: String): String {
         val text = (name + " " + description).lowercase()
@@ -45,33 +70,64 @@ object BrowserScriptLib {
         }
     }
 
-    fun sources(): List<String> {
-        val custom = BrowserStore.scriptLibSource
-        return if (custom.isBlank()) builtInSources else listOf(custom) + builtInSources
-    }
+    fun sources(): List<String> = candidates()
 
     fun load(): ScriptLibResult {
-        var lastError = "没有可用的脚本源"
-        val candidates = sources().take(3)
-        for (source in candidates) {
-            val text = runCatching { BrowserMedia.fetchText(source, 7000) }.getOrNull()
-            if (text.isNullOrBlank()) {
-                lastError = "无法连接脚本源"
-                continue
+        val fetched = fetchAny()
+        if (fetched != null) {
+            val parsed = runCatching { parse(fetched.second) }.getOrNull()
+            if (!parsed.isNullOrEmpty()) {
+                BrowserStore.scriptLibLastGood = fetched.first
+                return ScriptLibResult(
+                    parsed,
+                    mirrorLabel(fetched.first) + " · 共 " + parsed.size + " 个脚本",
+                    true,
+                )
             }
-            val parsed = runCatching { parse(text) }.getOrNull()
-            if (parsed.isNullOrEmpty()) {
-                lastError = "脚本源内容为空或格式不符"
-                continue
-            }
-            return ScriptLibResult(parsed, "在线脚本库 · 共 " + parsed.size + " 个脚本", true)
         }
         val offline = bundled()
         return if (offline.isEmpty()) {
-            ScriptLibResult(emptyList(), lastError, false)
+            ScriptLibResult(emptyList(), "所有镜像都没有连上，也没有可用的内置清单", false)
         } else {
-            ScriptLibResult(offline, "内置离线清单 · 共 " + offline.size + " 个脚本（" + lastError + "）", false)
+            ScriptLibResult(offline, "内置离线清单 · 共 " + offline.size + " 个脚本（联网源暂不可用）", false)
         }
+    }
+
+    private fun fetchAny(): Pair<String, String>? {
+        val list = candidates().distinct().take(8)
+        if (list.isEmpty()) return null
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(list.size.coerceAtMost(6))
+        val completion = java.util.concurrent.ExecutorCompletionService<Pair<String, String>?>(pool)
+        for (source in list) {
+            completion.submit(java.util.concurrent.Callable {
+                val text = runCatching { BrowserMedia.fetchText(source, 6000) }.getOrNull()
+                if (text.isNullOrBlank() || !text.trimStart().startsWith("{")) null else source to text
+            })
+        }
+        var got: Pair<String, String>? = null
+        val deadline = System.currentTimeMillis() + 10000
+        try {
+            var left = list.size
+            while (left > 0 && got == null) {
+                val remain = deadline - System.currentTimeMillis()
+                if (remain <= 0) break
+                val future = completion.poll(remain, java.util.concurrent.TimeUnit.MILLISECONDS) ?: break
+                left--
+                val value = runCatching { future.get() }.getOrNull() ?: continue
+                if (value != null) got = value
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        return got
+    }
+
+    fun testMirror(url: String): String {
+        val text = runCatching { BrowserMedia.fetchText(url, 8000) }.getOrNull()
+        if (text.isNullOrBlank()) return "连不上"
+        val parsed = runCatching { parse(text) }.getOrNull()
+        if (parsed.isNullOrEmpty()) return "返回内容不是脚本清单"
+        return "可用 · " + parsed.size + " 个脚本"
     }
 
     fun bundled(): List<LibScript> = runCatching {

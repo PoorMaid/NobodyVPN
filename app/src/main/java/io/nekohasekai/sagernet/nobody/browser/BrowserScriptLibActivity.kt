@@ -5,6 +5,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -51,6 +52,65 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         }
     }
 
+    private fun sourceSummary(): String {
+        val custom = BrowserStore.scriptLibSource
+        if (custom.isNotBlank()) return "自定义地址"
+        val mirror = BrowserStore.scriptLibMirror
+        if (mirror.isNotBlank()) return BrowserScriptLib.mirrorLabel(mirror)
+        val last = BrowserStore.scriptLibLastGood
+        if (last.isNotBlank()) return "自动 · 上次 " + BrowserScriptLib.mirrorLabel(last)
+        return "自动 · 全部镜像并发"
+    }
+
+    private fun pickMirror() {
+        val current = BrowserStore.scriptLibMirror
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action(
+            "自动选择",
+            checked = current.isBlank() && BrowserStore.scriptLibSource.isBlank(),
+            detail = "全部镜像同时发起，谁先返回用谁，并记住可用的那个",
+        ) {
+            BrowserStore.scriptLibMirror = ""
+            BrowserStore.scriptLibSource = ""
+            toast("已切换为自动选择")
+            load()
+        })
+        for (mirror in BrowserScriptLib.mirrors) {
+            actions.add(NbSheet.Action(
+                mirror.label,
+                checked = current == mirror.url,
+                detail = mirror.url,
+            ) {
+                BrowserStore.scriptLibMirror = mirror.url
+                BrowserStore.scriptLibSource = ""
+                toast("已切换到 " + mirror.label)
+                load()
+            })
+        }
+        actions.add(NbSheet.Action("自定义地址…", detail = "自己填一个返回 JSON 的清单地址") { editSource() })
+        actions.add(NbSheet.Action("测试全部镜像", detail = "逐个连接并报告可用性与脚本数量") { testMirrors() })
+        NbSheet.showMenu(this, "脚本源", "国内直连 GitHub 常被阻断，优先用 jsDelivr 与反代镜像", actions, searchable = false)
+    }
+
+    private fun testMirrors() {
+        toast("正在逐个测试镜像…")
+        NbTask.io {
+            val results = BrowserScriptLib.mirrors.map { it.label + "：" + BrowserScriptLib.testMirror(it.url) to it.url }
+            NbUi.post {
+                if (!NbUi.alive(this)) return@post
+                val actions = results.map { item ->
+                    NbSheet.Action(item.first.substringBefore("："), detail = item.first.substringAfter("：")) {
+                        BrowserStore.scriptLibMirror = item.second
+                        BrowserStore.scriptLibSource = ""
+                        toast("已切换到该镜像")
+                        load()
+                    }
+                }
+                NbSheet.showMenu(this, "镜像测试结果", "轻触使用某个镜像", actions, searchable = false)
+            }
+        }
+    }
+
     private fun editSource() {
         val input = NbB.input(this, "https://…/scripts.json", BrowserStore.scriptLibSource)
         MaterialAlertDialogBuilder(this)
@@ -81,9 +141,9 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         listHolder = null
         hint(if (note.isBlank()) "脚本来自公开合集，安装后立即启用，可在「脚本设置」里停用或删除。" else "数据来源：" + note)
         row("脚本设置") { startActivity(android.content.Intent(this, BrowserScriptsActivity::class.java)) }
+        row("脚本源", sourceSummary()) { pickMirror() }
         row("刷新列表") { load() }
         row("使用内置清单") { useBundled() }
-        row("自定义脚本源", if (BrowserStore.scriptLibSource.isBlank()) "当前使用公开源" else "已自定义") { editSource() }
 
         val input = EditText(this)
         input.hint = "搜索脚本名称或说明"
@@ -191,6 +251,14 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(item.name)
             .setMessage(item.description.ifBlank { "该脚本没有写说明。" } + "\n\n安装后会立即启用，可在「脚本设置」里随时关闭。")
+            .setNeutralButton("在浏览器打开") { _, _ ->
+                val target = item.urls.firstOrNull()
+                if (target.isNullOrBlank()) {
+                    toast("这个脚本没有提供地址")
+                } else {
+                    startActivity(android.content.Intent(this, BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL, target))
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("安装") { _, _ ->
                 toast("开始下载")
