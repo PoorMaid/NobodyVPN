@@ -1546,6 +1546,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
 
     private fun connectAndVerify(entity: ProxyEntity) {
         stopTesting()
+        io.nekohasekai.sagernet.nobody.core.NbPrefs.lockedId = entity.id
         adapter.setSelected(entity.id)
         binding.toolbar.subtitle = entity.displayName()
         toast(getString(R.string.nobody_verify_started, entity.displayName()))
@@ -1787,6 +1788,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         binding.toolbar.subtitle = getString(R.string.nobody_connect_started, entity.displayName())
         toast(getString(R.string.nobody_connect_started, entity.displayName()))
         onSwitchToConnect?.invoke()
+        io.nekohasekai.sagernet.nobody.core.NbPrefs.lockedId = entity.id
         viewLifecycleOwner.lifecycleScope.launch {
             val error = runCatching { NobodySubscriptions.switchAndConnect(entity) }.exceptionOrNull()
             if (error != null) {

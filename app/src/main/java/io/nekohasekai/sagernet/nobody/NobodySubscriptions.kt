@@ -21,6 +21,7 @@ import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbStatus
 import io.nekohasekai.sagernet.nobody.core.NbSync
 import io.nekohasekai.sagernet.nobody.core.PoolStats
+import io.nekohasekai.sagernet.nobody.core.ProbeOutcome
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
@@ -210,37 +211,96 @@ object NobodySubscriptions {
         }
         running = scope.launch(Dispatchers.Default) {
             try {
-                setPhase(Phase.INIT)
-                setStatus("读取本地节点池…")
-                var nodes = NbPool.nodes()
-                publishStats()
-                var picked = NbElector.pickInitial(nodes)
-                if (picked == null) {
-                    setStatus("节点池为空，正在拉取订阅…")
-                    syncSources(true)
-                    nodes = NbPool.nodes()
-                    picked = NbElector.pickInitial(nodes)
-                }
-                if (picked == null) {
-                    setStatus("没有可用节点，请到订阅源页检查")
-                    setPhase(Phase.DISCONNECTED)
-                    return@launch
-                }
-                setStatus("连接 " + picked.displayName())
-                connectNode(picked, startService = true)
-                setPhase(Phase.TESTING)
-                optimizeOnce(forceNetwork = force, budgetMs = NbConfig.IMPROVE_BUDGET_MS)
-                notifyList()
-                publishStats()
-                if (phase == Phase.TESTING) setPhase(Phase.CONNECTING)
+                runConnectFlow()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 Logs.w(e)
-                setStatus("刷新失败: " + e.readableMessage)
+                setStatus("连接流程失败：" + e.readableMessage)
                 setPhase(Phase.DISCONNECTED)
             }
         }
+    }
+
+    private suspend fun runConnectFlow(): ProxyEntity? {
+        setPhase(Phase.INIT)
+        setStatus("正在更新全部订阅源…")
+        val synced = runCatching { syncSources(true, "更新 ") }.getOrDefault(0)
+        setStatus("订阅已同步，新增 " + synced + " 条记录，正在合并节点池…")
+        NbPool.prune()
+        notifyList()
+        publishStats()
+        var nodes = NbPool.nodes()
+        if (nodes.isEmpty()) {
+            setStatus("节点池为空，请先在订阅源页添加订阅并更新")
+            setPhase(Phase.DISCONNECTED)
+            return null
+        }
+        setPhase(Phase.TESTING)
+        val plan = NbProbe.deepPlan(nodes, null, NbConfig.MAX_POOL)
+        setStatus("正在检测 " + plan.size + " 个节点的真实可用性…")
+        val outcomes = NbProbe.test(plan, 0L) { done, total -> setStatus("正在检测 " + done + "/" + total) }
+        NbPool.applyOutcomes(outcomes)
+        val dropped = applyHealth(outcomes)
+        notifyList()
+        publishStats()
+        if (dropped > 0) {
+            setStatus("已移除连续失效节点 " + dropped + " 个")
+            NbEventLog.record("连接前清理连续失效节点 " + dropped + " 个")
+        }
+        nodes = NbPool.nodes()
+        val best = chooseBest(nodes, outcomes)
+        if (best == null) {
+            setStatus("本轮未检测到可用节点，建议更换订阅源")
+            setPhase(Phase.DISCONNECTED)
+            return null
+        }
+        setStatus("连接 " + best.displayName())
+        running = null
+        connectNode(best, startService = true)
+        if (phase == Phase.TESTING || phase == Phase.INIT) setPhase(Phase.CONNECTING)
+        return best
+    }
+
+    private suspend fun applyHealth(outcomes: List<ProbeOutcome>): Int {
+        val aliveCount = outcomes.count { it.alive }
+        val dropKeys = HashSet<String>()
+        for (outcome in outcomes) {
+            val node = NbPool.nodeById(outcome.id) ?: continue
+            val key = runCatching { NbParser.key(node.requireBean()) }.getOrNull() ?: continue
+            if (outcome.alive) {
+                NbHealthStore.markSuccess(key, outcome.ping)
+            } else {
+                NbHealthStore.markFail(key)
+                if (NbHealthStore.health(key).fail >= NbConfig.DEAD_THRESHOLD) dropKeys.add(key)
+            }
+        }
+        NbHealthStore.flush()
+        if (dropKeys.isEmpty()) return 0
+        if (aliveCount == 0) {
+            NbEventLog.record("本轮全部节点探测失败，已跳过自动清理，避免网络异常导致误删")
+            return 0
+        }
+        return runCatching { NbPool.deleteByKeys(dropKeys) }.getOrDefault(0)
+    }
+
+    private suspend fun chooseBest(nodes: List<ProxyEntity>, outcomes: List<ProbeOutcome>): ProxyEntity? {
+        val lockId = NbPrefs.lockedId
+        if (lockId != 0L) {
+            val locked = NbPool.nodeById(lockId)
+            if (locked != null && locked.status != NbStatus.DEAD) return locked
+        }
+        val aliveIds = outcomes.filter { it.alive }.map { it.id }.toSet()
+        val alive = nodes.filter { it.id in aliveIds && it.status != NbStatus.DEAD }
+        if (alive.isEmpty()) return null
+        val fastest = alive.minByOrNull { if (it.ping > 0) it.ping else Int.MAX_VALUE } ?: return null
+        val lastGood = NbPool.nodeById(NbHealthStore.lastGoodId())
+        if (lastGood != null && lastGood.id in aliveIds && lastGood.ping > 0 &&
+            lastGood.ping <= fastest.ping * 13 / 10
+        ) {
+            return lastGood
+        }
+        return fastest
     }
 
     fun deepRefresh() {
@@ -374,9 +434,15 @@ object NobodySubscriptions {
     data class UrlTestResult(val e: ProxyEntity, val alive: Boolean)
 
     suspend fun connectBest(): ProxyEntity? {
-        val best = pickBest(null) ?: return null
-        switchAndConnect(best)
-        return best
+        val lockId = NbPrefs.lockedId
+        if (lockId != 0L) {
+            val locked = NbPool.nodeById(lockId)
+            if (locked != null && locked.status != NbStatus.DEAD) {
+                switchAndConnect(locked)
+                return locked
+            }
+        }
+        return runConnectFlow()
     }
 
     suspend fun pickBest(groupId: Long?): ProxyEntity? {

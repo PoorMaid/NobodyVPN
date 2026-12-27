@@ -212,7 +212,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         row(
             getString(R.string.nobody_browser_use_proxy),
-            "分应用代理里勾选本应用即可让浏览器走代理（点击前往）",
+            "分应用代理里勾选本应用即可让浏览器走代理（轻触前往）",
         ) {
             runCatching {
                 startActivity(Intent(this, io.nekohasekai.sagernet.nobody.AppProxyActivity::class.java))
@@ -449,7 +449,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) {
             startActivity(Intent(this, BrowserFingerprintActivity::class.java))
         }
-        row("混合内容策略", mixedContentLabel() + "（点击切换）") {
+        row("混合内容策略", mixedContentLabel() + "（轻触切换）") {
             pickMixedContent()
         }
         switchRow(
@@ -557,7 +557,7 @@ class BrowserSettingsActivity : ThemedActivity() {
                 BrowserStore.previewAutoRefresh = checked
                 render()
             }
-            row("缓存上限", BrowserStore.previewLimitMb.toString() + " MB（点击调整）") {
+            row("缓存上限", BrowserStore.previewLimitMb.toString() + " MB（轻触调整）") {
                 pickPreviewLimit()
             }
             row(
@@ -576,7 +576,7 @@ class BrowserSettingsActivity : ThemedActivity() {
                 NbUi.toast(this, "预览缓存已清空")
             }
         }
-        row("存放目录", BrowserSaveDir.describe(this).ifBlank { "未选择（点击选择）" }) {
+        row("存放目录", BrowserSaveDir.describe(this).ifBlank { "未选择（轻触选择）" }) {
             if (BrowserStore.askSavePath || BrowserStore.downloadTreeUri.isNotBlank()) {
                 treePicker.launch(null)
             } else {
@@ -588,10 +588,10 @@ class BrowserSettingsActivity : ThemedActivity() {
             getString(R.string.nobody_browser_auto_pdf_desc),
             BrowserStore.autoOpenPdf,
         ) { checked -> BrowserStore.autoOpenPdf = checked }
-        row("下载方式", downloaderLabel() + "（点击切换）") {
+        row("下载方式", downloaderLabel() + "（轻触切换）") {
             pickDownloader()
         }
-        row("内建分片线程数", BrowserStore.downloadThreads.toString() + " 线程（点击调整）") {
+        row("内建分片线程数", BrowserStore.downloadThreads.toString() + " 线程（轻触调整）") {
             pickThreads()
         }
         switchRow("每次下载都询问", "关闭后直接按上面的默认方式下载", BrowserStore.downloadAskEach) {
@@ -624,19 +624,19 @@ class BrowserSettingsActivity : ThemedActivity() {
         row("下载中心", "内建任务与系统下载统一查看：进度、速度、重试、打开") {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
-        row("同时下载任务数", BrowserStore.downloadConcurrent.toString() + " 个任务（点击调整）") {
+        row("同时下载任务数", BrowserStore.downloadConcurrent.toString() + " 个任务（轻触调整）") {
             pickConcurrent()
         }
-        row("下载限速", limitLabel() + "（点击调整）") {
+        row("下载限速", limitLabel() + "（轻触调整）") {
             pickLimit()
         }
         switchRow("按类型分目录", "图片、视频、音频、安装包、压缩包、文档自动分文件夹", BrowserStore.downloadClassify) {
             BrowserStore.downloadClassify = it
         }
-        row("完成后动作", doneActionLabel() + "（点击切换）") {
+        row("完成后动作", doneActionLabel() + "（轻触切换）") {
             pickDoneAction()
         }
-        row("失败自动重试", BrowserStore.downloadAutoRetry.toString() + " 次（点击调整）") {
+        row("失败自动重试", BrowserStore.downloadAutoRetry.toString() + " 次（轻触调整）") {
             pickRetry()
         }
 

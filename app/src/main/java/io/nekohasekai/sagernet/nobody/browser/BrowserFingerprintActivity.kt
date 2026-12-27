@@ -23,7 +23,7 @@ class BrowserFingerprintActivity : BrowserPageActivity() {
         }
         hint("已启用 " + BrowserFingerprint.count() + " 项。元素位置扰动可能让个别站点的滚动定位轻微偏移，出现异常时可单独关闭该项。")
         section("混合内容", "HTTPS 页面里加载 HTTP 资源时的处理方式")
-        row("混合内容策略", mixedLabel() + "（点击切换）") {
+        row("混合内容策略", mixedLabel() + "（轻触切换）") {
             pickMixed()
         }
         hint("阻止模式最安全，但会让部分老站点的图片或脚本无法加载；兼容模式只阻止脚本类资源。")

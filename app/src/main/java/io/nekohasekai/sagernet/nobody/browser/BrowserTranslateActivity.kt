@@ -19,7 +19,7 @@ class BrowserTranslateActivity : BrowserPageActivity() {
         if (url.isNotBlank()) hint(url)
 
         section("语言", "源语言选自动时会按每段文字判断，同语言直接跳过，不多跑流量")
-        row("翻译成", "点击更换目标语言", BrowserTranslate.targetLabel(BrowserStore.translateTo)) { pickTarget() }
+        row("翻译成", "轻触更换目标语言", BrowserTranslate.targetLabel(BrowserStore.translateTo)) { pickTarget() }
         row("源语言", "选自动就交给脚本判断；指定后更快更准", sourceLabel(BrowserStore.translateFrom)) { pickSource() }
         row("术语表", "指定专有名词的固定译法，或保持原文不翻译", "已配置 " + BrowserGlossary.count() + " 条") {
             startActivity(android.content.Intent(this, BrowserGlossaryActivity::class.java))

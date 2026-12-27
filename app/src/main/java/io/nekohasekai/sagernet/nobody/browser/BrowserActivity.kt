@@ -630,6 +630,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             true
         }
         binding.addrExpand.setOnClickListener { openAddrFocus() }
+        binding.addrInput.setOnClickListener { openAddrFocus() }
         binding.addrScrim.setOnClickListener { closeAddrFocus() }
         binding.addrFocusGo.setOnClickListener { submitFocusedAddress() }
         binding.addrFocusInput.setOnEditorActionListener { _, actionId, _ ->
@@ -1650,8 +1651,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                         .setDuration(addrFocusDuration + 60L)
                         .start()
                     binding.addrFocusInput.requestFocus()
-                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                    imm.showSoftInput(binding.addrFocusInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    binding.addrFocusInput.postDelayed({
+                        runCatching {
+                            if (!NbUi.alive(this) || !addrFocusOpen) return@runCatching
+                            binding.addrFocusInput.requestFocus()
+                            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            imm.showSoftInput(
+                                binding.addrFocusInput,
+                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT,
+                            )
+                        }
+                    }, 110L)
                 }
             }
         }
@@ -2117,8 +2127,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun menuActionList(): List<NbSheet.Action> {
         return arrayListOf(
-            NbSheet.Action(getString(R.string.nobody_browser_workbench), R.drawable.ic_baseline_layers_24) {
-                showWorkbench()
+            NbSheet.Action("页面工具", R.drawable.ic_baseline_layers_24) {
+                showToolPanel()
             },
             NbSheet.Action("自动填充账号", R.drawable.ic_action_lock) { autofill() },
             NbSheet.Action("密码管理", R.drawable.ic_action_lock) {
@@ -2391,7 +2401,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbSheet.showMenu(
             this,
             getString(R.string.nobody_browser_menu),
-            "收藏、历史、网站与数据；页面动作在快捷板，工具在工作台",
+            "收藏、历史、下载与隐私；页面级操作请使用页面工具",
             ordered,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,
@@ -3205,65 +3215,61 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun showToolPanel() {
         val items = arrayListOf<NbSheet.BoardItem>()
-        items.add(NbSheet.BoardItem(
-            if (NbPrivacy.isActive()) "退出隐私浏览" else "进入隐私浏览",
-            "独立标签组，可设定访问密码、数据存储与清除策略",
-            R.drawable.ic_action_lock,
-            "隐私",
-        ) { setPrivacy(!NbPrivacy.isActive(), true) })
-        items.add(NbSheet.BoardItem(
-            "隐私浏览设置",
-            "默认行为、Cookie 与缓存策略、退出与重启方式",
-            R.drawable.ic_action_settings,
-            "隐私",
-        ) { startActivity(Intent(this, BrowserPrivacyModeActivity::class.java)) })
-        items.add(NbSheet.BoardItem("刷新页面", "重新加载当前页面内容", R.drawable.ic_baseline_refresh_24, "页面") {
+        items.add(NbSheet.BoardItem("刷新页面", "重新加载当前页面内容", R.drawable.ic_baseline_refresh_24, "导航") {
             if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
         })
-        items.add(NbSheet.BoardItem("返回上一页", "回到本标签的上一个页面", R.drawable.baseline_arrow_back_24, "页面") { goBack() })
-        items.add(NbSheet.BoardItem("前进下一页", "回到本标签的下一个页面", R.drawable.baseline_arrow_forward_24, "页面") {
+        items.add(NbSheet.BoardItem("返回上一页", "回到本标签的上一个页面", R.drawable.baseline_arrow_back_24, "导航") { goBack() })
+        items.add(NbSheet.BoardItem("前进下一页", "回到本标签的下一个页面", R.drawable.baseline_arrow_forward_24, "导航") {
             if (binding.web.canGoForward()) binding.web.goForward()
         })
-        items.add(NbSheet.BoardItem("页内查找", "在当前页面中定位文字", R.drawable.ic_baseline_manage_search_24, "页面") { showFind() })
-        items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.ic_baseline_code_24, "页面") { translatePage() })
-        items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面") {
-            BrowserTranslator.restore(binding.web)
-            NbUi.toast(this, "已撤销译文")
-        })
-        items.add(NbSheet.BoardItem(
-            if (readerOn) "退出阅读模式" else "阅读模式",
-            "去掉广告与导航，只保留正文",
-            R.drawable.ic_action_description,
-            "页面",
-        ) { toggleReader() })
-        items.add(NbSheet.BoardItem("电脑版网站", "更改浏览器标识，加载桌面版页面", R.drawable.ic_baseline_android_24, "页面") { toggleDesktop() })
+        items.add(NbSheet.BoardItem("页内查找", "在当前页面中定位文字", R.drawable.ic_baseline_manage_search_24, "导航") { showFind() })
         items.add(NbSheet.BoardItem(
             "恢复关闭的标签",
             "重新打开最近关闭的标签页",
             R.drawable.ic_baseline_layers_24,
-            "页面",
+            "导航",
             if (BrowserRecent.size() > 0) BrowserRecent.size().toString() else null,
         ) { showRecentClosed() })
-        items.add(NbSheet.BoardItem("整页截图", "保存完整页面为长图", R.drawable.ic_baseline_layers_24, "页面") { captureFullPage() })
-        items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.ic_baseline_code_24, "页面") { showFontSize() })
-        items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放网页", R.drawable.ic_baseline_manage_search_24, "页面") { showZoomDialog() })
-        items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_baseline_android_24, "页面") { showOrientation() })
+
+        items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.ic_baseline_code_24, "页面增强") { translatePage() })
+        items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面增强") {
+            BrowserTranslator.restore(binding.web)
+            NbUi.toast(this, "已撤销本页译文")
+        })
+        items.add(NbSheet.BoardItem(
+            if (readerOn) "退出阅读模式" else "阅读模式",
+            "去掉广告与导航，仅保留正文",
+            R.drawable.ic_action_description,
+            "页面增强",
+        ) { toggleReader() })
+        items.add(NbSheet.BoardItem("电脑版网站", "更改浏览器标识，加载桌面版页面", R.drawable.ic_baseline_android_24, "页面增强") { toggleDesktop() })
+        items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.ic_baseline_code_24, "页面增强") { showFontSize() })
+        items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放当前页面", R.drawable.ic_baseline_manage_search_24, "页面增强") { showZoomDialog() })
+        items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_baseline_android_24, "页面增强") { showOrientation() })
+        items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_refresh_24, "页面增强") { showAutoRefresh() })
+        items.add(NbSheet.BoardItem("本页广告拦截", "查看并调整当前站点的拦截规则", R.drawable.ic_baseline_bug_report_24, "页面增强") {
+            startActivity(Intent(this, BrowserAdBlockActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("页面增强开关", "手势、长按与页面注入的综合开关", R.drawable.ic_action_settings, "页面增强") {
+            startActivity(Intent(this, BrowserExtrasActivity::class.java))
+        })
 
         items.add(NbSheet.BoardItem(
             "视频倍速",
-            "调整网页视频播放速度",
+            "调整当前页面视频的播放速度",
             R.drawable.ic_baseline_layers_24,
             "媒体",
             BrowserMedia.speedLabel(BrowserStore.videoSpeed),
         ) { showVideoSpeed() })
         items.add(NbSheet.BoardItem("小窗播放", "将当前页面切换到画中画窗口", R.drawable.ic_baseline_layers_24, "媒体") { enterPip() })
-        items.add(NbSheet.BoardItem("朗读网页", "使用系统语音朗读正文", R.drawable.ic_action_description, "媒体") { readPage() })
-        items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面视频", R.drawable.ic_baseline_download_24, "媒体") { showVideoDownload() })
+        items.add(NbSheet.BoardItem("朗读网页", "使用系统语音朗读当前页面正文", R.drawable.ic_action_description, "媒体") { readPage() })
+        items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面中的视频", R.drawable.ic_baseline_download_24, "媒体") { showVideoDownload() })
 
-        items.add(NbSheet.BoardItem("存为稍后读", "保存当前页面供稍后阅读", R.drawable.ic_nobody_star, "输出与分享") {
+        items.add(NbSheet.BoardItem("整页截图", "将当前完整页面保存为长图", R.drawable.ic_baseline_layers_24, "提取与分享") { captureFullPage() })
+        items.add(NbSheet.BoardItem("存为稍后读", "保存当前页面供稍后阅读", R.drawable.ic_nobody_star, "提取与分享") {
             val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
             if (url.isBlank() || url.startsWith("about:")) {
-                NbUi.toast(this, "当前没有可保存的页面")
+                NbUi.toast(this, "当前页面无可保存地址")
             } else if (BrowserReadLater.add(url, currentTitle)) {
                 captureReadLaterSnapshot(url)
                 NbUi.toast(this, "已加入稍后读")
@@ -3271,100 +3277,54 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 NbUi.toast(this, "该页面已在稍后读列表中")
             }
         })
-        items.add(NbSheet.BoardItem("分享本页", "通过系统分享当前链接", R.drawable.ic_baseline_link_24, "输出与分享") { sharePage() })
-        items.add(NbSheet.BoardItem("复制链接", "将当前地址复制到剪贴板", R.drawable.ic_baseline_link_24, "输出与分享") {
+        items.add(NbSheet.BoardItem("分享本页", "通过系统分享当前页面链接", R.drawable.ic_baseline_link_24, "提取与分享") { sharePage() })
+        items.add(NbSheet.BoardItem("复制链接", "将当前页面地址复制到剪贴板", R.drawable.ic_baseline_link_24, "提取与分享") {
             val url = binding.web.url ?: return@BoardItem
             copyText(url)
         })
-        items.add(NbSheet.BoardItem("保存网页", "将当前页面保存到本地", R.drawable.ic_baseline_save_24, "输出与分享") { savePage() })
-        items.add(NbSheet.BoardItem("打印为 PDF", "生成当前页面的 PDF 文件", R.drawable.ic_baseline_save_24, "输出与分享") { printPage() })
-        items.add(NbSheet.BoardItem("用其它应用打开", "将链接交给外部应用处理", R.drawable.ic_baseline_android_24, "输出与分享") { openInOtherApp() })
-        items.add(NbSheet.BoardItem(
-            if (gameMode) "退出游戏模式" else "游戏模式",
-            "屏蔽误触手势，适合游戏与全屏场景",
-            R.drawable.ic_baseline_layers_24,
-            "输出与分享",
-        ) { toggleGameMode() })
+        items.add(NbSheet.BoardItem("保存网页", "将当前页面保存到本地存储", R.drawable.ic_baseline_save_24, "提取与分享") { savePage() })
+        items.add(NbSheet.BoardItem("打印为 PDF", "生成当前页面的 PDF 文件", R.drawable.ic_baseline_save_24, "提取与分享") { printPage() })
+        items.add(NbSheet.BoardItem("用其它应用打开", "将当前链接交由外部应用处理", R.drawable.ic_baseline_android_24, "提取与分享") { openInOtherApp() })
 
-        items.add(NbSheet.BoardItem("开发者工具", "查看控制台、网络与页面源码", R.drawable.ic_baseline_code_24, "工具") { showDevtools() })
-        items.add(NbSheet.BoardItem("资源嗅探", "抓取页面中的媒体与文件地址", R.drawable.ic_baseline_layers_24, "工具") {
+        items.add(NbSheet.BoardItem("网站证书", "查看当前站点的证书信息", R.drawable.ic_action_lock, "站点与调试") {
+            startActivity(Intent(this, BrowserCertificateActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("资源嗅探", "抓取当前页面中的媒体与文件地址", R.drawable.ic_baseline_layers_24, "站点与调试") {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("脚本管理", "管理注入当前页面的用户脚本", R.drawable.ic_baseline_code_24, "工具") {
+        items.add(NbSheet.BoardItem("开发者工具", "查看控制台、网络与页面源码", R.drawable.ic_baseline_code_24, "站点与调试") { showDevtools() })
+        items.add(NbSheet.BoardItem("注入脚本", "管理注入当前页面的用户脚本", R.drawable.ic_baseline_code_24, "站点与调试") {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("脚本库", "浏览并安装公共用户脚本", R.drawable.ic_baseline_code_24, "工具") {
+        items.add(NbSheet.BoardItem("脚本库", "浏览并安装公共用户脚本", R.drawable.ic_baseline_code_24, "站点与调试") {
             startActivity(Intent(this, BrowserScriptLibActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("增强功能", "手势、长按与页面增强开关", R.drawable.ic_action_settings, "工具") {
-            startActivity(Intent(this, BrowserExtrasActivity::class.java))
+        items.add(NbSheet.BoardItem("AI 解读本页", "由模型读取当前页面并执行操作", R.drawable.ic_action_description, "站点与调试") {
+            startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("扫一扫", "扫描二维码或条形码", R.drawable.ic_nobody_scan, "工具") {
+        items.add(NbSheet.BoardItem("扫一扫", "扫描二维码或条形码", R.drawable.ic_nobody_scan, "站点与调试") {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         })
         items.add(NbSheet.BoardItem(
             getString(R.string.nobody_browser_open_local),
             "打开设备中的本地网页文件",
             R.drawable.ic_baseline_code_24,
-            "工具",
+            "站点与调试",
         ) { openLocalHtml() })
-        items.add(NbSheet.BoardItem("添加到首页", "将当前站点加入首页快捷入口", R.drawable.ic_baseline_home_24, "工具") { addToQuick() })
-
-        items.add(NbSheet.BoardItem("广告拦截", "配置拦截规则与统计", R.drawable.ic_baseline_bug_report_24, "拦截与规则") {
-            startActivity(Intent(this, BrowserAdBlockActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("规则订阅", "管理广告与跟踪规则源", R.drawable.ic_baseline_bug_report_24, "拦截与规则") {
-            startActivity(Intent(this, BrowserRulesActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("自动刷新", "按间隔自动重载页面", R.drawable.ic_baseline_refresh_24, "拦截与规则") { showAutoRefresh() })
-        items.add(NbSheet.BoardItem("订阅源管理", "维护节点与规则订阅地址", R.drawable.ic_baseline_layers_24, "拦截与规则") {
-            startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
-        })
-
-        items.add(NbSheet.BoardItem("隐私看板", "查看拦截与隐私保护统计", R.drawable.ic_action_lock, "安全与诊断") {
-            startActivity(Intent(this, BrowserPrivacyActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("指纹防护", "降低浏览器指纹可识别度", R.drawable.ic_action_lock, "安全与诊断") {
-            startActivity(Intent(this, BrowserFingerprintActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("网站证书", "查看当前站点的证书信息", R.drawable.ic_action_lock, "安全与诊断") {
-            startActivity(Intent(this, BrowserCertificateActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("体检中心", "检查代理、分流与浏览器状态", R.drawable.ic_baseline_bug_report_24, "安全与诊断") {
-            startActivity(Intent(this, BrowserCheckupActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("标签页管理", "查看、切换与整理全部标签", R.drawable.ic_baseline_layers_24, "安全与诊断") {
-            startActivity(Intent(this, BrowserTabsActivity::class.java))
-        })
-
-        items.add(NbSheet.BoardItem("AI 助手", "让模型读取页面并执行操作", R.drawable.ic_action_description, "AI") {
-            startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("AI 服务设置", "配置密钥、模型与提示词", R.drawable.ic_action_settings, "AI") {
-            startActivity(Intent(this, BrowserAiActivity::class.java))
-        })
-
-        items.add(NbSheet.BoardItem("外观与动效", "主题色、圆角、模糊与动效", R.drawable.ic_action_settings, "外观与配置") {
-            startActivity(Intent(this, BrowserAppearanceActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("首页定制", "设置首页背景、快捷入口与布局", R.drawable.ic_baseline_home_24, "外观与配置") {
-            startActivity(Intent(this, BrowserCustomizeActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("菜单定制", "调整菜单与长按菜单的显示项", R.drawable.ic_action_settings, "外观与配置") {
-            startActivity(Intent(this, BrowserMenuActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("手势设置", "配置边缘滑动与手势动作", R.drawable.ic_baseline_manage_search_24, "外观与配置") {
-            startActivity(Intent(this, BrowserGestureActivity::class.java))
-        })
-        items.add(NbSheet.BoardItem("浏览器设置", "隐私、下载、网站与数据选项", R.drawable.ic_action_settings, "外观与配置") { openBrowserSettings() })
+        items.add(NbSheet.BoardItem("添加到首页", "将当前站点加入首页快捷入口", R.drawable.ic_baseline_home_24, "站点与调试") { addToQuick() })
+        items.add(NbSheet.BoardItem(
+            if (gameMode) "退出游戏模式" else "游戏模式",
+            "屏蔽误触手势，适用于全屏与游戏场景",
+            R.drawable.ic_baseline_layers_24,
+            "站点与调试",
+        ) { toggleGameMode() })
 
         NbSheet.showBoard(
             this,
-            "工具",
-            "页面操作、工具与配置集中在此",
+            "页面工具",
+            "针对当前网页的操作与增强，全局设置请从菜单进入",
             items,
-            headerIcon = R.drawable.ic_action_settings,
-            headerAction = { openBrowserSettings() },
+            headerIcon = R.drawable.ic_baseline_layers_24,
         )
     }
 

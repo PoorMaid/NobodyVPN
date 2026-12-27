@@ -37,7 +37,7 @@
         android:paddingBottom="6dp"
         android:textColor="?attr/colorAccent"
         android:textSize="12sp"
-        tools:text="自动更新间隔：每 6 小时（点击修改）" />
+        tools:text="自动更新间隔：每 6 小时（轻触修改）" />
 
     <ScrollView
         android:scrollbars="none"

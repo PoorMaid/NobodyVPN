@@ -144,7 +144,7 @@ class BrowserAccountActivity : ThemedActivity() {
         nameText.setTextColor(NbPalette.textPrimary(this))
         text.addView(nameText)
         emailText = TextView(this)
-        emailText.text = BrowserStore.profileEmail.ifBlank { "点击设置邮箱" }
+        emailText.text = BrowserStore.profileEmail.ifBlank { "轻触设置邮箱" }
         emailText.textSize = 12f
         emailText.setTextColor(NbPalette.textSecondary(this))
         emailText.setPadding(0, dp(4), 0, 0)
@@ -197,7 +197,7 @@ class BrowserAccountActivity : ThemedActivity() {
                 BrowserStore.profileName = name.text.toString().trim()
                 BrowserStore.profileEmail = email.text.toString().trim()
                 nameText.text = BrowserStore.profileName.ifBlank { "未设置昵称" }
-                emailText.text = BrowserStore.profileEmail.ifBlank { "点击设置邮箱" }
+                emailText.text = BrowserStore.profileEmail.ifBlank { "轻触设置邮箱" }
             }
             .show()
     }

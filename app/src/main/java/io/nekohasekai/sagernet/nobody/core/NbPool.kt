@@ -332,6 +332,33 @@ object NbPool {
         }
     }
 
+    suspend fun deleteByKeys(keys: Set<String>): Int = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext 0
+        val g = group(false) ?: return@withContext 0
+        val all = try {
+            SagerDatabase.proxyDao.getByGroup(g.id)
+        } catch (e: Exception) {
+            Logs.w(e)
+            return@withContext 0
+        }
+        val victims = all.filter { entity ->
+            val key = runCatching { NbParser.key(entity.requireBean()) }.getOrNull()
+            key != null && key in keys
+        }
+        if (victims.isEmpty()) return@withContext 0
+        for (entity in victims) {
+            if (NbFavs.isFavorite(entity)) NbFavs.toggle(entity)
+        }
+        try {
+            SagerDatabase.proxyDao.deleteProxy(victims)
+            NbSourceMap.prune(victims.mapNotNull { runCatching { NbParser.key(it.requireBean()) }.getOrNull() }.toSet())
+        } catch (e: Exception) {
+            Logs.w(e)
+            return@withContext 0
+        }
+        victims.size
+    }
+
     suspend fun dropDead(): Int = withContext(Dispatchers.IO) {
         val g = group(false) ?: return@withContext 0
         val all = try {

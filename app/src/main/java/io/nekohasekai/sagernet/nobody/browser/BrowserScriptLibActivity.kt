@@ -148,7 +148,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
     }
 
     private fun scriptRow(holder: LinearLayout, item: LibScript): LinearLayout {
-        val row = NbB.row(holder, item.name, item.description.ifBlank { "点击查看并安装" })
+        val row = NbB.row(holder, item.name, item.description.ifBlank { "轻触查看并安装" })
         row.setOnClickListener { showInstall(item) }
         return row
     }

@@ -67,6 +67,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:background="@drawable/bg_nobody_field"
+                android:clickable="false"
                 android:focusable="false"
                 android:focusableInTouchMode="false"
                 android:hint="@string/nobody_browser_addr_hint"
