@@ -260,9 +260,26 @@ object NbPriv {
         }
         reader.isDaemon = true
         reader.start()
+        val errors = Thread {
+            runCatching {
+                p.errorStream.bufferedReader().use { r ->
+                    val buf = CharArray(2048)
+                    while (true) {
+                        val n = r.read(buf)
+                        if (n <= 0) break
+                        synchronized(sb) {
+                            if (sb.length < 400000) sb.append(buf, 0, n)
+                        }
+                    }
+                }
+            }
+        }
+        errors.isDaemon = true
+        errors.start()
         val done = waitExit(p, timeoutSeconds)
         if (!done) runCatching { p.destroy() }
         runCatching { reader.join(1500) }
+        runCatching { errors.join(600) }
         val code = runCatching { p.exitValue() }.getOrDefault(if (done) -1 else 124)
         val text = synchronized(sb) { sb.toString() }
         return Result(done && code == 0, code, text, APP)

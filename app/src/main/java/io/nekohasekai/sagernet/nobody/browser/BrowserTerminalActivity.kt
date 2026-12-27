@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbLinux
+import io.nekohasekai.sagernet.nobody.core.NbLinuxTools
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.core.NbTermSession
@@ -95,6 +96,7 @@ class BrowserTerminalActivity : ThemedActivity() {
                 false
             }
         }
+        binding.btnTermEnv.setOnClickListener { BrowserLinuxActivity.start(this) }
         binding.btnTermChannel.setOnClickListener { showChannelMenu() }
         binding.btnTermMore.setOnClickListener { showMoreMenu() }
         binding.btnTermInstall.setOnClickListener { installEnvironment() }
@@ -122,10 +124,11 @@ class BrowserTerminalActivity : ThemedActivity() {
                 linux = ready
                 binding.termInstall.visibility = if (ready) View.GONE else View.VISIBLE
                 binding.termState.text = if (ready) {
-                    "Alpine Linux " + version + " · " + NbPriv.label(best)
+                    "Alpine Linux " + version + " · 本机身份运行 · 无需提权"
                 } else {
                     "基础 Shell · " + NbPriv.label(best) + " · 可安装 Linux 环境"
                 }
+                renderQuick()
                 if (session == null) {
                     channel = best
                     updateChannelButton()
@@ -143,15 +146,16 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun updateChannelButton() {
-        binding.btnTermChannel.text = NbPriv.label(channel)
+        binding.btnTermChannel.text = if (linux) "本机" else NbPriv.label(channel)
     }
 
     private fun startSession() {
         session?.stop()
         session = null
+        val app = if (linux) NbPriv.APP else channel
         val argv = if (linux) NbLinux.startArgv(this) else arrayOf("/system/bin/sh")
         val env = if (linux) NbLinux.startEnv(this) else emptyArray()
-        val current = NbTermSession(this, argv, env, channel, if (linux) NbLinux.rootfs(this).absolutePath else "/")
+        val current = NbTermSession(this, argv, env, app, if (linux) NbLinux.rootfs(this).absolutePath else "/")
         val error = current.start(object : NbTermSession.Listener {
             override fun onOutput(text: String) {
                 append(text)
@@ -169,8 +173,13 @@ class BrowserTerminalActivity : ThemedActivity() {
         session = current
         binding.termPrompt.text = if (linux) "#" else "$"
         val title = if (linux) "Alpine Linux" else "Android Shell"
-        append(System.lineSeparator() + "NobodyVPN 终端 · " + title + " · " + NbPriv.label(channel) + System.lineSeparator())
-        append(if (linux) "输入命令后点击执行，cd 与变量在同一会话内保持" else "输入命令后点击执行，交互式程序请安装 Linux 环境后使用" + System.lineSeparator())
+        val who = if (linux) "本机" else NbPriv.label(channel)
+        append(System.lineSeparator() + "NobodyVPN 终端 · " + title + " · " + who + System.lineSeparator())
+        if (linux) {
+            append(welcomeText())
+        } else {
+            append("输入命令后点击执行，交互式程序请先安装 Linux 环境" + System.lineSeparator())
+        }
     }
 
     private fun append(text: String) {
@@ -189,15 +198,15 @@ class BrowserTerminalActivity : ThemedActivity() {
         }
     }
 
-    private fun submit() {
-        val line = binding.termInput.text?.toString().orEmpty()
+    private fun submit(preset: String? = null) {
+        val line = preset ?: binding.termInput.text?.toString().orEmpty()
         if (line.isBlank()) return
         val current = session
         if (current == null) {
             NbUi.toast(this, "会话未启动，请切换身份后重试")
             return
         }
-        binding.termInput.setText("")
+        if (preset == null) binding.termInput.setText("")
         history.add(line)
         if (history.size > 200) history.removeAt(0)
         historyIndex = history.size
@@ -206,6 +215,10 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun showChannelMenu() {
+        if (linux) {
+            NbUi.toast(this, "Linux 会话始终以本机身份运行，不需要提权")
+            return
+        }
         NbTask.io {
             NbPriv.warmUp(this)
             val status = NbPriv.status(this)
@@ -289,6 +302,7 @@ class BrowserTerminalActivity : ThemedActivity() {
             }
         })
         actions.add(NbSheet.Action(if (linux) "重新连接 Linux 会话" else "重新打开 Shell 会话") { startSession() })
+        actions.add(NbSheet.Action("环境与工具（一键安装）") { BrowserLinuxActivity.start(this) })
         actions.add(NbSheet.Action(if (linux) "安装常用工具" else "安装 Linux 环境") {
             if (linux) installTools() else installEnvironment()
         })
@@ -362,13 +376,110 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun installTools() {
-        append(System.lineSeparator() + "[正在安装常用工具，可能需要几分钟]" + System.lineSeparator())
+        if (!linux) {
+            installEnvironment()
+            return
+        }
+        val tool = NbLinuxTools.find("base") ?: return
+        append(System.lineSeparator() + "[正在安装基础工具，可能需要一两分钟]" + System.lineSeparator())
         NbTask.launchHeavy {
-            val ok = NbLinux.installTools(this@BrowserTerminalActivity) { line ->
+            val ok = NbLinuxTools.install(this@BrowserTerminalActivity, tool) { line ->
                 if (line.isNotBlank()) append(line + System.lineSeparator())
             }
-            NbUi.post { NbUi.toast(this@BrowserTerminalActivity, if (ok) "工具安装完成" else "工具安装未完成，请检查网络与镜像源") }
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                NbUi.toast(this@BrowserTerminalActivity, if (ok) "基础工具已就绪" else "基础工具没装完，看上方输出")
+                renderQuick()
+            }
         }
+    }
+
+    private fun welcomeText(): String {
+        val version = NbLinux.version(this)
+        val builder = StringBuilder()
+        builder.append(System.lineSeparator())
+        builder.append("NobodyVPN Linux · Alpine ").append(version.ifBlank { "3.20" }).append(System.lineSeparator())
+        builder.append("装软件   apk add 包名      例：apk add python3").append(System.lineSeparator())
+        builder.append("刷索引   apk update").append(System.lineSeparator())
+        builder.append("查版本   cat /etc/alpine-release").append(System.lineSeparator())
+        builder.append("一键装工具：点右上角图层图标，或用下面这排快捷按钮").append(System.lineSeparator())
+        builder.append(System.lineSeparator())
+        return builder.toString()
+    }
+
+    private fun renderQuick() {
+        val host = binding.termQuick
+        host.removeAllViews()
+        val list = ArrayList<Pair<String, () -> Unit>>()
+        if (linux) {
+            list.add("apk update" to { runCommand("apk update") })
+            list.add("装 Python" to { quickTool("python") })
+            list.add("装 SSH" to { quickTool("ssh") })
+            list.add("装 Git" to { quickTool("git") })
+            list.add("磁盘" to { runCommand("df -h") })
+            list.add("内存" to { runCommand("free -m") })
+            list.add("进程" to { runCommand("top -b -n 1 | head -16") })
+            list.add("清屏" to { clearScreen() })
+        } else {
+            list.add("设备信息" to { runCommand("id; uname -a") })
+            list.add("安装 Linux 环境" to { installEnvironment() })
+            list.add("清屏" to { clearScreen() })
+        }
+        for ((label, action) in list) {
+            host.addView(chip(label, action))
+        }
+    }
+
+    private fun chip(label: String, action: () -> Unit): TextView {
+        val view = TextView(this)
+        view.text = label
+        view.textSize = 12f
+        view.gravity = Gravity.CENTER
+        view.setPadding(dp(13), dp(7), dp(13), dp(7))
+        view.setTextColor(NbPalette.accent(this))
+        view.background = GradientDrawable().apply {
+            cornerRadius = dp(13).toFloat()
+            setColor(NbPalette.accentSoft(this@BrowserTerminalActivity))
+        }
+        val params = android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        params.rightMargin = dp(8)
+        view.layoutParams = params
+        view.setOnClickListener { action() }
+        return view
+    }
+
+    private fun runCommand(command: String) {
+        if (session == null) {
+            NbUi.toast(this, "会话还没启动，稍等一下")
+            return
+        }
+        submit(command)
+    }
+
+    private fun quickTool(id: String) {
+        val tool = NbLinuxTools.find(id) ?: return
+        if (!linux) {
+            NbUi.toast(this, "先安装 Linux 环境")
+            return
+        }
+        append(System.lineSeparator() + "[安装 " + tool.name + "]" + System.lineSeparator())
+        NbTask.launchHeavy {
+            val ok = NbLinuxTools.install(this@BrowserTerminalActivity, tool) { line ->
+                if (line.isNotBlank()) append(line + System.lineSeparator())
+            }
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                NbUi.toast(this@BrowserTerminalActivity, if (ok) tool.name + " 已就绪" else tool.name + " 没装完")
+            }
+        }
+    }
+
+    private fun clearScreen() {
+        synchronized(transcript) { transcript.setLength(0) }
+        binding.termOutput.text = ""
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

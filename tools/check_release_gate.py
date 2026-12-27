@@ -17,6 +17,8 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/core/NbAppOps',
     'io/nekohasekai/sagernet/nobody/core/NbTextGuard',
     'io/nekohasekai/sagernet/nobody/browser/BrowserCrashActivity',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserLinuxActivity',
+    'io/nekohasekai/sagernet/nobody/core/NbLinuxTools',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 

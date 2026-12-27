@@ -35,7 +35,25 @@ object NbLinux {
     fun loader(context: Context): File = File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so")
 
     fun installed(context: Context): Boolean =
-        proot(context).exists() && File(rootfs(context), "etc/alpine-release").exists()
+        proot(context).exists() && complete(rootfs(context))
+
+    fun complete(root: File): Boolean {
+        if (!File(root, "etc/alpine-release").exists()) return false
+        if (!File(root, "bin/busybox").exists()) return false
+        if (!File(root, "usr/bin/env").exists()) return false
+        return count(root) > 400
+    }
+
+    private fun count(root: File, depth: Int = 0): Int {
+        if (depth > 6) return 0
+        val list = runCatching { root.listFiles() }.getOrNull() ?: return 0
+        var total = list.size
+        for (item in list) {
+            if (total > 500) return total
+            if (item.isDirectory) total += count(item, depth + 1)
+        }
+        return total
+    }
 
     fun version(context: Context): String =
         runCatching { File(rootfs(context), "etc/alpine-release").readText().trim() }.getOrDefault("")
@@ -97,7 +115,7 @@ object NbLinux {
 
         onProgress(Progress(58, "正在解包根文件系统"))
         if (root.exists()) {
-            NbPriv.execAny(context, "rm -rf " + NbPriv.quote(root.absolutePath), 120)
+            runCatching { root.deleteRecursively() }
         }
         if (!root.mkdirs()) return "无法创建根文件系统目录"
         val unpack = unpack(context, tar, root)
@@ -121,7 +139,12 @@ object NbLinux {
             )
         }
         runCatching { File(root, "root").mkdirs() }
-        if (!File(root, "etc/alpine-release").exists()) return "解包结果不完整，请重试"
+        if (!complete(root)) return "解包结果不完整，请重试"
+        onProgress(Progress(92, "正在自检环境"))
+        val check = execIn(context, "cat /etc/alpine-release", 60)
+        if (!check.ok || check.output.isBlank()) {
+            return "解包完成但环境起不来：" + check.output.trim().take(160)
+        }
         onProgress(Progress(100, "环境就绪"))
         return ""
     }
@@ -160,17 +183,91 @@ object NbLinux {
     }
 
     private fun unpack(context: Context, tar: File, root: File): String {
-        val command = "cd " + NbPriv.quote(root.absolutePath) + " && tar -xzf " + NbPriv.quote(tar.absolutePath)
-        val first = NbPriv.execAny(context, command, 300)
-        if (first.ok) return ""
-        val second = NbPriv.execAny(context, "cd " + NbPriv.quote(root.absolutePath) + " && busybox tar -xzf " + NbPriv.quote(tar.absolutePath), 300)
-        if (second.ok) return ""
-        return "解包失败：" + first.output.trim().take(200)
+        val attempts = arrayOf(
+            arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "--no-same-owner"),
+            arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath),
+            arrayOf("/system/bin/toybox", "tar", "-xzf", tar.absolutePath, "-C", root.absolutePath),
+            arrayOf("/system/bin/sh", "-c", "cd " + NbPriv.quote(root.absolutePath) + " && tar -xzf " + NbPriv.quote(tar.absolutePath))
+        )
+        var last = ""
+        for (argv in attempts) {
+            val result = runApp(context, argv, emptyArray(), 300)
+            last = result.output
+            if (complete(root)) return ""
+        }
+        return "解包失败：" + last.trim().lineSequence().take(4).joinToString(" ").take(240)
+    }
+
+    fun runApp(
+        context: Context,
+        argv: Array<String>,
+        env: Array<String> = emptyArray(),
+        timeoutSeconds: Int = 300,
+    ): NbPriv.Result {
+        val process = NbPriv.process(context, argv, NbPriv.APP, "/", env)
+            ?: return NbPriv.Result(false, -1, "无法启动本机进程", NbPriv.APP)
+        val result = NbPriv.drain(process, timeoutSeconds)
+        return NbPriv.Result(result.ok, result.code, result.output, NbPriv.APP)
+    }
+
+    fun execIn(context: Context, command: String, timeoutSeconds: Int = 600): NbPriv.Result {
+        if (!installed(context)) {
+            return NbPriv.Result(false, -1, "Linux 环境还没安装完成", NbPriv.APP)
+        }
+        val base = startArgv(context)
+        val argv = base.dropLast(2).toTypedArray() + arrayOf("/bin/sh", "-c", command)
+        return runApp(context, argv, startEnv(context), timeoutSeconds)
+    }
+
+    fun repairSources(context: Context) {
+        runCatching {
+            val repo = File(rootfs(context), "etc/apk/repositories")
+            if (!repo.exists()) return@runCatching
+            val text = repo.readText()
+            if (text.contains("https://")) repo.writeText(text.replace("https://", "http://"))
+        }
+    }
+
+    fun useMirror(context: Context) {
+        runCatching {
+            val repo = File(rootfs(context), "etc/apk/repositories")
+            repo.parentFile?.mkdirs()
+            repo.writeText(
+                "https://mirrors.aliyun.com/alpine/" + BRANCH + "/main\n" +
+                    "https://mirrors.aliyun.com/alpine/" + BRANCH + "/community\n"
+            )
+        }
+    }
+
+    fun useOfficial(context: Context) {
+        runCatching {
+            val repo = File(rootfs(context), "etc/apk/repositories")
+            repo.parentFile?.mkdirs()
+            repo.writeText(
+                "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/main\n" +
+                    "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/community\n"
+            )
+        }
+    }
+
+    fun sourceLabel(context: Context): String {
+        val text = runCatching { File(rootfs(context), "etc/apk/repositories").readText() }.getOrDefault("")
+        return when {
+            text.isBlank() -> "未写入"
+            text.contains("aliyun") -> "国内镜像"
+            text.contains("nju") -> "国内镜像"
+            text.contains("dl-cdn") -> "官方源"
+            else -> "自定义"
+        }
     }
 
     fun installTools(context: Context, onLine: (String) -> Unit): Boolean {
-        val command = "apk update && apk add --no-cache bash curl wget nano git python3 coreutils findutils grep sed tar gzip unzip openssh-client"
-        val result = NbPriv.exec(context, command, NbPriv.firstReady(context), 900, rootfs(context).absolutePath)
+        val command = "apk update && apk add --no-cache bash curl wget nano git python3 coreutils findutils grep sed tar gzip unzip openssh-client ca-certificates"
+        var result = execIn(context, command, 1200)
+        onLine(result.output)
+        if (result.ok) return true
+        repairSources(context)
+        result = execIn(context, command, 1200)
         onLine(result.output)
         return result.ok
     }

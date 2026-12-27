@@ -201,6 +201,9 @@
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserLinuxActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserTerminalActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"

@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.nobody.core
 
 import android.content.Context
 import io.nekohasekai.sagernet.nobody.NbUi
+import java.io.InputStream
 import java.io.OutputStream
 
 class NbTermSession(
@@ -20,6 +21,7 @@ class NbTermSession(
     private var process: Process? = null
     private var writer: OutputStream? = null
     private var pump: Thread? = null
+    private var errPump: Thread? = null
     private val buffer = StringBuilder()
 
     fun running(): Boolean = process?.let { alive(it) } == true
@@ -27,29 +29,18 @@ class NbTermSession(
     fun start(listener: Listener): String {
         stop()
         val started = NbPriv.process(context, argv, channel, workDir, env)
-            ?: return "无法通过" + NbPriv.label(channel) + "启动终端"
+            ?: return "无法启动终端进程，请检查运行组件是否正常"
         process = started
         writer = started.outputStream
+        val pending = StringBuilder()
+        val lock = Any()
+        val status = Streams(listener, pending, lock)
+
         val thread = Thread {
-            val pending = StringBuilder()
-            var lastFlush = 0L
-            runCatching {
-                started.inputStream.bufferedReader().use { reader ->
-                    val block = CharArray(2048)
-                    while (true) {
-                        val count = reader.read(block)
-                        if (count <= 0) break
-                        synchronized(pending) { pending.append(block, 0, count) }
-                        val now = System.currentTimeMillis()
-                        if (now - lastFlush > 60L) {
-                            lastFlush = now
-                            flush(pending, listener)
-                        }
-                    }
-                }
-            }
-            flush(pending, listener)
+            status.pump(started.inputStream)
             val code = runCatching { started.exitValue() }.getOrDefault(-1)
+            runCatching { errPump?.join(400) }
+            status.drain()
             NbUi.post {
                 if (process === started) {
                     process = null
@@ -61,17 +52,95 @@ class NbTermSession(
         thread.isDaemon = true
         thread.start()
         pump = thread
+
+        val err = Thread {
+            status.pump(started.errorStream)
+            status.drain()
+        }
+        err.isDaemon = true
+        err.start()
+        errPump = err
         return ""
     }
 
-    private fun flush(pending: StringBuilder, listener: Listener) {
-        val text = synchronized(pending) {
-            if (pending.isEmpty()) return
-            val value = pending.toString()
-            pending.setLength(0)
-            value
+    private inner class Streams(
+        private val listener: Listener,
+        private val pending: StringBuilder,
+        private val lock: Any,
+    ) {
+        private var lastFlush = 0L
+
+        fun drain() {
+            val text = synchronized(lock) {
+                if (pending.isEmpty()) return
+                val value = pending.toString()
+                pending.setLength(0)
+                value
+            }
+            val clean = sanitize(text)
+            if (clean.isEmpty()) return
+            NbUi.post { listener.onOutput(clean) }
         }
-        NbUi.post { listener.onOutput(text) }
+
+        fun pump(stream: InputStream) {
+            runCatching {
+                stream.bufferedReader().use { reader ->
+                    val block = CharArray(2048)
+                    while (true) {
+                        val count = reader.read(block)
+                        if (count <= 0) break
+                        synchronized(lock) { pending.append(block, 0, count) }
+                        val now = System.currentTimeMillis()
+                        if (now - lastFlush > 70L) {
+                            lastFlush = now
+                            drain()
+                        }
+                    }
+                }
+            }
+            drain()
+        }
+    }
+
+    private fun sanitize(raw: String): String {
+        if (raw.isEmpty()) return raw
+        var text = raw
+        if (text.indexOf('\u001b') >= 0 || text.indexOf('\r') >= 0) {
+            val out = StringBuilder(text.length)
+            var index = 0
+            while (index < text.length) {
+                val c = text[index]
+                if (c == '\u001b') {
+                    val next = if (index + 1 < text.length) text[index + 1] else ' '
+                    index += 2
+                    if (next == '[') {
+                        while (index < text.length && !(text[index] in '@'..'~')) index++
+                        index++
+                    } else if (next == ']') {
+                        while (index < text.length && text[index] != '\u0007') index++
+                        index++
+                    }
+                    continue
+                }
+                if (c == '\r') {
+                    if (index + 1 < text.length && text[index + 1] == '\n') {
+                        out.append('\n')
+                        index += 2
+                    } else {
+                        out.append('\n')
+                        index++
+                    }
+                    continue
+                }
+                out.append(c)
+                index++
+            }
+            text = out.toString()
+        }
+        if (text.indexOf("\n\n\n") >= 0) {
+            while (text.indexOf("\n\n\n") >= 0) text = text.replace("\n\n\n", "\n\n")
+        }
+        return text
     }
 
     fun send(line: String) {
@@ -93,6 +162,7 @@ class NbTermSession(
         runCatching { current?.outputStream?.close() }
         runCatching { current?.destroy() }
         pump = null
+        errPump = null
     }
 
     private fun alive(p: Process): Boolean = runCatching { p.exitValue(); false }.getOrDefault(true)

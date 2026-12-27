@@ -1,0 +1,427 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserLinuxBinding
+import io.nekohasekai.sagernet.nobody.NbInsets
+import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
+import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbLinux
+import io.nekohasekai.sagernet.nobody.core.NbLinuxTools
+import io.nekohasekai.sagernet.nobody.core.NbPriv
+import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.ui.ThemedActivity
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+class BrowserLinuxActivity : ThemedActivity() {
+
+    private lateinit var binding: ActivityNobodyBrowserLinuxBinding
+    private val busy = AtomicBoolean(false)
+    private var installing = false
+    private var states: Map<String, Boolean> = emptyMap()
+    private val log = StringBuilder()
+    private var pendingLog = ""
+
+    private val logLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = pendingLog
+        NbTask.io {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                true
+            }.getOrDefault(false)
+            NbUi.post { NbUi.toast(this@BrowserLinuxActivity, if (ok) "日志已导出" else "导出失败") }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NbPalette.apply(this)
+        binding = ActivityNobodyBrowserLinuxBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        NbInsets.applyBottom(binding.root)
+        style()
+        binding.btnLinuxBack.setOnClickListener { finish() }
+        binding.btnLinuxRefresh.setOnClickListener { refresh(true) }
+        binding.btnLinuxInstall.setOnClickListener { installEnvironment() }
+        binding.btnLinuxTerminal.setOnClickListener { BrowserTerminalActivity.start(this) }
+        binding.btnLinuxMore.setOnClickListener { showMore() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh(false)
+    }
+
+    private fun style() {
+        binding.linuxCard.background = GradientDrawable().apply {
+            cornerRadius = dp(18).toFloat()
+            setColor(if (NbPalette.isLight(this@BrowserLinuxActivity)) 0xFFFFFFFF.toInt() else 0xFF171B22.toInt())
+            setStroke(dp(1), if (NbPalette.isLight(this@BrowserLinuxActivity)) 0x12000000 else 0x1AFFFFFF)
+        }
+        binding.linuxProgress.progressTintList =
+            android.content.res.ColorStateList.valueOf(NbPalette.accent(this))
+        binding.linuxLog.setBackgroundResource(R.drawable.bg_nobody_row)
+    }
+
+    private fun showMore() {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("切换为国内镜像", detail = NbLinux.sourceLabel(this)) {
+            NbLinux.useMirror(this)
+            NbUi.toast(this, "已切到国内镜像，装工具时会自动生效")
+            refresh(false)
+        })
+        actions.add(NbSheet.Action("切换为官方源", detail = "dl-cdn.alpinelinux.org") {
+            NbLinux.useOfficial(this)
+            NbUi.toast(this, "已切到官方源")
+            refresh(false)
+        })
+        actions.add(NbSheet.Action("刷新软件索引", detail = "apk update") {
+            if (!busy.compareAndSet(false, true)) {
+                NbUi.toast(this, "正在处理中")
+                return@Action
+            }
+            showLog("\n" + DOLLAR + " apk update")
+            NbTask.launchHeavy {
+                val result = NbLinux.execIn(this@BrowserLinuxActivity, "apk update", 300)
+                appendLog(result.output)
+                NbUi.post {
+                    busy.set(false)
+                    if (isFinishing || isDestroyed) return@post
+                    NbUi.toast(this@BrowserLinuxActivity, if (result.ok) "软件索引已更新" else "索引更新失败，试试切换镜像")
+                }
+            }
+        })
+        actions.add(NbSheet.Action("导出安装日志") {
+            val text = synchronized(log) { log.toString() }
+            if (text.isBlank()) {
+                NbUi.toast(this, "还没有日志")
+                return@Action
+            }
+            val name = "nobody-linux-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(java.util.Date()) + ".txt"
+            pendingLog = text
+            logLauncher.launch(name)
+        })
+        actions.add(NbSheet.Action("复制根目录路径") {
+            val path = NbLinux.rootfs(this).absolutePath
+            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("path", path))
+            NbUi.toast(this, "已复制")
+        })
+        if (NbLinux.installed(this)) {
+            actions.add(NbSheet.Action("卸载 Linux 环境", danger = true) {
+                NbSheet.showConfirm(
+                    this,
+                    "卸载 Linux 环境",
+                    "会删除根文件系统与里面装过的全部工具，浏览器数据不受影响",
+                    "卸载",
+                    "取消",
+                    true,
+                ) {
+                    NbTask.io {
+                        val ok = NbLinux.remove(this@BrowserLinuxActivity)
+                        NbUi.post {
+                            NbUi.toast(this@BrowserLinuxActivity, if (ok) "已卸载" else "卸载没完成")
+                            refresh(false)
+                        }
+                    }
+                }
+            })
+        }
+        NbSheet.showMenu(this, "Linux 环境", "Alpine " + (NbLinux.version(this).ifBlank { "未安装" }), actions)
+    }
+
+    private fun refresh(toast: Boolean) {
+        NbTask.io {
+            NbPriv.warmUp(this@BrowserLinuxActivity)
+            val ready = NbLinux.installed(this@BrowserLinuxActivity)
+            val version = if (ready) NbLinux.version(this@BrowserLinuxActivity) else ""
+            val map = NbLinuxTools.state(this@BrowserLinuxActivity)
+            val channel = NbPriv.firstReady(this@BrowserLinuxActivity)
+            val size = runCatching { dirSize(NbLinux.rootfs(this@BrowserLinuxActivity)) }.getOrDefault(0L)
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                states = map
+                renderState(ready, version, channel, size)
+                renderTools(ready)
+                if (toast) NbUi.toast(this@BrowserLinuxActivity, if (ready) "状态已刷新" else "环境还没安装")
+            }
+        }
+    }
+
+    private fun renderState(ready: Boolean, version: String, channel: Int, size: Long) {
+        if (installing) return
+        binding.linuxBadge.text = if (ready) "已就绪" else "未安装"
+        binding.linuxBadge.setTextColor(if (ready) NbPalette.ok(this) else NbPalette.danger(this))
+        binding.linuxHeadline.text = if (ready) "Alpine " + version else "Alpine Linux"
+        binding.linuxSub.text = if (ready) {
+            "根目录 " + NbLinux.rootfs(this).absolutePath + "\n执行身份 " + NbPriv.label(channel) + " · 已占用 " + sizeText(size)
+        } else {
+            "在手机里跑一个独立 Linux：装 Python、SSH、Git 都不动系统。首次安装会下载约 3MB 的根文件系统。"
+        }
+        binding.linuxStats.removeAllViews()
+        if (ready) {
+            addStat(states.count { it.value }.toString() + " / " + NbLinuxTools.ALL.size, "已装工具")
+            addStat(if (NbLinux.proot(this).exists()) "proot 就绪" else "缺 proot", "运行组件")
+            addStat(NbPriv.label(channel), "执行身份")
+        }
+        binding.btnLinuxInstall.text = if (ready) "重装环境" else "安装 Linux 环境"
+        binding.btnLinuxTerminal.isEnabled = ready
+        binding.btnLinuxTerminal.alpha = if (ready) 1f else 0.5f
+    }
+
+    private fun addStat(value: String, label: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(20), 0)
+        }
+        box.addView(TextView(this).apply {
+            text = value
+            textSize = 14f
+            setTextColor(NbPalette.textPrimary(this@BrowserLinuxActivity))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        box.addView(TextView(this).apply {
+            text = label
+            textSize = 10f
+            setTextColor(NbPalette.textSecondary(this@BrowserLinuxActivity))
+        })
+        binding.linuxStats.addView(box)
+    }
+
+    private fun renderTools(ready: Boolean) {
+        val host = binding.linuxTools
+        host.removeAllViews()
+        binding.linuxToolsHint.text = if (!ready) {
+            "先安装 Linux 环境，装完这里就能一键装工具"
+        } else {
+            "点一下卡片开始安装，装完状态自动更新；长按卡片可以重装或卸载"
+        }
+        var row: LinearLayout? = null
+        for ((index, tool) in NbLinuxTools.ALL.withIndex()) {
+            if (index % 2 == 0) {
+                row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, 0, 0, dp(10))
+                }
+                host.addView(
+                    row,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+            val installed = ready && states[tool.id] == true
+            row?.addView(toolCard(tool, installed, ready))
+            if (index % 2 == 0) {
+                row?.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(10), 1)
+                })
+            }
+        }
+        if (NbLinuxTools.ALL.size % 2 != 0) {
+            row?.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+        }
+    }
+
+    private fun toolCard(tool: NbLinuxTools.Tool, installed: Boolean, ready: Boolean): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            background = cardBackground()
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            isClickable = true
+            isFocusable = true
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(this).apply {
+            text = tool.name
+            textSize = 14f
+            setTextColor(NbPalette.textPrimary(this@BrowserLinuxActivity))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(TextView(this).apply {
+            text = when {
+                !ready -> "待环境"
+                installed -> "已安装"
+                else -> "未安装"
+            }
+            textSize = 10f
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            setTextColor(if (installed) NbPalette.ok(this@BrowserLinuxActivity) else NbPalette.textSecondary(this@BrowserLinuxActivity))
+            background = pillBackground(installed)
+        })
+        box.addView(head)
+        box.addView(TextView(this).apply {
+            text = tool.summary
+            textSize = 11f
+            setTextColor(NbPalette.textSecondary(this@BrowserLinuxActivity))
+            setPadding(0, dp(6), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+        box.setOnClickListener {
+            if (!ready) {
+                NbUi.toast(this@BrowserLinuxActivity, "先安装 Linux 环境")
+                return@setOnClickListener
+            }
+            if (busy.get()) {
+                NbUi.toast(this@BrowserLinuxActivity, "正在处理上一个任务，稍等一下")
+                return@setOnClickListener
+            }
+            if (installed) showToolMenu(tool) else installTool(tool)
+        }
+        box.setOnLongClickListener {
+            if (!ready) {
+                NbUi.toast(this@BrowserLinuxActivity, "先安装 Linux 环境")
+                return@setOnLongClickListener true
+            }
+            showToolMenu(tool)
+            true
+        }
+        return box
+    }
+
+    private fun cardBackground(): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dp(15).toFloat()
+        setColor(if (NbPalette.isLight(this@BrowserLinuxActivity)) 0xFFFFFFFF.toInt() else 0xFF1A1F27.toInt())
+        setStroke(dp(1), if (NbPalette.isLight(this@BrowserLinuxActivity)) 0x14000000 else 0x18FFFFFF)
+    }
+
+    private fun pillBackground(installed: Boolean): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dp(9).toFloat()
+        setColor(if (installed) 0x3300C853 else 0x223F8CFF)
+    }
+
+    private fun showToolMenu(tool: NbLinuxTools.Tool) {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("安装或更新", R.drawable.ic_baseline_download_24) { installTool(tool) })
+        actions.add(NbSheet.Action("复制安装命令", R.drawable.ic_nobody_copy) {
+            val text = "apk add --no-cache " + tool.packages
+            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("linux", text))
+            NbUi.toast(this@BrowserLinuxActivity, "已复制")
+        })
+        actions.add(NbSheet.Action("卸载这个工具", R.drawable.ic_nobody_delete, danger = true) { removeTool(tool) })
+        NbSheet.showMenu(this, tool.name, tool.summary, actions)
+    }
+
+    private fun installTool(tool: NbLinuxTools.Tool) {
+        if (!busy.compareAndSet(false, true)) return
+        showLog("\n" + DOLLAR + " apk add --no-cache " + tool.packages)
+        NbTask.launchHeavy {
+            val ok = NbLinuxTools.install(this@BrowserLinuxActivity, tool) { line -> appendLog(line) }
+            NbUi.post {
+                busy.set(false)
+                if (isFinishing || isDestroyed) return@post
+                NbUi.toast(this@BrowserLinuxActivity, if (ok) tool.name + " 安装完成" else tool.name + " 没装上，看看下方输出")
+                refresh(false)
+            }
+        }
+    }
+
+    private fun removeTool(tool: NbLinuxTools.Tool) {
+        if (!busy.compareAndSet(false, true)) return
+        showLog("\n" + DOLLAR + " apk del " + tool.packages)
+        NbTask.launchHeavy {
+            val ok = NbLinuxTools.remove(this@BrowserLinuxActivity, tool) { line -> appendLog(line) }
+            NbUi.post {
+                busy.set(false)
+                if (isFinishing || isDestroyed) return@post
+                NbUi.toast(this@BrowserLinuxActivity, if (ok) tool.name + " 已卸载" else "卸载没有成功")
+                refresh(false)
+            }
+        }
+    }
+
+    private fun installEnvironment() {
+        if (!busy.compareAndSet(false, true)) {
+            NbUi.toast(this@BrowserLinuxActivity, "正在处理中，稍等一下")
+            return
+        }
+        installing = true
+        binding.linuxProgress.visibility = View.VISIBLE
+        binding.linuxProgressText.visibility = View.VISIBLE
+        binding.linuxProgress.progress = 0
+        binding.linuxProgressText.text = "正在准备"
+        binding.btnLinuxInstall.isEnabled = false
+        NbTask.launchHeavy {
+            val error = NbLinux.install(this@BrowserLinuxActivity) { progress ->
+                NbUi.post {
+                    if (isFinishing || isDestroyed) return@post
+                    binding.linuxProgress.progress = progress.percent
+                    binding.linuxProgressText.text = progress.message
+                }
+            }
+            NbUi.post {
+                busy.set(false)
+                installing = false
+                if (isFinishing || isDestroyed) return@post
+                binding.linuxProgress.visibility = View.GONE
+                binding.linuxProgressText.visibility = View.GONE
+                binding.btnLinuxInstall.isEnabled = true
+                if (error.isBlank()) {
+                    NbUi.toast(this@BrowserLinuxActivity, "Linux 环境已就绪")
+                    refresh(false)
+                } else {
+                    binding.linuxSub.text = error
+                    NbUi.toast(this@BrowserLinuxActivity, error)
+                }
+            }
+        }
+    }
+
+    private fun showLog(line: String) {
+        binding.linuxLog.visibility = View.VISIBLE
+        appendLog(line)
+    }
+
+    private fun appendLog(line: String) {
+        if (line.isBlank()) return
+        synchronized(log) {
+            log.append(line.trimEnd()).append('\n')
+            if (log.length > 12000) log.delete(0, log.length - 9000)
+            binding.linuxLog.text = log.toString()
+        }
+        binding.linuxScroll.post {
+            runCatching { binding.linuxScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun dirSize(file: java.io.File, depth: Int = 0): Long {
+        if (depth > 5) return 0L
+        val list = runCatching { file.listFiles() }.getOrNull() ?: return 0L
+        var total = 0L
+        for (item in list) {
+            total += if (item.isDirectory) dirSize(item, depth + 1) else item.length()
+            if (total > 4L * 1024 * 1024 * 1024) return total
+        }
+        return total
+    }
+
+    private fun sizeText(bytes: Long): String = when {
+        bytes <= 0L -> "0 B"
+        bytes < 1024L -> bytes.toString() + " B"
+        bytes < 1024L * 1024L -> (bytes / 1024L).toString() + " KB"
+        bytes < 1024L * 1024L * 1024L -> (bytes / 1024L / 1024L).toString() + " MB"
+        else -> String.format(Locale.US, "%.2f GB", bytes.toDouble() / 1024 / 1024 / 1024)
+    }
+
+    private val DOLLAR = "$"
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
