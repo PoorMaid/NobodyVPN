@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -155,6 +159,14 @@
         </activity>
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserLibraryActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserFilesActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAppsActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity

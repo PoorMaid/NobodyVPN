@@ -3,5 +3,7 @@
     <cache-path name="cache" path="/" />
     <external-files-path name="downloads" path="Download/" />
     <external-path name="public_downloads" path="Download/NobodyBrowser/" />
+    <external-path name="ext_all" path="/" />
     <files-path name="files" path="/" />
+    <root-path name="root" path="/" />
 </paths>

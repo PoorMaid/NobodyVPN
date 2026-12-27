@@ -262,9 +262,14 @@ object NbSheet {
                 )
                 params.setMargins((10 * activity.resources.displayMetrics.density).toInt(), 0, 0, 0)
                 row.addView(toggle, params)
+                val handler = action.onToggle
                 toggle.setOnCheckedChangeListener { _, value ->
-                    runCatching { action.onToggle?.invoke(value) }
-                    runCatching { dialog.dismiss() }
+                    if (handler != null) {
+                        runCatching { handler.invoke(value) }
+                    } else {
+                        runCatching { action.onClick() }
+                        runCatching { dialog.dismiss() }
+                    }
                 }
                 row.setOnClickListener {
                     toggle.isChecked = !toggle.isChecked

@@ -1731,15 +1731,35 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     NbUi.post {
                         if (isFinishing || isDestroyed) return@post
                         if (doc.isNullOrBlank()) {
-                            NbUi.toast(this@BrowserActivity, "读取分享内容失败，已改为打开原地址")
-                            openUrl(target.uri.toString())
+                            offerLocalFile(target.uri, target.name)
                         } else {
-                            showSharedHtml(target.uri.toString(), doc, target.name)
+                            val raw = target.uri.toString()
+                            val base = if (raw.contains('/')) raw.substringBeforeLast('/') + "/" else raw
+                            showSharedHtml(base, doc, target.name)
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun offerLocalFile(uri: Uri, name: String) {
+        val path = if (uri.scheme == "file") uri.path.orEmpty() else uri.toString()
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("开启所有文件访问权限", R.drawable.ic_action_lock, emphasized = true) {
+            if (!BrowserFs.requestAll(this)) NbUi.toast(this, "请在系统设置里为本应用开启文件访问")
+        })
+        actions.add(NbSheet.Action("用文件管理打开", R.drawable.ic_baseline_rule_folder_24) {
+            startActivity(Intent(this, BrowserFilesActivity::class.java).putExtra(BrowserFilesActivity.EXTRA_PATH, path))
+        })
+        actions.add(NbSheet.Action("直接按文件地址加载", R.drawable.ic_baseline_code_24) { openUrl(uri.toString()) })
+        actions.add(NbSheet.Action("复制这个路径", R.drawable.ic_nobody_copy) { copyText(path) })
+        NbSheet.showMenu(
+            this,
+            "打不开分享的本地网页",
+            name + "\n系统没给读取权限：先开权限，或让文件管理代读",
+            actions,
+        )
     }
 
     private fun showSharedHtml(base: String, doc: String, name: String) {
@@ -3584,6 +3604,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("打印为 PDF", "生成当前页面的 PDF 文件", R.drawable.ic_baseline_save_24, "提取与分享") { printPage() })
         items.add(NbSheet.BoardItem("用其它应用打开", "将当前链接交由外部应用处理", R.drawable.ic_baseline_android_24, "提取与分享") { openInOtherApp() })
 
+        items.add(NbSheet.BoardItem("文件管理", "浏览本机文件，打开网页、图片、视频，改名、删除、分享", R.drawable.ic_baseline_rule_folder_24, "本机") {
+            startActivity(Intent(this, BrowserFilesActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("应用管理", "查看已装应用，启动、提取安装包、卸载、导出清单", R.drawable.ic_baseline_apps_24, "本机") {
+            startActivity(Intent(this, BrowserAppsActivity::class.java))
+        })
         items.add(NbSheet.BoardItem("网站证书", "查看当前站点的证书信息", R.drawable.ic_action_lock, "站点与调试") {
             startActivity(Intent(this, BrowserCertificateActivity::class.java))
         })

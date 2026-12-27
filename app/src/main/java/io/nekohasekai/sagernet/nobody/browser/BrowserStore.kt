@@ -183,6 +183,9 @@ object BrowserStore {
     private const val KEY_TAB_GROUP_FOLDED = "tab_group_folded"
     private const val KEY_TAB_GROUP_COLORS = "tab_group_colors"
     private const val KEY_TAB_PINNED = "tab_pinned"
+    private const val KEY_FS_SORT = "fs_sort"
+    private const val KEY_FS_HIDDEN = "fs_show_hidden"
+    private const val KEY_FS_FAV = "fs_favourites"
     private const val KEY_MUTED_HOSTS = "muted_hosts"
     private const val KEY_RECENT_CLOSED = "recent_closed"
     private const val KEY_LAST_VISIT = "last_visit"
@@ -310,6 +313,36 @@ object BrowserStore {
     var tabMode: String
         get() = prefs.getString(KEY_TAB_MODE, "grid") ?: "grid"
         set(value) = prefs.edit().putString(KEY_TAB_MODE, value).apply()
+
+    var fsSort: Int
+        get() = prefs.getInt(KEY_FS_SORT, 0)
+        set(value) = prefs.edit().putInt(KEY_FS_SORT, value).apply()
+
+    var fsShowHidden: Boolean
+        get() = prefs.getBoolean(KEY_FS_HIDDEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_FS_HIDDEN, value).apply()
+
+    fun fsFavourites(): List<String> {
+        val raw = prefs.getString(KEY_FS_FAV, "").orEmpty()
+        return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun addFsFavourite(path: String) {
+        val list = fsFavourites().toMutableList()
+        if (list.contains(path)) return
+        list.add(0, path)
+        while (list.size > 40) list.removeAt(list.size - 1)
+        prefs.edit().putString(KEY_FS_FAV, list.joinToString("\n")).apply()
+    }
+
+    fun removeFsFavourite(path: String) {
+        val list = fsFavourites().filter { it != path }
+        prefs.edit().putString(KEY_FS_FAV, list.joinToString("\n")).apply()
+    }
+
+    fun clearFsFavourites() {
+        prefs.edit().putString(KEY_FS_FAV, "").apply()
+    }
 
     var closeUndo: Boolean
         get() = prefs.getBoolean(KEY_CLOSE_UNDO, true)
