@@ -56,7 +56,7 @@ object BrowserVideoDownload {
                     if (ok) onNotice("已保存：" + target.absolutePath)
                     else {
                         runCatching { target.delete() }
-                        onNotice("这个流媒体地址取不到分片，换用网页自带的下载按钮试试")
+                        onNotice("这个流媒体地址取不到分片，请改用网页自带的下载按钮")
                     }
                 }
             }

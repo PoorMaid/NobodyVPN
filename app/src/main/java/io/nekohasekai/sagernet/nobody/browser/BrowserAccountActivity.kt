@@ -80,7 +80,7 @@ class BrowserAccountActivity : ThemedActivity() {
         buildProfile()
         loadAvatar()
 
-        hint("用 GitHub 私人仓库保存浏览器数据。填一次令牌即可：首次会自动创建私有仓库，换设备填同样的令牌和仓库名就能拉取。")
+        hint("通过 GitHub 私有仓库保存浏览器数据。配置一次访问令牌即可：首次将自动创建私有仓库，更换设备后使用相同令牌与仓库名即可同步。")
         tokenInput = EditText(this)
         tokenInput.hint = "GitHub 令牌（repo 权限）"
         tokenInput.setText(BrowserStore.githubToken)

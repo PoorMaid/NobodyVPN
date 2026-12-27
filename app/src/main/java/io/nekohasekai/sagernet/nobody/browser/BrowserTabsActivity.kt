@@ -41,7 +41,7 @@ class BrowserTabsActivity : ThemedActivity() {
         binding.tabsBack.setOnClickListener { finish() }
         binding.tabsNew.setOnClickListener {
             val tabs = TabStore.load()
-            val current = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
+            val current = TabStore.activeIndex(tabs.size)
             val group = TabStore.groupOf(tabs.getOrNull(current).orEmpty())
             tabs.add(TabStore.encode(TabStore.TAB_HOME, "", group))
             save(tabs, tabs.size - 1)
@@ -117,7 +117,7 @@ class BrowserTabsActivity : ThemedActivity() {
             BrowserRecent.push(TabStore.urlOf(removed), TabStore.titleOf(removed), TabStore.groupOf(removed))
         }
         if (tabs.isEmpty() && BrowserStore.tabZeroNew) tabs.add(TabStore.TAB_HOME)
-        val active = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
+        val active = TabStore.activeIndex(tabs.size)
         save(tabs, active)
         rebuild()
         if (BrowserStore.closeUndo) NbUi.toast(this, getString(R.string.nobody_browser_tab_closed))
@@ -138,7 +138,7 @@ class BrowserTabsActivity : ThemedActivity() {
     private fun closeGroup(key: String) {
         val tabs = TabStore.load()
         val keep = ArrayList<String>()
-        val activeUrl = tabs.getOrNull(BrowserStore.activeTab)?.let { TabStore.urlOf(it) }
+        val activeUrl = tabs.getOrNull(TabStore.activeIndex(tabs.size))?.let { TabStore.urlOf(it) }
         for (raw in tabs) {
             if (TabStore.effectiveGroup(raw) == key) {
                 if (raw != TabStore.TAB_HOME) {
@@ -231,7 +231,7 @@ class BrowserTabsActivity : ThemedActivity() {
             holder.host.text = if (url == TabStore.TAB_HOME) getString(R.string.nobody_browser_start_title) else BrowserIcons.host(url)
             holder.itemView.setOnClickListener { onOpen(row.index) }
             holder.close.setOnClickListener { onClose(row.index) }
-            holder.itemView.alpha = if (row.index == BrowserStore.activeTab) 1f else 0.72f
+            holder.itemView.alpha = if (row.index == TabStore.activeIndex(itemCount)) 1f else 0.72f
         }
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
@@ -292,14 +292,26 @@ object TabStore {
     private const val GROUP_PREFIX = "auto:"
 
     fun load(): MutableList<String> {
-        val list = BrowserStore.tabs().toMutableList()
+        val source = if (NbPrivacy.isActive()) BrowserStore.privacyTabList() else BrowserStore.tabs()
+        val list = source.toMutableList()
         if (list.isEmpty()) list.add(TAB_HOME)
         return list
     }
 
+    fun activeIndex(size: Int): Int {
+        val raw = if (NbPrivacy.isActive()) BrowserStore.privacyActiveTab else BrowserStore.activeTab
+        return raw.coerceIn(0, (size - 1).coerceAtLeast(0))
+    }
+
     fun save(tabs: List<String>, active: Int) {
-        BrowserStore.saveTabs(tabs)
-        BrowserStore.activeTab = active.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        val index = active.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        if (NbPrivacy.isActive()) {
+            BrowserStore.savePrivacyTabs(tabs)
+            BrowserStore.privacyActiveTab = index
+        } else {
+            BrowserStore.saveTabs(tabs)
+            BrowserStore.activeTab = index
+        }
     }
 
     fun urlOf(raw: String): String = raw.substringBefore("\t", raw)

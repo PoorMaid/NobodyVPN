@@ -87,7 +87,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         if (autoOff.isNotEmpty()) problems.add("有 " + autoOff.size + " 个源被自动关闭")
         row(
             "启用中的源",
-            "默认只开节点的精华小池，测速一轮很快",
+            "默认仅启用精选节点，单轮测速耗时较短",
             enabledSources.size.toString() + " 个",
         ) {
             startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
@@ -108,7 +108,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         } else {
             row(
                 "被自动关闭的源",
-                "点一下恢复这 " + autoOff.size + " 个源",
+                "轻触可恢复这 " + autoOff.size + " 个源",
                 warn(),
             ) { restoreAutoOff() }
         }
@@ -206,7 +206,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         row("缓存占用", "临时文件、翻译缓存与图片缓存", cacheText)
         row(
             "缓存预览",
-            "访问过的页面先用本地副本秒开，再覆盖为最新内容",
+            "访问过的页面优先使用本地副本快速呈现，随后覆盖为最新内容",
             if (!BrowserStore.previewCache) {
                 "未开启"
             } else {
@@ -230,7 +230,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         val summary = when {
             problems.isEmpty() -> "没发现问题，当前配置可以正常用"
             problems.size <= 2 -> "有 " + problems.size + " 处要注意：" + problems.joinToString("、")
-            else -> "有 " + problems.size + " 处要注意，建议先把拦截和规则弄好"
+            else -> "有 " + problems.size + " 处要注意，建议先完善拦截与规则配置"
         }
         hint(summary)
 

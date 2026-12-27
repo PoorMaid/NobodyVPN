@@ -541,7 +541,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         section(GENERAL, "缓存预览")
         switchRow(
             "缓存优先预览",
-            "访问过的页面先用本地副本秒开，再拿到最新内容覆盖",
+            "访问过的页面优先使用本地副本快速呈现，随后覆盖为最新内容",
             BrowserStore.previewCache,
         ) { checked ->
             BrowserStore.previewCache = checked

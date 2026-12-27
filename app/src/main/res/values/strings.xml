@@ -721,7 +721,7 @@
     <string name="nobody_antilost_hideme">hide.me 10G</string>
     <string name="nobody_antilost_tunnelbear">TunnelBear 2G</string>
     <string name="nobody_antilost_speedify">Speedify 2G</string>
-    <string name="nobody_antilost_sources_title">内置订阅源 · 点一下复制，长按加入订阅</string>
+    <string name="nobody_antilost_sources_title">内置订阅源 · 轻触复制，长按加入订阅</string>
     <string name="nobody_antilost_footer">部分 App、订阅链接、节点和网站需要代理再使用</string>
     <string name="nobody_antilost_placeholder">内容待补充。</string>
     <string name="nobody_battery_warn">后台运行受限，连接可能被系统掐断</string>
@@ -789,7 +789,7 @@
     <string name="nobody_ping_at_most">≤ %1$d ms</string>
     <string name="nobody_ping_filter">延迟上限</string>
     <string name="nobody_empty_no_nodes">还没有节点\n先去「订阅源」开启内置源并同步</string>
-    <string name="nobody_empty_no_match">当前筛选没有匹配的节点\n点这里清空筛选条件</string>
+    <string name="nobody_empty_no_match">当前筛选没有匹配的节点\n轻触此处清空筛选条件</string>
     <string name="nobody_empty_action_sources">去订阅源</string>
     <string name="nobody_empty_action_clear">清空筛选</string>
     <string name="nobody_export_diag_done">诊断包已复制到剪贴板</string>
@@ -1080,7 +1080,7 @@
     <string name="nobody_egress_url">自定义校验地址</string>
     <string name="nobody_egress_url_default">内置三地址轮询</string>
     <string name="nobody_egress_test">立即测试当前出口</string>
-    <string name="nobody_egress_test_hint">点一下开始</string>
+    <string name="nobody_egress_test_hint">轻触开始</string>
     <string name="nobody_egress_testing">正在测试出口…</string>
     <string name="nobody_region_set_prefer">设为优先地区</string>
     <string name="nobody_region_prefer_now">优先：%1$s（点击取消）</string>
@@ -1190,7 +1190,7 @@
     <string name="nobody_browser_download_started">开始下载 %1$s</string>
     <string name="nobody_browser_entry">内置浏览器</string>
     <string name="nobody_browser_entry_desc">代理浏览 · 多标签 · 视频嗅探 · 收藏</string>
-    <string name="nobody_browser_entry_tap">点这里进入浏览器</string>
+    <string name="nobody_browser_entry_tap">轻触进入浏览器</string>
 
     <string name="nobody_browser_find">页内查找</string>
     <string name="nobody_browser_find_hint">要查找的文字</string>
@@ -1389,7 +1389,7 @@
     <string name="nobody_browser_open_local_desc">选一个本地 HTML 文件用浏览器打开</string>
     <string name="nobody_browser_local_copied">本地文件已载入</string>
     <string name="nobody_browser_local_failed">这个文件读不出来</string>
-    <string name="nobody_browser_www_retry">打不开，换 www 试试</string>
+    <string name="nobody_browser_www_retry">无法打开，可尝试 www 前缀</string>
     <string name="nobody_browser_ai">AI 助手</string>
     <string name="nobody_route_rule_detail">按站点、地区与域名规则判断：国内直连，其余走代理</string>
     <string name="nobody_route_global_detail">忽略全部规则，所有流量与 DNS 都经代理转发</string>
@@ -1438,4 +1438,6 @@
     <string name="nobody_proxy_pending">改动暂未应用，点「应用」立即生效，返回时也会自动生效</string>
     <string name="nobody_check_route_stale">设置与实际生效不一致，重连后按新设置生效</string>
     <string name="nobody_test_google_hint">Google 模式只验证能否访问境外站点，直连国内节点会显示失败</string>
+    <string name="nobody_board_search_hint">搜索功能</string>
+    <string name="nobody_board_empty">没有匹配的功能</string>
 </resources>

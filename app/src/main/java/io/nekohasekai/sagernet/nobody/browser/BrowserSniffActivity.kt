@@ -65,7 +65,7 @@ class BrowserSniffActivity : BrowserPageActivity() {
         listBox.removeAllViews()
         val items = BrowserSniff.list(kind = filter)
         if (items.isEmpty()) {
-            hint("还没有记录，去打开一个带图片或视频的网页试试。")
+            hint("暂无记录，请先打开包含图片或视频的网页。")
             return
         }
         for (item in items) {

@@ -609,14 +609,56 @@ object BrowserStore {
         set(value) = prefs.edit().putBoolean("devtools_intercept", value).apply()
 
     fun ensureBottomQuick() {
-        if (prefs.getBoolean("bottom_quick_v1", false)) return
         val current = bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
         if (current.isEmpty()) {
-            bottomItems = "home,tabs,workbench,quick"
-        } else if ("quick" !in current && "menu" in current) {
-            bottomItems = current.joinToString(",") { if (it == "menu") "quick" else it }
+            bottomItems = "home,tabs,panel"
+            prefs.edit().putBoolean("bottom_quick_v1", true).apply()
+            return
         }
+        val migrated = ArrayList<String>()
+        for (id in current) {
+            val mapped = if (id == "workbench" || id == "quick") "panel" else id
+            if (mapped !in migrated) migrated.add(mapped)
+        }
+        val joined = migrated.joinToString(",")
+        if (joined != current.joinToString(",")) bottomItems = joined
         prefs.edit().putBoolean("bottom_quick_v1", true).apply()
+    }
+
+    var privacyDefaultOn: Boolean
+        get() = prefs.getBoolean("privacy_default_on", false)
+        set(value) = prefs.edit().putBoolean("privacy_default_on", value).apply()
+
+    var privacyNoStore: Boolean
+        get() = prefs.getBoolean("privacy_no_store", true)
+        set(value) = prefs.edit().putBoolean("privacy_no_store", value).apply()
+
+    var privacyExitMode: Int
+        get() = prefs.getInt("privacy_exit_mode", 1).coerceIn(0, 2)
+        set(value) = prefs.edit().putInt("privacy_exit_mode", value.coerceIn(0, 2)).apply()
+
+    var privacyPin: String
+        get() = prefs.getString("privacy_pin", "") ?: ""
+        set(value) = prefs.edit().putString("privacy_pin", value).apply()
+
+    var privacyTabs: String
+        get() = prefs.getString("privacy_tabs", "") ?: ""
+        set(value) = prefs.edit().putString("privacy_tabs", value).apply()
+
+    var privacyLastActive: Boolean
+        get() = prefs.getBoolean("privacy_last_active", false)
+        set(value) = prefs.edit().putBoolean("privacy_last_active", value).apply()
+
+    var privacyActiveTab: Int
+        get() = prefs.getInt("privacy_active_tab", 0)
+        set(value) = prefs.edit().putInt("privacy_active_tab", value).apply()
+
+    fun privacyTabList(): List<String> =
+        privacyTabs.split("\n").filter { it.isNotBlank() }
+
+    fun savePrivacyTabs(tabs: List<String>) {
+        val clean = tabs.filter { it.isNotBlank() }.distinct().take(MAX_TABS)
+        prefs.edit().putString("privacy_tabs", clean.joinToString("\n")).apply()
     }
 
     var clearOnExit: Boolean

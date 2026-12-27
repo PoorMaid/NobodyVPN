@@ -169,9 +169,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 goBack()
             }
         })
-        binding.btnTabs.setOnClickListener {
-            startActivity(Intent(this, BrowserTabsActivity::class.java))
-        }
         renderBottomBar()
         binding.btnScan.setOnClickListener {
             startActivity(Intent(this, BrowserScanActivity::class.java))
@@ -191,10 +188,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         if (BrowserStore.screenProtect) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         BrowserEye.attach(this)
         if (BrowserStore.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyPrivacyOnStart()
         loadTabs()
         RuleEngine.ensureLoaded()
         RuleEngine.bootstrapIfNeeded()
-        CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, BrowserStore.thirdPartyCookie)
+        NbPrivacy.applyWebPolicy(binding.web)
         handleIntent(intent)
         restoreAfterCrash()
         if (intent.getBooleanExtra(EXTRA_EDIT_QUICK, false)) {
@@ -237,7 +235,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         tabsBadge = null
         io.nekohasekai.sagernet.nobody.browser.BrowserStore.ensureBottomQuick()
         val ids = BrowserStore.bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
-            .ifEmpty { listOf("home", "tabs", "workbench", "quick") }
+            .ifEmpty { listOf("home", "tabs", "panel") }
         for (id in ids) {
             val item = LinearLayout(this)
             item.orientation = LinearLayout.VERTICAL
@@ -257,19 +255,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 }
                 "tabs" -> {
                     icon.setImageResource(R.drawable.ic_baseline_layers_24)
-                    label.text = "标签"
+                    label.text = if (NbPrivacy.isActive()) "隐私" else "标签"
                     item.setOnClickListener { startActivity(Intent(this, BrowserTabsActivity::class.java)) }
                     tabsBadge = label
                 }
-                "workbench" -> {
-                    icon.setImageResource(R.drawable.ic_action_settings)
-                    label.text = "工作台"
-                    item.setOnClickListener { showWorkbench() }
-                }
-                "quick" -> {
-                    icon.setImageResource(R.drawable.ic_baseline_manage_search_24)
-                    label.text = "快捷"
-                    item.setOnClickListener { showQuickPanel() }
+                "panel", "workbench", "quick" -> {
+                    icon.setImageResource(R.drawable.ic_baseline_apps_24)
+                    label.text = "工具"
+                    item.setOnClickListener { showToolPanel() }
                 }
                 "menu" -> {
                     icon.setImageResource(R.drawable.ic_baseline_more_vert_24)
@@ -331,10 +324,131 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun applyPrivacyOnStart() {
+        val fresh = NbPrivacy.claimFreshProcess()
+        val last = BrowserStore.privacyLastActive
+        val mode = BrowserStore.privacyExitMode
+        if (fresh && last && mode >= 1) {
+            BrowserStore.savePrivacyTabs(emptyList())
+            BrowserStore.privacyActiveTab = 0
+            NbPrivacy.clearData(binding.web)
+            BrowserStore.privacyLastActive = false
+        }
+        val keep = last && mode == 0
+        val resumed = last && mode >= 1 && !fresh
+        val want = keep || resumed || BrowserStore.privacyDefaultOn
+        if (!want) {
+            NbPrivacy.applyWebPolicy(binding.web)
+            updatePrivacyChrome()
+            return
+        }
+        if (keep && NbPrivacy.hasPin() && !NbPrivacy.isUnlocked()) {
+            binding.root.post {
+                if (!isFinishing && !isDestroyed) promptPrivacyPin { enterPrivacySilently() }
+            }
+            return
+        }
+        enterPrivacySilently()
+    }
+
+    private fun enterPrivacySilently() {
+        NbPrivacy.markActive(true)
+        incognito = true
+        NbPrivacy.applyWebPolicy(binding.web)
+        updatePrivacyChrome()
+    }
+
+    private fun promptPrivacyPin(onOk: () -> Unit) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(6), dp(20), 0)
+        val input = EditText(this)
+        input.hint = "输入隐私访问密码"
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        input.setTextColor(NbPalette.textPrimary(this))
+        input.setHintTextColor(NbPalette.subOn(this))
+        box.addView(input)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("隐私浏览已锁定")
+            .setMessage("上次的隐私标签页与数据已保留，验证密码后继续")
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton("清除并退出", null)
+            .setPositiveButton("继续", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (NbPrivacy.verifyPin(input.text.toString())) {
+                    NbPrivacy.markUnlocked()
+                    dialog.dismiss()
+                    onOk()
+                } else {
+                    NbUi.toast(this, "密码不正确")
+                }
+            }
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                BrowserStore.savePrivacyTabs(emptyList())
+                BrowserStore.privacyActiveTab = 0
+                NbPrivacy.clearData(binding.web)
+                BrowserStore.privacyLastActive = false
+                NbPrivacy.markActive(false)
+                incognito = false
+                dialog.dismiss()
+                updatePrivacyChrome()
+            }
+        }
+        runCatching { dialog.show() }
+    }
+
+    private fun setPrivacy(on: Boolean, notify: Boolean) {
+        if (NbPrivacy.isActive() == on) {
+            incognito = on
+            updatePrivacyChrome()
+            return
+        }
+        if (tabs.isNotEmpty()) TabStore.save(tabs, activeIndex)
+        NbPrivacy.markActive(on)
+        incognito = on
+        tabs.clear()
+        tabs.addAll(TabStore.load())
+        activeIndex = TabStore.activeIndex(tabs.size)
+        NbPrivacy.applyWebPolicy(binding.web)
+        updatePrivacyChrome()
+        renderBottomBar()
+        val url = TabStore.urlOf(tabs.getOrNull(activeIndex).orEmpty())
+        if (url == TabStore.TAB_HOME || url.isBlank()) loadHome() else binding.web.loadUrl(url)
+        if (!on) {
+            BrowserStore.privacyLastActive = false
+            if (BrowserStore.privacyNoStore) NbPrivacy.clearData(binding.web)
+        }
+        if (notify) NbUi.toast(this, if (on) "隐私浏览已开启" else "隐私浏览已关闭")
+    }
+
+    private fun updatePrivacyChrome() {
+        val on = NbPrivacy.isActive()
+        val hint = if (on) "隐私浏览 · 输入网址" else getString(R.string.nobody_browser_addr_hint)
+        runCatching {
+            binding.addrInput.hint = hint
+            binding.addrFocusInput.hint = hint
+        }
+        runCatching {
+            val density = resources.displayMetrics.density
+            binding.addrBox.background = if (on) {
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (NbPalette.isDark(this@BrowserActivity)) 0xFF1D242F.toInt() else 0xFFF2F5FA.toInt())
+                    cornerRadius = 13 * density
+                    setStroke((1.2f * density).toInt(), NbPalette.accent(this@BrowserActivity))
+                }
+            } else {
+                androidx.core.content.ContextCompat.getDrawable(this@BrowserActivity, R.drawable.bg_nobody_field)
+            }
+        }
+    }
+
     private fun loadTabs() {
         tabs.clear()
         tabs.addAll(TabStore.load())
-        if (!BrowserStore.restoreSession) {
+        if (!BrowserStore.restoreSession && !NbPrivacy.isActive()) {
             tabs.clear()
             if (BrowserStore.tabZeroNew) tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
             activeIndex = 0
@@ -347,7 +461,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             loadHome()
             return
         }
-        activeIndex = BrowserStore.activeTab.coerceIn(0, tabs.size - 1)
+        activeIndex = TabStore.activeIndex(tabs.size)
         val url = TabStore.urlOf(tabs[activeIndex])
         if (url == TabStore.TAB_HOME || url.isBlank()) {
             loadHome()
@@ -362,7 +476,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
         if (tabs.isEmpty()) {
             TabStore.save(tabs, 0)
-            tabsBadge?.text = "标签 0"
+            tabsBadge?.text = if (NbPrivacy.isActive()) "隐私 0" else "标签 0"
             return
         }
         if (activeIndex !in tabs.indices) activeIndex = 0
@@ -374,7 +488,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
         tabs[activeIndex] = TabStore.encode(real, currentTitle, TabStore.groupOf(tabs[activeIndex]))
         TabStore.save(tabs, activeIndex)
-        tabsBadge?.text = "标签 " + tabs.size
+        tabsBadge?.text = (if (NbPrivacy.isActive()) "隐私 " else "标签 ") + tabs.size
     }
 
     private fun openTabAt(index: Int) {
@@ -436,7 +550,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             binding.btnBack.imageTintList = main
             binding.btnForward.imageTintList = main
             binding.btnReload.imageTintList = main
-            binding.btnTabs.imageTintList = main
             binding.btnMenu.imageTintList = main
             binding.btnGo.imageTintList = main
             binding.addrExpand.imageTintList = android.content.res.ColorStateList.valueOf(NbPalette.accent(this))
@@ -745,12 +858,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 spinReload(false)
                 syncFavIcon()
                 if (!url.isNullOrBlank() && url.startsWith("http")) {
-                    BrowserStore.lastVisit = url
+                    if (NbPrivacy.shouldRecordHistory()) BrowserStore.lastVisit = url
                     io.nekohasekai.sagernet.nobody.core.NbLog.add("page", "加载完成 " + url)
                 }
                 if (url != null) {
                     binding.addrInput.setText(url)
-                    if (!BrowserStore.privacy && !incognito && url.startsWith("http")) {
+                    if (NbPrivacy.shouldRecordHistory() && url.startsWith("http")) {
                         BrowserStore.recordHistory(currentTitle.ifBlank { url }, url)
                     }
                 }
@@ -1993,10 +2106,13 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             NbSheet.Action("恢复关闭的标签（" + BrowserRecent.size() + "）", R.drawable.ic_baseline_layers_24) {
                 showRecentClosed()
             },
-            NbSheet.Action(getString(R.string.nobody_browser_open_incognito), R.drawable.ic_action_lock) {
-                incognito = true
-                newTab()
-                NbUi.toast(this, getString(R.string.nobody_browser_incognito))
+            NbSheet.Action(
+                if (NbPrivacy.isActive()) "关闭隐私浏览" else "开启隐私浏览",
+                R.drawable.ic_action_lock,
+                section = "隐私",
+                detail = if (NbPrivacy.isActive()) NbPrivacy.exitModeLabel(BrowserStore.privacyExitMode) else "独立标签组，与普通浏览互不可见",
+            ) {
+                setPrivacy(!NbPrivacy.isActive(), true)
             },
             NbSheet.Action(getString(R.string.nobody_browser_tabs), R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserTabsActivity::class.java))
@@ -2198,6 +2314,29 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     )
                 )
             }
+            val anchor = (list.indexOfLast { it.emphasized } + 1).coerceAtLeast(0)
+            list.add(
+                anchor,
+                NbSheet.Action(
+                    "隐私浏览",
+                    R.drawable.ic_action_lock,
+                    section = "隐私",
+                    detail = if (NbPrivacy.isActive()) {
+                        "已开启 · " + NbPrivacy.exitModeLabel(BrowserStore.privacyExitMode)
+                    } else {
+                        "未开启 · 独立标签组，与普通浏览互不可见"
+                    },
+                    checked = NbPrivacy.isActive(),
+                    onToggle = { on -> setPrivacy(on, true) },
+                    onClick = { setPrivacy(!NbPrivacy.isActive(), true) },
+                )
+            )
+            list.add(
+                anchor + 1,
+                NbSheet.Action("隐私浏览设置", R.drawable.ic_action_settings, section = "隐私") {
+                    startActivity(Intent(this, BrowserPrivacyModeActivity::class.java))
+                }
+            )
             list.add(
                 NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
                     openBrowserSettings()
@@ -2214,7 +2353,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             ordered,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,
-            headerAction = { openBrowserSettings() },
+            headerAction = {
+                runCatching { startActivity(Intent(this, BrowserPrivacyModeActivity::class.java)) }
+            },
         )
     }
 
@@ -2744,7 +2885,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         if (url.isBlank()) return
         val tabs = TabStore.load().toMutableList()
         tabs.add(TabStore.encode(url, BrowserIcons.host(url)))
-        TabStore.save(tabs, BrowserStore.activeTab)
+        TabStore.save(tabs, TabStore.activeIndex(tabs.size))
         NbUi.toast(this, "已在后台新标签打开，共 " + tabs.size + " 个")
     }
 
@@ -2772,14 +2913,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         if (!markMode) {
             markMode = true
             NbUi.post { binding.web.evaluateJavascript(BrowserPageOps.markAdScript(), null) }
-            NbUi.toast(this, "进入标记模式：点一下页面上要拦掉的广告元素，然后再长按选「完成标记广告」")
+            NbUi.toast(this, "已进入标记模式：轻触页面中需要拦截的广告元素，随后长按选择「完成标记广告」")
             return
         }
         markMode = false
         binding.web.evaluateJavascript(BrowserPageOps.selectorHintScript()) { raw ->
             val selector = parseJsonString(raw)
             if (selector.isBlank()) {
-                NbUi.toast(this, "还没点到元素，先去点一下广告区域")
+                NbUi.toast(this, "尚未选中元素，请先轻触广告区域")
                 return@evaluateJavascript
             }
             val rule = BrowserPageOps.cssForElement(selector)
@@ -3016,155 +3157,170 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             .show()
     }
 
-    private fun showQuickPanel() {
-        val cells = arrayListOf<NbSheet.Cell>()
-        cells.add(NbSheet.Cell("刷新本页", R.drawable.ic_baseline_refresh_24, BrowserPanels.PAGE, null) {
+    private fun showQuickPanel() = showToolPanel()
+
+    private fun showWorkbench() = showToolPanel()
+
+    private fun showToolPanel() {
+        val items = arrayListOf<NbSheet.BoardItem>()
+        items.add(NbSheet.BoardItem(
+            if (NbPrivacy.isActive()) "退出隐私浏览" else "进入隐私浏览",
+            "独立标签组，可设定访问密码、数据存储与清除策略",
+            R.drawable.ic_action_lock,
+            "隐私",
+        ) { setPrivacy(!NbPrivacy.isActive(), true) })
+        items.add(NbSheet.BoardItem(
+            "隐私浏览设置",
+            "默认行为、Cookie 与缓存策略、退出与重启方式",
+            R.drawable.ic_action_settings,
+            "隐私",
+        ) { startActivity(Intent(this, BrowserPrivacyModeActivity::class.java)) })
+        items.add(NbSheet.BoardItem("刷新页面", "重新加载当前页面内容", R.drawable.ic_baseline_refresh_24, "页面") {
             if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
         })
-        cells.add(NbSheet.Cell("后退", R.drawable.baseline_arrow_back_24, BrowserPanels.PAGE, null) { goBack() })
-        cells.add(NbSheet.Cell("前进", R.drawable.baseline_arrow_forward_24, BrowserPanels.PAGE, null) {
+        items.add(NbSheet.BoardItem("返回上一页", "回到本标签的上一个页面", R.drawable.baseline_arrow_back_24, "页面") { goBack() })
+        items.add(NbSheet.BoardItem("前进下一页", "回到本标签的下一个页面", R.drawable.baseline_arrow_forward_24, "页面") {
             if (binding.web.canGoForward()) binding.web.goForward()
         })
-        cells.add(NbSheet.Cell("页内查找", R.drawable.ic_baseline_manage_search_24, BrowserPanels.PAGE, null) { showFind() })
-        cells.add(NbSheet.Cell("翻译本页", R.drawable.ic_baseline_code_24, BrowserPanels.PAGE, null) { translatePage() })
-        cells.add(NbSheet.Cell("恢复原文", R.drawable.ic_action_copyright, BrowserPanels.PAGE, null) {
+        items.add(NbSheet.BoardItem("页内查找", "在当前页面中定位文字", R.drawable.ic_baseline_manage_search_24, "页面") { showFind() })
+        items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.ic_baseline_code_24, "页面") { translatePage() })
+        items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面") {
             BrowserTranslator.restore(binding.web)
-            NbUi.toast(this, "已恢复原文")
+            NbUi.toast(this, "已撤销译文")
         })
-        cells.add(NbSheet.Cell(
-            if (readerOn) "退出阅读" else "阅读模式",
+        items.add(NbSheet.BoardItem(
+            if (readerOn) "退出阅读模式" else "阅读模式",
+            "去掉广告与导航，只保留正文",
             R.drawable.ic_action_description,
-            BrowserPanels.PAGE,
-            null,
+            "页面",
         ) { toggleReader() })
-        cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, BrowserPanels.PAGE, null) { toggleDesktop() })
-        cells.add(NbSheet.Cell(
-            "恢复关闭的标签" + if (BrowserRecent.size() > 0) " " + BrowserRecent.size() else "",
+        items.add(NbSheet.BoardItem("电脑版网站", "更改浏览器标识，加载桌面版页面", R.drawable.ic_baseline_android_24, "页面") { toggleDesktop() })
+        items.add(NbSheet.BoardItem(
+            "恢复关闭的标签",
+            "重新打开最近关闭的标签页",
             R.drawable.ic_baseline_layers_24,
-            BrowserPanels.PAGE,
-            null,
+            "页面",
+            if (BrowserRecent.size() > 0) BrowserRecent.size().toString() else null,
         ) { showRecentClosed() })
-        cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, BrowserPanels.PAGE, null) { captureFullPage() })
-        cells.add(NbSheet.Cell("字体大小", R.drawable.ic_baseline_code_24, BrowserPanels.PAGE, null) { showFontSize() })
-        cells.add(NbSheet.Cell("缩放", R.drawable.ic_baseline_manage_search_24, BrowserPanels.PAGE, null) { showZoomDialog() })
-        cells.add(NbSheet.Cell("屏幕方向", R.drawable.ic_baseline_android_24, BrowserPanels.PAGE, null) { showOrientation() })
-        cells.add(NbSheet.Cell(
-            "视频倍速 " + BrowserMedia.speedLabel(BrowserStore.videoSpeed),
+        items.add(NbSheet.BoardItem("整页截图", "保存完整页面为长图", R.drawable.ic_baseline_layers_24, "页面") { captureFullPage() })
+        items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.ic_baseline_code_24, "页面") { showFontSize() })
+        items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放网页", R.drawable.ic_baseline_manage_search_24, "页面") { showZoomDialog() })
+        items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_baseline_android_24, "页面") { showOrientation() })
+
+        items.add(NbSheet.BoardItem(
+            "视频倍速",
+            "调整网页视频播放速度",
             R.drawable.ic_baseline_layers_24,
-            BrowserPanels.MEDIA,
-            null,
+            "媒体",
+            BrowserMedia.speedLabel(BrowserStore.videoSpeed),
         ) { showVideoSpeed() })
-        cells.add(NbSheet.Cell("小窗播放", R.drawable.ic_baseline_layers_24, BrowserPanels.MEDIA, null) { enterPip() })
-        cells.add(NbSheet.Cell("朗读网页", R.drawable.ic_action_description, BrowserPanels.MEDIA, null) { readPage() })
-        cells.add(NbSheet.Cell("视频下载", R.drawable.ic_baseline_download_24, BrowserPanels.MEDIA, null) { showVideoDownload() })
-        cells.add(NbSheet.Cell("存稍后读", R.drawable.ic_nobody_star, BrowserPanels.OUTPUT, null) {
+        items.add(NbSheet.BoardItem("小窗播放", "将当前页面切换到画中画窗口", R.drawable.ic_baseline_layers_24, "媒体") { enterPip() })
+        items.add(NbSheet.BoardItem("朗读网页", "使用系统语音朗读正文", R.drawable.ic_action_description, "媒体") { readPage() })
+        items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面视频", R.drawable.ic_baseline_download_24, "媒体") { showVideoDownload() })
+
+        items.add(NbSheet.BoardItem("存为稍后读", "保存当前页面供稍后阅读", R.drawable.ic_nobody_star, "输出与分享") {
             val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
             if (url.isBlank() || url.startsWith("about:")) {
-                NbUi.toast(this, "先打开一个网页再存")
+                NbUi.toast(this, "当前没有可保存的页面")
             } else if (BrowserReadLater.add(url, currentTitle)) {
                 captureReadLaterSnapshot(url)
-                NbUi.toast(this, "已存到稍后读")
+                NbUi.toast(this, "已加入稍后读")
             } else {
-                NbUi.toast(this, "这个页面已经在稍后读里了")
+                NbUi.toast(this, "该页面已在稍后读列表中")
             }
         })
-        cells.add(NbSheet.Cell("分享本页", R.drawable.ic_baseline_link_24, BrowserPanels.OUTPUT, null) { sharePage() })
-        cells.add(NbSheet.Cell("复制链接", R.drawable.ic_baseline_link_24, BrowserPanels.OUTPUT, null) {
-            val url = binding.web.url ?: return@Cell
+        items.add(NbSheet.BoardItem("分享本页", "通过系统分享当前链接", R.drawable.ic_baseline_link_24, "输出与分享") { sharePage() })
+        items.add(NbSheet.BoardItem("复制链接", "将当前地址复制到剪贴板", R.drawable.ic_baseline_link_24, "输出与分享") {
+            val url = binding.web.url ?: return@BoardItem
             copyText(url)
         })
-        cells.add(NbSheet.Cell("保存网页", R.drawable.ic_baseline_save_24, BrowserPanels.OUTPUT, null) { savePage() })
-        cells.add(NbSheet.Cell("打印 PDF", R.drawable.ic_baseline_save_24, BrowserPanels.OUTPUT, null) { printPage() })
-        cells.add(NbSheet.Cell("其它应用打开", R.drawable.ic_baseline_android_24, BrowserPanels.OUTPUT, null) { openInOtherApp() })
-        cells.add(NbSheet.Cell(
+        items.add(NbSheet.BoardItem("保存网页", "将当前页面保存到本地", R.drawable.ic_baseline_save_24, "输出与分享") { savePage() })
+        items.add(NbSheet.BoardItem("打印为 PDF", "生成当前页面的 PDF 文件", R.drawable.ic_baseline_save_24, "输出与分享") { printPage() })
+        items.add(NbSheet.BoardItem("用其它应用打开", "将链接交给外部应用处理", R.drawable.ic_baseline_android_24, "输出与分享") { openInOtherApp() })
+        items.add(NbSheet.BoardItem(
             if (gameMode) "退出游戏模式" else "游戏模式",
+            "屏蔽误触手势，适合游戏与全屏场景",
             R.drawable.ic_baseline_layers_24,
-            BrowserPanels.OUTPUT,
-            null,
+            "输出与分享",
         ) { toggleGameMode() })
-        NbSheet.showGrid(
-            this,
-            "快捷板",
-            currentTitle.ifBlank { null },
-            cells,
-            "只放当前页面的操作；工具与入口在工作台，常用动作在菜单",
-            headerIcon = R.drawable.ic_action_settings,
-            headerAction = { openBrowserSettings() },
-        )
-    }
 
-    private fun showWorkbench() {
-        val cells = arrayListOf<NbSheet.Cell>()
-        cells.add(NbSheet.Cell("开发工具", R.drawable.ic_baseline_code_24, BrowserPanels.DEV, null) { showDevtools() })
-        cells.add(NbSheet.Cell("资源嗅探", R.drawable.ic_baseline_layers_24, BrowserPanels.DEV, null) {
+        items.add(NbSheet.BoardItem("开发者工具", "查看控制台、网络与页面源码", R.drawable.ic_baseline_code_24, "工具") { showDevtools() })
+        items.add(NbSheet.BoardItem("资源嗅探", "抓取页面中的媒体与文件地址", R.drawable.ic_baseline_layers_24, "工具") {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         })
-        cells.add(NbSheet.Cell("脚本", R.drawable.ic_baseline_code_24, BrowserPanels.DEV, null) {
+        items.add(NbSheet.BoardItem("脚本管理", "管理注入当前页面的用户脚本", R.drawable.ic_baseline_code_24, "工具") {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
         })
-        cells.add(NbSheet.Cell("脚本大全", R.drawable.ic_baseline_code_24, BrowserPanels.DEV, null) {
+        items.add(NbSheet.BoardItem("脚本库", "浏览并安装公共用户脚本", R.drawable.ic_baseline_code_24, "工具") {
             startActivity(Intent(this, BrowserScriptLibActivity::class.java))
         })
-        cells.add(NbSheet.Cell("增强功能", R.drawable.ic_action_settings, BrowserPanels.DEV, null) {
+        items.add(NbSheet.BoardItem("增强功能", "手势、长按与页面增强开关", R.drawable.ic_action_settings, "工具") {
             startActivity(Intent(this, BrowserExtrasActivity::class.java))
         })
-        cells.add(NbSheet.Cell("广告拦截", R.drawable.ic_baseline_bug_report_24, BrowserPanels.RULES, null) {
-            startActivity(Intent(this, BrowserAdBlockActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("规则订阅", R.drawable.ic_baseline_bug_report_24, BrowserPanels.RULES, null) {
-            startActivity(Intent(this, BrowserRulesActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("自动刷新", R.drawable.ic_baseline_refresh_24, BrowserPanels.RULES, null) { showAutoRefresh() })
-        cells.add(NbSheet.Cell("订阅源", R.drawable.ic_baseline_layers_24, BrowserPanels.DATA, null) {
-            startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
-        })
-        cells.add(NbSheet.Cell(
-            getString(R.string.nobody_browser_open_local),
-            R.drawable.ic_baseline_code_24,
-            BrowserPanels.DATA,
-            null,
-        ) { openLocalHtml() })
-        cells.add(NbSheet.Cell("扫一扫", R.drawable.ic_nobody_scan, BrowserPanels.DATA, null) {
+        items.add(NbSheet.BoardItem("扫一扫", "扫描二维码或条形码", R.drawable.ic_nobody_scan, "工具") {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         })
-        cells.add(NbSheet.Cell("添加到主页", R.drawable.ic_baseline_home_24, BrowserPanels.DATA, null) { addToQuick() })
-        cells.add(NbSheet.Cell("隐私看板", R.drawable.ic_action_lock, BrowserPanels.DEBUG, null) {
+        items.add(NbSheet.BoardItem(
+            getString(R.string.nobody_browser_open_local),
+            "打开设备中的本地网页文件",
+            R.drawable.ic_baseline_code_24,
+            "工具",
+        ) { openLocalHtml() })
+        items.add(NbSheet.BoardItem("添加到首页", "将当前站点加入首页快捷入口", R.drawable.ic_baseline_home_24, "工具") { addToQuick() })
+
+        items.add(NbSheet.BoardItem("广告拦截", "配置拦截规则与统计", R.drawable.ic_baseline_bug_report_24, "拦截与规则") {
+            startActivity(Intent(this, BrowserAdBlockActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("规则订阅", "管理广告与跟踪规则源", R.drawable.ic_baseline_bug_report_24, "拦截与规则") {
+            startActivity(Intent(this, BrowserRulesActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("自动刷新", "按间隔自动重载页面", R.drawable.ic_baseline_refresh_24, "拦截与规则") { showAutoRefresh() })
+        items.add(NbSheet.BoardItem("订阅源管理", "维护节点与规则订阅地址", R.drawable.ic_baseline_layers_24, "拦截与规则") {
+            startActivity(Intent(this, io.nekohasekai.sagernet.nobody.SourceManagerActivity::class.java))
+        })
+
+        items.add(NbSheet.BoardItem("隐私看板", "查看拦截与隐私保护统计", R.drawable.ic_action_lock, "安全与诊断") {
             startActivity(Intent(this, BrowserPrivacyActivity::class.java))
         })
-        cells.add(NbSheet.Cell("手势设置", R.drawable.ic_baseline_manage_search_24, BrowserPanels.SETTINGS, null) {
-            startActivity(Intent(this, BrowserGestureActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, BrowserPanels.DEBUG, null) {
-            startActivity(Intent(this, BrowserCheckupActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("网站证书", R.drawable.ic_action_lock, BrowserPanels.DEBUG, null) {
-            startActivity(Intent(this, BrowserCertificateActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("AI 助手", R.drawable.ic_action_description, BrowserPanels.DEBUG, null) {
-            startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("AI 设置", R.drawable.ic_action_settings, BrowserPanels.DEBUG, null) {
-            startActivity(Intent(this, BrowserAiActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("外观与动效", R.drawable.ic_action_settings, BrowserPanels.SETTINGS, null) {
-            startActivity(Intent(this, BrowserAppearanceActivity::class.java))
-        })
-        cells.add(NbSheet.Cell("指纹防护", R.drawable.ic_action_lock, BrowserPanels.DEBUG, null) {
+        items.add(NbSheet.BoardItem("指纹防护", "降低浏览器指纹可识别度", R.drawable.ic_action_lock, "安全与诊断") {
             startActivity(Intent(this, BrowserFingerprintActivity::class.java))
         })
-        cells.add(NbSheet.Cell("首页定制", R.drawable.ic_baseline_home_24, BrowserPanels.SETTINGS, null) {
+        items.add(NbSheet.BoardItem("网站证书", "查看当前站点的证书信息", R.drawable.ic_action_lock, "安全与诊断") {
+            startActivity(Intent(this, BrowserCertificateActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("体检中心", "检查代理、分流与浏览器状态", R.drawable.ic_baseline_bug_report_24, "安全与诊断") {
+            startActivity(Intent(this, BrowserCheckupActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("标签页管理", "查看、切换与整理全部标签", R.drawable.ic_baseline_layers_24, "安全与诊断") {
+            startActivity(Intent(this, BrowserTabsActivity::class.java))
+        })
+
+        items.add(NbSheet.BoardItem("AI 助手", "让模型读取页面并执行操作", R.drawable.ic_action_description, "AI") {
+            startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("AI 服务设置", "配置密钥、模型与提示词", R.drawable.ic_action_settings, "AI") {
+            startActivity(Intent(this, BrowserAiActivity::class.java))
+        })
+
+        items.add(NbSheet.BoardItem("外观与动效", "主题色、圆角、模糊与动效", R.drawable.ic_action_settings, "外观与配置") {
+            startActivity(Intent(this, BrowserAppearanceActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("首页定制", "设置首页背景、快捷入口与布局", R.drawable.ic_baseline_home_24, "外观与配置") {
             startActivity(Intent(this, BrowserCustomizeActivity::class.java))
         })
-        cells.add(NbSheet.Cell("菜单定制", R.drawable.ic_action_settings, BrowserPanels.SETTINGS, null) {
+        items.add(NbSheet.BoardItem("菜单定制", "调整菜单与长按菜单的显示项", R.drawable.ic_action_settings, "外观与配置") {
             startActivity(Intent(this, BrowserMenuActivity::class.java))
         })
-        cells.add(NbSheet.Cell("浏览器设置", R.drawable.ic_action_settings, BrowserPanels.SETTINGS, null) { openBrowserSettings() })
-        NbSheet.showGrid(
+        items.add(NbSheet.BoardItem("手势设置", "配置边缘滑动与手势动作", R.drawable.ic_baseline_manage_search_24, "外观与配置") {
+            startActivity(Intent(this, BrowserGestureActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("浏览器设置", "隐私、下载、网站与数据选项", R.drawable.ic_action_settings, "外观与配置") { openBrowserSettings() })
+
+        NbSheet.showBoard(
             this,
-            getString(R.string.nobody_browser_workbench),
-            "工具、入口与配置",
-            cells,
-            "只放工具与入口；数据与内容在菜单，页面动作在快捷板",
+            "工具",
+            "页面操作、工具与配置集中在此",
+            items,
             headerIcon = R.drawable.ic_action_settings,
             headerAction = { openBrowserSettings() },
         )
@@ -3596,7 +3752,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         if (BrowserStore.bgVideo) runCatching { binding.web.onResume() }
         warmUpFrequentSites()
         val stored = TabStore.load()
-        val storedActive = BrowserStore.activeTab.coerceIn(0, (stored.size - 1).coerceAtLeast(0))
+        val storedActive = TabStore.activeIndex(stored.size)
         if (stored != tabs) {
             tabs.clear()
             tabs.addAll(stored)
@@ -3712,7 +3868,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         if (tabs.isEmpty()) return
         if (activeIndex !in tabs.indices) return
         val removed = tabs.removeAt(activeIndex)
-        if (removed != TabStore.TAB_HOME) {
+        if (removed != TabStore.TAB_HOME && NbPrivacy.shouldRecordHistory()) {
             BrowserRecent.push(TabStore.urlOf(removed), TabStore.titleOf(removed), TabStore.groupOf(removed))
         }
         if (tabs.isEmpty()) {
@@ -3730,7 +3886,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         activeIndex = activeIndex.coerceIn(0, tabs.size - 1)
         TabStore.save(tabs, activeIndex)
         openTabAt(activeIndex)
-        tabsBadge?.text = "标签 " + tabs.size
+        tabsBadge?.text = (if (NbPrivacy.isActive()) "隐私 " else "标签 ") + tabs.size
     }
 
     internal fun showRecentClosed() {
@@ -3769,7 +3925,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         activeIndex = tabs.size - 1
         TabStore.save(tabs, activeIndex)
         binding.web.loadUrl(url)
-        tabsBadge?.text = "标签 " + tabs.size
+        tabsBadge?.text = (if (NbPrivacy.isActive()) "隐私 " else "标签 ") + tabs.size
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -3779,6 +3935,15 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     override fun onDestroy() {
         addrFocusOpen = false
+        if (isFinishing && NbPrivacy.isActive()) {
+            if (tabs.isNotEmpty()) TabStore.save(tabs, activeIndex)
+            if (BrowserStore.privacyExitMode == 2) {
+                BrowserStore.savePrivacyTabs(emptyList())
+                BrowserStore.privacyActiveTab = 0
+                NbPrivacy.clearData(binding.web)
+                NbPrivacy.markActive(false)
+            }
+        }
         if (BrowserStore.clearOnExit && !(incognito && BrowserStore.keepIncognito)) {
             runCatching {
                 android.webkit.CookieManager.getInstance().removeAllCookies(null)

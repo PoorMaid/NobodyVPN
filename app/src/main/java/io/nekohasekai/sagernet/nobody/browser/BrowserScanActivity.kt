@@ -83,7 +83,7 @@ class BrowserScanActivity : ThemedActivity() {
 
         button("拍照扫描") {
             perm.ask(android.Manifest.permission.CAMERA) { granted ->
-                if (granted) shoot() else NbUi.toast(this, "没有相机权限，可以先用相册选择")
+                if (granted) shoot() else NbUi.toast(this, "未获得相机权限，可从相册选择")
             }
         }
         button("从相册选择") { runCatching { gallery.launch("image/*") } }

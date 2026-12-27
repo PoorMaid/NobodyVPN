@@ -39,7 +39,7 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
         pageBody.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         listBox = box
         val empty = TextView(this)
-        empty.text = "还没有下载任务。在网页里点下载链接，选择“内建下载器”就会出现在这里。"
+        empty.text = "暂无下载任务。在网页中触发下载并选择「内建下载器」后，任务将显示于此。"
         empty.textSize = 12.5f
         empty.setTextColor(NbPalette.textSecondary(this))
         empty.setPadding(0, dp(8), 0, dp(8))

@@ -26,7 +26,7 @@ class BrowserReadLaterActivity : BrowserPageActivity() {
         val items = BrowserReadLater.list()
         section("未读", "在这里的页面不会自动消失，看到哪算哪")
         if (items.isEmpty()) {
-            row("还没有存过页面", "在网页上打开快捷板，点「存稍后读」就会出现这里", "空")
+            row("还没有存过页面", "在网页中打开工具面板并选择「存稍后读」后显示于此", "空")
         } else {
             for (item in items) {
                 val offline = BrowserReadLater.hasSnapshot(this, item.url)
@@ -70,7 +70,7 @@ class BrowserReadLaterActivity : BrowserPageActivity() {
         if (snapCount > 0) {
             hint("已有 " + snapCount + " 篇离线正文快照（" + snapSize + "），标着「可离线读」的点开直接看本地副本，断网也能读。")
         } else {
-            hint("长按任意一条可以单独删除。存进来时会顺手抓一份正文，抓到了就会标「可离线读」。")
+            hint("长按任意条目可单独删除；保存时将同步抓取正文，抓取成功后标记为「可离线读」。")
         }
     }
 

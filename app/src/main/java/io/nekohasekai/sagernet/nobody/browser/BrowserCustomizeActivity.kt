@@ -203,7 +203,7 @@ class BrowserCustomizeActivity : ThemedActivity() {
         container.addView(row, params)
         rowButton("换一句一言") {
             BrowserStore.homeHitokotoText = ""
-            NbUi.toast(this, "回到主页就会换一句")
+            NbUi.toast(this, "返回主页后将自动更换")
         }
     }
 

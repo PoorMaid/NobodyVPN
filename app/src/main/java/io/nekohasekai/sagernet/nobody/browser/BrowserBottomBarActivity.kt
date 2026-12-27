@@ -19,8 +19,7 @@ class BrowserBottomBarActivity : ThemedActivity() {
     private val all = listOf(
         "home" to "主页",
         "tabs" to "标签页",
-        "workbench" to "工作台",
-        "quick" to "快捷板",
+        "panel" to "工具",
         "menu" to "菜单",
         "refresh" to "刷新",
         "share" to "分享",
@@ -32,6 +31,17 @@ class BrowserBottomBarActivity : ThemedActivity() {
     )
 
     private val rows = ArrayList<Pair<String, Boolean>>()
+
+    private fun migrate(raw: String): List<String> {
+        val out = ArrayList<String>()
+        for (part in raw.split(",")) {
+            val id = part.trim()
+            if (id.isBlank()) continue
+            val mapped = if (id == "workbench" || id == "quick") "panel" else id
+            if (mapped !in out) out.add(mapped)
+        }
+        return out
+    }
     private lateinit var adapter: Adapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +77,7 @@ class BrowserBottomBarActivity : ThemedActivity() {
         tip.setPadding(dp(16), 0, dp(16), dp(8))
         root.addView(tip)
 
-        val enabled = BrowserStore.bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val enabled = migrate(BrowserStore.bottomItems)
         val ordered = enabled.filter { id -> all.any { it.first == id } } +
             all.map { it.first }.filter { it !in enabled }
         ordered.forEach { id -> rows.add(id to (id in enabled)) }

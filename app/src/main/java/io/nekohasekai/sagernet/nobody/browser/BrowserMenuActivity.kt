@@ -100,7 +100,7 @@ class BrowserMenuActivity : BrowserPageActivity() {
         val chosen = selected.mapNotNull { id -> all.firstOrNull { it.id == id } }
         val rest = all.filter { it.id !in selected }
 
-        mainBox.addView(tipText("已选 " + chosen.size + " 项 · 按住并拖动可重新排列，点一下移除"))
+        mainBox.addView(tipText("已选 " + chosen.size + " 项 · 按住并拖动可重新排列，轻触移除"))
         val grid = gridOf(chosen.map { it.id to it } , true) {
             val ids = BrowserMenuConfig.mainSelected().toMutableList()
             ids.remove(it)
@@ -113,7 +113,7 @@ class BrowserMenuActivity : BrowserPageActivity() {
         mainBox.addView(
             tipText("菜单默认只显示常用的一批动作，勾选什么就显示什么；密码管理、导入导出、无障碍、关于这类一次性配置都放在「浏览器设置」里，菜单底部固定有一个直达按钮")
         )
-        mainBox.addView(tipText("点一下添加到菜单"))
+        mainBox.addView(tipText("轻触添加到菜单"))
         val restGrid = gridOf(rest.map { it.id to it }, false) {
             val ids = BrowserMenuConfig.mainSelected().toMutableList()
             if (it !in ids) ids.add(it)

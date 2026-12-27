@@ -23,6 +23,17 @@ object NbSheet {
         val section: String? = null,
         val detail: CharSequence? = null,
         val badge: String? = null,
+        val checked: Boolean? = null,
+        val onToggle: ((Boolean) -> Unit)? = null,
+        val onClick: () -> Unit,
+    )
+
+    data class BoardItem(
+        val label: CharSequence,
+        val desc: CharSequence? = null,
+        val icon: Int = 0,
+        val group: String = "功能",
+        val badge: String? = null,
         val onClick: () -> Unit,
     )
 
@@ -240,11 +251,30 @@ object NbSheet {
                     text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
                 }
             }
-            row.setOnClickListener {
-                dialog.dismiss()
-                try {
-                    action.onClick()
-                } catch (e: Throwable) {
+            if (action.checked != null) {
+                val toggle = com.google.android.material.switchmaterial.SwitchMaterial(activity)
+                toggle.isChecked = action.checked
+                toggle.setPadding(0, 0, 0, 0)
+                val params = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                params.setMargins((10 * activity.resources.displayMetrics.density).toInt(), 0, 0, 0)
+                row.addView(toggle, params)
+                toggle.setOnCheckedChangeListener { _, value ->
+                    runCatching { action.onToggle?.invoke(value) }
+                    runCatching { dialog.dismiss() }
+                }
+                row.setOnClickListener {
+                    toggle.isChecked = !toggle.isChecked
+                }
+            } else {
+                row.setOnClickListener {
+                    dialog.dismiss()
+                    try {
+                        action.onClick()
+                    } catch (e: Throwable) {
+                    }
                 }
             }
             if (searchable) rowHolder.add(row to (action.label.toString() + " " + action.detail?.toString().orEmpty()))
@@ -255,6 +285,173 @@ object NbSheet {
             dialog.show()
         } catch (e: Throwable) {
         }
+    }
+
+    fun showBoard(
+        activity: Activity,
+        title: CharSequence,
+        subtitle: CharSequence?,
+        items: List<BoardItem>,
+        headerIcon: Int = 0,
+        headerAction: (() -> Unit)? = null,
+        searchHint: String? = null,
+    ) {
+        if (!NbUi.alive(activity)) return
+        val dialog = newSheet(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_board, null)
+        root.findViewById<TextView>(R.id.board_title).text = title
+        val sub = root.findViewById<TextView>(R.id.board_subtitle)
+        if (subtitle.isNullOrBlank()) {
+            sub.visibility = View.GONE
+        } else {
+            sub.text = subtitle
+        }
+        val action = root.findViewById<android.widget.ImageButton>(R.id.board_action)
+        if (headerAction == null) {
+            action.visibility = View.GONE
+        } else {
+            action.visibility = View.VISIBLE
+            if (headerIcon != 0) action.setImageResource(headerIcon)
+            action.setOnClickListener {
+                runCatching { dialog.dismiss() }
+                runCatching { headerAction() }
+            }
+        }
+        val search = root.findViewById<android.widget.EditText>(R.id.board_search)
+        if (searchHint != null) search.hint = searchHint
+        val list = root.findViewById<LinearLayout>(R.id.board_list)
+        val scroll = root.findViewById<android.widget.ScrollView>(R.id.board_scroll)
+        val groups = LinkedHashMap<String, MutableList<BoardItem>>()
+        for (item in items) {
+            groups.getOrPut(item.group) { ArrayList() }.add(item)
+        }
+        fun render(keyword: String) {
+            list.removeAllViews()
+            val word = keyword.trim().lowercase()
+            var shown = 0
+            for ((group, members) in groups) {
+                val matched = if (word.isEmpty()) members else members.filter {
+                    it.label.toString().lowercase().contains(word) ||
+                        it.desc?.toString()?.lowercase()?.contains(word) == true ||
+                        group.lowercase().contains(word)
+                }
+                if (matched.isEmpty()) continue
+                list.addView(boardGroupHeader(activity, group, matched.size))
+                for (item in matched) {
+                    list.addView(boardRow(activity, item, dialog))
+                    shown++
+                }
+            }
+            if (shown == 0) {
+                val empty = TextView(activity)
+                empty.text = activity.getString(R.string.nobody_board_empty)
+                empty.textSize = 12.5f
+                empty.setTextColor(NbPalette.textSecondary(activity))
+                empty.gravity = android.view.Gravity.CENTER
+                empty.setPadding(0, (28 * activity.resources.displayMetrics.density).toInt(), 0, 0)
+                list.addView(empty)
+            }
+            scroll.post { runCatching { scroll.scrollTo(0, 0) } }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                render(text?.toString().orEmpty())
+            }
+            override fun afterTextChanged(text: android.text.Editable?) = Unit
+        })
+        render("")
+        dialog.setContentView(root)
+        runCatching { dialog.show() }
+    }
+
+    private fun boardGroupHeader(activity: Activity, group: String, count: Int): View {
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = android.view.Gravity.CENTER_VERTICAL
+        val density = activity.resources.displayMetrics.density
+        row.setPadding(0, (16 * density).toInt(), 0, (7 * density).toInt())
+        val mark = View(activity)
+        mark.setBackgroundColor(NbPalette.accent(activity))
+        row.addView(mark, LinearLayout.LayoutParams((3 * density).toInt(), (12 * density).toInt()))
+        val label = TextView(activity)
+        label.text = group
+        label.textSize = 12f
+        label.setTextColor(NbPalette.textPrimary(activity))
+        label.setPadding((8 * density).toInt(), 0, 0, 0)
+        label.letterSpacing = 0.04f
+        row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val badge = TextView(activity)
+        badge.text = count.toString()
+        badge.textSize = 11f
+        badge.setTextColor(NbPalette.textSecondary(activity))
+        row.addView(badge)
+        return row
+    }
+
+    private fun boardRow(activity: Activity, item: BoardItem, dialog: BottomSheetDialog): View {
+        val density = activity.resources.displayMetrics.density
+        val box = LinearLayout(activity)
+        box.orientation = LinearLayout.HORIZONTAL
+        box.gravity = android.view.Gravity.CENTER_VERTICAL
+        box.setPadding((12 * density).toInt(), (11 * density).toInt(), (12 * density).toInt(), (11 * density).toInt())
+        box.background = activity.getDrawable(R.drawable.bg_nobody_row)
+        val holder = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        holder.bottomMargin = (6 * density).toInt()
+        box.layoutParams = holder
+        val iconBox = LinearLayout(activity)
+        iconBox.gravity = android.view.Gravity.CENTER
+        val tint = NbPalette.accent(activity)
+        val soft = (tint and 0x00FFFFFF) or 0x1A000000
+        iconBox.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 13 * density
+            setColor(soft)
+        }
+        val icon = ImageView(activity)
+        icon.setImageResource(if (item.icon != 0) item.icon else R.drawable.ic_nobody_browser_logo)
+        icon.setColorFilter(tint)
+        iconBox.addView(icon, LinearLayout.LayoutParams((19 * density).toInt(), (19 * density).toInt()))
+        box.addView(iconBox, LinearLayout.LayoutParams((38 * density).toInt(), (38 * density).toInt()))
+        val texts = LinearLayout(activity)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding((13 * density).toInt(), 0, (8 * density).toInt(), 0)
+        val label = TextView(activity)
+        label.text = item.label
+        label.textSize = 14.5f
+        label.setTextColor(NbPalette.textPrimary(activity))
+        texts.addView(label)
+        if (!item.desc.isNullOrBlank()) {
+            val desc = TextView(activity)
+            desc.text = item.desc
+            desc.textSize = 11.5f
+            desc.setTextColor(NbPalette.textSecondary(activity))
+            desc.setPadding(0, (2 * density).toInt(), 0, 0)
+            texts.addView(desc)
+        }
+        box.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (!item.badge.isNullOrBlank()) {
+            val badge = TextView(activity)
+            badge.text = item.badge
+            badge.textSize = 10.5f
+            badge.setTextColor(tint)
+            badge.setPadding((7 * density).toInt(), (3 * density).toInt(), (7 * density).toInt(), (3 * density).toInt())
+            badge.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 8 * density
+                setColor(soft)
+            }
+            box.addView(badge)
+        }
+        val chevron = TextView(activity)
+        chevron.text = "\u203A"
+        chevron.textSize = 17f
+        chevron.setTextColor(NbPalette.textSecondary(activity))
+        chevron.setPadding((8 * density).toInt(), 0, (2 * density).toInt(), 0)
+        box.addView(chevron)
+        box.setOnClickListener {
+            runCatching { dialog.dismiss() }
+            runCatching { item.onClick() }
+        }
+        return box
     }
 
     fun showGrid(

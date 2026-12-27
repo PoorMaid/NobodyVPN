@@ -185,8 +185,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             return
         }
         if (!BrowserAiAgent.available()) {
-            outputBox.text = "没有可用通道，这次没有执行。\n\n1) 最稳：点上面「AI 服务设置」，填 API 密钥\n2) 或者打开「内置免费通道」，靠网页自动替你提问（实验性）\n\n弄好之后，回到这页再点「让 AI 执行」。"
-            toast("没有可用通道，看下面的说明")
+            outputBox.text = "没有可用通道，这次没有执行。\n\n1) 最稳：点上面「AI 服务设置」，填 API 密钥\n2) 或者打开「内置免费通道」，靠网页自动替你提问（实验性）\n\n配置完成后，返回本页执行指令。"
+            toast("当前无可用通道，详情见下方说明")
             return
         }
         running = true

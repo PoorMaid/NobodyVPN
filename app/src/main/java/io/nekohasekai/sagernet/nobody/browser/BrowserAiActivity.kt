@@ -26,7 +26,7 @@ class BrowserAiActivity : BrowserPageActivity() {
 
     override fun onPageCreate() {
         section("服务", "选一家能直连的大模型服务，密钥只存在本机")
-        row("AI 服务提供商", "填地址、密钥、模型名后就能用", BrowserAi.providerName()) { pickProvider() }
+        row("AI 服务提供商", "填写地址、密钥与模型名后生效", BrowserAi.providerName()) { pickProvider() }
         row("接口地址", if (BrowserAi.baseUrl().isBlank()) "还没填" else BrowserAi.baseUrl()) { editBase() }
         row("密钥", if (BrowserStore.aiKey.isBlank()) "还没填" else mask(BrowserStore.aiKey)) { editKey() }
         row("模型名", BrowserAi.modelName().ifBlank { "还没填" }) { editModel() }

@@ -62,7 +62,7 @@ class AntiLostFragment : androidx.fragment.app.Fragment() {
         val active = sources.filter { io.nekohasekai.sagernet.nobody.core.NbSources.isEnabled(it.id) }
         val rest = sources.filterNot { io.nekohasekai.sagernet.nobody.core.NbSources.isEnabled(it.id) }
         if (active.isNotEmpty()) {
-            binding.sourceList.addView(groupTitle("默认开启 · 点一下复制链接"))
+            binding.sourceList.addView(groupTitle("默认开启 · 轻触复制链接"))
             active.forEach { binding.sourceList.addView(sourceRow(it)) }
         }
         if (rest.isNotEmpty()) {

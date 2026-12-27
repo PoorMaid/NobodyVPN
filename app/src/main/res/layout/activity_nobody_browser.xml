@@ -113,14 +113,6 @@
             android:src="@drawable/ic_nobody_star_outline" />
 
         <ImageButton
-            android:id="@+id/btn_tabs"
-            android:layout_width="36dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_nobody_ripple_round"
-            android:contentDescription="@string/nobody_browser_tabs"
-            android:src="@drawable/ic_baseline_layers_24" />
-
-        <ImageButton
             android:id="@+id/btn_menu"
             android:layout_width="40dp"
             android:layout_height="40dp"

@@ -248,7 +248,7 @@ return hits;
                         busy = false
                         if (!view.isAttachedToWindow) return@post
                         if (result == null) {
-                            done(false, "翻译服务连不上，已试过微软与谷歌两条通道，请检查网络后重试")
+                            done(false, "翻译服务连接失败，微软与谷歌两条通道均无响应，请检查网络后重试")
                             return@post
                         }
                         val restored = ArrayList<String>()

@@ -50,7 +50,7 @@ class BrowserAdBlockActivity : BrowserPageActivity() {
             row("拦截最多的站点", "这里会按域名统计，谁最吵一眼看出来", "还没有数据")
         } else {
             for ((host, value) in tops) {
-                val item = row(host, "点一下复制域名，长按看它的判定", value.toString() + " 次") { copyHost(host) }
+                val item = row(host, "轻触复制域名，长按查看判定详情", value.toString() + " 次") { copyHost(host) }
                 item.setOnLongClickListener {
                     showExplain(host)
                     true
