@@ -153,6 +153,32 @@ class BrowserBackupActivity : ThemedActivity() {
     }
 
     private fun importFrom(uri: Uri) {
+        NbTask.io {
+            val probe = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val buf = ByteArray(8192)
+                    val n = input.read(buf)
+                    if (n > 0) String(buf, 0, n, Charsets.UTF_8) else ""
+                }
+            }.getOrNull() ?: ""
+            if (BrowserBackup.looksLikeBookmarkHtml(probe)) {
+                val full = runCatching {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull() ?: ""
+                val added = BrowserBackup.importBookmarkHtml(full)
+                NbUi.post {
+                    NbUi.toast(
+                        this@BrowserBackupActivity,
+                        if (added > 0) "已导入书签 $added 条" else "没有可导入的书签链接",
+                    )
+                }
+            } else {
+                NbUi.post { confirmZipImport(uri) }
+            }
+        }
+    }
+
+    private fun confirmZipImport(uri: Uri) {
         val kinds = selected()
         val overwrite = overwriteSwitch.isChecked
         if (overwrite) {

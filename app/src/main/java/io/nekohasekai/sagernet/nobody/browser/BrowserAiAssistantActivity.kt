@@ -12,6 +12,9 @@ import androidx.core.view.setPadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class BrowserAiAssistantActivity : BrowserPageActivity() {
 
@@ -20,6 +23,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private lateinit var inputBox: EditText
     private lateinit var outputBox: TextView
     private var running = false
+    private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
     override fun onPageCreate() {
         if (BrowserStore.aiWebEnabled) BrowserAiWeb.attach(pageRoot)
@@ -85,6 +89,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         )
 
         button("让 AI 执行") { runTask() }
+
+        button("历史记录") { showHistory() }
 
         section("执行过程", "每一行都是一步，工具调用与结果都会列出来")
         outputBox = TextView(this)
@@ -169,11 +175,50 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             NbUi.post {
                 running = false
                 append(if (ok) "完成：\n" + text else "失败：" + text)
+                BrowserStore.addAiHistory(task, text, ok)
             }
         }
     }
 
     private fun append(line: String) {
         outputBox.append(line + "\n\n")
+    }
+
+    private fun showHistory() {
+        val list = BrowserStore.aiHistory()
+        if (list.isEmpty()) {
+            toast("还没有历史记录")
+            return
+        }
+        val labels = list.map { entry ->
+            timeFormat.format(Date(entry.at)) + " · " + (if (entry.ok) "" else "失败 ") + entry.task.take(24)
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("历史记录（${list.size}）")
+            .setItems(labels) { _, which -> showHistoryEntry(list[which]) }
+            .setNeutralButton("清空全部") { _, _ ->
+                BrowserStore.clearAiHistory()
+                toast("已清空 AI 历史")
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showHistoryEntry(entry: AiHistoryEntry) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(entry.task)
+            .setItems(arrayOf("回看这条", "删除这条")) { _, which ->
+                if (which == 0) {
+                    inputBox.setText(entry.task)
+                    outputBox.text = ""
+                    append("回看：" + entry.task)
+                    append(if (entry.ok) "完成：\n" + entry.result else "失败：" + entry.result)
+                } else {
+                    BrowserStore.deleteAiHistory(setOf(entry.id))
+                    toast("已删除这条记录")
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 }

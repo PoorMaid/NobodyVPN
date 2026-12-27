@@ -44,6 +44,14 @@ data class UaProfile(
     val mobile: Boolean,
 )
 
+data class AiHistoryEntry(
+    val id: String,
+    val task: String,
+    val result: String,
+    val ok: Boolean,
+    val at: Long,
+)
+
 object BrowserDefaults {
 
     const val DEFAULT_ENGINE = "bing"
@@ -132,6 +140,8 @@ object BrowserStore {
     private const val KEY_ENGINE = "engine_id"
     private const val KEY_QUICK = "quick"
     private const val KEY_HISTORY = "history"
+    private const val KEY_AI_HISTORY = "ai_history"
+    private const val AI_HISTORY_LIMIT = 30
     private const val KEY_GROUPS = "groups"
     private const val KEY_BOOKMARKS = "bookmarks"
     private const val KEY_UA = "ua_id"
@@ -973,6 +983,41 @@ object BrowserStore {
 
     fun saveHistory(list: List<HistoryEntry>) {
         prefs.edit().putString(KEY_HISTORY, gson.toJson(list.take(BrowserLimits.HISTORY))).apply()
+    }
+
+    fun aiHistory(): List<AiHistoryEntry> {
+        val raw = prefs.getString(KEY_AI_HISTORY, null) ?: return emptyList()
+        return runCatching {
+            gson.fromJson(raw, Array<AiHistoryEntry>::class.java)?.toList() ?: emptyList()
+        }.getOrElse { emptyList() }
+    }
+
+    fun addAiHistory(task: String, result: String, ok: Boolean) {
+        if (task.isBlank()) return
+        val list = aiHistory().toMutableList()
+        val item = AiHistoryEntry(
+            "ai_" + System.currentTimeMillis() + "_" + (1000..9999).random(),
+            task,
+            result,
+            ok,
+            System.currentTimeMillis(),
+        )
+        list.add(0, item)
+        while (list.size > AI_HISTORY_LIMIT) list.removeAt(list.size - 1)
+        prefs.edit().putString(KEY_AI_HISTORY, gson.toJson(list)).apply()
+    }
+
+    fun deleteAiHistory(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        saveAiHistory(aiHistory().filter { it.id !in ids })
+    }
+
+    fun clearAiHistory() {
+        prefs.edit().remove(KEY_AI_HISTORY).apply()
+    }
+
+    private fun saveAiHistory(list: List<AiHistoryEntry>) {
+        prefs.edit().putString(KEY_AI_HISTORY, gson.toJson(list.take(AI_HISTORY_LIMIT))).apply()
     }
 
     fun groups(): List<BookmarkGroup> {

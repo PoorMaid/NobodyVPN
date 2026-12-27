@@ -363,6 +363,46 @@ object BrowserBackup {
         return converted.size
     }
 
+    fun importBookmarkHtml(html: String): Int {
+        val entries = parseBookmarkHtml(html)
+        var added = 0
+        for (entry in entries) {
+            if (BrowserStore.addBookmark(entry.first, entry.second, BrowserDefaults.GROUP_DEFAULT)) added++
+        }
+        return added
+    }
+
+    fun looksLikeBookmarkHtml(text: String): Boolean {
+        if (text.length < 16) return false
+        val head = text.substring(0, 4096).lowercase()
+        return head.contains("<a ") || head.contains("<dl") || head.contains("</a>")
+    }
+
+    private fun parseBookmarkHtml(html: String): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        val regex = Regex(
+            "<A\\b[^>]*HREF=\"([^\"]+)\"[^>]*>(.*?)</A>",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+        )
+        for (match in regex.findAll(html)) {
+            val url = decodeEntity(match.groupValues[1].trim())
+            val title = stripTags(decodeEntity(match.groupValues[2].trim())).ifBlank { url }
+            if (!url.startsWith("http://") && !url.startsWith("https://")) continue
+            out.add(title to url)
+        }
+        return out
+    }
+
+    private fun decodeEntity(raw: String): String = raw
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+
+    private fun stripTags(raw: String): String = Regex("<[^>]+>").replace(raw, "").trim()
+
     fun describe(result: ImportResult): String {
         val parts = ArrayList<String>()
         if (result.history > 0) parts.add("历史 ${result.history} 条")
