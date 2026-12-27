@@ -272,8 +272,12 @@ class BrowserDownloadsActivity : ThemedActivity() {
 
         private val rows = ArrayList<Any>()
 
-        fun submit(items: List<DownloadItem>) {
+        fun submit(items: List<DownloadItem>, builtins: List<NbDownloader.Task>) {
             rows.clear()
+            if (builtins.isNotEmpty()) {
+                rows.add("内置下载")
+                for (task in builtins) rows.add(task)
+            }
             var lastDay = ""
             for (item in items) {
                 val day = dayFormat.format(Date(if (item.time > 0) item.time else System.currentTimeMillis()))
