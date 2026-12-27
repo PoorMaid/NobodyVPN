@@ -156,6 +156,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             "退出浏览器自动清缓存、Cookie 与网页存储",
             if (BrowserStore.clearOnExit) "已开启" else "已关闭",
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
+    }
 
     private fun testTranslate() {
         toast("正在检测翻译通道")

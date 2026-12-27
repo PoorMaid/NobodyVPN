@@ -351,9 +351,12 @@ object BrowserBackup {
                 ScriptStore.save(imported)
                 scripts = imported.size
             } else {
-                val exist = ScriptStore.list().map { it.name }.toHashSet()
-                val add = imported.filter { it.name !in exist }
-                ScriptStore.save(ScriptStore.list() + add)
+                val exist = HashSet<String>()
+                val current = ScriptStore.list()
+                for (item in current) exist.add(item.name)
+                val add = ArrayList<UserScript>()
+                for (item in imported) if (!exist.contains(item.name)) add.add(item)
+                ScriptStore.save(current + add)
                 scripts = add.size
             }
         }
