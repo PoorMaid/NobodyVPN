@@ -142,8 +142,14 @@ class SagerNet : Application(),
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        updateNotificationChannels()
+        try {
+            super.onConfigurationChanged(newConfig)
+        } catch (_: Throwable) {}
+        try {
+            updateNotificationChannels()
+        } catch (e: Throwable) {
+            NobodyLog.checkpoint("SagerNet.configChanged.channels ERROR ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     override fun getWorkManagerConfiguration(): WorkConfiguration {
@@ -153,9 +159,14 @@ class SagerNet : Application(),
     }
 
     override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-
-        Libcore.forceGc()
+        try {
+            super.onTrimMemory(level)
+        } catch (_: Throwable) {}
+        try {
+            Libcore.forceGc()
+        } catch (e: Throwable) {
+            NobodyLog.checkpoint("SagerNet.trimMemory ERROR ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     @SuppressLint("InlinedApi")
