@@ -28,6 +28,7 @@ class BrowserTerminalActivity : ThemedActivity() {
     private var channel = NbPriv.APP
     private var linux = false
     private var installing = false
+    private var autoInstallStarted = false
     private val history = ArrayList<String>()
     private var historyIndex = -1
     private val transcript = StringBuilder()
@@ -131,6 +132,11 @@ class BrowserTerminalActivity : ThemedActivity() {
                     startSession()
                 } else if (channel != best) {
                     updateChannelButton()
+                }
+                if (!ready && !autoInstallStarted) {
+                    autoInstallStarted = true
+                    binding.termInstallText.text = "首次使用会自动安装 Linux 环境"
+                    installEnvironment()
                 }
             }
         }

@@ -90,6 +90,22 @@ class HomeFragment : Fragment() {
             true
         }
 
+        b.cardStable.setOnClickListener {
+            startActivity(
+                Intent(
+                    requireContext(),
+                    io.nekohasekai.sagernet.nobody.browser.BrowserPrivilegeActivity::class.java,
+                )
+            )
+        }
+        b.cardTerminal.setOnClickListener {
+            startActivity(
+                Intent(
+                    requireContext(),
+                    io.nekohasekai.sagernet.nobody.browser.BrowserTerminalActivity::class.java,
+                )
+            )
+        }
         b.rowBrowser.setOnClickListener {
             io.nekohasekai.sagernet.nobody.browser.BrowserActivity.open(requireContext())
         }
@@ -120,6 +136,7 @@ class HomeFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (_binding != null) refresh()
+        refreshChannels()
     }
 
     override fun onStart() {
@@ -160,6 +177,24 @@ class HomeFragment : Fragment() {
 
         override fun onStats(stats: PoolStats) {
             ui { bind(stats) }
+        }
+    }
+
+    private fun refreshChannels() {
+        val b = _binding ?: return
+        val app = b.root.context.applicationContext
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val status = io.nekohasekai.sagernet.nobody.core.NbPriv.status(app)
+            val linux = io.nekohasekai.sagernet.nobody.core.NbLinux.installed(app)
+            io.nekohasekai.sagernet.nobody.NbUi.post {
+                val current = _binding ?: return@post
+                current.stableLine.text = if (status.escalated) {
+                    io.nekohasekai.sagernet.nobody.core.NbPriv.label(status.best) + " · 已授权"
+                } else {
+                    "未授权 · 查看提权"
+                }
+                current.terminalLine.text = if (linux) "Alpine Linux 就绪" else "命令行与 Linux 环境"
+            }
         }
     }
 
