@@ -156,23 +156,6 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             "退出浏览器自动清缓存、Cookie 与网页存储",
             if (BrowserStore.clearOnExit) "已开启" else "已关闭",
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
-    }
-
-    private fun testTranslate() {
-        toast("正在检测翻译通道")
-        NbTask.io {
-            val probes = BrowserTranslate.selfTest()
-            NbUi.post {
-                if (isFinishing || isDestroyed) return@post
-                NbSheet.showDetail(
-                    this,
-                    "翻译通道自检",
-                    "逐条测试当前网络下的可用性",
-                    probes.map { (if (it.ok) "可用  " else "不可用  ") + it.name + "：" + it.detail },
-                )
-            }
-        }
-    }
 
         section("翻译与 AI", "均依赖外部服务，未配置时不可用")
         row("翻译目标语言", "整页翻译与持续翻译都用这个语言", BrowserTranslate.targetLabel(BrowserStore.translateTo))
@@ -289,6 +272,22 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         button("刷新体检", danger = false) {
             measureCache()
             render()
+        }
+    }
+
+    private fun testTranslate() {
+        toast("正在检测翻译通道")
+        NbTask.io {
+            val probes = BrowserTranslate.selfTest()
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                NbSheet.showDetail(
+                    this,
+                    "翻译通道自检",
+                    "逐条测试当前网络下的可用性",
+                    probes.map { (if (it.ok) "可用  " else "不可用  ") + it.name + "：" + it.detail },
+                )
+            }
         }
     }
 
