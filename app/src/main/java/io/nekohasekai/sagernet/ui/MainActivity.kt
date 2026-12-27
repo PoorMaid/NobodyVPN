@@ -54,6 +54,14 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     private lateinit var pagerAdapter: NbPagerAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        try {
+            onCreateInner(savedInstanceState)
+        } catch (e: Throwable) {
+            showBootFailure(e)
+        }
+    }
+
+    private fun onCreateInner(savedInstanceState: Bundle?) {
         NobodyLog.checkpoint("MainActivity.onCreate start")
         super.onCreate(savedInstanceState)
         NobodyLog.checkpoint("MainActivity.afterSuperCreate")
@@ -117,6 +125,45 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
 
         ensureNotification()
         reportLastCrash()
+    }
+
+    private fun px(value: Int): Int = (resources.displayMetrics.density * value).toInt()
+
+    private fun showBootFailure(e: Throwable) {
+        val stack = runCatching { android.util.Log.getStackTraceString(e) }.getOrDefault(e.toString())
+        runCatching { NobodyLog.checkpoint("MainActivity.onCreate FAILED " + e.javaClass.name + ": " + e.message) }
+        runCatching { NobodyLog.checkpoint(stack) }
+        val text = "启动失败，日志已保存\n\n版本 1.83.1 · Android " +
+            android.os.Build.VERSION.RELEASE + " · " + android.os.Build.MODEL + "\n\n" +
+            stack.take(8000)
+        runCatching {
+            val base = getExternalFilesDir(null) ?: filesDir
+            java.io.File(base, "boot_failure.txt").writeText(text)
+        }
+        val root = android.widget.LinearLayout(this)
+        root.orientation = android.widget.LinearLayout.VERTICAL
+        root.setPadding(px(20), px(28), px(20), px(20))
+        val title = android.widget.TextView(this)
+        title.text = "应用启动失败，已记录日志"
+        title.textSize = 19f
+        title.setTypeface(title.typeface, android.graphics.Typeface.BOLD)
+        val copy = android.widget.Button(this)
+        copy.text = "复制堆栈"
+        copy.setOnClickListener {
+            runCatching { io.nekohasekai.sagernet.SagerNet.trySetPrimaryClip(text) }
+            runCatching { android.widget.Toast.makeText(this, "已复制，粘贴反馈即可", android.widget.Toast.LENGTH_SHORT).show() }
+        }
+        val body = android.widget.TextView(this)
+        body.text = text
+        body.textSize = 12f
+        body.setTextIsSelectable(true)
+        body.typeface = android.graphics.Typeface.MONOSPACE
+        val scroll = android.widget.ScrollView(this)
+        scroll.addView(body)
+        root.addView(title)
+        root.addView(copy, android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
+        root.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(12) })
+        runCatching { setContentView(root) }
     }
 
     private fun reportLastCrash() {

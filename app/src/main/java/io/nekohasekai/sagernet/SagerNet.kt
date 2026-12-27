@@ -54,6 +54,17 @@ class SagerNet : Application(),
 
     override fun onCreate() {
         try {
+            onCreateInner()
+        } catch (e: Throwable) {
+            try {
+                NobodyLog.checkpoint("SagerNet.onCreate FAILED " + e.javaClass.name + ": " + e.message)
+                NobodyLog.checkpoint(android.util.Log.getStackTraceString(e))
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun onCreateInner() {
+        try {
             NobodyLog.checkpoint("SagerNet.onCreate start")
         } catch (_: Throwable) {}
         super.onCreate()
