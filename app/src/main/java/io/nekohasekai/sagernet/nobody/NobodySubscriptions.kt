@@ -61,6 +61,7 @@ object NobodySubscriptions {
     private val scope = NbTask.scope
     private var running: Job? = null
     private var autoJob: Job? = null
+    private val flowToken = java.util.concurrent.atomic.AtomicInteger(0)
 
     fun addListener(listener: Listener) {
         if (!listeners.contains(listener)) listeners.add(listener)
@@ -209,23 +210,31 @@ object NobodySubscriptions {
             if (!force) return
             active.cancel()
         }
+        val token = flowToken.incrementAndGet()
+        setPhase(Phase.INIT)
         running = scope.launch(Dispatchers.Default) {
             try {
-                runConnectFlow()
+                runConnectFlow(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 Logs.w(e)
-                setStatus("连接流程失败：" + e.readableMessage)
-                setPhase(Phase.DISCONNECTED)
+                if (token == flowToken.get()) {
+                    setStatus("连接流程失败：" + e.readableMessage)
+                    setPhase(Phase.DISCONNECTED)
+                }
             }
         }
     }
 
-    private suspend fun runConnectFlow(): ProxyEntity? {
+    private fun stale(token: Int): Boolean = token != flowToken.get()
+
+    private suspend fun runConnectFlow(token: Int): ProxyEntity? {
+        if (stale(token)) return null
         setPhase(Phase.INIT)
         setStatus("正在更新全部订阅源…")
         val synced = runCatching { syncSources(true, "更新 ") }.getOrDefault(0)
+        if (stale(token)) return null
         setStatus("订阅已同步，新增 " + synced + " 条记录，正在合并节点池…")
         NbPool.prune()
         notifyList()
@@ -239,7 +248,10 @@ object NobodySubscriptions {
         setPhase(Phase.TESTING)
         val plan = NbProbe.deepPlan(nodes, null, NbConfig.MAX_POOL)
         setStatus("正在检测 " + plan.size + " 个节点的真实可用性…")
-        val outcomes = NbProbe.test(plan, 0L) { done, total -> setStatus("正在检测 " + done + "/" + total) }
+        val outcomes = NbProbe.test(plan, 0L) { done, total ->
+            if (!stale(token)) setStatus("正在检测 " + done + "/" + total)
+        }
+        if (stale(token)) return null
         NbPool.applyOutcomes(outcomes)
         val dropped = applyHealth(outcomes)
         notifyList()
@@ -248,6 +260,7 @@ object NobodySubscriptions {
             setStatus("已移除连续失效节点 " + dropped + " 个")
             NbEventLog.record("连接前清理连续失效节点 " + dropped + " 个")
         }
+        if (stale(token)) return null
         nodes = NbPool.nodes()
         val best = chooseBest(nodes, outcomes)
         if (best == null) {
@@ -255,6 +268,7 @@ object NobodySubscriptions {
             setPhase(Phase.DISCONNECTED)
             return null
         }
+        if (stale(token)) return null
         setStatus("连接 " + best.displayName())
         running = null
         connectNode(best, startService = true)
@@ -304,10 +318,12 @@ object NobodySubscriptions {
     }
 
     fun deepRefresh() {
+        val token = flowToken.incrementAndGet()
         running?.cancel()
+        setPhase(Phase.TESTING)
         scope.launch(Dispatchers.Default) {
             try {
-                setPhase(Phase.TESTING)
+                if (stale(token)) return@launch
                 setStatus("深度刷新: 全量同步订阅…")
                 syncSources(true, "深度同步: ")
                 val nodes = NbPool.nodes()
@@ -321,9 +337,13 @@ object NobodySubscriptions {
                 notifyList()
                 val plan = NbProbe.deepPlan(NbPool.nodes(), selectedEntity(), NbConfig.MAX_POOL)
                 setStatus("深度测速 ${plan.size} 个节点…")
-                val outcomes = NbProbe.test(plan, 0L) { done, total -> setStatus("深度测速 $done/$total") }
+                val outcomes = NbProbe.test(plan, 0L) { done, total ->
+                    if (!stale(token)) setStatus("深度测速 $done/$total")
+                }
+                if (stale(token)) return@launch
                 notifyList()
                 publishStats()
+                if (stale(token)) return@launch
                 val best = outcomes.filter { it.alive }.minByOrNull { it.ping }
                 if (best != null) {
                     val candidate = NbPool.nodeById(best.id)
@@ -456,6 +476,7 @@ object NobodySubscriptions {
     }
 
     suspend fun switchAndConnect(entity: ProxyEntity) {
+        flowToken.incrementAndGet()
         cancelBackgroundWork()
         if (DataStore.selectedProxy == entity.id && DataStore.serviceState.canStop) {
             NbUi.toast(io.nekohasekai.sagernet.ktx.app, io.nekohasekai.sagernet.ktx.app.getString(io.nekohasekai.sagernet.R.string.nobody_same_node, entity.displayName()))
@@ -534,6 +555,7 @@ object NobodySubscriptions {
     }
 
     fun stop() {
+        flowToken.incrementAndGet()
         running?.cancel()
         running = null
         stopAutoImprove()

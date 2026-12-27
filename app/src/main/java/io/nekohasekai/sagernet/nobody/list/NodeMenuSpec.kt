@@ -7,7 +7,7 @@ import io.nekohasekai.sagernet.nobody.core.NbPrefs
 
 object NodeMenuSpec {
 
-    enum class Cmd { DETAIL, CONNECT, VERIFY, TAG, FAVORITE, LOCK, COPY, DELETE }
+    enum class Cmd { DETAIL, PROBE, CONNECT, VERIFY, TAG, FAVORITE, LOCK, COPY, DELETE }
 
     data class Item(
         val cmd: Cmd,
@@ -18,8 +18,9 @@ object NodeMenuSpec {
 
     fun build(context: Context, entity: ProxyEntity, favorite: Boolean): List<Item> {
         val locked = NbPrefs.lockedId != 0L && NbPrefs.lockedId == entity.id
-        val items = ArrayList<Item>(8)
+        val items = ArrayList<Item>(9)
         items.add(Item(Cmd.DETAIL, context.getString(R.string.nobody_node_detail), R.drawable.ic_baseline_info_24))
+        items.add(Item(Cmd.PROBE, context.getString(R.string.nobody_node_probe), R.drawable.ic_baseline_speed_24))
         items.add(Item(Cmd.CONNECT, context.getString(R.string.nobody_node_connect), R.drawable.nobody_ic_power))
         items.add(Item(Cmd.VERIFY, context.getString(R.string.nobody_node_verify), R.drawable.ic_nobody_verified))
         items.add(Item(Cmd.TAG, context.getString(R.string.nobody_tag_pick), R.drawable.ic_nobody_label))

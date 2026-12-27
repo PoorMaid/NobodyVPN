@@ -610,6 +610,24 @@
     <string name="nobody_connect_init">初始化</string>
     <string name="nobody_server_list">服务器列表</string>
     <string name="nobody_test_interrupted">已停止测速</string>
+    <string name="nobody_view_title">节点列表视图</string>
+    <string name="nobody_view_sub">切换显示密度，或只看测速结果</string>
+    <string name="nobody_view_card">卡片明细</string>
+    <string name="nobody_view_card_detail">名称、协议、流量、延迟全都显示</string>
+    <string name="nobody_view_compact">紧凑列表</string>
+    <string name="nobody_view_compact_detail">一行一个节点，一屏能看更多</string>
+    <string name="nobody_view_result">测试结果</string>
+    <string name="nobody_view_result_detail">按延迟分档分组，先看最快的那一档</string>
+    <string name="nobody_node_probe">测这个节点</string>
+    <string name="nobody_probe_single_start">正在测 %1$s · %2$s</string>
+    <string name="nobody_probe_single_done">%1$s：%2$s</string>
+    <string name="nobody_result_instant">极快</string>
+    <string name="nobody_result_fast">很快</string>
+    <string name="nobody_result_ok">可用</string>
+    <string name="nobody_result_slow">偏慢</string>
+    <string name="nobody_result_dead">超时或失效</string>
+    <string name="nobody_result_untested">还没测过</string>
+    <string name="nobody_group_note">%1$d 个</string>
     <string name="nobody_test_speed">测速</string>
     <string name="nobody_no_servers">暂无可用节点</string>
     <string name="nobody_status_idle">未连接</string>
@@ -670,6 +688,7 @@
 
     <string name="nobody_connected">已连接</string>
     <string name="nobody_connecting">少女祈祷中……</string>
+    <string name="nobody_stopped">已停止</string>
     <string name="nobody_disconnect">断开</string>
     <string name="nobody_disconnect_confirm">断开后将停止代理，已连接的软件会断网。确定断开？</string>
     <string name="nobody_testing">正在测速…</string>

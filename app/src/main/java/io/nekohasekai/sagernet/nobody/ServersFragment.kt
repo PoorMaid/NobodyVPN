@@ -111,6 +111,8 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     private val checkedItems = LinkedHashMap<Long, ProxyEntity>()
     private var protoFilter: Int = -1
     private var lastAll: List<ProxyEntity> = emptyList()
+    private var viewMode: Int = 0
+    private var resultTier: Int = -1
 
     var onSwitchToConnect: (() -> Unit)? = null
 
@@ -119,17 +121,22 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         io.nekohasekai.sagernet.nobody.NbGlass.apply(binding.root)
         NbInsets.apply(binding.root, top = true, bottom = false)
 
+        viewMode = NbPrefs.nodeViewMode
         adapter = ServerListAdapter({ entity ->
             onServerClicked(entity)
         }, { entity ->
             showNodeMenu(entity)
         }, { entity ->
             toggleChecked(entity)
+        }, { tier ->
+            onGroupPicked(tier)
         })
         binding.recycler.layoutManager = LinearLayoutManager(ctx)
         binding.recycler.adapter = adapter
 
         binding.toolbar.navigationIcon = null
+        binding.btnView.setOnClickListener { showViewPicker() }
+        renderViewLabel()
         binding.btnTestAll.setOnClickListener { chooseTest() }
         binding.btnTestAll.setOnLongClickListener {
             if (DataStore.runningTest) {
@@ -1158,18 +1165,98 @@ class ServersFragment : androidx.fragment.app.Fragment() {
             val all = NobodySubscriptions.allServersSorted()
             lastAll = all
             val criteria = currentFilter()
-            val sorted = NodeQuery.sort(NodeQuery.apply(all, criteria), NbPrefs.sortMode)
-            val reason = NodeQuery.emptyReason(all.size, sorted.size, criteria)
+            val filtered = NodeQuery.apply(all, criteria)
+            val sorted = NodeQuery.sort(filtered, NbPrefs.sortMode)
+            val tiered = if (viewMode == ServerListAdapter.MODE_RESULT && resultTier >= 0) {
+                sorted.filter { tierOfNode(it) == resultTier }
+            } else {
+                sorted
+            }
+            val reason = NodeQuery.emptyReason(all.size, tiered.size, criteria)
             val selected = DataStore.selectedProxy
             val stats = NobodySubscriptions.stats()
-            lastFiltered = sorted
+            lastFiltered = tiered
             withContext(Dispatchers.Main) {
                 if (!isActive) return@withContext
-                adapter.submit(sorted, selected)
+                adapter.submit(tiered, selected, viewMode)
                 showEmpty(reason)
                 renderStats(stats)
             }
         }
+    }
+
+    private fun tierOfNode(entity: ProxyEntity): Int {
+        if (entity.status == NobodySubscriptions.STATUS_DEAD) return ServerListAdapter.TIER_DEAD
+        if (entity.status != NobodySubscriptions.STATUS_AVAILABLE || entity.ping <= 0) return ServerListAdapter.TIER_UNTESTED
+        return when {
+            entity.ping <= 100 -> ServerListAdapter.TIER_INSTANT
+            entity.ping <= 300 -> ServerListAdapter.TIER_FAST
+            entity.ping <= 800 -> ServerListAdapter.TIER_OK
+            else -> ServerListAdapter.TIER_SLOW
+        }
+    }
+
+    private fun renderViewLabel() {
+        runCatching {
+            binding.btnView.setText(
+                when (viewMode) {
+                    ServerListAdapter.MODE_COMPACT -> R.string.nobody_view_compact
+                    ServerListAdapter.MODE_RESULT -> R.string.nobody_view_result
+                    else -> R.string.nobody_view_card
+                }
+            )
+        }
+    }
+
+    private fun showViewPicker() {
+        val actions = listOf(
+            NbSheet.Action(
+                getString(R.string.nobody_view_card),
+                icon = R.drawable.ic_baseline_grid_3x3_24,
+                detail = getString(R.string.nobody_view_card_detail),
+                checked = viewMode == ServerListAdapter.MODE_CARD,
+            ) { applyViewMode(ServerListAdapter.MODE_CARD) },
+            NbSheet.Action(
+                getString(R.string.nobody_view_compact),
+                icon = R.drawable.ic_baseline_view_list_24,
+                detail = getString(R.string.nobody_view_compact_detail),
+                checked = viewMode == ServerListAdapter.MODE_COMPACT,
+            ) { applyViewMode(ServerListAdapter.MODE_COMPACT) },
+            NbSheet.Action(
+                getString(R.string.nobody_view_result),
+                icon = R.drawable.ic_baseline_shutter_speed_24,
+                detail = getString(R.string.nobody_view_result_detail),
+                checked = viewMode == ServerListAdapter.MODE_RESULT,
+            ) { applyViewMode(ServerListAdapter.MODE_RESULT) },
+        )
+        NbSheet.showMenu(
+            act,
+            getString(R.string.nobody_view_title),
+            getString(R.string.nobody_view_sub),
+            actions,
+            headerIcon = R.drawable.ic_baseline_view_list_24,
+        )
+    }
+
+    private fun applyViewMode(mode: Int) {
+        if (viewMode == mode && resultTier < 0) return
+        viewMode = mode
+        resultTier = -1
+        NbPrefs.nodeViewMode = mode
+        renderViewLabel()
+        refreshList()
+        if (mode == ServerListAdapter.MODE_RESULT) toast("按延迟分档，点分档标题可以只看这一档")
+    }
+
+    private fun onGroupPicked(tier: Int) {
+        if (viewMode != ServerListAdapter.MODE_RESULT) {
+            viewMode = ServerListAdapter.MODE_RESULT
+            NbPrefs.nodeViewMode = viewMode
+            renderViewLabel()
+        }
+        resultTier = if (resultTier == tier) -1 else tier
+        refreshList()
+        toast(if (resultTier >= 0) "只看这一档，再点一次取消" else "已显示全部分档")
     }
 
     private fun currentFilter(): NodeQuery.Filter = NodeQuery.Filter(
@@ -1279,6 +1366,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     private fun performNodeCmd(cmd: NodeMenuSpec.Cmd, entity: ProxyEntity) {
         when (cmd) {
             NodeMenuSpec.Cmd.DETAIL -> showNodeDetail(entity)
+            NodeMenuSpec.Cmd.PROBE -> probeNode(entity)
             NodeMenuSpec.Cmd.CONNECT -> onServerClicked(entity)
             NodeMenuSpec.Cmd.VERIFY -> connectAndVerify(entity)
             NodeMenuSpec.Cmd.TAG -> showTagPicker(entity)
@@ -1289,6 +1377,85 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                 toast(getString(R.string.nobody_node_copied))
             }
             NodeMenuSpec.Cmd.DELETE -> deleteNode(entity)
+        }
+    }
+
+    private fun probeNode(entity: ProxyEntity) {
+        val modes = listOf(
+            Triple(
+                io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.TCPING,
+                R.string.nobody_test_way_tcping,
+                R.string.nobody_test_way_tcping_detail,
+            ),
+            Triple(
+                io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.URL,
+                R.string.nobody_test_way_url,
+                R.string.nobody_test_way_url_detail,
+            ),
+            Triple(
+                io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.GOOGLE,
+                R.string.nobody_test_way_google,
+                R.string.nobody_test_way_google_detail,
+            ),
+        )
+        val actions = modes.map { item ->
+            NbSheet.Action(
+                getString(item.second),
+                icon = when (item.first) {
+                    io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.TCPING -> R.drawable.ic_baseline_multiple_stop_24
+                    io.nekohasekai.sagernet.nobody.core.NbProbe.Mode.GOOGLE -> R.drawable.ic_baseline_domain_24
+                    else -> R.drawable.ic_baseline_speed_24
+                },
+                detail = getString(item.third),
+            ) { probeSingle(entity, item.first) }
+        }
+        NbSheet.showMenu(
+            act,
+            entity.displayName(),
+            "只测这一个节点，选一种方式就行，不会再让你挑范围",
+            actions,
+            headerIcon = R.drawable.ic_baseline_speed_24,
+        )
+    }
+
+    private fun probeSingle(entity: ProxyEntity, mode: io.nekohasekai.sagernet.nobody.core.NbProbe.Mode) {
+        if (DataStore.runningTest) {
+            toast("正在测速，等这一轮结束再单独测")
+            return
+        }
+        DataStore.runningTest = true
+        binding.btnTestAll.isEnabled = false
+        binding.btnTestAll.text = getString(R.string.nobody_testing)
+        testAnim?.start()
+        toast(getString(R.string.nobody_probe_single_start, entity.displayName(), mode.label))
+        testJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        io.nekohasekai.sagernet.nobody.core.NbParser.key(entity.requireBean())
+                    }.getOrNull()?.let { io.nekohasekai.sagernet.nobody.core.NbHealthStore.clearDead(it) }
+                    NobodySubscriptions.testUrlBatch(listOf(entity), mode)
+                }
+                val fresh = withContext(Dispatchers.IO) {
+                    runCatching { io.nekohasekai.sagernet.nobody.core.NbPool.nodeById(entity.id) }.getOrNull()
+                } ?: entity
+                val state = when (fresh.status) {
+                    NobodySubscriptions.STATUS_AVAILABLE ->
+                        if (fresh.ping > 0) fresh.ping.toString() + " ms" else getString(R.string.nobody_ping_idle)
+                    NobodySubscriptions.STATUS_DEAD -> getString(R.string.nobody_result_dead)
+                    else -> getString(R.string.nobody_ping_idle)
+                }
+                toast(getString(R.string.nobody_probe_single_done, fresh.displayName(), mode.label + " · " + state))
+            } catch (e: Throwable) {
+                toast(getString(R.string.nobody_action_failed, e.message ?: e.javaClass.simpleName))
+            } finally {
+                testAnim?.cancel()
+                binding.btnTestAll.alpha = 1f
+                binding.btnTestAll.text = getString(R.string.nobody_test_speed)
+                binding.btnTestAll.isEnabled = true
+                DataStore.runningTest = false
+                refreshList()
+            }
         }
     }
 

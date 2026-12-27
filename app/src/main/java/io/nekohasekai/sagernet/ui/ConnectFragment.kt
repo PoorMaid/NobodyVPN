@@ -398,10 +398,13 @@ class ConnectFragment : Fragment() {
     }
 
     private fun onBigButton() {
-        val running = NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED ||
-            NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTING
-        if (running) {
-            if (NobodySubscriptions.phase == NobodySubscriptions.Phase.CONNECTED) {
+        val phase = NobodySubscriptions.phase
+        val busy = phase == NobodySubscriptions.Phase.CONNECTED ||
+            phase == NobodySubscriptions.Phase.CONNECTING ||
+            phase == NobodySubscriptions.Phase.INIT ||
+            phase == NobodySubscriptions.Phase.TESTING
+        if (busy) {
+            if (phase == NobodySubscriptions.Phase.CONNECTED) {
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.nobody_disconnect)
                     .setMessage(R.string.nobody_disconnect_confirm)
@@ -425,6 +428,7 @@ class ConnectFragment : Fragment() {
         NobodySubscriptions.stop()
         NobodySubscriptions.setPhase(NobodySubscriptions.Phase.DISCONNECTED)
         renderPhase(NobodySubscriptions.Phase.DISCONNECTED)
+        io.nekohasekai.sagernet.nobody.NbUi.toast(context, getString(R.string.nobody_stopped))
     }
 
     private fun refreshStats() {

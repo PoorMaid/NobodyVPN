@@ -28,6 +28,7 @@ object NbPrefs {
     private const val KEY_EGRESS_URL = "egress_url"
     private const val KEY_EGRESS_TIMEOUT = "egress_timeout"
     private const val KEY_MAX_PING = "max_ping_filter"
+    private const val KEY_NODE_VIEW = "node_view_mode"
     private const val KEY_LOCKED_ID = "locked_proxy_id"
     private const val KEY_SYNC_VIA_PROXY = "sync_via_proxy"
     private const val KEY_AUTO_SYNC = "auto_sync"
@@ -61,6 +62,10 @@ object NbPrefs {
     var syncViaProxy: Boolean
         get() = prefs.getBoolean(KEY_SYNC_VIA_PROXY, true)
         set(value) = prefs.edit().putBoolean(KEY_SYNC_VIA_PROXY, value).apply()
+
+    var nodeViewMode: Int
+        get() = prefs.getInt(KEY_NODE_VIEW, 0).coerceIn(0, 2)
+        set(value) = prefs.edit().putInt(KEY_NODE_VIEW, value.coerceIn(0, 2)).apply()
 
     var maxPingFilter: Int
         get() = prefs.getInt(KEY_MAX_PING, 0)
