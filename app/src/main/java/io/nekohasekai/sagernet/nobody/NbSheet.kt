@@ -226,7 +226,7 @@ object NbSheet {
                 list.addView(header)
                 lastSection = section
             }
-            val row = inflater.inflate(R.layout.item_sheet_action, list, false)
+            val row = inflater.inflate(R.layout.item_sheet_action, list, false) as LinearLayout
             val icon = row.findViewById<ImageView>(R.id.action_icon)
             val text = row.findViewById<TextView>(R.id.action_text)
             if (action.icon == 0) {
