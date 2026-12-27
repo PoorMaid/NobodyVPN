@@ -231,7 +231,7 @@ object RuleEngine {
     private const val MAX_COSMETIC = 4000
     private const val MAX_COSMETIC_LENGTH = 120000
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
 
     @Volatile private var data: CompiledRules? = null
 

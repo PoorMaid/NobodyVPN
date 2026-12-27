@@ -15,6 +15,8 @@ object NbUi {
 
     fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()
 
+    fun handler(): Handler = main
+
     fun post(block: () -> Unit) {
         if (isMainThread()) {
             block()

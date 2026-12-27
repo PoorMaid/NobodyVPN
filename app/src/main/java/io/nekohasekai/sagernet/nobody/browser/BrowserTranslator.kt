@@ -11,7 +11,7 @@ object BrowserTranslator {
     const val MAX_NODES = 4000
     private const val BATCH_NODES = 300
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
 
     @Volatile private var running = false
 
@@ -281,7 +281,7 @@ return hits;
                 phase = "translate"
                 progress?.invoke("正在翻译 " + (start + 1) + " 到 " + (start + rawList.size) + " 段…")
                 val base = translated
-                io.nekohasekai.sagernet.nobody.core.NbTask.io {
+                io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
                     val result = BrowserTranslate.translateAll(outgoing, target) { done, total ->
                         handler.post {
                             if (!view.isAttachedToWindow) return@post

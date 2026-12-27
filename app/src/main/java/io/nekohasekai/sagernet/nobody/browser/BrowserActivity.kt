@@ -1306,7 +1306,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun refreshStartPage() {
-        quickAdapter.submit(BrowserStore.quick())
+        quickAdapter.submit(BrowserStore.quickWithBookmarks())
         binding.btnEngine.text = BrowserStore.engine().name
         applyHomeSkin()
         refreshHomeHint()
@@ -2092,6 +2092,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun removeQuick(item: QuickItem) {
+        if (item.fromBookmark) {
+            NbUi.toast(this, "这是收藏里的站点，请到收藏页移除")
+            return
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.nobody_browser_quick_remove))
             .setMessage(item.title)
@@ -2191,7 +2195,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
 
-    private val autoRefreshHandler = Handler(Looper.getMainLooper())
+    private val autoRefreshHandler = io.nekohasekai.sagernet.nobody.NbUi.handler()
 
     private var autoRefreshSeconds = 0
 
@@ -3633,7 +3637,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     NbUi.toast(this, getString(R.string.nobody_browser_translate_nothing))
                     return@evaluateJavascript
                 }
-                io.nekohasekai.sagernet.nobody.core.NbTask.io {
+                io.nekohasekai.sagernet.nobody.core.NbTask.launchHeavy {
                     val translated = BrowserTranslate.translateAll(texts, to)
                     NbUi.post {
                         if (translated == null) {
@@ -3915,10 +3919,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_loading))
         io.nekohasekai.sagernet.nobody.core.NbTask.io {
             val text = runCatching {
-                val client = okhttp3.OkHttpClient.Builder()
-                    .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
+                val client = io.nekohasekai.sagernet.nobody.core.NbHttp.plain
                 val request = okhttp3.Request.Builder()
                     .url(url)
                     .header("User-Agent", currentUserAgent())

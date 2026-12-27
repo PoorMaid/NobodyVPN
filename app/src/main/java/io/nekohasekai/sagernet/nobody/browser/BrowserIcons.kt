@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -18,11 +19,7 @@ object BrowserIcons {
     private val cache = LruCache<String, Bitmap>(64)
 
     private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
+        NbHttp.icon
     }
 
     fun host(url: String): String = runCatching { Uri.parse(url).host ?: "" }.getOrElse { "" }

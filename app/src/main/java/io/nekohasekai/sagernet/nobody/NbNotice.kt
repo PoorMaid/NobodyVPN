@@ -18,7 +18,7 @@ object NbNotice {
 
     private const val RETRY_DELAY = 600L
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
 
     private var showing = false
     private var retryOnNextResume = true

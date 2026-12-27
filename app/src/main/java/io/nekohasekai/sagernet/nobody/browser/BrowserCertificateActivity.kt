@@ -5,6 +5,7 @@ import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.security.MessageDigest
@@ -40,10 +41,7 @@ class BrowserCertificateActivity : BrowserPageActivity() {
         }
         NbTask.io {
             val result = runCatching {
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(12, TimeUnit.SECONDS)
-                    .readTimeout(12, TimeUnit.SECONDS)
-                    .build()
+                val client = NbHttp.plain
                 val request = Request.Builder()
                     .url("https://" + host)
                     .head()

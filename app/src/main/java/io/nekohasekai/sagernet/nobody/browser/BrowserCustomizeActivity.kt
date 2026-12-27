@@ -98,6 +98,36 @@ class BrowserCustomizeActivity : ThemedActivity() {
         container.addView(view)
     }
 
+    private fun switchRow(titleText: String, subText: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val row = LinearLayout(this)
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(14), dp(10), dp(10), dp(10))
+        row.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_glass)
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        val title = TextView(this)
+        title.text = titleText
+        title.textSize = 14f
+        title.setTextColor(NbPalette.textPrimary(this))
+        texts.addView(title)
+        if (subText.isNotBlank()) {
+            val sub = TextView(this)
+            sub.text = subText
+            sub.textSize = 11.5f
+            sub.setTextColor(NbPalette.textSecondary(this))
+            sub.setPadding(0, dp(3), 0, 0)
+            texts.addView(sub)
+        }
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val toggle = com.google.android.material.switchmaterial.SwitchMaterial(this)
+        toggle.isChecked = checked
+        toggle.setOnCheckedChangeListener { _, value -> onChange(value) }
+        row.addView(toggle)
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = dp(8)
+        container.addView(row, params)
+    }
+
     private fun rowButton(text: String, action: () -> Unit) {
         val button = MaterialButton(this)
         button.text = text
@@ -173,37 +203,17 @@ class BrowserCustomizeActivity : ThemedActivity() {
 
     private fun buildContentSection() {
         sectionTitle("主页内容")
-        val row = LinearLayout(this)
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(14), dp(10), dp(10), dp(10))
-        row.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_glass)
-        val texts = LinearLayout(this)
-        texts.orientation = LinearLayout.VERTICAL
-        val title = TextView(this)
-        title.text = "在主页显示每日一言"
-        title.textSize = 14f
-        title.setTextColor(NbPalette.textPrimary(this))
-        texts.addView(title)
-        val sub = TextView(this)
-        sub.text = "取自一言接口，每次回主页换一句，失败时显示原来的提示文字"
-        sub.textSize = 11.5f
-        sub.setTextColor(NbPalette.textSecondary(this))
-        sub.setPadding(0, dp(3), 0, 0)
-        texts.addView(sub)
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val toggle = com.google.android.material.switchmaterial.SwitchMaterial(this)
-        toggle.isChecked = BrowserStore.homeHitokoto
-        toggle.setOnCheckedChangeListener { _, checked ->
+        switchRow("在主页显示每日一言", "取自一言接口，每次回主页换一句，失败时显示原来的提示文字", BrowserStore.homeHitokoto) { checked ->
             BrowserStore.homeHitokoto = checked
             NbUi.toast(this, if (checked) "已开启每日一言" else "已关闭")
         }
-        row.addView(toggle)
-        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        params.bottomMargin = dp(8)
-        container.addView(row, params)
         rowButton("换一句一言") {
             BrowserStore.homeHitokotoText = ""
             NbUi.toast(this, "返回主页后将自动更换")
+        }
+        switchRow("快捷入口接收收藏", "收藏的站点自动出现在主页快捷区，最多补 8 个，重复地址不重复出现", BrowserStore.quickTakeBookmarks) { checked ->
+            BrowserStore.quickTakeBookmarks = checked
+            NbUi.toast(this, if (checked) "回到主页即可看到收藏站" else "主页只显示自定义快捷入口")
         }
     }
 

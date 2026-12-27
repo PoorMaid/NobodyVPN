@@ -26,7 +26,7 @@ class BrowserDevtoolsActivity : BrowserPageActivity() {
 
     override val pageTitle: String = "开发者工具"
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
     private val tabs = arrayOf("元素", "控制台", "网络", "存储")
     private val panels = arrayOfNulls<LinearLayout>(4)
     private val lists = arrayOfNulls<LinearLayout>(4)

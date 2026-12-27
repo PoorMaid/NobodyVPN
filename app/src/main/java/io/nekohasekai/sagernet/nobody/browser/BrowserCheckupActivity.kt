@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbSourceMap
 import io.nekohasekai.sagernet.nobody.core.NbFmt
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import io.nekohasekai.sagernet.nobody.core.NbLog
 import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -202,6 +203,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
 
         section("运行环境", "内核、缓存、调度与外观")
         row("后台调度", "轻通道管界面短任务，重通道管规则解析与抓取", NbTask.snapshot())
+        row("网络连接池", "下载、脚本库、AI、图标与在线主题共用一套连接，超时按用途派生", NbHttp.describe())
         row("WebView 内核", "系统 WebView 决定网页兼容性", webViewVersion())
         row("缓存占用", "临时文件、翻译缓存与图片缓存", cacheText)
         row(

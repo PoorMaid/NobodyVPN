@@ -41,7 +41,7 @@ object BrowserAiWeb {
     fun currentUrl(): String = BrowserStore.aiWebUrl
 
     private fun main(): Handler {
-        val h = handler ?: Handler(Looper.getMainLooper()).also { handler = it }
+        val h = handler ?: io.nekohasekai.sagernet.nobody.NbUi.handler().also { handler = it }
         return h
     }
 

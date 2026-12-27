@@ -15,6 +15,7 @@ data class QuickItem(
     val title: String,
     val url: String,
     val icon: String = "",
+    val fromBookmark: Boolean = false,
 )
 
 data class HistoryEntry(
@@ -139,6 +140,8 @@ object BrowserStore {
     private const val KEY_ENGINES = "engines"
     private const val KEY_ENGINE = "engine_id"
     private const val KEY_QUICK = "quick"
+
+    private const val KEY_QUICK_TAKE_BOOKMARKS = "quick_take_bookmarks"
     private const val KEY_HISTORY = "history"
     private const val KEY_AI_HISTORY = "ai_history"
     private const val AI_HISTORY_LIMIT = 30
@@ -1038,6 +1041,26 @@ object BrowserStore {
             val arr = gson.fromJson(raw, Array<QuickItem>::class.java)?.toList()
             if (arr.isNullOrEmpty()) BrowserDefaults.quick else arr
         }.getOrElse { BrowserDefaults.quick }
+    }
+
+    var quickTakeBookmarks: Boolean
+        get() = prefs.getBoolean(KEY_QUICK_TAKE_BOOKMARKS, false)
+        set(value) = prefs.edit().putBoolean(KEY_QUICK_TAKE_BOOKMARKS, value).apply()
+
+    fun quickWithBookmarks(limit: Int = 8): List<QuickItem> {
+        val base = quick()
+        if (!quickTakeBookmarks) return base
+        val seen = base.map { it.url.trim().trimEnd('/') }.toHashSet()
+        val extra = ArrayList<QuickItem>()
+        for (entry in bookmarks()) {
+            val url = entry.url.trim()
+            val key = url.trimEnd('/')
+            if (key.isBlank() || key in seen) continue
+            seen.add(key)
+            extra.add(QuickItem("bm-" + entry.id, entry.title.ifBlank { url }, url, "", true))
+            if (extra.size >= limit) break
+        }
+        return base + extra
     }
 
     fun saveQuick(list: List<QuickItem>) {

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import okhttp3.MediaType.Companion.toMediaType
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -66,10 +67,7 @@ function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;
 
 object BrowserTranslate {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient get() = NbHttp.text
 
     private const val BLOCK = 16
 

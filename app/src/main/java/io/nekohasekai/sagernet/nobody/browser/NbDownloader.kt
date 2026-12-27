@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -66,13 +67,7 @@ object NbDownloader {
     private var lastNotice = 0L
 
     private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
+        NbHttp.download
     }
 
     fun dir(context: Context): File {

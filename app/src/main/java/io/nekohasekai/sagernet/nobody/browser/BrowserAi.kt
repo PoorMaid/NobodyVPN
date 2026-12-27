@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import okhttp3.MediaType.Companion.toMediaType
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -34,11 +35,7 @@ object BrowserAi {
 
     val defaultPrompt = "你是网页阅读助手。回答要短、直接、分点，不要客套话。"
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient get() = NbHttp.api
 
     fun current(): Provider = providers.firstOrNull { it.id == BrowserStore.aiProvider } ?: providers[0]
 

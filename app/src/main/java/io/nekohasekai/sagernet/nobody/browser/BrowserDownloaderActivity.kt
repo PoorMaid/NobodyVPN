@@ -25,7 +25,7 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
 
     override val pageTitle: String = "下载任务"
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
     private var listBox: LinearLayout? = null
     private var emptyText: TextView? = null
     private var rendered = -1

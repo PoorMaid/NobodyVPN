@@ -51,7 +51,7 @@ object NbGestureActions {
 
 class NbGestureEngine(private val host: NbGestureHost) {
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
 
     private var mode = 0
     private var tracking = false
