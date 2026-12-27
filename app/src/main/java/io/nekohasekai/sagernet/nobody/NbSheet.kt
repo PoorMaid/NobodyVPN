@@ -338,10 +338,8 @@ object NbSheet {
                 }
                 if (matched.isEmpty()) continue
                 list.addView(boardGroupHeader(activity, group, matched.size))
-                for (item in matched) {
-                    list.addView(boardRow(activity, item, dialog))
-                    shown++
-                }
+                list.addView(boardGrid(activity, matched, dialog))
+                shown += matched.size
             }
             if (shown == 0) {
                 val empty = TextView(activity)
@@ -362,6 +360,171 @@ object NbSheet {
             override fun afterTextChanged(text: android.text.Editable?) = Unit
         })
         render("")
+        dialog.setContentView(root)
+        runCatching { dialog.show() }
+    }
+
+    fun showConfirm(
+        activity: Activity,
+        title: CharSequence,
+        message: CharSequence?,
+        confirm: CharSequence = "确定",
+        cancel: CharSequence = "取消",
+        danger: Boolean = false,
+        onCancel: (() -> Unit)? = null,
+        onConfirm: () -> Unit,
+    ) {
+        if (!NbUi.alive(activity)) return
+        val density = activity.resources.displayMetrics.density
+        fun px(value: Int) = (value * density).toInt()
+        val dialog = newSheet(activity)
+        var decided = false
+        dialog.setOnCancelListener {
+            if (!decided) {
+                decided = true
+                runCatching { onCancel?.invoke() }
+            }
+        }
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_board, null)
+        root.findViewById<TextView>(R.id.board_title).text = title
+        val sub = root.findViewById<TextView>(R.id.board_subtitle)
+        if (message.isNullOrBlank()) {
+            sub.visibility = View.GONE
+        } else {
+            sub.text = message
+        }
+        root.findViewById<View>(R.id.board_search).visibility = View.GONE
+        root.findViewById<View>(R.id.board_action).visibility = View.GONE
+        val list = root.findViewById<LinearLayout>(R.id.board_list)
+        val bar = LinearLayout(activity)
+        bar.orientation = LinearLayout.HORIZONTAL
+        fun sheetButton(label: CharSequence, strong: Boolean, tone: Int, action: () -> Unit): TextView {
+            val text = TextView(activity)
+            text.text = label
+            text.textSize = 14f
+            text.gravity = android.view.Gravity.CENTER
+            text.setPadding(0, px(11), 0, px(11))
+            text.isClickable = true
+            text.isFocusable = true
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.cornerRadius = 13 * density
+            if (strong) {
+                bg.setColor(tone)
+                text.setTextColor(NbPalette.onColor(tone))
+            } else {
+                bg.setColor(if (NbPalette.isNight(activity)) 0x14FFFFFF else 0x0F000000)
+                text.setTextColor(NbPalette.textPrimary(activity))
+            }
+            text.background = bg
+            text.setOnClickListener { action() }
+            return text
+        }
+        val no = sheetButton(cancel, false, 0) {
+            if (!decided) {
+                decided = true
+                runCatching { onCancel?.invoke() }
+            }
+            runCatching { dialog.dismiss() }
+        }
+        val tone = if (danger) NbPalette.danger(activity) else NbPalette.accent(activity)
+        val yes = sheetButton(confirm, true, tone) {
+            if (!decided) {
+                decided = true
+                runCatching { dialog.dismiss() }
+                runCatching { onConfirm() }
+            }
+        }
+        val leftParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        leftParams.marginEnd = px(8)
+        bar.addView(no, leftParams)
+        bar.addView(yes, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        list.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dialog.setContentView(root)
+        runCatching { dialog.show() }
+    }
+
+    fun showInput(
+        activity: Activity,
+        title: CharSequence,
+        subtitle: CharSequence?,
+        value: String,
+        hint: String,
+        password: Boolean = false,
+        multiline: Boolean = false,
+        confirm: CharSequence = "保存",
+        onSave: (String) -> Unit,
+    ) {
+        if (!NbUi.alive(activity)) return
+        val density = activity.resources.displayMetrics.density
+        fun px(value: Int) = (value * density).toInt()
+        val dialog = newSheet(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_board, null)
+        root.findViewById<TextView>(R.id.board_title).text = title
+        val sub = root.findViewById<TextView>(R.id.board_subtitle)
+        if (subtitle.isNullOrBlank()) {
+            sub.visibility = View.GONE
+        } else {
+            sub.text = subtitle
+        }
+        root.findViewById<View>(R.id.board_search).visibility = View.GONE
+        root.findViewById<View>(R.id.board_action).visibility = View.GONE
+        val list = root.findViewById<LinearLayout>(R.id.board_list)
+        val editor = android.widget.EditText(activity)
+        editor.setText(value)
+        editor.hint = hint
+        editor.textSize = 14f
+        editor.setTextColor(NbPalette.textPrimary(activity))
+        editor.setHintTextColor(NbPalette.textSecondary(activity))
+        editor.setBackgroundResource(R.drawable.bg_nobody_row)
+        editor.setPadding(px(13), px(12), px(13), px(12))
+        editor.inputType = if (multiline) {
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        } else if (password) {
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        } else {
+            android.text.InputType.TYPE_CLASS_TEXT
+        }
+        editor.minLines = if (multiline) 4 else 1
+        editor.maxLines = if (multiline) 10 else 1
+        editor.gravity = if (multiline) android.view.Gravity.TOP or android.view.Gravity.START else android.view.Gravity.CENTER_VERTICAL
+        list.addView(editor, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val bar = LinearLayout(activity)
+        bar.orientation = LinearLayout.HORIZONTAL
+        val barParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        barParams.topMargin = px(12)
+        fun sheetButton(label: CharSequence, strong: Boolean, action: () -> Unit): TextView {
+            val text = TextView(activity)
+            text.text = label
+            text.textSize = 14f
+            text.gravity = android.view.Gravity.CENTER
+            text.setPadding(0, px(11), 0, px(11))
+            text.isClickable = true
+            text.isFocusable = true
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.cornerRadius = 13 * density
+            val accent = NbPalette.accent(activity)
+            if (strong) {
+                bg.setColor(accent)
+                text.setTextColor(NbPalette.onAccent(activity))
+            } else {
+                bg.setColor(if (NbPalette.isNight(activity)) 0x14FFFFFF else 0x0F000000)
+                text.setTextColor(NbPalette.textPrimary(activity))
+            }
+            text.background = bg
+            text.setOnClickListener { action() }
+            return text
+        }
+        val cancel = sheetButton("取消", false) { runCatching { dialog.dismiss() } }
+        val ok = sheetButton(confirm, true) {
+            val text = editor.text.toString()
+            runCatching { dialog.dismiss() }
+            runCatching { onSave(text) }
+        }
+        val leftParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        leftParams.marginEnd = px(8)
+        bar.addView(cancel, leftParams)
+        bar.addView(ok, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        list.addView(bar, barParams)
         dialog.setContentView(root)
         runCatching { dialog.show() }
     }
@@ -599,6 +762,95 @@ object NbSheet {
         badge.setTextColor(NbPalette.textSecondary(activity))
         row.addView(badge)
         return row
+    }
+
+    private fun boardGrid(activity: Activity, items: List<BoardItem>, dialog: BottomSheetDialog): View {
+        val density = activity.resources.displayMetrics.density
+        val column = LinearLayout(activity)
+        column.orientation = LinearLayout.VERTICAL
+        val holder = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        holder.bottomMargin = (2 * density).toInt()
+        column.layoutParams = holder
+        val perRow = 3
+        var index = 0
+        while (index < items.size) {
+            val row = LinearLayout(activity)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = android.view.Gravity.TOP
+            for (slot in 0 until perRow) {
+                if (index + slot < items.size) {
+                    val tile = boardTile(activity, items[index + slot], dialog)
+                    val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    if (slot < perRow - 1) params.marginEnd = (8 * density).toInt()
+                    row.addView(tile, params)
+                } else {
+                    val spacer = android.view.View(activity)
+                    row.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+                }
+            }
+            val rowParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            rowParams.bottomMargin = (8 * density).toInt()
+            column.addView(row, rowParams)
+            index += perRow
+        }
+        return column
+    }
+
+    private fun boardTile(activity: Activity, item: BoardItem, dialog: BottomSheetDialog): View {
+        val density = activity.resources.displayMetrics.density
+        fun px(value: Int) = (value * density).toInt()
+        val tile = LinearLayout(activity)
+        tile.orientation = LinearLayout.VERTICAL
+        tile.gravity = android.view.Gravity.CENTER_HORIZONTAL
+        tile.setPadding(px(6), px(10), px(6), px(9))
+        tile.isClickable = true
+        tile.isFocusable = true
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.cornerRadius = 15 * density
+        val night = NbPalette.isNight(activity)
+        bg.setColor(if (night) 0x1FFFFFFF else 0xFFFFFFFF.toInt())
+        bg.setStroke(px(1).coerceAtLeast(1), if (night) 0x18FFFFFF else 0x12000000)
+        tile.background = bg
+        val tint = NbPalette.accent(activity)
+        val icon = ImageView(activity)
+        icon.setImageResource(if (item.icon != 0) item.icon else R.drawable.ic_nobody_browser_logo)
+        icon.setColorFilter(tint)
+        tile.addView(icon, LinearLayout.LayoutParams(px(24), px(24)))
+        val label = TextView(activity)
+        label.text = item.label
+        label.textSize = 11.5f
+        label.gravity = android.view.Gravity.CENTER
+        label.maxLines = 2
+        label.ellipsize = android.text.TextUtils.TruncateAt.END
+        label.setTextColor(NbPalette.textPrimary(activity))
+        label.setPadding(0, px(7), 0, 0)
+        tile.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val mark = item.badge
+        if (!mark.isNullOrBlank()) {
+            val badge = TextView(activity)
+            badge.text = mark
+            badge.textSize = 9.5f
+            badge.gravity = android.view.Gravity.CENTER
+            badge.setTextColor(tint)
+            badge.setPadding(px(5), px(1), px(5), px(1))
+            val badgeBg = android.graphics.drawable.GradientDrawable()
+            badgeBg.cornerRadius = px(6).toFloat()
+            badgeBg.setColor((tint and 0x00FFFFFF) or 0x1A000000)
+            badge.background = badgeBg
+            val badgeParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            badgeParams.topMargin = px(5)
+            tile.addView(badge, badgeParams)
+        }
+        tile.setOnClickListener {
+            runCatching { dialog.dismiss() }
+            runCatching { item.onClick.invoke() }
+        }
+        tile.setOnLongClickListener {
+            val desc = item.desc?.toString().orEmpty()
+            if (desc.isNotBlank()) NbUi.toast(activity, desc)
+            desc.isNotBlank()
+        }
+        return tile
     }
 
     private fun boardRow(activity: Activity, item: BoardItem, dialog: BottomSheetDialog): View {

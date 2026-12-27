@@ -1,11 +1,14 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
-import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import io.nekohasekai.sagernet.nobody.NbUi
+import org.json.JSONObject
+import org.json.JSONTokener
 
 object BrowserAiWeb {
 
@@ -13,13 +16,34 @@ object BrowserAiWeb {
     private var loadedUrl = ""
     private var pendingQuestion: String? = null
     private var callback: ((Boolean, String) -> Unit)? = null
-    private var watchdog: android.os.Handler? = null
 
     private var owners = 0
+
+    private var baselineCount = 0
+    private var baselineText = ""
+    private var stableText = ""
+    private var stableHits = 0
+    private var pollStopped = true
+
+    private var handler: Handler? = null
+
+    private val timeoutTask = Runnable { finish(false, "内置通道超时，站点可能在排队或需要验证") }
+
+    private val pollTask = object : Runnable {
+        override fun run() {
+            if (pollStopped) return
+            pollOnce()
+        }
+    }
 
     fun isReady(): Boolean = web != null
 
     fun currentUrl(): String = BrowserStore.aiWebUrl
+
+    private fun main(): Handler {
+        val h = handler ?: Handler(Looper.getMainLooper()).also { handler = it }
+        return h
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(parent: ViewGroup) {
@@ -39,30 +63,28 @@ object BrowserAiWeb {
                 val question = pendingQuestion
                 if (question != null) {
                     pendingQuestion = null
-                    inject(target, question)
+                    submit(question)
+                    return
                 }
+                if (!pollStopped) main().postDelayed(pollTask, 300)
             }
 
             override fun onRenderProcessGone(target: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                val cb = callback
-                callback = null
+                stopPoll()
                 pendingQuestion = null
-                watchdog?.removeCallbacksAndMessages(null)
-                watchdog = null
                 web = null
                 loadedUrl = ""
-                runCatching { (target.parent as? ViewGroup)?.removeView(target) }
-                runCatching { target.destroy() }
-                cb?.invoke(false, "内置通道的页面进程崩了，重开一次 AI 就能恢复")
+                NbUi.post {
+                    runCatching { (target.parent as? ViewGroup)?.removeView(target) }
+                    runCatching { target.destroy() }
+                }
+                finish(false, "内置通道的页面进程崩了，重开一次 AI 就能恢复")
                 return true
             }
 
             override fun onReceivedError(target: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (!request.isForMainFrame) return
-                val cb = callback
-                callback = null
-                watchdog?.removeCallbacksAndMessages(null)
-                cb?.invoke(false, "内置通道打不开站点，检查网络或换一个站点地址")
+                finish(false, "内置通道打不开站点，检查网络或换一个站点地址")
             }
         }
         parent.addView(view, ViewGroup.LayoutParams(1, 1))
@@ -71,10 +93,10 @@ object BrowserAiWeb {
 
     fun idleRelease() {
         if (owners > 0) return
-        if (callback != null || pendingQuestion != null) return
-        if (web == null) return
-        runCatching { web?.stopLoading() }
-        runCatching { web?.destroy() }
+        if (callback != null || pendingQuestion != null || !pollStopped) return
+        val view = web ?: return
+        runCatching { view.stopLoading() }
+        runCatching { view.destroy() }
         web = null
         loadedUrl = ""
     }
@@ -82,73 +104,156 @@ object BrowserAiWeb {
     fun detach(force: Boolean = false) {
         owners = if (force) 0 else (owners - 1).coerceAtLeast(0)
         if (owners > 0) return
+        stopPoll()
         runCatching { web?.stopLoading() }
         runCatching { web?.destroy() }
         web = null
         loadedUrl = ""
         pendingQuestion = null
         callback = null
-        watchdog?.removeCallbacksAndMessages(null)
-        watchdog = null
+    }
+
+    fun warmUp() {
+        val view = web ?: return
+        if (callback != null) return
+        val target = BrowserStore.aiWebUrl
+        if (loadedUrl.isBlank() || BrowserUrl.hostOf(loadedUrl) != BrowserUrl.hostOf(target)) {
+            runCatching { view.loadUrl(target) }
+        }
+    }
+
+    private fun finish(ok: Boolean, text: String) {
+        stopPoll()
+        handler?.removeCallbacks(timeoutTask)
+        val cb = callback
+        callback = null
+        pendingQuestion = null
+        cb?.invoke(ok, text)
+    }
+
+    private fun stopPoll() {
+        pollStopped = true
+        handler?.removeCallbacks(pollTask)
     }
 
     fun ask(question: String, onDone: (Boolean, String) -> Unit) {
         val view = web
         if (view == null) {
-            onDone(false, "内置通道没启动，先在上面的按钮里启动一次")
+            onDone(false, "内置通道没启动，先点上面的启动按钮")
             return
         }
-        val target = BrowserStore.aiWebUrl
+        if (callback != null) {
+            onDone(false, "上一条还在等回答，稍后再试")
+            return
+        }
+        val clean = question.trim()
+        if (clean.isEmpty()) {
+            onDone(false, "问题不能为空")
+            return
+        }
         callback = onDone
-        startWatchdog()
-        val loadedHost = BrowserUrl.hostOf(loadedUrl)
-        val targetHost = BrowserUrl.hostOf(target)
-        if (loadedUrl.isBlank() || loadedHost != targetHost) {
-            pendingQuestion = question
-            view.loadUrl(target)
+        baselineCount = 0
+        baselineText = ""
+        stableText = ""
+        stableHits = 0
+        pollStopped = true
+        main().removeCallbacks(timeoutTask)
+        main().postDelayed(timeoutTask, 160_000L)
+        val target = BrowserStore.aiWebUrl
+        if (loadedUrl.isBlank() || BrowserUrl.hostOf(loadedUrl) != BrowserUrl.hostOf(target)) {
+            pendingQuestion = clean
+            runCatching { view.loadUrl(target) }.onFailure {
+                finish(false, "打不开站点：" + (it.message ?: ""))
+            }
             return
         }
-        inject(view, question)
+        submit(clean)
     }
 
-    private fun startWatchdog() {
-        watchdog?.removeCallbacksAndMessages(null)
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        watchdog = handler
-        handler.postDelayed({
-            val cb = callback
-            callback = null
-            cb?.invoke(false, "内置通道超时，没有拿到回答")
-        }, 150_000L)
-    }
-
-    private fun inject(view: WebView, question: String) {
-        runCatching { view.removeJavascriptInterface("NBRESULT") }
-        val bridge = Bridge { ok, text ->
-            watchdog?.removeCallbacksAndMessages(null)
-            val cb = callback
-            callback = null
-            cb?.invoke(ok, text)
+    private fun submit(question: String) {
+        val view = web ?: run {
+            finish(false, "内置通道没启动")
+            return
         }
-        runCatching { view.addJavascriptInterface(bridge, "NBRESULT") }
-        val script = "(function(q){" + ASK_BODY + "})(" + org.json.JSONObject.quote(question) + ")"
-        NbUi.post {
-            runCatching {
-                view.evaluateJavascript(script) { raw ->
-                    if (raw != null && raw.contains("busy")) {
-                        watchdog?.removeCallbacksAndMessages(null)
-                        val cb = callback
-                        callback = null
-                        cb?.invoke(false, "上一条还在等回答，稍后再试")
-                    }
+        eval(view, READ_JS) { raw ->
+            val base = parseRead(raw)
+            if (base != null) {
+                baselineCount = base.first
+                baselineText = base.second
+            }
+            eval(view, ASK_JS + JSONObject.quote(question) + ")") { result ->
+                val tag = plain(result)
+                if (tag == "need-input") {
+                    finish(false, "页面上找不到输入框，站点可能改版或要登录")
+                    return@eval
                 }
-            }.onFailure {
-                watchdog?.removeCallbacksAndMessages(null)
-                val cb = callback
-                callback = null
-                cb?.invoke(false, "注入失败：" + (it.message ?: ""))
+                if (tag != "sent") {
+                    finish(false, "输入框没写进去，站点可能改版了")
+                    return@eval
+                }
+                startPoll()
             }
         }
+    }
+
+    private fun startPoll() {
+        pollStopped = false
+        stableText = ""
+        stableHits = 0
+        main().removeCallbacks(pollTask)
+        main().postDelayed(pollTask, 1200L)
+    }
+
+    private fun pollOnce() {
+        val view = web ?: run {
+            finish(false, "内置通道没启动")
+            return
+        }
+        eval(view, READ_JS) { raw ->
+            if (pollStopped) return@eval
+            var again = true
+            val pair = parseRead(raw)
+            if (pair != null) {
+                val count = pair.first
+                val text = pair.second
+                val fresh = count > baselineCount || (text.isNotEmpty() && text != baselineText)
+                if (fresh && text.length >= 6) {
+                    if (text == stableText) {
+                        stableHits++
+                        if (stableHits >= 2) {
+                            again = false
+                            finish(true, text.take(4000))
+                        }
+                    } else {
+                        stableText = text
+                        stableHits = 0
+                    }
+                }
+            }
+            if (again && !pollStopped) main().postDelayed(pollTask, 1000L)
+        }
+    }
+
+    private fun eval(view: WebView, script: String, done: (String?) -> Unit) {
+        NbUi.post {
+            runCatching {
+                view.evaluateJavascript(script) { raw -> NbUi.post { done(raw) } }
+            }.onFailure {
+                done(null)
+            }
+        }
+    }
+
+    private fun plain(raw: String?): String {
+        val value = runCatching { JSONTokener(raw ?: "null").nextValue() }.getOrNull()
+        if (value is String) return value.trim()
+        return (raw ?: "").trim().trim('"')
+    }
+
+    private fun parseRead(raw: String?): Pair<Int, String>? {
+        val inner = runCatching { JSONTokener(raw ?: "null").nextValue() as? String }.getOrNull() ?: return null
+        val obj = runCatching { JSONObject(inner) }.getOrNull() ?: return null
+        return obj.optInt("c", 0) to obj.optString("t", "").trim()
     }
 
     fun test(onDone: (Boolean, String) -> Unit) {
@@ -157,13 +262,9 @@ object BrowserAiWeb {
             onDone(false, "还没启动")
             return
         }
-        NbUi.post {
-            runCatching {
-                view.evaluateJavascript("document.title") { raw ->
-                    val title = raw.orEmpty().trim('"')
-                    onDone(title.isNotBlank(), if (title.isBlank()) "页面是空的" else "页面标题：" + title)
-                }
-            }.onFailure { onDone(false, "读不到页面：" + (it.message ?: "")) }
+        eval(view, "document.title") { raw ->
+            val title = plain(raw)
+            onDone(title.isNotBlank(), if (title.isBlank()) "页面是空的" else "页面标题：" + title)
         }
     }
 
@@ -193,107 +294,53 @@ object BrowserAiWeb {
         return output
     }
 
-    private class Bridge(private val onResult: (Boolean, String) -> Unit) {
+    private const val READ_JS = """(function(){
+ var nodes=document.querySelectorAll('.prose-chat');
+ var last='';
+ if(nodes.length){ last=(nodes[nodes.length-1].innerText||'').trim(); }
+ else {
+  var alt=document.querySelectorAll('[class*="prose"]');
+  if(alt.length){ nodes=alt; last=(alt[alt.length-1].innerText||'').trim(); }
+ }
+ return JSON.stringify({c:nodes.length,t:last.slice(0,4000)});
+})()"""
 
-        @JavascriptInterface
-        fun ok(text: String) {
-            NbUi.post { onResult(true, text) }
-        }
-
-        @JavascriptInterface
-        fun fail(text: String) {
-            NbUi.post { onResult(false, text) }
-        }
-    }
-
-    private const val ASK_BODY = """
-  if(window.__nbAsking){ return 'busy'; }
-  window.__nbAsking=1;
-  var finished=false, sent=false, tries=0, last='', stable=0;
-  function finish(ok,txt){
-    if(finished) return;
-    finished=true; window.__nbAsking=0; window.__nbLast=''; window.__nbStable=0;
-    try{ if(ok){ NBRESULT.ok(txt); } else { NBRESULT.fail(txt); } }catch(e){}
+    private const val ASK_JS = """(function(q){
+ function inputEl(){
+  var list=document.querySelectorAll('textarea,div[contenteditable="true"],input[type="text"]');
+  for(var i=0;i<list.length;i++){
+   var e=list[i];
+   if(e.offsetParent!==null&&!e.disabled&&!e.readOnly) return e;
   }
-  function inputEl(){
-    var list=document.querySelectorAll('textarea,div[contenteditable="true"],input[type="text"]');
-    for(var i=0;i<list.length;i++){
-      var e=list[i];
-      if(e.offsetParent!==null && !e.disabled && !e.readOnly) return e;
-    }
-    return null;
+  return null;
+ }
+ var el=inputEl();
+ if(!el) return 'need-input';
+ if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){
+  var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;
+  var setter=Object.getOwnPropertyDescriptor(proto,'value').set;
+  if(setter){ setter.call(el,q); } else { el.value=q; }
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+  el.dispatchEvent(new Event('change',{bubbles:true}));
+ } else {
+  el.focus();
+  try{ document.execCommand('insertText',false,q); }catch(e){ el.textContent=q; }
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ el.focus();
+ setTimeout(function(){
+  var cands=['button[aria-label="Send to chat"]','button[aria-label="Send"]','button[type="submit"]','button[aria-label*="send" i]'];
+  for(var i=0;i<cands.length;i++){
+   var b=document.querySelector(cands[i]);
+   if(b&&b.offsetParent!==null){ b.click(); return; }
   }
-  function answerEl(){
-    var sels=['[data-message-author-role="assistant"]','.markdown','.prose','article','[class*="answer"]','[class*="response"]','[class*="message"]'];
-    for(var i=0;i<sels.length;i++){
-      var list=document.querySelectorAll(sels[i]);
-      if(list.length){ return list[list.length-1]; }
-    }
-    return null;
+  var btns=document.querySelectorAll('button,[role="button"]');
+  for(var j=0;j<btns.length;j++){
+   var t=(btns[j].innerText||btns[j].getAttribute('aria-label')||'').toLowerCase();
+   if(t.indexOf('send')>=0||t.indexOf('发送')>=0){ btns[j].click(); return; }
   }
-  function write(el,text){
-    if(!el) return false;
-    if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){
-      var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;
-      var setter=Object.getOwnPropertyDescriptor(proto,'value').set;
-      if(setter){ setter.call(el,text); } else { el.value=text; }
-      el.dispatchEvent(new Event('input',{bubbles:true}));
-      el.dispatchEvent(new Event('change',{bubbles:true}));
-    } else {
-      el.innerHTML='';
-      el.textContent=text;
-      el.dispatchEvent(new Event('input',{bubbles:true}));
-    }
-    return true;
-  }
-  function fire(){
-    var btns=document.querySelectorAll('button,[role="button"],[type="submit"]');
-    for(var i=0;i<btns.length;i++){
-      var b=btns[i];
-      var t=(b.innerText||b.getAttribute('aria-label')||b.title||'').toLowerCase();
-      if(t.indexOf('send')>=0||t.indexOf('发送')>=0||t.indexOf('submit')>=0){ b.click(); return true; }
-    }
-    var inp=inputEl();
-    if(inp){
-      inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));
-      return true;
-    }
-    return false;
-  }
-  var timer=setInterval(function(){
-    tries++;
-    if(!sent){
-      var inp=inputEl();
-      if(inp){
-        write(inp,q);
-        sent=true;
-        setTimeout(fire,400);
-      } else if(tries>25){
-        clearInterval(timer);
-        finish(false,'页面上找不到输入框，这个站点可能需要登录或加载失败');
-      }
-      return;
-    }
-    if(tries>150){
-      clearInterval(timer);
-      finish(false,'等了两分钟还没出答案，站点可能在排队或要验证');
-      return;
-    }
-    var el=answerEl();
-    if(!el) return;
-    var txt=(el.innerText||'').trim();
-    if(txt.length<3) return;
-    if(txt===last){
-      stable++;
-      if(stable>=3){
-        clearInterval(timer);
-        finish(true,txt.slice(0,4000));
-      }
-    } else {
-      last=txt;
-      stable=0;
-    }
-  },800);
-  return 'started';
-"""
+  el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));
+ },450);
+ return 'sent';
+})("""
 }

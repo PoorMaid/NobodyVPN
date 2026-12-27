@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 
 class BrowserAiActivity : BrowserPageActivity() {
@@ -46,7 +47,7 @@ class BrowserAiActivity : BrowserPageActivity() {
         section("通道选择", "内置 AI 免密钥、开箱可用；想更稳可以填自己的密钥")
         row("AI 服务提供商", "决定用内置 AI 还是自己的大模型服务", BrowserAi.providerName()) { pickProvider() }
 
-        if (BrowserAi.kind() == BrowserAi.KIND_BUILTIN) {
+        if (BrowserStore.aiProvider == "builtin") {
             section("内置 AI", "在后台跑一个隐藏页面替你提问，不占前台；关闭浏览器即消失，不常驻")
             row("内置站点", "第三方对话站点，改版可能失效，可换成你常用的站点", BrowserUrl.hostOf(BrowserStore.aiWebUrl).ifBlank { "默认站点" }) { editWebUrl() }
             switchRow(
@@ -58,7 +59,8 @@ class BrowserAiActivity : BrowserPageActivity() {
                 if (!checked) BrowserAiWeb.detach(force = true)
                 toast(if (checked) "已启用内置 AI" else "已关闭内置 AI，后台页面已销毁")
             }
-            row("测试内置通道", "发一句「你好」，看站点是否还能正常回答") { testBuiltin() }
+            row("测试内置通道", "先看站点是否打得开，再实测一次真实回答", "开始") { testBuiltin() }
+            row("实测回答", "真发一句话过去，验证注入与读取是否有效", "发一句") { liveCheck() }
             hint("内置 AI 依赖公开对话站点，属于免费通道；需要稳定长文能力时，建议在下面填自己的密钥。")
         }
 
@@ -167,14 +169,41 @@ class BrowserAiActivity : BrowserPageActivity() {
             toast("先打开「启用内置 AI」")
             return
         }
-        statusView?.text = "正在测试内置通道，第一次会加载站点，约十几秒…"
+        statusView?.text = "正在加载内置站点，第一次会慢一点…"
         resultView?.text = ""
         BrowserAiWeb.attach(pageRoot)
-        BrowserAiWeb.test { ok, text ->
+        BrowserAiWeb.warmUp()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (isFinishing) return@postDelayed
+            BrowserAiWeb.test { ok, text ->
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    statusView?.text = if (ok) "站点已打开 · " + text else "站点打不开：" + text
+                    if (ok) resultView?.text = "站点可访问，点下面「实测回答」会真发一句过去。"
+                }
+            }
+        }, 2600L)
+    }
+
+    private fun liveCheck() {
+        if (!BrowserStore.aiWebEnabled) {
+            toast("先打开「启用内置 AI」")
+            return
+        }
+        if (busy) {
+            toast("上一条还在等回复")
+            return
+        }
+        busy = true
+        statusView?.text = "正在实测内置通道：写入问题 → 点发送 → 等回答…"
+        resultView?.text = ""
+        BrowserAiWeb.attach(pageRoot)
+        BrowserAiWeb.ask("用一句话说明你已收到这条消息。") { ok, text ->
             runOnUiThread {
+                busy = false
                 if (isFinishing) return@runOnUiThread
-                statusView?.text = if (ok) "内置通道可用" else "内置通道不可用：" + text
-                if (ok) resultView?.text = text
+                statusView?.text = if (ok) "内置通道实测通过" else "内置通道没通过：" + text
+                resultView?.text = text
             }
         }
     }
@@ -186,24 +215,26 @@ class BrowserAiActivity : BrowserPageActivity() {
     }
 
     private fun pickProvider() {
-        val labels = BrowserAi.providers.map { it.name }.toTypedArray()
+        val choices = BrowserAi.providers.map { provider ->
+            NbSheet.Choice(provider.name, providerSubtitle(provider))
+        }
         val index = BrowserAi.providers.indexOfFirst { it.id == BrowserStore.aiProvider }.coerceAtLeast(0)
-        NbUi.show(
-            this,
-            MaterialAlertDialogBuilder(this)
-                .setTitle("AI 服务提供商")
-                .setSingleChoiceItems(labels, index) { dialog, which ->
-                    val provider = BrowserAi.providers[which]
-                    BrowserStore.aiProvider = provider.id
-                    if (provider.id == "builtin") BrowserStore.aiWebEnabled = true
-                    if (provider.base.isNotBlank()) BrowserStore.aiBaseUrl = provider.base
-                    if (provider.model.isNotBlank()) BrowserStore.aiModel = provider.model
-                    dialog.dismiss()
-                    if (provider.id != "builtin") BrowserAiWeb.detach(force = true)
-                    recreate()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-        )
+        NbSheet.showChoice(this, "AI 服务提供商", "内置 AI 免密钥、开箱可用；有密钥时可选自己的服务", choices, index) { which ->
+            val provider = BrowserAi.providers.getOrNull(which) ?: return@showChoice
+            BrowserStore.aiProvider = provider.id
+            if (provider.id == "builtin") BrowserStore.aiWebEnabled = true
+            if (provider.base.isNotBlank()) BrowserStore.aiBaseUrl = provider.base
+            if (provider.model.isNotBlank()) BrowserStore.aiModel = provider.model
+            if (provider.id != "builtin") BrowserAiWeb.detach(force = true)
+            recreate()
+        }
+    }
+
+    private fun providerSubtitle(provider: BrowserAi.Provider): String = when (provider.id) {
+        "builtin" -> "免密钥 · 默认 · 后台隐藏网页替你提问"
+        "none" -> "彻底关闭 AI，悬浮球与助手都不再响应"
+        "custom" -> "自己填接口地址、密钥与模型名"
+        else -> provider.model.ifBlank { "需要填密钥" }
     }
 
     private fun editBase() {
@@ -246,33 +277,17 @@ class BrowserAiActivity : BrowserPageActivity() {
     }
 
     private fun editPrompt() {
-        val editor = EditText(this)
-        editor.setText(BrowserStore.aiPrompt.ifBlank { BrowserAi.defaultPrompt })
-        editor.setTextColor(NbPalette.textPrimary(this))
-        editor.setHintTextColor(NbPalette.textSecondary(this))
-        editor.textSize = 13f
-        editor.minLines = 4
-        editor.maxLines = 10
-        editor.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        editor.setPadding(dp(12), dp(10), dp(12), dp(10))
-        val wrap = LinearLayout(this)
-        wrap.setPadding(dp(8), dp(4), dp(8), dp(4))
-        wrap.addView(editor, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        NbUi.show(
+        NbSheet.showInput(
             this,
-            MaterialAlertDialogBuilder(this)
-                .setTitle("AI 提示词")
-                .setView(wrap)
-                .setNeutralButton("恢复默认") { _, _ ->
-                    BrowserStore.aiPrompt = ""
-                    recreate()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("保存") { _, _ ->
-                    BrowserStore.aiPrompt = editor.text.toString().trim()
-                    recreate()
-                }
-        )
+            "AI 提示词",
+            "决定它的回答风格和身份，留空恢复默认",
+            BrowserStore.aiPrompt.ifBlank { BrowserAi.defaultPrompt },
+            "你是网页阅读助手…",
+            multiline = true,
+        ) { text ->
+            BrowserStore.aiPrompt = text.trim()
+            recreate()
+        }
     }
 
     private fun inputDialog(
@@ -283,21 +298,15 @@ class BrowserAiActivity : BrowserPageActivity() {
         type: Int,
         onSave: (String) -> Unit,
     ) {
-        val editor = NbB.input(this, hint, value)
-        editor.setText(value)
-        editor.inputType = type
-        val wrap = LinearLayout(this)
-        wrap.setPadding(dp(8), dp(4), dp(8), dp(4))
-        wrap.addView(editor, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        NbUi.show(
+        NbSheet.showInput(
             this,
-            MaterialAlertDialogBuilder(this)
-                .setTitle(title)
-                .setMessage(tip)
-                .setView(wrap)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("保存") { _, _ -> onSave(editor.text.toString()) }
-        )
+            title,
+            tip,
+            value,
+            hint,
+            password = type == (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD),
+            multiline = false,
+        ) { text -> onSave(text) }
     }
 
     private fun ask(question: String) {

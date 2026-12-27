@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.core.view.setPadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -139,25 +140,24 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     }
 
     private fun editWebUrl() {
-        val box = EditText(this)
-        box.setText(BrowserStore.aiWebUrl)
-        box.setSingleLine(true)
-        box.setPadding(dp(16))
-        box.setTextColor(NbPalette.textPrimary(this))
-        MaterialAlertDialogBuilder(this)
-            .setTitle("内置站点地址")
-            .setMessage("填一个能直接对话的 AI 网页，例如你常用的镜像站")
-            .setView(box)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("保存") { _, _ ->
-                val text = box.text.toString().trim()
-                if (text.isBlank()) return@setPositiveButton
-                val normalized = if (text.startsWith("http")) text else "https://" + text
-                BrowserStore.aiWebUrl = normalized
-                BrowserAiWeb.detach(force = true)
-                toast("已保存，下次提问会用新站点")
+        NbSheet.showInput(
+            this,
+            "内置站点地址",
+            "填一个能直接对话的 AI 网页，例如你常用的镜像站",
+            BrowserStore.aiWebUrl,
+            "https://…",
+        ) { text ->
+            val clean = text.trim()
+            if (clean.isBlank()) {
+                toast("地址不能为空")
+                return@showInput
             }
-            .show()
+            val normalized = if (clean.startsWith("http")) clean else "https://" + clean
+            BrowserStore.aiWebUrl = normalized
+            BrowserAiWeb.detach(force = true)
+            toast("已保存，下次提问会用新站点")
+            recreate()
+        }
     }
 
     private fun testChannel() {
@@ -166,12 +166,13 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             return
         }
         BrowserAiWeb.attach(pageRoot)
+        BrowserAiWeb.warmUp()
         toast("正在加载站点…")
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             BrowserAiWeb.test { ok, text ->
                 NbUi.post { toast(if (ok) "通了 · " + text else "没通 · " + text) }
             }
-        }, 3500L)
+        }, 2600L)
     }
 
     private fun runTask() {
@@ -197,13 +198,14 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             onEvent = { line -> NbUi.post { append(line) } },
             onConfirm = { name, args, reply ->
                 NbUi.post {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("AI 想执行 " + name)
-                        .setMessage(args.toString().take(600))
-                        .setNegativeButton("拒绝") { _, _ -> reply(false) }
-                        .setPositiveButton("允许") { _, _ -> reply(true) }
-                        .setCancelable(false)
-                        .show()
+                    NbSheet.showConfirm(
+                        this,
+                        "AI 想执行 " + name,
+                        args.toString().take(600),
+                        confirm = "允许",
+                        cancel = "拒绝",
+                        onCancel = { reply(false) },
+                    ) { reply(true) }
                 }
             },
         ) { ok, text ->

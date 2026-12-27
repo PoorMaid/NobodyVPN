@@ -19,10 +19,15 @@ object NbHomeTheme {
     private const val CACHE_JSON = "home_themes.json"
     private const val CACHE_STAMP = "home_themes_stamp"
 
+    private const val SEED_JSON = "home_themes_seed.json"
+    private const val SEED_DIR = "home_themes"
+
     val sources = listOf(
+        "https://jsd.onmicrosoft.cn/gh/JiGuroLGC/CDN@main/themes_new.json",
         "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/themes_new.json",
         "https://fastly.jsdelivr.net/gh/JiGuroLGC/CDN@main/themes_new.json",
         "https://gcore.jsdelivr.net/gh/JiGuroLGC/CDN@main/themes_new.json",
+        "https://testingcf.jsdelivr.net/gh/JiGuroLGC/CDN@main/themes_new.json",
         "https://raw.196104.xyz/themes_new.json",
         "https://gh-proxy.com/https://raw.githubusercontent.com/JiGuroLGC/CDN/main/themes_new.json",
         "https://raw.githubusercontent.com/JiGuroLGC/CDN/main/themes_new.json",
@@ -56,8 +61,8 @@ object NbHomeTheme {
             if (text.isNullOrBlank()) continue
             val parsed = runCatching { parse(text) }.getOrNull()
             if (parsed.isNullOrEmpty()) continue
-            context.filesDir.resolve(CACHE_JSON).writeText(text)
-            context.filesDir.resolve(CACHE_STAMP).writeText(System.currentTimeMillis().toString())
+            runCatching { context.filesDir.resolve(CACHE_JSON).writeText(text) }
+            runCatching { context.filesDir.resolve(CACHE_STAMP).writeText(System.currentTimeMillis().toString()) }
             return parsed to "在线主题库 · 共 " + parsed.size + " 套"
         }
         if (cached.isNotEmpty()) {
@@ -65,7 +70,27 @@ object NbHomeTheme {
             val when_ = if (stamp > 0L) android.text.format.DateFormat.format("MM-dd HH:mm", stamp).toString() else "本地"
             return cached to "离线缓存（" + when_ + " 更新）"
         }
+        val bundled = bundled(context)
+        if (bundled.isNotEmpty()) return bundled to "内置主题库 · 共 " + bundled.size + " 套（未联网）"
         return emptyList<HomeTheme>() to "主题库连不上，请连接节点后重试"
+    }
+
+    fun bundled(context: Context): List<HomeTheme> {
+        val text = runCatching {
+            context.assets.open(SEED_JSON).use { it.readBytes().toString(Charsets.UTF_8) }
+        }.getOrNull() ?: return emptyList()
+        return runCatching { parse(text) }.getOrDefault(emptyList())
+    }
+
+    private fun builtinHtml(context: Context, id: String): String? {
+        if (id.isBlank() || id.contains("/") || id.contains("..")) return null
+        val html = runCatching {
+            context.assets.open(SEED_DIR + "/" + id + ".html").use { it.readBytes().toString(Charsets.UTF_8) }
+        }.getOrNull() ?: return null
+        val css = runCatching {
+            context.assets.open(SEED_DIR + "/" + id + ".css").use { it.readBytes().toString(Charsets.UTF_8) }
+        }.getOrNull().orEmpty()
+        return compose(html, css)
     }
 
     private fun cachedList(context: Context): List<HomeTheme> {
@@ -123,15 +148,26 @@ object NbHomeTheme {
         return http
     }
 
+    private fun fetchMirror(url: String, timeout: Int): String? {
+        if (url.isBlank()) return null
+        val list = runCatching { BrowserScriptLib.mirrorUrls(url) }.getOrDefault(listOf(url))
+        for (candidate in list) {
+            val text = runCatching { BrowserMedia.fetchText(candidate, timeout) }.getOrNull()
+            if (!text.isNullOrBlank()) return text
+        }
+        return null
+    }
+
     fun install(context: Context, theme: HomeTheme): String? {
         val target = themeDir(context, theme.id)
-        val html = runCatching { BrowserMedia.fetchText(theme.html, 15000) }.getOrNull()
-        if (html.isNullOrBlank()) return "主题页面下载失败，请换网络后重试"
-        val css = if (theme.css.isBlank()) "" else runCatching { BrowserMedia.fetchText(theme.css, 15000) }.getOrNull().orEmpty()
+        val html = fetchMirror(theme.html, 15000)
+        val css = if (theme.css.isBlank()) "" else fetchMirror(theme.css, 15000).orEmpty()
+        val body = if (html.isNullOrBlank()) builtinHtml(context, theme.id) else compose(html, css)
+        if (body.isNullOrBlank()) return "主题页面下载失败，请换网络后重试"
         runCatching {
             if (target.exists()) target.deleteRecursively()
             target.mkdirs()
-            File(target, "index.html").writeText(compose(html, css))
+            File(target, "index.html").writeText(body)
             File(target, "source.css").writeText(css)
         }.onFailure { return "主题写入失败：" + (it.message ?: "存储不可写") }
         BrowserStore.homeThemeId = theme.id
@@ -153,7 +189,8 @@ object NbHomeTheme {
         val key = url + "@" + width + "x" + height
         previewCache.get(key)?.let { return it }
         val bitmap = runCatching {
-            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            val real = url.replace("https://cdn.jsdelivr.net/gh/", "https://jsd.onmicrosoft.cn/gh/")
+            val connection = java.net.URL(real).openConnection() as java.net.HttpURLConnection
             connection.connectTimeout = 8000
             connection.readTimeout = 8000
             connection.instanceFollowRedirects = true

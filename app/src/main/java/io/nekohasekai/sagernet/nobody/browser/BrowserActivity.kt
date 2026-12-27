@@ -282,17 +282,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     item.setOnClickListener { sharePage() }
                 }
                 "bookmark" -> {
-                    icon.setImageResource(R.drawable.ic_nobody_star)
-                    label.text = "收藏"
-                    item.setOnClickListener {
-                        val url = binding.web.url
-                        if (url.isNullOrBlank()) {
-                            NbUi.toast(this, "当前没有网页")
-                        } else {
-                            BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
-                            NbUi.toast(this, "已添加书签")
-                        }
-                    }
+                    val here = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+                    val marked = here.isNotBlank() && BrowserStore.bookmarks().any { it.url == here }
+                    icon.setImageResource(if (marked) R.drawable.ic_nobody_star else R.drawable.ic_nobody_star_outline)
+                    label.text = if (marked) "已收藏" else "收藏"
+                    item.setOnClickListener { toggleFav() }
                 }
                 "find" -> {
                     icon.setImageResource(R.drawable.ic_baseline_manage_search_24)
@@ -891,6 +885,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 }
                 binding.btnBack.isEnabled = view.canGoBack()
                 binding.btnForward.isEnabled = view.canGoForward()
+                syncFavIcon()
                 syncCurrentTab()
                 binding.webRefresh.isRefreshing = false
             }
@@ -2304,13 +2299,25 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
             },
             NbSheet.Action(getString(R.string.nobody_browser_home), R.drawable.ic_baseline_home_24) { loadHome() },
-            NbSheet.Action(getString(R.string.nobody_browser_bookmark_this), R.drawable.ic_baseline_favorite_24) {
+            NbSheet.Action(
+                runCatching {
+                    if (BrowserStore.bookmarks().any { it.url == binding.web.url }) "取消收藏本页" else getString(R.string.nobody_browser_bookmark_this)
+                }.getOrDefault(getString(R.string.nobody_browser_bookmark_this)),
+                R.drawable.ic_baseline_favorite_24,
+            ) {
                 val url = binding.web.url ?: return@Action
-                val ok = BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
-                NbUi.toast(
-                    this,
-                    getString(if (ok) R.string.nobody_browser_bookmark_added else R.string.nobody_browser_bookmark_exists)
-                )
+                val hit = BrowserStore.bookmarks().firstOrNull { it.url == url }
+                if (hit != null) {
+                    BrowserStore.deleteBookmarks(setOf(hit.id))
+                    NbUi.toast(this, "已取消收藏")
+                } else {
+                    val ok = BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
+                    NbUi.toast(
+                        this,
+                        getString(if (ok) R.string.nobody_browser_bookmark_added else R.string.nobody_browser_bookmark_exists)
+                    )
+                }
+                syncFavIcon()
             },
             NbSheet.Action(getString(R.string.nobody_browser_bookmarks), R.drawable.ic_nobody_star) {
                 startActivity(
@@ -3535,9 +3542,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbSheet.showBoard(
             this,
             "页面工具",
-            "针对当前网页的操作与增强，全局设置请从菜单进入",
+            "点图标直接用，长按看说明；全局设置在菜单里",
             items,
             headerIcon = R.drawable.ic_baseline_layers_24,
+            searchHint = "搜工具：翻译、截图、下载、脚本…",
         )
     }
 
@@ -3959,6 +3967,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             )
         }
         refreshStartPage()
+        syncFavIcon()
         applyDarkMode()
         applyStatusBar()
         applyBarPosition()

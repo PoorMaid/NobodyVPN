@@ -177,7 +177,7 @@ object BrowserScriptLib {
                 val started = System.currentTimeMillis()
                 val result = runCatching { testMirror(mirror.url) }.getOrDefault("连不上")
                 val cost = System.currentTimeMillis() - started
-                Triple(mirror.label, result + if (result.startsWith("可用")) " · " + cost + " ms" else "", mirror.url)
+                Triple(mirror.label, result + (if (result.startsWith("可用")) " · " + cost + " ms" else ""), mirror.url)
             })
         }
         val out = ArrayList<Triple<String, String, String>>()

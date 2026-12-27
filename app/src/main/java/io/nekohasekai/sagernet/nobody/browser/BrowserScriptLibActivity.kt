@@ -192,13 +192,13 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
             actions.add(NbSheet.Action(
                 mirror.label,
                 checked = current == mirror.url,
-                detail = mirror.url + if (mirror.domestic) "（国内直连）" else "",
+                detail = mirror.url + (if (mirror.domestic) "（国内直连）" else ""),
             ) {
                 BrowserStore.scriptLibMirror = mirror.url
                 BrowserStore.scriptLibSource = ""
                 toast("已切换到 " + mirror.label)
                 refresh(false)
-            }
+            })
         }
         actions.add(NbSheet.Action("自定义地址…", detail = "自己填一个返回 JSON 的清单地址") { editSource() })
         actions.add(NbSheet.Action("测试全部镜像", detail = "逐个连一次，报告可用性与耗时") { testMirrors() })

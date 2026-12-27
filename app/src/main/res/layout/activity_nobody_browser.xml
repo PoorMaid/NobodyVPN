@@ -43,8 +43,7 @@
             android:layout_height="40dp"
             android:background="@drawable/bg_nobody_ripple_round"
             android:contentDescription="@string/nobody_browser_forward"
-            android:rotation="270"
-            android:src="@drawable/ic_navigation_arrow_up" />
+            android:src="@drawable/baseline_arrow_forward_24" />
 
         <ImageButton
             android:id="@+id/btn_reload"
