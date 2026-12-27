@@ -104,10 +104,10 @@ object BrowserPageOps {
             "for(var j=0;j<ss.length;j++)add(ss[j].src,v.tagName.toLowerCase());}" +
             "var es=document.querySelectorAll('embed,iframe');" +
             "for(var k=0;k<es.length;k++){" +
-            "var s=es[k].src||'';if(/\.(mp4|m3u8|webm|mp3|m4a|flv|mkv)/i.test(s))add(s,'media');}" +
+            "var s=es[k].src||'';if(/\\.(mp4|m3u8|webm|mp3|m4a|flv|mkv)/i.test(s))add(s,'media');}" +
             "var ls=document.querySelectorAll('a[href]');" +
             "for(var m=0;m<ls.length&&out.length<120;m++){" +
-            "var h=ls[m].href||'';if(/\.(mp4|m3u8|webm|mp3|m4a|flv|mkv)(\?|$)/i.test(h))add(h,'link');}" +
+            "var h=ls[m].href||'';if(/\\.(mp4|m3u8|webm|mp3|m4a|flv|mkv)(\\?|$)/i.test(h))add(h,'link');}" +
             "return JSON.stringify(out.slice(0,120));})()"
 
     fun quote(text: String): String = JSONObject.quote(text)
