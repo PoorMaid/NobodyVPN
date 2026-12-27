@@ -397,9 +397,14 @@ object BrowserBackup {
         }
         var sites = 0
         if (DATA_SITES in kinds && entries["sites.json"] != null) {
-            val map: Map<String, String> = runCatching {
-                gson.fromJson(entries["sites.json"], object : TypeToken<Map<String, String>>() {}.type)
-            }.getOrNull() ?: emptyMap()
+            val sitesRaw = entries["sites.json"]
+            val map: Map<String, String> = if (sitesRaw == null) {
+                emptyMap()
+            } else {
+                runCatching {
+                    gson.fromJson<HashMap<String, String>>(sitesRaw, object : TypeToken<HashMap<String, String>>() {}.type)
+                }.getOrNull() ?: emptyMap()
+            }
             sites = SiteOptions.importMap(context, map, overwrite)
         }
         var vpnOk = false
