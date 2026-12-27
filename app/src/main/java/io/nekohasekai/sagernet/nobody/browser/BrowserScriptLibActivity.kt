@@ -74,7 +74,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         listHolder = holder
         updateStatus()
         stamp = ""
-        renderList(true)
+        renderListSafe(true)
     }
 
     private fun addSearch() {
@@ -96,7 +96,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                 searchTask?.let { handler.removeCallbacks(it) }
                 val task = Runnable {
                     stamp = ""
-                    renderList(false)
+                    renderListSafe(false)
                 }
                 searchTask = task
                 handler.postDelayed(task, 240)
@@ -152,7 +152,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                 }
                 updateStatus()
                 stamp = ""
-                renderList(true)
+                renderListSafe(true)
                 if (!quiet) toast(if (online) "已更新：" + all.size + " 个脚本" else "在线源没连上，先用内置清单；连上节点再来刷新会更快")
             }
         }
@@ -270,7 +270,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         tried = emptyList()
         updateStatus()
         stamp = ""
-        renderList(true)
+        renderListSafe(true)
         toast("已导入 " + list.size + " 个脚本")
     }
 
@@ -284,8 +284,18 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
         error = if (list.isEmpty()) "内置清单不可用" else ""
         updateStatus()
         stamp = ""
-        renderList(true)
+        renderListSafe(true)
         toast(if (list.isEmpty()) "内置清单读不出来" else "已切换到内置清单")
+    }
+
+    private fun renderListSafe(force: Boolean) {
+        try {
+            renderList(force)
+        } catch (t: Throwable) {
+            val holder = listHolder ?: return
+            holder.removeAllViews()
+            holder.addView(hintView("列表渲染异常：" + (t.message ?: t.javaClass.simpleName)))
+        }
     }
 
     private fun renderList(force: Boolean) {
@@ -348,7 +358,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                         shown[category] = PAGE
                     }
                     stamp = ""
-                    renderList(false)
+                    renderListSafe(false)
                 }
             }
             holder.addView(head)
@@ -360,7 +370,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                 holder.addView(NbB.action(holder, "再看 " + minOf(rest, PAGE) + " 个（还剩 " + rest + " 个）") {
                     shown[category] = (limit + PAGE)
                     stamp = ""
-                    renderList(false)
+                    renderListSafe(false)
                 })
             }
         }
@@ -405,7 +415,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                         toast(failure ?: ("已安装：" + item.name))
                         if (failure == null) {
                             stamp = ""
-                            renderList(true)
+                            renderListSafe(true)
                         }
                     }
                 }
