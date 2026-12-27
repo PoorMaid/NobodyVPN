@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbSourceMap
 import io.nekohasekai.sagernet.nobody.core.NbFmt
+import io.nekohasekai.sagernet.nobody.core.NbLog
 import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File
@@ -228,10 +229,50 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         button("清理临时文件") {
             clearTemp()
         }
+        button("导出诊断包") {
+            toast("正在打包…")
+            NbTask.io {
+                BrowserDiag.export(this) { file ->
+                    runOnUiThread {
+                        if (isFinishing) return@runOnUiThread
+                        if (file == null) {
+                            toast("导出失败，去日志里看看原因")
+                        } else {
+                            toast("已导出 " + file.name + " · " + NbFmt.size(file.length()) + "\n" + file.parentFile?.absolutePath)
+                        }
+                    }
+                }
+            }
+        }
+        row("最近日志", "环形缓存最近 500 条运行记录", NbLog.list().size.toString() + " 条") {
+            showLog()
+        }
         button("刷新体检", danger = false) {
             measureCache()
             render()
         }
+    }
+
+    private fun showLog() {
+        val text = NbLog.text(200)
+        val box = android.widget.ScrollView(this)
+        val view = android.widget.TextView(this)
+        view.text = text
+        view.textSize = 10.5f
+        view.typeface = android.graphics.Typeface.MONOSPACE
+        view.setTextColor(NbPalette.textSecondary(this))
+        view.setPadding(28, 20, 28, 20)
+        view.setTextIsSelectable(true)
+        box.addView(view)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("最近日志")
+            .setView(box)
+            .setNeutralButton("清空日志") { _, _ ->
+                NbLog.clear()
+                render()
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun restoreAutoOff() {

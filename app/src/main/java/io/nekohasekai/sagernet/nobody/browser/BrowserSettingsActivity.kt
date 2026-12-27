@@ -697,6 +697,17 @@ class BrowserSettingsActivity : ThemedActivity() {
             BrowserStore.consoleEnabled = it
         }
 
+        section(ACCOUNT, "手势与操作")
+        row("手势设置", BrowserGestureActivity.summary()) {
+            startActivity(Intent(this, BrowserGestureActivity::class.java))
+        }
+        switchRow("边缘手势", "屏幕边缘滑动触发返回、前进等动作", BrowserStore.gestureEnabled) {
+            BrowserStore.gestureEnabled = it
+        }
+        row("隐私看板", "看这个站点带了哪些第三方、占了多少存储") {
+            startActivity(Intent(this, BrowserPrivacyActivity::class.java))
+        }
+
         section(ACCOUNT, "无障碍与语言")
         row("无障碍设置", "默认缩放、预览、简化视图") {
             startActivity(Intent(this, BrowserA11yActivity::class.java))

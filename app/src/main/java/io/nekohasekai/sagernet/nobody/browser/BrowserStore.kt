@@ -166,6 +166,17 @@ object BrowserStore {
     private const val KEY_PULL_REFRESH = "pull_refresh"
     private const val KEY_PRELOAD = "preload"
     private const val KEY_DARK_SITE = "dark_site"
+    private const val KEY_TAB_GROUP_NAMES = "tab_group_names"
+    private const val KEY_TAB_GROUP_FOLDED = "tab_group_folded"
+    private const val KEY_RECENT_CLOSED = "recent_closed"
+    private const val KEY_LAST_VISIT = "last_visit"
+    private const val KEY_GESTURE_ENABLED = "gesture_enabled"
+    private const val KEY_GESTURE_LEFT = "gesture_left_width"
+    private const val KEY_GESTURE_RIGHT = "gesture_right_width"
+    private const val KEY_GESTURE_LEFT_ACTION = "gesture_left_action"
+    private const val KEY_GESTURE_RIGHT_ACTION = "gesture_right_action"
+    private const val KEY_GESTURE_TWO_ACTION = "gesture_two_action"
+    private const val KEY_GESTURE_LONG_ACTION = "gesture_long_action"
 
     private const val HISTORY_LIMIT = 3000
 
@@ -400,6 +411,50 @@ object BrowserStore {
         val clean = tabs.filter { it.isNotBlank() }.distinct().take(MAX_TABS)
         prefs.edit().putString(KEY_TABS, clean.joinToString("\n")).apply()
     }
+
+    var tabGroupNames: String
+        get() = prefs.getString(KEY_TAB_GROUP_NAMES, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TAB_GROUP_NAMES, value).apply()
+
+    var tabGroupFolded: String
+        get() = prefs.getString(KEY_TAB_GROUP_FOLDED, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TAB_GROUP_FOLDED, value).apply()
+
+    var lastVisit: String
+        get() = prefs.getString(KEY_LAST_VISIT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_VISIT, value).apply()
+
+    var recentClosed: String
+        get() = prefs.getString(KEY_RECENT_CLOSED, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_RECENT_CLOSED, value).apply()
+
+    var gestureEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GESTURE_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_GESTURE_ENABLED, value).apply()
+
+    var gestureLeftWidth: Int
+        get() = prefs.getInt(KEY_GESTURE_LEFT, 16)
+        set(value) = prefs.edit().putInt(KEY_GESTURE_LEFT, value.coerceIn(0, 64)).apply()
+
+    var gestureRightWidth: Int
+        get() = prefs.getInt(KEY_GESTURE_RIGHT, 0)
+        set(value) = prefs.edit().putInt(KEY_GESTURE_RIGHT, value.coerceIn(0, 64)).apply()
+
+    var gestureLeftAction: String
+        get() = prefs.getString(KEY_GESTURE_LEFT_ACTION, "back") ?: "back"
+        set(value) = prefs.edit().putString(KEY_GESTURE_LEFT_ACTION, value).apply()
+
+    var gestureRightAction: String
+        get() = prefs.getString(KEY_GESTURE_RIGHT_ACTION, "forward") ?: "forward"
+        set(value) = prefs.edit().putString(KEY_GESTURE_RIGHT_ACTION, value).apply()
+
+    var gestureTwoAction: String
+        get() = prefs.getString(KEY_GESTURE_TWO_ACTION, "none") ?: "none"
+        set(value) = prefs.edit().putString(KEY_GESTURE_TWO_ACTION, value).apply()
+
+    var gestureLongAction: String
+        get() = prefs.getString(KEY_GESTURE_LONG_ACTION, "none") ?: "none"
+        set(value) = prefs.edit().putString(KEY_GESTURE_LONG_ACTION, value).apply()
 
     var activeTab: Int
         get() = prefs.getInt(KEY_ACTIVE_TAB, 0)

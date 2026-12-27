@@ -20,7 +20,7 @@ class BrowserScriptsActivity : ThemedActivity() {
 
     private lateinit var root: LinearLayout
     private lateinit var container: LinearLayout
-    private lateinit var empty: TextView
+    private lateinit var empty: android.view.View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,12 +34,11 @@ class BrowserScriptsActivity : ThemedActivity() {
         container = LinearLayout(this)
         container.orientation = LinearLayout.VERTICAL
         container.setPadding(dp(14), dp(10), dp(14), dp(24))
-        empty = TextView(this)
-        empty.text = "还没有脚本，点右上角新建或导入"
-        empty.gravity = Gravity.CENTER
-        empty.setTextColor(NbPalette.textSecondary(this))
-        empty.setPadding(0, dp(60), 0, 0)
-        container.addView(empty)
+        empty = io.nekohasekai.sagernet.nobody.ui.NbKit.empty(
+            container,
+            "还没有脚本",
+            "点右上角「新建」写一个，或从脚本大全装现成的。",
+        )
         val scroll = ScrollView(this)
         scroll.addView(container)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

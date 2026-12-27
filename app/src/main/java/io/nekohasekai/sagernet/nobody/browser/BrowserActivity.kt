@@ -52,13 +52,16 @@ import androidx.webkit.WebViewFeature
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserBinding
+import io.nekohasekai.sagernet.nobody.NbGestureActions
+import io.nekohasekai.sagernet.nobody.NbGestureEngine
+import io.nekohasekai.sagernet.nobody.NbGestureHost
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
-class BrowserActivity : ThemedActivity() {
+class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     internal lateinit var binding: ActivityNobodyBrowserBinding
     private lateinit var quickAdapter: QuickAdapter
@@ -75,6 +78,8 @@ class BrowserActivity : ThemedActivity() {
     private var tabsBadge: TextView? = null
 
     private var lastHost: String = ""
+
+    private val gestureEngine by lazy { NbGestureEngine(this) }
 
     private var renderCrashed = false
     private var sessionRandomUa: String = ""
@@ -355,7 +360,7 @@ class BrowserActivity : ThemedActivity() {
         } else {
             url
         }
-        tabs[activeIndex] = TabStore.encode(real, currentTitle)
+        tabs[activeIndex] = TabStore.encode(real, currentTitle, TabStore.groupOf(tabs[activeIndex]))
         TabStore.save(tabs, activeIndex)
         tabsBadge?.text = "标签 " + tabs.size
     }
@@ -378,7 +383,8 @@ class BrowserActivity : ThemedActivity() {
             return
         }
         syncCurrentTab()
-        tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+        val group = TabStore.groupOf(tabs.getOrNull(activeIndex).orEmpty())
+        tabs.add(TabStore.encode(TabStore.TAB_HOME, "", group))
         activeIndex = tabs.size - 1
         TabStore.save(tabs, activeIndex)
         loadHome()
@@ -667,6 +673,10 @@ class BrowserActivity : ThemedActivity() {
                 super.onPageFinished(view, url)
                 spinReload(false)
                 syncFavIcon()
+                if (!url.isNullOrBlank() && url.startsWith("http")) {
+                    BrowserStore.lastVisit = url
+                    io.nekohasekai.sagernet.nobody.core.NbLog.add("page", "加载完成 " + url)
+                }
                 if (url != null) {
                     binding.addrInput.setText(url)
                     if (!BrowserStore.privacy && !incognito && url.startsWith("http")) {
@@ -1667,7 +1677,7 @@ class BrowserActivity : ThemedActivity() {
 
     private val MENU_IDS = listOf(
         "workbench", "autofill", "password", "backup", "account", "bottombar", "home_custom",
-        "scripts", "about", "new_tab", "incognito", "tabs", "a11y", "refresh", "home",
+        "scripts", "about", "new_tab", "recent", "incognito", "tabs", "a11y", "refresh", "home",
         "add_bookmark", "bookmarks", "history", "downloads", "capture", "archive", "copy_link",
         "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
@@ -1705,6 +1715,9 @@ class BrowserActivity : ThemedActivity() {
             },
             NbSheet.Action(getString(R.string.nobody_browser_new_tab), R.drawable.ic_baseline_layers_24) {
                 newTab()
+            },
+            NbSheet.Action("恢复关闭的标签（" + BrowserRecent.size() + "）", R.drawable.ic_baseline_layers_24) {
+                showRecentClosed()
             },
             NbSheet.Action(getString(R.string.nobody_browser_open_incognito), R.drawable.ic_action_lock) {
                 incognito = true
@@ -2745,6 +2758,12 @@ class BrowserActivity : ThemedActivity() {
             null,
         ) { toggleReader() })
         cells.add(NbSheet.Cell("电脑模式", R.drawable.ic_baseline_android_24, BrowserPanels.PAGE, null) { toggleDesktop() })
+        cells.add(NbSheet.Cell(
+            "恢复关闭的标签" + if (BrowserRecent.size() > 0) " " + BrowserRecent.size() else "",
+            R.drawable.ic_baseline_layers_24,
+            BrowserPanels.PAGE,
+            null,
+        ) { showRecentClosed() })
         cells.add(NbSheet.Cell("整页截图", R.drawable.ic_baseline_layers_24, BrowserPanels.PAGE, null) { captureFullPage() })
         cells.add(NbSheet.Cell("字体大小", R.drawable.ic_baseline_code_24, BrowserPanels.PAGE, null) { showFontSize() })
         cells.add(NbSheet.Cell("缩放", R.drawable.ic_baseline_manage_search_24, BrowserPanels.PAGE, null) { showZoomDialog() })
@@ -2829,6 +2848,12 @@ class BrowserActivity : ThemedActivity() {
             startActivity(Intent(this, BrowserScanActivity::class.java))
         })
         cells.add(NbSheet.Cell("添加到主页", R.drawable.ic_baseline_home_24, BrowserPanels.DATA, null) { addToQuick() })
+        cells.add(NbSheet.Cell("隐私看板", R.drawable.ic_action_lock, BrowserPanels.DEBUG, null) {
+            startActivity(Intent(this, BrowserPrivacyActivity::class.java))
+        })
+        cells.add(NbSheet.Cell("手势设置", R.drawable.ic_baseline_manage_search_24, BrowserPanels.SETTINGS, null) {
+            startActivity(Intent(this, BrowserGestureActivity::class.java))
+        })
         cells.add(NbSheet.Cell("体检中心", R.drawable.ic_baseline_bug_report_24, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserCheckupActivity::class.java))
         })
@@ -3326,39 +3351,135 @@ class BrowserActivity : ThemedActivity() {
         if (!BrowserStore.bgVideo) runCatching { binding.web.onPause() }
     }
 
-    private var edgeTracking = false
-    private var edgeFired = false
-    private var edgeStartX = 0f
-    private var edgeStartY = 0f
-
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (BrowserStore.gestureBack) {
-            when (ev.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    edgeTracking = ev.x <= dp(28)
-                    edgeFired = false
-                    edgeStartX = ev.x
-                    edgeStartY = ev.y
-                }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    if (edgeTracking && !edgeFired) {
-                        val dx = ev.x - edgeStartX
-                        val dy = kotlin.math.abs(ev.y - edgeStartY)
-                        if (dx > dp(72) && dy < dp(48)) {
-                            edgeFired = true
-                            if (binding.web.canGoBack()) {
-                                edgeTracking = false
-                                runCatching { binding.web.goBack() }
-                                return true
-                            }
-                        }
-                    }
-                }
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> edgeTracking = false
+        if (gestureEngine.onTouch(ev)) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun gestureContext(): Context = this
+
+    override fun gestureAction(id: String): Boolean {
+        when (id) {
+            NbGestureActions.NONE -> return false
+            NbGestureActions.BACK -> {
+                if (!binding.web.canGoBack()) return false
+                runCatching { binding.web.goBack() }
+                return true
+            }
+            NbGestureActions.FORWARD -> {
+                if (!binding.web.canGoForward()) return false
+                runCatching { binding.web.goForward() }
+                return true
+            }
+            NbGestureActions.NEW_TAB -> {
+                newTab()
+                return true
+            }
+            NbGestureActions.CLOSE_TAB -> {
+                closeCurrentTab()
+                return true
+            }
+            NbGestureActions.RELOAD -> {
+                if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
+                return true
+            }
+            NbGestureActions.MENU -> {
+                showMenu()
+                return true
+            }
+            NbGestureActions.QUICK -> {
+                showQuickPanel()
+                return true
+            }
+            NbGestureActions.WORKBENCH -> {
+                showWorkbench()
+                return true
+            }
+            NbGestureActions.TABS -> {
+                startActivity(Intent(this, BrowserTabsActivity::class.java))
+                return true
+            }
+            NbGestureActions.RECENT -> {
+                showRecentClosed()
+                return true
+            }
+            NbGestureActions.SCROLL_TOP -> {
+                runCatching { binding.web.scrollTo(0, 0) }
+                return true
+            }
+            NbGestureActions.SCROLL_BOTTOM -> {
+                val bottom = runCatching {
+                    (binding.web.contentHeight * binding.web.scale).toInt()
+                }.getOrDefault(0)
+                runCatching { binding.web.scrollTo(0, bottom) }
+                return true
             }
         }
-        return super.dispatchTouchEvent(ev)
+        return false
+    }
+
+    internal fun closeCurrentTab() {
+        if (tabs.isEmpty()) return
+        if (activeIndex !in tabs.indices) return
+        val removed = tabs.removeAt(activeIndex)
+        if (removed != TabStore.TAB_HOME) {
+            BrowserRecent.push(TabStore.urlOf(removed), TabStore.titleOf(removed), TabStore.groupOf(removed))
+        }
+        if (tabs.isEmpty()) {
+            if (BrowserStore.tabZeroNew) {
+                tabs.add(TabStore.encode(TabStore.TAB_HOME, ""))
+                activeIndex = 0
+                TabStore.save(tabs, 0)
+                loadHome()
+                return
+            }
+            TabStore.save(tabs, 0)
+            finish()
+            return
+        }
+        activeIndex = activeIndex.coerceIn(0, tabs.size - 1)
+        TabStore.save(tabs, activeIndex)
+        openTabAt(activeIndex)
+        tabsBadge?.text = "标签 " + tabs.size
+    }
+
+    internal fun showRecentClosed() {
+        val entries = BrowserRecent.list()
+        if (entries.isEmpty()) {
+            NbUi.toast(this, "还没有关闭过的标签")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for ((index, entry) in entries.withIndex()) {
+            actions.add(
+                NbSheet.Action(entry.title.ifBlank { entry.url }, R.drawable.ic_baseline_layers_24) {
+                    restoreRecent(entry.url, entry.title, entry.group)
+                }
+            )
+        }
+        NbSheet.showMenu(
+            this,
+            "最近关闭",
+            entries.size.toString() + " 条",
+            actions,
+            searchable = true,
+            headerAction = {
+                BrowserRecent.clear()
+                NbUi.toast(this, "已清空")
+            },
+        )
+    }
+
+    private fun restoreRecent(url: String, title: String, group: String) {
+        if (tabs.size >= MAX_LIVE_TABS) {
+            NbUi.toast(this, "标签已达上限，先关掉几个")
+            return
+        }
+        tabs.add(TabStore.encode(url, title, group))
+        activeIndex = tabs.size - 1
+        TabStore.save(tabs, activeIndex)
+        binding.web.loadUrl(url)
+        tabsBadge?.text = "标签 " + tabs.size
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -3381,6 +3502,7 @@ class BrowserActivity : ThemedActivity() {
         runCatching { BrowserTranslator.stopLive() }
         runCatching { binding.web.let { DevtoolsAgent.detach(it) } }
         runCatching { BrowserAiAgent.cancel() }
+        gestureEngine.release()
         runCatching {
             binding.web.stopLoading()
             binding.web.loadUrl("about:blank")

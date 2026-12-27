@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.nobody
 
 import android.content.SharedPreferences
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.nobody.core.NbLog
 
 object NbAppRoute {
 
@@ -30,6 +31,7 @@ object NbAppRoute {
             .putString(KEY_FAILED, failed.joinToString(","))
             .putLong(KEY_AT, System.currentTimeMillis())
             .apply()
+        NbLog.add("route", "模式=" + mode + " 列表=" + allowed.size + " 失败=" + failed.size)
     }
 
     fun recordAll() {
@@ -40,6 +42,7 @@ object NbAppRoute {
             .putString(KEY_FAILED, "")
             .putLong(KEY_AT, System.currentTimeMillis())
             .apply()
+        NbLog.add("route", "模式=all 全部应用走代理")
     }
 
     fun mode(): String = prefs().getString(KEY_MODE, "") ?: ""
