@@ -94,12 +94,25 @@ object BrowserFs {
     }
 
     fun list(dir: File, showHidden: Boolean, query: String): List<Entry> {
-        val files = runCatching { dir.listFiles() }.getOrNull() ?: return emptyList()
         val keyword = query.trim().lowercase()
+        var entries = directEntries(dir)
+        if (entries == null) entries = privilegedEntries(dir)
+        val out = ArrayList<Entry>(entries.size)
+        for (item in entries) {
+            if (!showHidden && item.name.startsWith(".")) continue
+            if (keyword.isNotEmpty() && !item.name.lowercase().contains(keyword)) continue
+            out.add(item)
+        }
+        out.sortWith(compareByDescending<Entry> { it.folder }.thenBy { it.name.lowercase() })
+        return out
+    }
+
+    fun escalatedList(dir: File): Boolean = directEntries(dir) == null && privilegedEntries(dir).isNotEmpty()
+
+    private fun directEntries(dir: File): List<Entry>? {
+        val files = runCatching { dir.listFiles() }.getOrNull() ?: return null
         val out = ArrayList<Entry>(files.size)
         for (file in files) {
-            if (!showHidden && file.name.startsWith(".")) continue
-            if (keyword.isNotEmpty() && !file.name.lowercase().contains(keyword)) continue
             val folder = file.isDirectory
             out.add(
                 Entry(
@@ -112,8 +125,47 @@ object BrowserFs {
                 ),
             )
         }
-        out.sortWith(compareByDescending<Entry> { it.folder }.thenBy { it.name.lowercase() })
         return out
+    }
+
+    private fun privilegedEntries(dir: File): List<Entry> {
+        val path = shellQuote(dir.absolutePath)
+        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "ls -1Ap " + path, 20)
+        if (!result.ok && result.output.isBlank()) return emptyList()
+        val base = dir.absolutePath
+        val out = ArrayList<Entry>()
+        for (line in result.output.lineSequence()) {
+            val raw = line.trim()
+            if (raw.isEmpty() || raw.startsWith("ls:") || raw == "./" || raw == "../") continue
+            val folder = raw.endsWith("/")
+            val name = if (folder) raw.dropLast(1) else raw
+            val file = File(base, name)
+            val detail = entryDetail(file)
+            out.add(
+                Entry(
+                    file = file,
+                    name = name,
+                    folder = folder,
+                    size = if (folder) 0 else detail.first,
+                    time = detail.second,
+                    kind = kindOf(name, folder),
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun entryDetail(file: File): Pair<Long, Long> {
+        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+            app,
+            "stat -c '%s|%Y' " + shellQuote(file.absolutePath),
+            10,
+        )
+        if (!result.ok) return 0L to 0L
+        val text = result.output.trim()
+        val size = text.substringBefore("|").toLongOrNull() ?: 0L
+        val time = text.substringAfter("|", "").trim().toLongOrNull() ?: 0L
+        return size to (time * 1000L)
     }
 
     fun searchDeep(dir: File, query: String, limit: Int = 400): List<Entry> {
@@ -285,14 +337,22 @@ object BrowserFs {
 
     fun copyInto(source: File, targetDir: File): File? {
         val target = File(targetDir, uniqueName(targetDir, source.name))
-        return runCatching {
+        val direct = runCatching {
             if (source.isDirectory) {
                 source.copyRecursively(target, overwrite = false)
             } else {
                 source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
             }
-            target
-        }.getOrNull()
+            target.exists()
+        }.getOrDefault(false)
+        if (direct) return target
+        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+            app,
+            "cp -a " + shellQuote(source.absolutePath) + " " + shellQuote(target.absolutePath),
+            120,
+        )
+        if (result.ok && privilegedExists(target)) return target
+        return null
     }
 
     fun moveInto(source: File, targetDir: File): File? {
@@ -300,6 +360,12 @@ object BrowserFs {
         if (source.absolutePath == target.absolutePath) return source
         val direct = runCatching { source.renameTo(target) }.getOrDefault(false)
         if (direct) return target
+        val moved = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+            app,
+            "mv " + shellQuote(source.absolutePath) + " " + shellQuote(target.absolutePath),
+            120,
+        )
+        if (moved.ok && privilegedExists(target)) return target
         val copied = copyInto(source, targetDir) ?: return null
         runCatching { delete(source) }
         return copied
@@ -308,10 +374,17 @@ object BrowserFs {
     fun delete(file: File): Boolean {
         val ok = runCatching { file.deleteRecursively() }.getOrDefault(false)
         if (ok) return true
-        if (file.absolutePath.startsWith("/storage")) {
-            io.nekohasekai.sagernet.nobody.core.NbRoot.exec("rm -rf " + shellQuote(file.absolutePath))
-        }
-        return !file.exists()
+        io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "rm -rf " + shellQuote(file.absolutePath), 60)
+        return !file.exists() && !privilegedExists(file)
+    }
+
+    fun privilegedExists(file: File): Boolean {
+        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+            app,
+            "ls -d " + shellQuote(file.absolutePath),
+            10,
+        )
+        return result.ok && result.output.contains(file.name)
     }
 
     fun uniqueName(dir: File, name: String): String {
@@ -344,8 +417,12 @@ object BrowserFs {
 
     fun writableHint(context: Context, dir: File): String? {
         if (allAllowed(context)) return null
+        if (io.nekohasekai.sagernet.nobody.core.NbPriv.escalated(context)) return null
         val path = dir.absolutePath
         if (!path.startsWith("/storage")) return null
-        return "需要「所有文件访问权限」才能修改共享存储，点上方授权"
+        return "需要「所有文件访问权限」才能修改共享存储，点上方授权；也可以在提权与权限中启用 Root 或 Shizuku 通道"
     }
+
+    private val app: Context
+        get() = io.nekohasekai.sagernet.SagerNet.application
 }

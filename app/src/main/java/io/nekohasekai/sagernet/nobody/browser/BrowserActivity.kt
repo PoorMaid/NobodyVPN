@@ -2615,6 +2615,28 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 }
             )
             list.add(
+                anchor + 2,
+                NbSheet.Action(
+                    "终端",
+                    R.drawable.ic_baseline_code_24,
+                    section = "本机",
+                    detail = "命令行工具，可安装 Alpine Linux 环境",
+                ) {
+                    startActivity(Intent(this, BrowserTerminalActivity::class.java))
+                }
+            )
+            list.add(
+                anchor + 3,
+                NbSheet.Action(
+                    "提权与权限",
+                    R.drawable.ic_baseline_security_24,
+                    section = "本机",
+                    detail = "Root、Shizuku、Dhizuku 通道状态与连接稳定性策略",
+                ) {
+                    startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
+                }
+            )
+            list.add(
                 NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
                     openBrowserSettings()
                 }
@@ -3609,11 +3631,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("打印为 PDF", "生成当前页面的 PDF 文件", R.drawable.ic_baseline_save_24, "提取与分享") { printPage() })
         items.add(NbSheet.BoardItem("用其它应用打开", "将当前链接交由外部应用处理", R.drawable.ic_baseline_android_24, "提取与分享") { openInOtherApp() })
 
-        items.add(NbSheet.BoardItem("文件管理", "浏览本机文件，打开网页、图片、视频，改名、删除、分享", R.drawable.ic_baseline_rule_folder_24, "本机") {
+        items.add(NbSheet.BoardItem("文件管理", "浏览本机文件，可编辑文本、预览图片与视频，支持授权目录", R.drawable.ic_baseline_folder_24, "本机") {
             startActivity(Intent(this, BrowserFilesActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("应用管理", "查看已装应用，启动、提取安装包、卸载、导出清单", R.drawable.ic_baseline_apps_24, "本机") {
+        items.add(NbSheet.BoardItem("应用管理", "查看已装应用，停用、卸载、清除数据、导出安装包", R.drawable.ic_baseline_apps_24, "本机") {
             startActivity(Intent(this, BrowserAppsActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("终端", "命令行工具，可安装 Alpine Linux 环境，支持提权身份执行", R.drawable.ic_baseline_code_24, "本机") {
+            startActivity(Intent(this, BrowserTerminalActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("提权与权限", "Root、Shizuku、Dhizuku 通道状态与稳定性策略", R.drawable.ic_baseline_security_24, "本机") {
+            startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
         })
         items.add(NbSheet.BoardItem("网站证书", "查看当前站点的证书信息", R.drawable.ic_action_lock, "站点与调试") {
             startActivity(Intent(this, BrowserCertificateActivity::class.java))

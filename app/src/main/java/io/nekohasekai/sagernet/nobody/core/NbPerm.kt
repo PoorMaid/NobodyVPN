@@ -60,6 +60,16 @@ object NbPerm {
         return true
     }
 
+    private fun prefs(context: android.content.Context): android.content.SharedPreferences =
+        context.getSharedPreferences("nb_perm", android.content.Context.MODE_PRIVATE)
+
+    fun notifyPrompted(context: android.content.Context): Boolean =
+        prefs(context).getBoolean("notify_prompted", false)
+
+    fun markNotifyPrompted(context: android.content.Context) {
+        prefs(context).edit().putBoolean("notify_prompted", true).apply()
+    }
+
     fun notifyGranted(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==

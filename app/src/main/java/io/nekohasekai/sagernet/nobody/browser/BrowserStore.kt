@@ -398,7 +398,7 @@ object BrowserStore {
 
     fun setOpenDefault(ext: String, component: String?) {
         if (ext.isBlank()) return
-        val map = openDefaults()
+        val map = HashMap(openDefaults())
         if (component.isNullOrBlank()) map.remove(ext.lowercase()) else map[ext.lowercase()] = component
         val text = map.entries.joinToString(";") { it.key + "=" + it.value }
         prefs.edit().putString(KEY_OPEN_DEFAULT, text).apply()

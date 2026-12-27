@@ -18,7 +18,6 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbPerm
-import io.nekohasekai.sagernet.nobody.core.NbRoot
 import io.nekohasekai.sagernet.nobody.core.NbShell
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -500,7 +499,7 @@ class BrowserFilesActivity : ThemedActivity() {
             BrowserFs.Kind.AUDIO -> showAudioMenu(entry)
             BrowserFs.Kind.APK -> confirmInstall(entry)
             else -> {
-                if (!BrowserOpen.openDefault(this, file)) BrowserOpen.chooseOpener(this, file)
+                if (!BrowserOpener.openDefault(this, file)) BrowserOpener.chooseOpener(this, file)
             }
         }
     }
@@ -535,17 +534,17 @@ class BrowserFilesActivity : ThemedActivity() {
         val file = entry.file
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("播放", R.drawable.ic_nobody_file_video, emphasized = true) {
-            BrowserOpen.chooseOpener(this, file, "选择播放器")
+            BrowserOpener.chooseOpener(this, file, "选择播放器")
         })
         actions.add(NbSheet.Action("分享给视频播放器", R.drawable.ic_social_share) {
-            BrowserOpen.playVideo(this, file)
+            BrowserOpener.playVideo(this, file)
         })
         actions.add(NbSheet.Action("在浏览器中播放", R.drawable.ic_baseline_code_24) { openInBrowser(file) })
         actions.add(NbSheet.Action("设为默认打开方式", R.drawable.ic_nobody_star) {
             pickDefault(file, "设为默认播放器")
         })
         actions.add(NbSheet.Action("清除默认打开方式", R.drawable.ic_nobody_delete) {
-            BrowserOpen.clearDefault(this, file)
+            BrowserOpener.clearDefault(this, file)
         })
         actions.add(NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(file) })
         NbSheet.showMenu(this, entry.name, "视频 · " + BrowserFs.sizeText(entry.size), actions)
@@ -555,10 +554,10 @@ class BrowserFilesActivity : ThemedActivity() {
         val file = entry.file
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("播放", R.drawable.ic_nobody_file_audio, emphasized = true) {
-            BrowserOpen.chooseOpener(this, file, "选择播放器")
+            BrowserOpener.chooseOpener(this, file, "选择播放器")
         })
         actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) {
-            BrowserOpen.shareTo(this, file, "audio/*")
+            BrowserOpener.shareTo(this, file, "audio/*")
         })
         actions.add(NbSheet.Action("在浏览器中播放", R.drawable.ic_baseline_code_24) { openInBrowser(file) })
         actions.add(NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(file) })
@@ -566,7 +565,7 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     private fun pickDefault(file: File, title: String) {
-        val targets = BrowserOpen.candidates(this, file)
+        val targets = BrowserOpener.candidates(this, file)
         if (targets.isEmpty()) {
             NbUi.toast(this, "未找到可打开该类型文件的应用")
             return
@@ -575,7 +574,7 @@ class BrowserFilesActivity : ThemedActivity() {
         for (target in targets) {
             picker.add(
                 NbSheet.Action(target.label, R.drawable.ic_nobody_star, detail = target.packageName) {
-                    BrowserOpen.setDefault(this, file, target)
+                    BrowserOpener.setDefault(this, file, target)
                 },
             )
         }
@@ -618,22 +617,22 @@ class BrowserFilesActivity : ThemedActivity() {
                         runScript(file, false)
                     },
                 )
-                if (NbRoot.available()) {
+                if (io.nekohasekai.sagernet.nobody.core.NbPriv.escalated(this)) {
                     actions.add(
-                        NbSheet.Action("以 root 执行脚本", R.drawable.ic_baseline_bug_report_24) {
+                        NbSheet.Action("以提权身份执行脚本", R.drawable.ic_baseline_bug_report_24) {
                             runScript(file, true)
                         },
                     )
                 }
             }
             actions.add(NbSheet.Action("打开方式", R.drawable.ic_nobody_open_in_new_24) {
-                BrowserOpen.chooseOpener(this, file)
+                BrowserOpener.chooseOpener(this, file)
             })
             actions.add(NbSheet.Action("设为默认打开方式", R.drawable.ic_nobody_star) {
                 pickDefault(file, "设为默认打开方式")
             })
             actions.add(NbSheet.Action("清除默认打开方式", R.drawable.ic_nobody_delete) {
-                BrowserOpen.clearDefault(this, file)
+                BrowserOpener.clearDefault(this, file)
             })
             if (entry.kind == BrowserFs.Kind.HTML || entry.kind == BrowserFs.Kind.TEXT) {
                 actions.add(NbSheet.Action("在浏览器打开", R.drawable.ic_baseline_code_24) { openInBrowser(file) })

@@ -182,16 +182,21 @@ class SagerNet : Application(),
                 notification.createNotificationChannels(
                     listOf(
                         NotificationChannel(
-                            "service-vpn",
+                            "service-vpn-v2",
                             application.getText(R.string.service_vpn),
-                            if (Build.VERSION.SDK_INT >= 28) NotificationManager.IMPORTANCE_MIN
-                            else NotificationManager.IMPORTANCE_LOW
-                        ),   // #1355
+                            NotificationManager.IMPORTANCE_LOW,
+                        ).apply {
+                            description = "连接状态、当前节点与实时流量"
+                            setShowBadge(false)
+                        },
                         NotificationChannel(
-                            "service-proxy",
+                            "service-proxy-v2",
                             application.getText(R.string.service_proxy),
-                            NotificationManager.IMPORTANCE_LOW
-                        ), NotificationChannel(
+                            NotificationManager.IMPORTANCE_LOW,
+                        ).apply {
+                            description = "代理状态与实时流量"
+                            setShowBadge(false)
+                        }, NotificationChannel(
                             "service-subscription",
                             application.getText(R.string.service_subscription),
                             NotificationManager.IMPORTANCE_DEFAULT

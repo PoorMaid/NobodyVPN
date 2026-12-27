@@ -24,7 +24,6 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserAppsBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.core.NbRoot
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
@@ -206,10 +205,7 @@ class BrowserAppsActivity : ThemedActivity() {
         actions.add(NbSheet.Action(if (item.enabled) "停用" else "启用", R.drawable.ic_baseline_lock_24) {
             toggleEnabled(item)
         })
-        actions.add(NbSheet.Action("清除数据", R.drawable.ic_nobody_delete) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + item.pkg)))
-            NbUi.toast(this, "在「存储和缓存」里清除，清完登录状态会一起没")
-        })
+        actions.add(NbSheet.Action("清除数据", R.drawable.ic_nobody_delete) { clearData(item) })
         actions.add(NbSheet.Action("卸载", R.drawable.ic_action_delete, danger = true) { uninstall(item) })
         actions.add(NbSheet.Action("分享包名", R.drawable.ic_baseline_link_24) {
             val intent = Intent(Intent.ACTION_SEND)
@@ -295,11 +291,15 @@ class BrowserAppsActivity : ThemedActivity() {
                 if (ok) {
                     NbUi.toast(this, "已保存到 下载/NobodyBrowser/" + target.name)
                 } else {
-                    val root = NbRoot.exec("cp " + BrowserFs.shellQuote(source.absolutePath) + " " + BrowserFs.shellQuote(target.absolutePath))
-                    if (root) {
-                        NbUi.toast(this, "已用 Root 保存到 下载/NobodyBrowser/" + target.name)
+                    val copy = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+                        this,
+                        "cp " + BrowserFs.shellQuote(source.absolutePath) + " " + BrowserFs.shellQuote(target.absolutePath),
+                        60,
+                    )
+                    if (copy.ok) {
+                        NbUi.toast(this, "已保存到 下载/NobodyBrowser/" + target.name)
                     } else {
-                        NbUi.toast(this, "保存失败，需要「所有文件访问权限」或 Root")
+                        NbUi.toast(this, "保存失败，需要「所有文件访问权限」或 Root、Shizuku 授权")
                     }
                 }
             }
@@ -316,15 +316,49 @@ class BrowserAppsActivity : ThemedActivity() {
 
     private fun forceStop(item: AppItem) {
         NbTask.io {
-            if (!NbRoot.available()) {
+            val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.firstReady(this)
+            if (channel == io.nekohasekai.sagernet.nobody.core.NbPriv.APP) {
                 NbUi.post {
-                    NbUi.toast(this, "没有 Root，改用系统页面：打开应用信息后点「强行停止」")
+                    NbUi.toast(this, "需要 Root 或 Shizuku 授权，已打开系统应用信息页")
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + item.pkg)))
                 }
                 return@io
             }
-            NbRoot.exec("am force-stop " + item.pkg)
-            NbUi.post { NbUi.toast(this, "已停止 " + item.label) }
+            val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "am force-stop " + item.pkg, channel, 20)
+            NbUi.post {
+                if (result.ok) {
+                    NbUi.toast(this, "已停止 " + item.label + "（" + io.nekohasekai.sagernet.nobody.core.NbPriv.label(channel) + "）")
+                } else {
+                    NbUi.toast(this, "停止失败：" + result.output.trim().take(80))
+                }
+            }
+        }
+    }
+
+    private fun clearData(item: AppItem) {
+        if (item.pkg == packageName) {
+            NbUi.toast(this, "不能清除本应用数据")
+            return
+        }
+        NbSheet.showConfirm(this, "清除数据", "将删除 " + item.label + " 的全部数据与登录状态", "清除", "取消", true) {
+            NbTask.io {
+                val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.firstReady(this)
+                if (channel == io.nekohasekai.sagernet.nobody.core.NbPriv.APP) {
+                    NbUi.post {
+                        NbUi.toast(this, "需要 Root 或 Shizuku 授权，已打开系统应用信息页")
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + item.pkg)))
+                    }
+                    return@io
+                }
+                val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "pm clear " + item.pkg, channel, 30)
+                NbUi.post {
+                    if (result.ok && result.output.contains("Success")) {
+                        NbUi.toast(this, "已清除 " + item.label + " 的数据")
+                    } else {
+                        NbUi.toast(this, "清除失败：" + result.output.trim().take(80))
+                    }
+                }
+            }
         }
     }
 
@@ -334,8 +368,9 @@ class BrowserAppsActivity : ThemedActivity() {
             return
         }
         NbTask.io {
-            if (!NbRoot.available()) {
-                NbUi.post { NbUi.toast(this, "停用或启用需要 Root，浏览器不代劳") }
+            val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.firstReady(this)
+            if (channel == io.nekohasekai.sagernet.nobody.core.NbPriv.APP) {
+                NbUi.post { NbUi.toast(this, "停用或启用需要 Root 或 Shizuku 授权") }
                 return@io
             }
             val command = if (item.enabled) {
@@ -343,7 +378,7 @@ class BrowserAppsActivity : ThemedActivity() {
             } else {
                 "pm enable " + item.pkg
             }
-            NbRoot.exec(command)
+            io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, command, channel, 25)
             NbUi.post {
                 NbUi.toast(this, if (item.enabled) "已尝试停用，列表刷新后生效" else "已尝试启用")
                 load(true)

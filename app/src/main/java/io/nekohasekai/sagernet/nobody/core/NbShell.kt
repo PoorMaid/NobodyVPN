@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.core
 
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 object NbShell {
 
@@ -13,47 +12,33 @@ object NbShell {
     }
 
     fun run(command: String, timeoutSeconds: Long = 20, workDir: File? = null, root: Boolean = false): Result {
-        val argv = if (root && NbRoot.available()) {
-            arrayOf("su", "-c", command)
-        } else {
-            arrayOf("/system/bin/sh", "-c", command)
+        val dir = workDir?.absolutePath ?: "/"
+        val channel = when {
+            root && NbPriv.rootAvailable() -> NbPriv.ROOT
+            else -> NbPriv.firstReady(app)
         }
-        return try {
-            val builder = ProcessBuilder(*argv).redirectErrorStream(true)
-            if (workDir != null && workDir.isDirectory) builder.directory(workDir)
-            val process = builder.start()
-            val text = StringBuilder()
-            process.inputStream.bufferedReader().use { reader ->
-                val buffer = CharArray(4096)
-                val deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count <= 0) break
-                    text.append(buffer, 0, count)
-                    if (text.length > 200_000) break
-                    if (System.currentTimeMillis() > deadline) break
-                }
-            }
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
-            if (!finished) {
-                runCatching { process.destroy() }
-                Result(-1, text.toString() + "\n[超时终止]")
-            } else {
-                Result(process.exitValue(), text.toString())
-            }
-        } catch (error: Throwable) {
-            Result(-1, error.message ?: error.javaClass.simpleName)
-        }
+        val result = NbPriv.exec(app, command, channel, timeoutSeconds.toInt(), dir)
+        val text = if (result.code == 124) result.output + System.lineSeparator() + "[超时终止]" else result.output
+        return Result(if (result.ok) 0 else result.code, text)
+    }
+
+    fun runChannel(context: android.content.Context, command: String, channel: Int, timeoutSeconds: Int = 20, workDir: String = "/"): Result {
+        val result = NbPriv.exec(context, command, channel, timeoutSeconds, workDir)
+        val text = if (result.code == 124) result.output + System.lineSeparator() + "[超时终止]" else result.output
+        return Result(if (result.ok) 0 else result.code, text)
     }
 
     fun runFile(path: String, timeoutSeconds: Long = 20, root: Boolean = false): Result =
         run("sh " + quote(path), timeoutSeconds, File(path).parentFile, root)
 
-    fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+    fun quote(value: String): String = NbPriv.quote(value)
 
     fun listDir(path: String): List<Pair<String, Boolean>> {
         val dir = File(path)
         val files = runCatching { dir.listFiles() }.getOrNull().orEmpty()
         return files.map { it.name to it.isDirectory }
     }
+
+    private val app: android.content.Context
+        get() = io.nekohasekai.sagernet.SagerNet.application
 }

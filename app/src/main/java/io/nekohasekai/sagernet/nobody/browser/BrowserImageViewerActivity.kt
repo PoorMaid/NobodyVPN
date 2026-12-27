@@ -89,7 +89,7 @@ class BrowserImageViewerActivity : ThemedActivity() {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { share() })
         actions.add(NbSheet.Action("用其他应用打开", R.drawable.ic_nobody_open_in_new_24) {
-            BrowserOpen.chooseOpener(this, file)
+            BrowserOpener.chooseOpener(this, file)
         })
         actions.add(NbSheet.Action("适应屏幕", R.drawable.ic_baseline_fullscreen_24) { binding.imageView.reset() })
         actions.add(NbSheet.Action("查看属性", R.drawable.ic_baseline_info_24) { showInfo(file) })

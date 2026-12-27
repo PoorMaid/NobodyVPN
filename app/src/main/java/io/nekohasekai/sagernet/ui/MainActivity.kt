@@ -118,12 +118,26 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
         GroupManager.userInterface = GroupInterfaceAdapter(this)
         DataStore.configurationStore.registerChangeListener(this)
 
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(this, arrayOf(POST_NOTIFICATIONS), 1)
-            }
+        ensureNotification()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ensureNotification()
+    }
+
+    private fun ensureNotification() {
+        if (io.nekohasekai.sagernet.nobody.core.NbPerm.notifyGranted(this)) return
+        if (io.nekohasekai.sagernet.nobody.core.NbPerm.notifyPrompted(this)) return
+        io.nekohasekai.sagernet.nobody.core.NbPerm.markNotifyPrompted(this)
+        io.nekohasekai.sagernet.nobody.NbSheet.showConfirm(
+            this,
+            "开启通知权限",
+            "连接状态、当前节点与实时流量需要显示在通知栏。关闭通知后系统可能限制本应用在后台保持连接。",
+            "去开启",
+            "稍后",
+        ) {
+            io.nekohasekai.sagernet.nobody.core.NbPerm.requestNotify(this)
         }
     }
 

@@ -1069,8 +1069,8 @@ object NbSheet {
         title: CharSequence,
         subtitle: CharSequence?,
         lines: List<String>,
-        onCopy: (() -> Unit)?,
-        onConnect: (() -> Unit)?,
+        onCopy: (() -> Unit)? = null,
+        onConnect: (() -> Unit)? = null,
     ) {
         if (!NbUi.alive(activity)) return
         val dialog = newSheet(activity)
