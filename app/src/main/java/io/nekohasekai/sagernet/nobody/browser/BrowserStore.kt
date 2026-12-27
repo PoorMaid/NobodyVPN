@@ -1049,6 +1049,32 @@ object BrowserStore {
         prefs.edit().remove(KEY_AI_HISTORY).apply()
     }
 
+    fun replaceAiHistory(list: List<AiHistoryEntry>) {
+        saveAiHistory(list.take(AI_HISTORY_LIMIT))
+    }
+
+    fun aiConfig(): Map<String, String> = mapOf(
+        "provider" to aiProvider,
+        "baseUrl" to aiBaseUrl,
+        "key" to aiKey,
+        "model" to aiModel,
+        "prompt" to aiPrompt,
+        "webUrl" to aiWebUrl,
+        "allowDom" to aiAllowDom.toString(),
+        "webEnabled" to aiWebEnabled.toString(),
+    )
+
+    fun restoreAiConfig(map: Map<String, String>, overwrite: Boolean) {
+        if (overwrite || aiProvider.isBlank()) aiProvider = map["provider"] ?: aiProvider
+        if (overwrite || aiBaseUrl.isBlank()) aiBaseUrl = map["baseUrl"] ?: aiBaseUrl
+        if (overwrite || aiKey.isBlank()) aiKey = map["key"] ?: aiKey
+        if (overwrite || aiModel.isBlank()) aiModel = map["model"] ?: aiModel
+        if (overwrite || aiPrompt.isBlank()) aiPrompt = map["prompt"] ?: aiPrompt
+        if (overwrite || aiWebUrl.isBlank()) aiWebUrl = map["webUrl"] ?: aiWebUrl
+        aiAllowDom = map["allowDom"]?.toBoolean() ?: aiAllowDom
+        aiWebEnabled = map["webEnabled"]?.toBoolean() ?: aiWebEnabled
+    }
+
     private fun saveAiHistory(list: List<AiHistoryEntry>) {
         prefs.edit().putString(KEY_AI_HISTORY, gson.toJson(list.take(AI_HISTORY_LIMIT))).apply()
     }

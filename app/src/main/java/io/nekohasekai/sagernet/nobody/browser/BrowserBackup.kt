@@ -4,6 +4,7 @@ import android.content.Context
 import android.webkit.CookieManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import org.json.JSONObject
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -19,10 +20,11 @@ object BrowserBackup {
     const val DATA_COOKIES = "cookies"
     const val DATA_CACHE = "cache"
     const val DATA_DEVICE = "device"
+    const val DATA_AI = "ai"
 
     val allKinds = listOf(
         DATA_HISTORY, DATA_BOOKMARKS, DATA_QUICK, DATA_SETTINGS,
-        DATA_SCRIPTS, DATA_COOKIES, DATA_CACHE, DATA_DEVICE,
+        DATA_SCRIPTS, DATA_COOKIES, DATA_CACHE, DATA_DEVICE, DATA_AI,
     )
 
     fun label(kind: String): String = when (kind) {
@@ -34,6 +36,7 @@ object BrowserBackup {
         DATA_COOKIES -> "网站 Cookie"
         DATA_CACHE -> "网页缓存"
         DATA_DEVICE -> "设备信息 / 浏览器标识"
+        DATA_AI -> "AI 助手记忆（配置 + 会话）"
         else -> kind
     }
 
@@ -128,6 +131,10 @@ object BrowserBackup {
                 val codeCache = File(context.cacheDir, "WebViewCodeCache")
                 if (codeCache.exists()) addDir(zip, codeCache, "cache/WebViewCodeCache", null)
             }
+            if (DATA_AI in kinds) put("ai.json", gson.toJson(mapOf(
+                "config" to BrowserStore.aiConfig(),
+                "history" to BrowserStore.aiHistory(),
+            )))
             zip.putNextEntry(ZipEntry("meta.json"))
             zip.write(gson.toJson(mapOf(
                 "version" to 1,
@@ -163,6 +170,7 @@ object BrowserBackup {
         val scripts: Int = 0,
         val cache: Boolean = false,
         val settings: Boolean = false,
+        val ai: Int = 0,
     )
 
     fun import(context: Context, source: File, kinds: Set<String>, overwrite: Boolean): ImportResult {
@@ -310,7 +318,30 @@ object BrowserBackup {
             val rewritten = importCookies(gson, entries["cookies.json"]!!)
             cookies = rewritten
         }
-        return ImportResult(history, bookmarks, cookies, scripts, cache, settings)
+        var aiImported = 0
+        if (DATA_AI in kinds && entries["ai.json"] != null) {
+            val payload = runCatching { JSONObject(entries["ai.json"]!!) }.getOrNull()
+            payload?.optJSONObject("config")?.let { cfg ->
+                val map = HashMap<String, String>()
+                for (k in listOf("provider", "baseUrl", "key", "model", "prompt", "webUrl", "allowDom", "webEnabled")) {
+                    map[k] = cfg.optString(k)
+                }
+                BrowserStore.restoreAiConfig(map, overwrite)
+            }
+            val historyList: List<AiHistoryEntry> = payload?.optJSONArray("history")?.toString()?.let {
+                gson.fromJson(it, object : TypeToken<List<AiHistoryEntry>>() {}.type)
+            } ?: emptyList()
+            if (overwrite) {
+                BrowserStore.replaceAiHistory(historyList)
+            } else {
+                val exist = BrowserStore.aiHistory().map { it.id }.toHashSet()
+                historyList.filter { it.id !in exist }.forEach {
+                    BrowserStore.addAiHistory(it.task, it.result, it.ok)
+                }
+            }
+            aiImported = historyList.size
+        }
+        return ImportResult(history, bookmarks, cookies, scripts, cache, settings, aiImported)
     }
 
     private fun importCookies(gson: Gson, raw: String): Int {
@@ -411,6 +442,7 @@ object BrowserBackup {
         if (result.scripts > 0) parts.add("脚本 ${result.scripts} 个")
         if (result.cache) parts.add("缓存已还原")
         if (result.settings) parts.add("设置已还原")
+        if (result.ai > 0) parts.add("AI 会话 ${result.ai} 条")
         return if (parts.isEmpty()) "没有可导入的数据" else parts.joinToString("、")
     }
 }
