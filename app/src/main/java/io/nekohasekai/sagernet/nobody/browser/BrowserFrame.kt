@@ -129,6 +129,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
         scroll.addView(pageBody)
         pageRoot.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         onPageCreate()
+        scroll.post { runCatching { scroll.scrollTo(0, 0) } }
         if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
             scroll.alpha = 0f
             scroll.translationY = dp(12).toFloat()

@@ -95,7 +95,8 @@ class BrowserTranslateActivity : BrowserPageActivity() {
         label.textSize = 12.5f
         label.setTextColor(NbPalette.textPrimary(this))
         label.setPadding(dp(4), dp(6), dp(4), dp(6))
-        label.text = "还没开始。\n翻译通道：" + BrowserTranslate.engineName() + "\n已翻译：" + BrowserTranslator.translatedCount() + " 段"
+        label.setLineSpacing(dp(3).toFloat(), 1f)
+        label.text = BrowserTranslator.stateLines()
         pageBody.addView(label, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         status = label
 
@@ -106,8 +107,7 @@ class BrowserTranslateActivity : BrowserPageActivity() {
         runOnUiThread {
             val view = status ?: return@runOnUiThread
             if (!NbUi.alive(this)) return@runOnUiThread
-            view.text = text + "\n翻译通道：" + BrowserTranslate.engineName() + "\n已翻译：" +
-                BrowserTranslator.translatedCount() + " 段"
+            view.text = text + "\n" + BrowserTranslator.stateLines()
         }
     }
 

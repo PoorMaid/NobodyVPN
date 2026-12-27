@@ -50,6 +50,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             }
         }
 
+        var linkConfirm: (() -> Unit)? = null
+
         switchRow(
             "允许 AI 操作页面",
             "打开后 AI 才能点击、输入、滚动、执行脚本；关着只能读",
@@ -57,15 +59,27 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         ) { checked ->
             BrowserStore.aiAllowDom = checked
             toast(if (checked) "已允许改页面（实验性）" else "已收回改页面权限，只能读")
+            linkConfirm?.invoke()
         }
 
-        switchRow(
+        val confirmToggle = switchRow(
             "改页面前请求确认",
-            "AI 每次点击、输入、滚动前都先问你一次，避免误操作",
+            if (BrowserStore.aiAllowDom) {
+                "AI 每次点击、输入、滚动前都先问你一次，避免误操作"
+            } else {
+                "要先打开上面那一项，这里才有意义"
+            },
             BrowserStore.aiConfirmWrites,
         ) { checked ->
             BrowserStore.aiConfirmWrites = checked
         }
+
+        linkConfirm = {
+            val allowed = BrowserStore.aiAllowDom
+            confirmToggle.isEnabled = allowed
+            confirmToggle.alpha = if (allowed) 1f else 0.42f
+        }
+        linkConfirm?.invoke()
 
         row("内置站点", "站点结构变了可以换一个同类站点", BrowserStore.aiWebUrl) { editWebUrl() }
 
@@ -107,6 +121,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         outputBox.typeface = Typeface.MONOSPACE
         outputBox.setTextIsSelectable(true)
         outputBox.setLineSpacing(dp(4).toFloat(), 1f)
+        outputBox.text = "还没有执行。上面写好指令，点「让 AI 执行」，每一步都会在这里列出来。"
         pageBody.addView(
             outputBox,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -170,7 +185,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             return
         }
         if (!BrowserAiAgent.available()) {
-            toast("没有可用通道：填 API 密钥，或打开内置免费通道")
+            outputBox.text = "没有可用通道，这次没有执行。\n\n1) 最稳：点上面「AI 服务设置」，填 API 密钥\n2) 或者打开「内置免费通道」，靠网页自动替你提问（实验性）\n\n弄好之后，回到这页再点「让 AI 执行」。"
+            toast("没有可用通道，看下面的说明")
             return
         }
         running = true

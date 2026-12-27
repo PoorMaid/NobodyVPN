@@ -23,6 +23,10 @@ object BrowserTranslator {
 
     @Volatile private var skipped = 0
 
+    @Volatile private var phase = "idle"
+
+    @Volatile private var totalNodes = 0
+
     private var progress: ((String) -> Unit)? = null
 
     private var finish: ((Boolean, String) -> Unit)? = null
@@ -112,6 +116,21 @@ return hits;
 
     fun translatedCount(): Int = translated
 
+    fun totalCount(): Int = totalNodes
+
+    fun phaseText(): String = when (phase) {
+        "collect" -> "收集中"
+        "translate" -> "翻译中"
+        "done" -> "已完成"
+        "fail" -> "失败"
+        else -> "待命"
+    }
+
+    fun stateLines(): String {
+        val progress = if (totalNodes > 0) " · 已翻 " + translated + "/" + totalNodes + " 段" else ""
+        return "阶段：" + phaseText() + progress + "\n通道：" + BrowserTranslate.engineName()
+    }
+
     fun start(
         view: WebView?,
         to: String,
@@ -129,6 +148,8 @@ return hits;
         running = true
         translated = 0
         skipped = 0
+        phase = "collect"
+        totalNodes = 0
         progress = onProgress
         finish = onFinish
         step(false)
@@ -179,6 +200,8 @@ return hits;
                     return@evaluateJavascript
                 }
                 val start = json.optInt("start", 0)
+                val total = json.optInt("total", 0)
+                if (total > totalNodes) totalNodes = total
                 val rawList = ArrayList<String>()
                 val array = json.optJSONArray("texts")
                 if (array != null) {
@@ -217,6 +240,7 @@ return hits;
                     }
                     return@evaluateJavascript
                 }
+                phase = "translate"
                 progress?.invoke("正在翻译 " + (start + 1) + " 到 " + (start + rawList.size) + " 段…")
                 io.nekohasekai.sagernet.nobody.core.NbTask.io {
                     val result = BrowserTranslate.translateAll(outgoing, target)
@@ -279,6 +303,7 @@ return hits;
 
     private fun done(success: Boolean, message: String) {
         running = false
+        phase = if (success) "done" else "fail"
         val callback = finish
         finish = null
         val reporter = progress

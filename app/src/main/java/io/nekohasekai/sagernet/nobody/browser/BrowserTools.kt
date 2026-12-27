@@ -139,21 +139,19 @@ object BrowserTranslate {
         if (texts.isEmpty()) return emptyList()
         val result = ArrayList<String>(texts.size)
         var index = 0
-        var changed = false
+        var answered = false
         while (index < texts.size) {
             val end = minOf(index + 20, texts.size)
             val chunk = texts.subList(index, end)
             val part = translateChunk(chunk, to)
-            for (i in part.indices) {
-                if (part[i] != chunk[i]) changed = true
-                result.add(part[i])
-            }
+            if (part.second) answered = true
+            result.addAll(part.first)
             index = end
         }
-        return if (changed) result else null
+        return if (answered) result else null
     }
 
-    private fun translateChunk(texts: List<String>, to: String): List<String> {
+    private fun translateChunk(texts: List<String>, to: String): Pair<List<String>, Boolean> {
         val out = arrayOfNulls<String>(texts.size)
         val todo = ArrayList<Int>()
         val todoText = ArrayList<String>()
@@ -171,17 +169,22 @@ object BrowserTranslate {
             todo.add(i)
             todoText.add(text)
         }
+        var answered = todoText.isEmpty()
         if (todoText.isNotEmpty()) {
             var part = translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
             if (part == null && todoText.size > 1) {
                 val half = todoText.size / 2
                 val left = translateChunk(todoText.subList(0, half), to)
                 val right = translateChunk(todoText.subList(half, todoText.size), to)
-                part = left + right
+                if (left.second || right.second) {
+                    part = left.first + right.first
+                    answered = true
+                }
             }
             if (part == null) {
                 for (i in todo) out[i] = texts[i]
             } else {
+                answered = true
                 for (k in todo.indices) {
                     val value = part.getOrElse(k) { todoText[k] }
                     out[todo[k]] = value
@@ -193,7 +196,7 @@ object BrowserTranslate {
         }
         val list = ArrayList<String>(texts.size)
         for (i in out.indices) list.add(out[i] ?: texts[i])
-        return list
+        return list to answered
     }
 
     fun detect(text: String): String {
@@ -241,7 +244,9 @@ object BrowserTranslate {
 
     @Volatile private var lastEngine = ""
 
-    fun engineName(): String = lastEngine.ifBlank { "还没翻译过" }
+    fun engineName(): String = lastEngine.ifBlank { "自动（微软优先，失败切谷歌）" }
+
+    fun engineKnown(): Boolean = lastEngine.isNotBlank()
 
     private fun googleBatch(texts: List<String>, to: String): List<String>? {
         val out = ArrayList<String>(texts.size)
