@@ -282,7 +282,8 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked ->
             BrowserStore.aiWebEnabled = checked
             render()
-        }        switchRow(
+        }
+        switchRow(
             "启用实验性 AI",
             "总开关：开启后显示悬浮入口，可在任意页面唤起 AI 助手",
             BrowserStore.aiExperimental,
