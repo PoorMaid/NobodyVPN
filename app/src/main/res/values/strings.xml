@@ -1094,6 +1094,7 @@
     <string name="nobody_browser_menu">菜单</string>
     <string name="nobody_browser_home">主页</string>
     <string name="nobody_browser_addr_hint">搜索或输入网址</string>
+    <string name="nobody_browser_expand">展开输入</string>
     <string name="nobody_browser_search">搜索</string>
     <string name="nobody_browser_search_hint">搜索内容或网址</string>
     <string name="nobody_browser_start_title">Nobody 浏览器</string>

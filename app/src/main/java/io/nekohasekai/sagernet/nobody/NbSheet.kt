@@ -19,6 +19,7 @@ object NbSheet {
         val label: CharSequence,
         val icon: Int = 0,
         val danger: Boolean = false,
+        val emphasized: Boolean = false,
         val section: String? = null,
         val onClick: () -> Unit,
     )
@@ -221,7 +222,13 @@ object NbSheet {
                 icon.setImageResource(action.icon)
             }
             text.text = action.label
-            if (action.danger) text.setTextColor(NbPalette.danger(activity))
+            when {
+                action.danger -> text.setTextColor(NbPalette.danger(activity))
+                action.emphasized -> {
+                    text.setTextColor(NbPalette.accent(activity))
+                    text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+                }
+            }
             row.setOnClickListener {
                 dialog.dismiss()
                 try {

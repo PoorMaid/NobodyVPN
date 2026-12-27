@@ -17,6 +17,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -90,6 +91,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private var customCallback: WebChromeClient.CustomViewCallback? = null
     private var fullscreenOverlay: android.widget.FrameLayout? = null
 
+    private var addrFocusOpen = false
+    private val addrFocusDuration = 220L
+
     inner class SaveBridge {
         @android.webkit.JavascriptInterface
         fun save(host: String, username: String, password: String) {
@@ -154,6 +158,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         applyHomeSkin()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (addrFocusOpen) {
+                    closeAddrFocus()
+                    return
+                }
                 goBack()
             }
         })
@@ -460,6 +468,18 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             override fun afterTextChanged(text: android.text.Editable?) = Unit
         })
         binding.btnMenu.setOnClickListener { showMenu() }
+        binding.addrBox.setOnClickListener { openAddrFocus() }
+        binding.addrExpand.setOnClickListener { openAddrFocus() }
+        binding.addrScrim.setOnClickListener { closeAddrFocus() }
+        binding.addrFocusGo.setOnClickListener { submitFocusedAddress() }
+        binding.addrFocusInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO) {
+                submitFocusedAddress()
+                true
+            } else {
+                false
+            }
+        }
         binding.addrInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) {
                 openInput(binding.addrInput.text.toString())
@@ -1378,7 +1398,87 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         runCatching {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.hideSoftInputFromWindow(binding.addrInput.windowToken, 0)
+            imm.hideSoftInputFromWindow(binding.addrFocusInput.windowToken, 0)
         }
+    }
+
+    private fun openAddrFocus() {
+        if (!NbUi.alive(this) || addrFocusOpen) return
+        runCatching {
+            val source = binding.addrInput.text?.toString().orEmpty()
+            binding.addrFocusInput.setText(source)
+            binding.addrFocusInput.setSelection(binding.addrFocusInput.text?.length ?: 0)
+            binding.addrInput.clearFocus()
+            binding.addrScrim.alpha = 0f
+            binding.addrScrim.visibility = View.VISIBLE
+            binding.addrFocusBar.alpha = 0f
+            binding.addrFocusBar.translationY = -dp(16).toFloat()
+            binding.addrFocusBar.scaleX = 0.88f
+            binding.addrFocusBar.scaleY = 0.88f
+            binding.addrFocusBar.visibility = View.VISIBLE
+            addrFocusOpen = true
+            binding.addrScrim.animate().alpha(1f).setDuration(addrFocusDuration).start()
+            binding.addrFocusBar.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setInterpolator(DecelerateInterpolator())
+                .setDuration(addrFocusDuration)
+                .start()
+            binding.addrFocusInput.post {
+                runCatching {
+                    if (!NbUi.alive(this)) return@runCatching
+                    binding.addrFocusInput.requestFocus()
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    imm.showSoftInput(binding.addrFocusInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
+    }
+
+    private fun closeAddrFocus(commit: Boolean = false, submitted: String? = null) {
+        if (!addrFocusOpen) return
+        addrFocusOpen = false
+        runCatching {
+            val picked = if (commit) submitted?.trim().orEmpty() else binding.addrFocusInput.text?.toString().orEmpty()
+            binding.addrInput.setText(picked)
+            binding.addrFocusInput.clearFocus()
+            hideIme()
+            binding.addrFocusBar.animate()
+                .alpha(0f)
+                .translationY(-dp(16).toFloat())
+                .scaleX(0.88f)
+                .scaleY(0.88f)
+                .setDuration(addrFocusDuration)
+                .withEndAction {
+                    runCatching {
+                        if (!NbUi.alive(this)) return@runCatching
+                        binding.addrFocusBar.visibility = View.GONE
+                    }
+                }
+                .start()
+            binding.addrScrim.animate()
+                .alpha(0f)
+                .setDuration(addrFocusDuration)
+                .withEndAction {
+                    runCatching {
+                        if (!NbUi.alive(this)) return@runCatching
+                        binding.addrScrim.visibility = View.GONE
+                    }
+                }
+                .start()
+            if (commit && picked.isNotEmpty()) openInput(picked)
+        }
+    }
+
+    private fun submitFocusedAddress() {
+        val text = binding.addrFocusInput.text?.toString().orEmpty().trim()
+        if (text.isEmpty()) {
+            closeAddrFocus()
+            return
+        }
+        closeAddrFocus(commit = true, submitted = text)
     }
 
     private fun openLocalHtml() {
@@ -2017,7 +2117,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             val list = ArrayList<NbSheet.Action>()
             for ((id, action) in source) {
                 if (id == "settings") continue
-                list.add(action.copy(section = BrowserMenuConfig.DEFAULT_SECTION[id] ?: "其它"))
+                list.add(
+                    action.copy(
+                        section = BrowserMenuConfig.DEFAULT_SECTION[id] ?: "其它",
+                        emphasized = id in BrowserMenuConfig.PINNED,
+                    )
+                )
             }
             list.add(
                 NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
@@ -3599,6 +3704,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     override fun onDestroy() {
+        addrFocusOpen = false
         if (BrowserStore.clearOnExit && !(incognito && BrowserStore.keepIncognito)) {
             runCatching {
                 android.webkit.CookieManager.getInstance().removeAllCookies(null)
