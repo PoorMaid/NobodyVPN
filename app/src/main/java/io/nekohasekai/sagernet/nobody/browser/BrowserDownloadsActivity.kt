@@ -166,6 +166,13 @@ class BrowserDownloadsActivity : ThemedActivity() {
     }
 
     private fun openDownload(item: DownloadItem) {
+        if (item.localPath.startsWith("file://")) {
+            val local = File(Uri.decode(item.localPath.removePrefix("file://")))
+            if (local.exists()) {
+                NbFiles.open(this, local)
+                return
+            }
+        }
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         runCatching {
             val uri = manager.getUriForDownloadedFile(item.id)

@@ -26,6 +26,9 @@ object NbDownloader {
     const val CANCELED = 3
     const val WAITING = 4
 
+    private val UUID_PATTERN =
+        Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
     data class Task(
         val id: Long,
         val url: String,
@@ -181,7 +184,16 @@ object NbDownloader {
     fun suggestName(url: String, suggested: String?, mime: String?): String {
         val base = suggested?.takeIf { it.isNotBlank() }
             ?: android.webkit.URLUtil.guessFileName(url, null, mime)
-        return base.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "download.bin" }
+        val cleaned = base.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "download.bin" }
+        val dot = cleaned.lastIndexOf('.')
+        val stem = if (dot > 0) cleaned.substring(0, dot) else cleaned
+        val tail = if (dot > 0) cleaned.substring(dot) else ""
+        if (!UUID_PATTERN.matches(stem)) return cleaned
+        val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
+            .removePrefix("www.")
+            .ifBlank { "download" }
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        return host + "-" + stamp + tail
     }
 
     fun start(context: Context, url: String, userAgent: String, name: String, threads: Int): Task {
@@ -252,26 +264,7 @@ object NbDownloader {
     }
 
     fun open(context: Context, task: Task) {
-        val file = File(task.path)
-        if (!file.exists()) {
-            io.nekohasekai.sagernet.nobody.NbUi.toast(context, "文件已经不在了")
-            return
-        }
-        runCatching {
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                context.packageName + ".cache",
-                file,
-            )
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mimeOf(file.name))
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }.onFailure {
-            io.nekohasekai.sagernet.nobody.NbUi.toast(context, "没有可以打开这个文件的应用")
-        }
+        NbFiles.open(context, File(task.path))
     }
 
     fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {

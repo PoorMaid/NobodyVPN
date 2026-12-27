@@ -624,6 +624,9 @@ class BrowserSettingsActivity : ThemedActivity() {
         row("下载中心", "内建任务与系统下载统一查看：进度、速度、重试、打开") {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
+        row("内建下载文件", "查看已下载文件：预览、播放、安装、分享、重命名、删除") {
+            startActivity(Intent(this, BrowserDownloaderActivity::class.java))
+        }
         row("同时下载任务数", BrowserStore.downloadConcurrent.toString() + " 个任务（轻触调整）") {
             pickConcurrent()
         }
