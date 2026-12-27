@@ -181,6 +181,9 @@ object BrowserStore {
     private const val KEY_DARK_SITE = "dark_site"
     private const val KEY_TAB_GROUP_NAMES = "tab_group_names"
     private const val KEY_TAB_GROUP_FOLDED = "tab_group_folded"
+    private const val KEY_TAB_GROUP_COLORS = "tab_group_colors"
+    private const val KEY_TAB_PINNED = "tab_pinned"
+    private const val KEY_MUTED_HOSTS = "muted_hosts"
     private const val KEY_RECENT_CLOSED = "recent_closed"
     private const val KEY_LAST_VISIT = "last_visit"
     private const val KEY_GLASS_ALPHA = "glass_alpha"
@@ -454,7 +457,7 @@ object BrowserStore {
         prefs.getString(KEY_TABS, "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
 
     fun saveTabs(tabs: List<String>) {
-        val clean = tabs.filter { it.isNotBlank() }.distinct().take(MAX_TABS)
+        val clean = tabs.filter { it.isNotBlank() }.take(MAX_TABS)
         prefs.edit().putString(KEY_TABS, clean.joinToString("\n")).apply()
     }
 
@@ -465,6 +468,18 @@ object BrowserStore {
     var tabGroupFolded: String
         get() = prefs.getString(KEY_TAB_GROUP_FOLDED, "") ?: ""
         set(value) = prefs.edit().putString(KEY_TAB_GROUP_FOLDED, value).apply()
+
+    var tabGroupColors: String
+        get() = prefs.getString(KEY_TAB_GROUP_COLORS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TAB_GROUP_COLORS, value).apply()
+
+    var tabPinned: String
+        get() = prefs.getString(KEY_TAB_PINNED, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TAB_PINNED, value).apply()
+
+    var mutedHosts: String
+        get() = prefs.getString(KEY_MUTED_HOSTS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_MUTED_HOSTS, value).apply()
 
     var glassAlpha: Int
         get() = prefs.getInt(KEY_GLASS_ALPHA, 62)
@@ -680,7 +695,7 @@ object BrowserStore {
         privacyTabs.split("\n").filter { it.isNotBlank() }
 
     fun savePrivacyTabs(tabs: List<String>) {
-        val clean = tabs.filter { it.isNotBlank() }.distinct().take(MAX_TABS)
+        val clean = tabs.filter { it.isNotBlank() }.take(MAX_TABS)
         prefs.edit().putString("privacy_tabs", clean.joinToString("\n")).apply()
     }
 

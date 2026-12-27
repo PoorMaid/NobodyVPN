@@ -2,19 +2,26 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="6dp"
-    android:layout_marginBottom="6dp"
+    android:layout_marginTop="8dp"
+    android:layout_marginBottom="4dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingTop="6dp"
-    android:paddingEnd="6dp"
-    android:paddingBottom="6dp">
+    android:paddingStart="6dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="4dp">
+
+    <View
+        android:id="@+id/group_dot"
+        android:layout_width="12dp"
+        android:layout_height="12dp"
+        android:background="#8AB4F8" />
 
     <ImageView
         android:id="@+id/group_arrow"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="4dp"
         android:contentDescription="@string/nobody_browser_tabs"
         android:src="@drawable/baseline_arrow_forward_24" />
 
@@ -22,11 +29,11 @@
         android:id="@+id/group_title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="4dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="?android:attr/textColorSecondary"
+        android:textColor="?android:attr/textColorPrimary"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -39,10 +46,10 @@
         android:textSize="12sp" />
 
     <ImageButton
-        android:id="@+id/group_close"
+        android:id="@+id/group_more"
         android:layout_width="34dp"
         android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/nobody_browser_close_all"
-        android:src="@drawable/ic_navigation_close" />
+        android:contentDescription="@string/nobody_browser_menu"
+        android:src="@drawable/ic_baseline_more_vert_24" />
 </LinearLayout>

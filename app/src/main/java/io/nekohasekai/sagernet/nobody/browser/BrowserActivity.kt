@@ -345,6 +345,25 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         enterPrivacySilently()
     }
 
+    private fun applySiteMute(view: android.webkit.WebView, url: String?) {
+        if (url.isNullOrBlank() || !url.startsWith("http")) return
+        if (!TabStore.isMuted(url)) return
+        view.evaluateJavascript(SITE_MUTE_JS, null)
+    }
+
+    private fun enterPrivateFromTabs() {
+        if (NbPrivacy.isActive()) {
+            loadHome()
+            return
+        }
+        if (NbPrivacy.hasPin()) {
+            promptPrivacyPin { enterPrivacySilently(); loadHome() }
+        } else {
+            enterPrivacySilently()
+            loadHome()
+        }
+    }
+
     private fun enterPrivacySilently() {
         NbPrivacy.markActive(true)
         incognito = true
@@ -863,6 +882,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     }
                 }
                 injectPage(view, url)
+                applySiteMute(view, url)
                 if (url != null && url == pendingPreviewUrl) {
                     pendingPreviewUrl = ""
                     this@BrowserActivity.showPreviewBar("正在显示本地缓存，已开始获取最新内容", false)
@@ -1670,6 +1690,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_PRIVATE, false)) {
+            intent.removeExtra(EXTRA_PRIVATE)
+            enterPrivateFromTabs()
+            return
+        }
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
@@ -2706,8 +2731,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun copyText(text: String) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("nobody", text))
+        BrowserClip.copy(this, text)
         NbUi.toast(this, getString(R.string.nobody_browser_link_copied))
     }
 
@@ -2882,13 +2906,16 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                             NbSheet.Action("复制链接文字", R.drawable.ic_action_copyright) {
                                 copyLinkText(extra)
                             },
+                            NbSheet.Action("把这个地址做成二维码", R.drawable.ic_baseline_qrcode_24) {
+                                BrowserQr.show(this, getString(R.string.nobody_browser_link_actions), extra)
+                            },
                             NbSheet.Action("识别二维码", R.drawable.ic_baseline_manage_search_24) {
                                 startActivity(Intent(this, BrowserScanActivity::class.java))
                             },
                         )
                     val linkIds = listOf(
                         "open_link", "copy_link", "download_page", "share", "other_app", "player",
-                        "background", "new_tab", "copy_link_text", "qr",
+                        "background", "new_tab", "copy_link_text", "qr_make", "qr",
                     )
                     if (linkIds.size == linkActions.size) {
                         linkIds.forEachIndexed { index, id -> linkMap[id] = linkActions[index] }
@@ -3400,6 +3427,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 startDownload(media.url, currentUserAgent(), "", NbFiles.mimeOf(fileName))
             },
             NbSheet.Action("复制地址", R.drawable.ic_baseline_link_24) { copyText(media.url) },
+            NbSheet.Action("生成二维码", R.drawable.ic_baseline_qrcode_24) {
+                BrowserQr.show(this, "媒体地址", media.url)
+            },
             NbSheet.Action("用其它应用打开", R.drawable.ic_baseline_android_24) {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(media.url))) }
             },
@@ -3502,6 +3532,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             }
         })
         items.add(NbSheet.BoardItem("分享本页", "通过系统分享当前页面链接", R.drawable.ic_baseline_link_24, "提取与分享") { sharePage() })
+        items.add(NbSheet.BoardItem("本页二维码", "把当前页面地址生成二维码，可保存到相册或直接分享", R.drawable.ic_baseline_qrcode_24, "提取与分享") {
+            val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+            if (url.isBlank() || url.startsWith("about:")) {
+                NbUi.toast(this, "当前页面没有可编码的地址")
+            } else {
+                BrowserQr.show(this, currentTitle.ifBlank { BrowserIcons.host(url) }, url)
+            }
+        })
         items.add(NbSheet.BoardItem("复制链接", "将当前页面地址复制到剪贴板", R.drawable.ic_baseline_link_24, "提取与分享") {
             val url = binding.web.url ?: return@BoardItem
             copyText(url)
@@ -4218,6 +4256,21 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         const val EXTRA_EDIT_QUICK = "nobody_browser_edit_quick"
 
         const val EXTRA_READ_LATER = "nobody_browser_read_later"
+
+        const val EXTRA_PRIVATE = "nobody_browser_private"
+
+        private const val SITE_MUTE_JS =
+            "(function(){try{" +
+                "var mute=function(m){try{m.muted=true;m.volume=0;}catch(e){}};" +
+                "var all=document.querySelectorAll('video,audio');for(var i=0;i<all.length;i++)mute(all[i]);" +
+                "var obs=new MutationObserver(function(ms){for(var j=0;j<ms.length;j++){var n=ms[j];" +
+                "if(n.addedNodes){for(var k=0;k<n.addedNodes.length;k++){var t=n.addedNodes[k];" +
+                "if(t.tagName==='VIDEO'||t.tagName==='AUDIO')mute(t);" +
+                "else if(t.querySelectorAll){var in2=t.querySelectorAll('video,audio');for(var q=0;q<in2.length;q++)mute(in2[q]);}}}});" +
+                "obs.observe(document.documentElement,{childList:true,subtree:true});" +
+                "document.addEventListener('play',function(e){if(e.target&&e.target.tagName)mute(e.target);},true);" +
+                "var p=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){mute(this);return p.apply(this,arguments);};" +
+                "}catch(e){}})();"
 
         private const val AUTOSAVE_JS = "(function(){if(window.__nbSaveHooked)return;window.__nbSaveHooked=true;" +
             "document.addEventListener('submit',function(e){try{var f=e.target;if(!f||!f.querySelector)return;" +

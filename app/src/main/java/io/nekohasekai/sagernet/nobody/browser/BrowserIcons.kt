@@ -41,7 +41,7 @@ object BrowserIcons {
         )
     }
 
-    fun load(url: String, icon: ImageView, letter: TextView) {
+    fun load(url: String, icon: ImageView, letter: TextView, verify: (() -> Boolean)? = null) {
         val key = host(url)
         val cached = if (key.isBlank()) null else cache.get(key)
         if (cached != null) {
@@ -61,6 +61,7 @@ object BrowserIcons {
             if (result != null) {
                 cache.put(key, result)
                 NbUi.post {
+                    if (verify != null && !verify()) return@post
                     if (host(url) == key) bind(icon, letter, result)
                 }
             }

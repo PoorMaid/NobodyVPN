@@ -1280,6 +1280,10 @@
     <string name="nobody_browser_tab_close">关闭标签页</string>
     <string name="nobody_browser_tab_closed">已关闭标签页</string>
     <string name="nobody_browser_tab_mode">标签切换模式</string>
+    <string name="nobody_browser_tab_search">搜索标签页</string>
+    <string name="nobody_browser_tabs_close_sel">关闭选中</string>
+    <string name="nobody_browser_tabs_group_sel">收进分组</string>
+    <string name="nobody_browser_tabs_bookmark_sel">加收藏</string>
     <string name="nobody_browser_find_prev">上一个</string>
     <string name="nobody_browser_zoom">网页缩放</string>
     <string name="nobody_browser_zoom_current">当前缩放：%1$d%%</string>

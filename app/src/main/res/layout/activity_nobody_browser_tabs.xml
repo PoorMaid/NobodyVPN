@@ -12,7 +12,7 @@
         android:orientation="horizontal"
         android:paddingStart="4dp"
         android:paddingTop="4dp"
-        android:paddingEnd="8dp">
+        android:paddingEnd="6dp">
 
         <ImageButton
             android:id="@+id/tabs_back"
@@ -41,13 +41,32 @@
             android:src="@drawable/ic_baseline_layers_24" />
 
         <ImageButton
-            android:id="@+id/tabs_close_all"
+            android:id="@+id/tabs_more"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/nobody_browser_close_all"
-            android:src="@drawable/ic_navigation_close" />
+            android:contentDescription="@string/nobody_browser_menu"
+            android:src="@drawable/ic_baseline_more_vert_24" />
     </LinearLayout>
+
+    <EditText
+        android:id="@+id/tabs_search"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/bg_nobody_row"
+        android:hint="@string/nobody_browser_tab_search"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:maxLines="1"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:singleLine="true"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textColorHint="?android:attr/textColorTertiary"
+        android:textSize="14sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/tabs_list"
@@ -59,6 +78,44 @@
         android:paddingTop="8dp"
         android:paddingEnd="12dp"
         android:paddingBottom="8dp" />
+
+    <LinearLayout
+        android:id="@+id/tabs_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabs_act_close"
+            style="@style/Widget.Nobody.ChipButton"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="@string/nobody_browser_tabs_close_sel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabs_act_group"
+            style="@style/Widget.Nobody.ChipButton"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="@string/nobody_browser_tabs_group_sel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabs_act_bookmark"
+            style="@style/Widget.Nobody.ChipButton"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="@string/nobody_browser_tabs_bookmark_sel" />
+    </LinearLayout>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/tabs_new"
