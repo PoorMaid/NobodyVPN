@@ -1695,6 +1695,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             enterPrivateFromTabs()
             return
         }
+        val shared = BrowserIntent.resolve(this, intent)
+        if (shared != null) {
+            consumeTarget(shared)
+            return
+        }
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
@@ -1713,6 +1718,37 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 if (!extra.isNullOrBlank()) openInput(extra)
             }
         }
+    }
+
+    private fun consumeTarget(target: BrowserIntent.Target) {
+        when (target) {
+            is BrowserIntent.Target.Link -> openInput(target.url)
+            is BrowserIntent.Target.HtmlInline -> showSharedHtml(target.base, target.doc, target.name)
+            is BrowserIntent.Target.HtmlFile -> {
+                NbUi.toast(this, "正在读取分享的页面")
+                NbTask.io {
+                    val doc = BrowserIntent.readText(this, target.uri)
+                    NbUi.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (doc.isNullOrBlank()) {
+                            NbUi.toast(this@BrowserActivity, "读取分享内容失败，已改为打开原地址")
+                            openUrl(target.uri.toString())
+                        } else {
+                            showSharedHtml(target.uri.toString(), doc, target.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showSharedHtml(base: String, doc: String, name: String) {
+        val url = if (base.isBlank()) "about:shared" else base
+        binding.web.loadDataWithBaseURL(url, doc, "text/html", "utf-8", null)
+        binding.addrInput.setText("分享 · " + name)
+        BrowserRecent.push("shared:" + name, name, "")
+        binding.btnBack.isEnabled = binding.web.canGoBack()
+        binding.btnForward.isEnabled = binding.web.canGoForward()
     }
 
     internal fun openInput(raw: String) {
