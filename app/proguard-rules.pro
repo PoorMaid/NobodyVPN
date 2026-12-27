@@ -50,3 +50,8 @@
 -keep class moe.shizuku.** { *; }
 -keep class rikka.shizuku.** { *; }
 -keep class io.nekohasekai.sagernet.nobody.core.NbShizukuProvider { *; }
+
+-dontwarn android.app.ActivityThread
+-dontwarn com.rosan.dhizuku.**
+-dontwarn moe.shizuku.**
+-dontwarn rikka.shizuku.**
