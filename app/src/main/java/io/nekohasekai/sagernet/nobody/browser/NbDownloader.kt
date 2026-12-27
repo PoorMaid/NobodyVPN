@@ -343,7 +343,15 @@ object NbDownloader {
         slot.status = DONE
         if (slot.total > 0) slot.doneRef.set(slot.total)
         notifyChange(true)
+        scanMedia(app, File(slot.path))
         deliver(app, slot)
+    }
+
+    private fun scanMedia(app: Context, file: File) {
+        if (!file.exists()) return
+        runCatching {
+            android.media.MediaScannerConnection.scanFile(app, arrayOf(file.absolutePath), null, null)
+        }
     }
 
     private fun deliver(app: Context, slot: Slot) {
@@ -404,6 +412,9 @@ object NbDownloader {
                             .header("Range", "bytes=" + start + "-" + end)
                             .build()
                         client.newCall(request).execute().use { response ->
+                            if (response.code != 206) {
+                                throw IllegalStateException("服务器拒绝分段下载 HTTP " + response.code)
+                            }
                             val stream = response.body?.byteStream() ?: return@use
                             var position = start
                             val buffer = ByteArray(64 * 1024)
@@ -420,10 +431,20 @@ object NbDownloader {
                         }
                     })
                 }
-                for (future in futures) runCatching { future.get() }
+                var failure: Throwable? = null
+                for (future in futures) {
+                    runCatching { future.get() }.onFailure { error ->
+                        if (failure == null) failure = error.cause ?: error
+                    }
+                }
+                failure?.let { throw it }
             } finally {
                 pool.shutdownNow()
             }
+        }
+        val written = target.length()
+        if (written != total) {
+            throw IllegalStateException("文件大小校验失败 " + written + " / " + total)
         }
     }
 

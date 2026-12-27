@@ -918,6 +918,38 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message,
+            ): Boolean {
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                val popup = WebView(this@BrowserActivity)
+                runCatching {
+                    popup.settings.javaScriptEnabled = true
+                    popup.settings.domStorageEnabled = true
+                    popup.settings.userAgentString = currentUserAgent()
+                    popup.settings.mediaPlaybackRequiresUserGesture = true
+                }
+                popup.webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                        val target = request.url.toString()
+                        if (target.isBlank()) return true
+                        binding.web.post { if (!isFinishing) openInNewTab(target) }
+                        return true
+                    }
+
+                    override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                        if (url.isNullOrBlank() || url == "about:blank") return
+                        binding.web.post { if (!isFinishing) openInNewTab(url) }
+                    }
+                }
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+
             override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
                 if (customView != null) {
                     callback.onCustomViewHidden()
@@ -1098,9 +1130,19 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private fun isMediaLink(raw: String): Boolean {
+        val clean = raw.lowercase().substringBefore('?')
+        return clean.endsWith(".mp4") || clean.endsWith(".m3u8") || clean.endsWith(".webm") ||
+            clean.endsWith(".mkv") || clean.endsWith(".ts") || clean.endsWith(".flv") ||
+            clean.endsWith(".mp3") || clean.endsWith(".m4a") || clean.endsWith(".flac")
+    }
+
     private fun handleUrl(url: Uri): Boolean {
         val scheme = url.scheme?.lowercase() ?: return false
         if (scheme == "http" || scheme == "https") {
+            if (BrowserStore.videoMode == 1 && isMediaLink(url.toString())) {
+                if (BrowserOpen.media(this, url.toString(), BrowserOpen.guessMime(url.toString()))) return true
+            }
             if (BrowserStore.httpsOnly && scheme == "http" && !url.host.isNullOrBlank()) {
                 runCatching {
                     val https = url.buildUpon().scheme("https").build()
@@ -1935,8 +1977,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
         val name = NbDownloader.suggestName(url, URLUtil.guessFileName(url, contentDisposition, mimeType), mimeType)
         if (BrowserStore.downloadAskEach) {
-            BrowserDownloadSheet.show(this, name, mimeType) { kind, threads, _ ->
-                runDownload(url, userAgent, name, mimeType, kind, threads)
+            BrowserDownloadSheet.show(this, name, mimeType) { kind, threads, _, finalName ->
+                runDownload(url, userAgent, finalName, mimeType, kind, threads)
             }
         } else {
             runDownload(url, userAgent, name, mimeType, BrowserStore.downloaderKind, BrowserStore.downloadThreads)

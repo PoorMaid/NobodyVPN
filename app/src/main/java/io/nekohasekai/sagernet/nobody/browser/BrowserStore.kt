@@ -254,8 +254,12 @@ object BrowserStore {
         set(value) = prefs.edit().putBoolean("download_ask", value).apply()
 
     var downloadThreads: Int
-        get() = prefs.getInt("download_threads", 4)
-        set(value) = prefs.edit().putInt("download_threads", value.coerceIn(1, 8)).apply()
+        get() = prefs.getInt("download_threads", 4).coerceIn(1, 32)
+        set(value) = prefs.edit().putInt("download_threads", value.coerceIn(1, 32)).apply()
+
+    var videoMode: Int
+        get() = prefs.getInt("video_mode", 0).coerceIn(0, 1)
+        set(value) = prefs.edit().putInt("video_mode", value.coerceIn(0, 1)).apply()
 
     var downloadExternalPkg: String
         get() = prefs.getString("download_external_pkg", "") ?: ""
@@ -266,8 +270,8 @@ object BrowserStore {
         set(value) = prefs.edit().putBoolean("download_wifi_only", value).apply()
 
     var downloadConcurrent: Int
-        get() = prefs.getInt("download_concurrent", 2)
-        set(value) = prefs.edit().putInt("download_concurrent", value.coerceIn(1, 3)).apply()
+        get() = prefs.getInt("download_concurrent", 2).coerceIn(1, 16)
+        set(value) = prefs.edit().putInt("download_concurrent", value.coerceIn(1, 16)).apply()
 
     var downloadLimitKbps: Int
         get() = prefs.getInt("download_limit", 0)

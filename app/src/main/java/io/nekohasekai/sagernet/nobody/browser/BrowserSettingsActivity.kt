@@ -20,6 +20,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserSettingsBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
@@ -607,12 +608,19 @@ class BrowserSettingsActivity : ThemedActivity() {
             },
         ) { pickDownloaderApp() }
         row(
-            "外置视频播放器",
-            "网页里的视频交给本机播放器打开，支持投屏与硬解",
-            BrowserStore.externalPlayerPkg.ifBlank { "跟随系统分享" }.let { pkg ->
-                if (pkg == "跟随系统分享") pkg else BrowserApps.labelOf(this, BrowserStore.externalPlayerPkg)
-            },
-        ) { pickPlayerApp() }
+            "网页视频播放方式",
+            videoModeDesc(),
+            if (BrowserStore.videoMode == 0) "浏览器内核内播放" else "本机外置播放器",
+        ) { pickVideoMode() }
+        if (BrowserStore.videoMode == 1) {
+            row(
+                "外置视频播放器",
+                "视频交给指定播放器打开，支持投屏与硬解",
+                BrowserStore.externalPlayerPkg.ifBlank { "跟随系统分享" }.let { pkg ->
+                    if (pkg == "跟随系统分享") pkg else BrowserApps.labelOf(this, BrowserStore.externalPlayerPkg)
+                },
+            ) { pickPlayerApp() }
+        }
         row("下载中心", "内建任务与系统下载统一查看：进度、速度、重试、打开") {
             startActivity(Intent(this, BrowserDownloadsActivity::class.java))
         }
@@ -982,16 +990,15 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private fun pickDownloader() {
-        val labels = arrayOf("内建下载器（多线程）", "系统下载器", "外部下载器")
-        MaterialAlertDialogBuilder(this)
-            .setTitle("下载方式")
-            .setSingleChoiceItems(labels, BrowserStore.downloaderKind.coerceIn(0, 2)) { dialog, which ->
-                BrowserStore.downloaderKind = which
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        val choices = listOf(
+            NbSheet.Choice("内建下载器", "多线程分片下载，支持限速、排队与失败重试"),
+            NbSheet.Choice("系统下载器", "交给 Android 系统下载，通知栏显示进度"),
+            NbSheet.Choice("外部下载器", "由已安装的下载应用接管，例如 ADM、迅雷"),
+        )
+        NbSheet.showChoice(this, "下载方式", "新建下载任务时默认使用的方式", choices, BrowserStore.downloaderKind.coerceIn(0, 2)) { index ->
+            BrowserStore.downloaderKind = index
+            render()
+        }
     }
 
     private fun limitLabel(): String {
@@ -1005,60 +1012,82 @@ class BrowserSettingsActivity : ThemedActivity() {
         else -> "完成后只通知"
     }
 
+    private fun videoModeDesc(): String =
+        if (BrowserStore.videoMode == 0) {
+            "网页中的视频直接在页面里播放，全屏与画中画均在浏览器内完成"
+        } else {
+            "网页中的视频交给本机播放器打开，可投屏与硬件解码"
+        }
+
+    private fun pickVideoMode() {
+        val choices = listOf(
+            NbSheet.Choice("浏览器内核内播放", "推荐。视频在页面内直接播放，支持全屏与悬浮窗，不离开浏览器"),
+            NbSheet.Choice("本机外置播放器", "把视频地址交给本机播放器，适合需要投屏、硬解或内核解码不了的格式"),
+        )
+        NbSheet.showChoice(this, "网页视频播放方式", "决定网页视频默认在哪里播放", choices, BrowserStore.videoMode) { index ->
+            BrowserStore.videoMode = index
+            render()
+        }
+    }
+
     private fun pickConcurrent() {
-        val values = arrayOf("1 个（最省流量）", "2 个（推荐）", "3 个（最快）")
-        MaterialAlertDialogBuilder(this)
-            .setTitle("同时下载任务数")
-            .setSingleChoiceItems(values, BrowserStore.downloadConcurrent - 1) { dialog, which ->
-                BrowserStore.downloadConcurrent = which + 1
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        NbSheet.showNumber(
+            this,
+            "同时下载任务数",
+            "同时进行的下载任务上限，超出后自动排队；数值越大越占带宽",
+            BrowserStore.downloadConcurrent,
+            1,
+            16,
+            " 个",
+            listOf(1, 2, 3, 4, 6, 8),
+        ) { value ->
+            BrowserStore.downloadConcurrent = value
+            render()
+        }
     }
 
     private fun pickLimit() {
-        val values = arrayOf("不限速", "256 KB/s", "512 KB/s", "1 MB/s", "2 MB/s", "4 MB/s", "8 MB/s")
-        val keys = intArrayOf(0, 256, 512, 1024, 2048, 4096, 8192)
-        val current = keys.indexOfFirst { it == BrowserStore.downloadLimitKbps }.coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("下载限速")
-            .setSingleChoiceItems(values, current) { dialog, which ->
-                BrowserStore.downloadLimitKbps = keys[which]
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        NbSheet.showNumber(
+            this,
+            "下载限速",
+            "单位 KB/s，填 0 表示不限速；限速对全部内建下载任务生效",
+            BrowserStore.downloadLimitKbps,
+            0,
+            51200,
+            " KB/s",
+            listOf(0, 256, 512, 1024, 4096, 8192),
+        ) { value ->
+            BrowserStore.downloadLimitKbps = value
+            render()
+        }
     }
 
     private fun pickDoneAction() {
-        val values = arrayOf("完成后只通知", "完成后自动打开", "完成后加入稍后读")
-        MaterialAlertDialogBuilder(this)
-            .setTitle("下载完成后动作")
-            .setSingleChoiceItems(values, BrowserStore.downloadDoneAction) { dialog, which ->
-                BrowserStore.downloadDoneAction = which
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        val choices = listOf(
+            NbSheet.Choice("完成后仅通知", "保持通知栏提示，不打断当前操作"),
+            NbSheet.Choice("完成后自动打开", "下载结束立即用系统默认应用打开文件"),
+            NbSheet.Choice("完成后加入稍后读", "把文件链接加入稍后读列表，稍后再处理"),
+        )
+        NbSheet.showChoice(this, "下载完成后动作", "批量下载时建议选择仅通知", choices, BrowserStore.downloadDoneAction) { index ->
+            BrowserStore.downloadDoneAction = index
+            render()
+        }
     }
 
     private fun pickRetry() {
-        val values = arrayOf("不重试", "1 次", "2 次（推荐）", "3 次", "5 次")
-        val keys = intArrayOf(0, 1, 2, 3, 5)
-        val current = keys.indexOfFirst { it == BrowserStore.downloadAutoRetry }.coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("失败自动重试")
-            .setSingleChoiceItems(values, current) { dialog, which ->
-                BrowserStore.downloadAutoRetry = keys[which]
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        NbSheet.showNumber(
+            this,
+            "失败自动重试",
+            "下载失败后自动重试的次数，每次重试间隔递增",
+            BrowserStore.downloadAutoRetry,
+            0,
+            9,
+            " 次",
+            listOf(0, 1, 2, 3, 5),
+        ) { value ->
+            BrowserStore.downloadAutoRetry = value
+            render()
+        }
     }
 
     private fun mixedContentLabel(): String = when (BrowserStore.mixedContent) {
@@ -1081,16 +1110,19 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private fun pickThreads() {
-        val values = arrayOf("1", "2", "3", "4", "5", "6", "7", "8")
-        MaterialAlertDialogBuilder(this)
-            .setTitle("内建分片线程数")
-            .setSingleChoiceItems(values, BrowserStore.downloadThreads - 1) { dialog, which ->
-                BrowserStore.downloadThreads = which + 1
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        NbSheet.showNumber(
+            this,
+            "内建分片线程数",
+            "单个文件拆成几段并行下载；服务器不支持分段时自动回退为单线程",
+            BrowserStore.downloadThreads,
+            1,
+            32,
+            " 线程",
+            listOf(1, 4, 8, 12, 16, 24),
+        ) { value ->
+            BrowserStore.downloadThreads = value
+            render()
+        }
     }
 
     private fun pickDownloaderApp() {

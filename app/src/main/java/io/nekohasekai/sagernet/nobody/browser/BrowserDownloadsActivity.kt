@@ -88,6 +88,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
         val id: Long,
         val name: String,
         val size: Long,
+        val doneBytes: Long,
         val time: Long,
         val status: Int,
         val uri: String,
@@ -104,6 +105,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 val idxId = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
                 val idxTitle = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE)
                 val idxSize = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val idxDone = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
                 val idxTime = cursor.getColumnIndex(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP)
                 val idxStatus = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                 val idxUri = cursor.getColumnIndex(DownloadManager.COLUMN_URI)
@@ -117,6 +119,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
                             c.getLong(idxId),
                             c.getString(idxTitle) ?: "文件",
                             c.getLong(idxSize),
+                            if (idxDone >= 0) c.getLong(idxDone) else 0L,
                             c.getLong(idxTime),
                             c.getInt(idxStatus),
                             uriText,
@@ -333,7 +336,21 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 DownloadManager.STATUS_PAUSED -> getString(R.string.nobody_browser_download_paused)
                 else -> formatSize(row.size)
             }
-            holder.meta.text = if (row.host.isBlank()) statusText else "$statusText · ${row.host}"
+            val systemProgress = if (row.size > 0L) (row.doneBytes * 100L / row.size).coerceIn(0L, 100L) else -1L
+            val progressText = if (row.status == DownloadManager.STATUS_RUNNING && systemProgress >= 0) {
+                " · " + formatSize(row.doneBytes) + " / " + formatSize(row.size) + " · " + systemProgress + "%"
+            } else {
+                ""
+            }
+            holder.meta.text = if (row.host.isBlank()) statusText + progressText else "$statusText$progressText · ${row.host}"
+            holder.progress?.let { bar ->
+                if (row.status == DownloadManager.STATUS_RUNNING && systemProgress >= 0) {
+                    bar.visibility = View.VISIBLE
+                    bar.progress = systemProgress.toInt()
+                } else {
+                    bar.visibility = View.GONE
+                }
+            }
             holder.icon.setImageResource(
                 if (row.status == DownloadManager.STATUS_RUNNING) R.drawable.ic_baseline_download_24
                 else R.drawable.ic_action_description
@@ -362,7 +379,30 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 else -> "已取消"
             }
             val retry = if (row.tries > 0) " · 重试 " + row.tries else ""
-            holder.meta.text = base + speed + retry
+            val amount = if (row.totalBytes > 0) {
+                " · " + formatSize(row.doneBytes) + " / " + formatSize(row.totalBytes)
+            } else {
+                " · " + formatSize(row.doneBytes)
+            }
+            holder.meta.text = base + amount + speed + retry
+            holder.progress?.let { bar ->
+                when (row.status) {
+                    NbDownloader.RUNNING, NbDownloader.WAITING -> {
+                        bar.visibility = View.VISIBLE
+                        val value = if (row.totalBytes > 0) {
+                            (row.doneBytes * 100L / row.totalBytes).coerceIn(0L, 100L).toInt()
+                        } else {
+                            0
+                        }
+                        bar.isIndeterminate = row.totalBytes <= 0
+                        if (row.totalBytes > 0) bar.progress = value
+                    }
+                    else -> {
+                        bar.isIndeterminate = false
+                        bar.visibility = View.GONE
+                    }
+                }
+            }
             holder.icon.setImageResource(
                 if (row.status == NbDownloader.RUNNING) R.drawable.ic_baseline_download_24
                 else R.drawable.ic_action_description
@@ -383,6 +423,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
             val name: TextView = view.findViewById(R.id.dl_name)
             val meta: TextView = view.findViewById(R.id.dl_meta)
             val more: ImageButton = view.findViewById(R.id.dl_more)
+            val progress: android.widget.ProgressBar? = view.findViewById(R.id.dl_progress)
         }
 
         inner class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -393,6 +434,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
             val name: TextView = view.findViewById(R.id.dl_name)
             val meta: TextView = view.findViewById(R.id.dl_meta)
             val more: ImageButton = view.findViewById(R.id.dl_more)
+            val progress: android.widget.ProgressBar? = view.findViewById(R.id.dl_progress)
         }
     }
 }

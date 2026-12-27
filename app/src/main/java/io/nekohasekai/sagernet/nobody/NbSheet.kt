@@ -365,6 +365,217 @@ object NbSheet {
         runCatching { dialog.show() }
     }
 
+    data class Choice(val label: CharSequence, val desc: CharSequence? = null)
+
+    fun showChoice(
+        activity: Activity,
+        title: CharSequence,
+        subtitle: CharSequence?,
+        choices: List<Choice>,
+        selected: Int,
+        onPick: (Int) -> Unit,
+    ) {
+        if (!NbUi.alive(activity)) return
+        val dialog = newSheet(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_board, null)
+        root.findViewById<TextView>(R.id.board_title).text = title
+        val sub = root.findViewById<TextView>(R.id.board_subtitle)
+        if (subtitle.isNullOrBlank()) {
+            sub.visibility = View.GONE
+        } else {
+            sub.text = subtitle
+        }
+        root.findViewById<View>(R.id.board_search).visibility = View.GONE
+        root.findViewById<View>(R.id.board_action).visibility = View.GONE
+        val list = root.findViewById<LinearLayout>(R.id.board_list)
+        choices.forEachIndexed { index, choice ->
+            list.addView(choiceRow(activity, choice.label, choice.desc, index == selected) {
+                runCatching { dialog.dismiss() }
+                runCatching { onPick(index) }
+            })
+        }
+        dialog.setContentView(root)
+        runCatching { dialog.show() }
+    }
+
+    fun showNumber(
+        activity: Activity,
+        title: CharSequence,
+        subtitle: CharSequence?,
+        value: Int,
+        min: Int,
+        max: Int,
+        unit: String,
+        presets: List<Int>,
+        onPick: (Int) -> Unit,
+    ) {
+        if (!NbUi.alive(activity)) return
+        val density = activity.resources.displayMetrics.density
+        val dialog = newSheet(activity)
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_nobody_board, null)
+        root.findViewById<TextView>(R.id.board_title).text = title
+        val sub = root.findViewById<TextView>(R.id.board_subtitle)
+        if (subtitle.isNullOrBlank()) {
+            sub.visibility = View.GONE
+        } else {
+            sub.text = subtitle
+        }
+        root.findViewById<View>(R.id.board_search).visibility = View.GONE
+        root.findViewById<View>(R.id.board_action).visibility = View.GONE
+        val list = root.findViewById<LinearLayout>(R.id.board_list)
+
+        val current = TextView(activity)
+        current.text = value.toString() + unit
+        current.textSize = 30f
+        current.setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        current.setTextColor(NbPalette.accent(activity))
+        current.setPadding(0, (6 * density).toInt(), 0, (10 * density).toInt())
+        list.addView(current)
+
+        val field = EditText(activity)
+        field.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        field.setText(value.toString())
+        field.textSize = 15f
+        field.setTextColor(NbPalette.textPrimary(activity))
+        field.setHintTextColor(NbPalette.textSecondary(activity))
+        field.setPadding((14 * density).toInt(), (11 * density).toInt(), (14 * density).toInt(), (11 * density).toInt())
+        field.background = activity.getDrawable(R.drawable.bg_nobody_field)
+        field.hint = min.toString() + " - " + max
+        list.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        if (presets.isNotEmpty()) {
+            val strip = android.widget.HorizontalScrollView(activity)
+            strip.isHorizontalScrollBarEnabled = false
+            val chips = LinearLayout(activity)
+            chips.orientation = LinearLayout.HORIZONTAL
+            chips.setPadding(0, (10 * density).toInt(), 0, 0)
+            for (preset in presets) {
+                val chip = TextView(activity)
+                chip.text = preset.toString() + unit
+                chip.textSize = 12.5f
+                chip.setTextColor(if (preset == value) NbPalette.onAccent(activity) else NbPalette.textPrimary(activity))
+                chip.setPadding((14 * density).toInt(), (7 * density).toInt(), (14 * density).toInt(), (7 * density).toInt())
+                chip.background = chipBackground(activity, preset == value)
+                val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                params.setMargins(0, 0, (8 * density).toInt(), 0)
+                chips.addView(chip, params)
+                chip.setOnClickListener {
+                    field.setText(preset.toString())
+                    current.text = preset.toString() + unit
+                    for (index in 0 until chips.childCount) {
+                        val child = chips.getChildAt(index) as TextView
+                        child.background = chipBackground(activity, child === chip)
+                        child.setTextColor(if (child === chip) NbPalette.onAccent(activity) else NbPalette.textPrimary(activity))
+                    }
+                }
+            }
+            strip.addView(chips)
+            list.addView(strip)
+        }
+
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val parsed = s?.toString()?.toIntOrNull()
+                current.text = (parsed ?: 0).toString() + unit
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+
+        val confirm = TextView(activity)
+        confirm.text = "确定"
+        confirm.gravity = android.view.Gravity.CENTER
+        confirm.textSize = 15f
+        confirm.setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        confirm.setTextColor(NbPalette.onAccent(activity))
+        confirm.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 14 * density
+            setColor(NbPalette.accent(activity))
+        }
+        val confirmParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (46 * density).toInt())
+        confirmParams.topMargin = (16 * density).toInt()
+        list.addView(confirm, confirmParams)
+        confirm.setOnClickListener {
+            val parsed = field.text.toString().toIntOrNull()
+            if (parsed == null) {
+                NbUi.toast(activity, "请输入 " + min + " 到 " + max + " 之间的数字")
+                return@setOnClickListener
+            }
+            val fixed = parsed.coerceIn(min, max)
+            runCatching { dialog.dismiss() }
+            runCatching { onPick(fixed) }
+        }
+
+        dialog.setContentView(root)
+        runCatching { dialog.show() }
+    }
+
+    private fun chipBackground(activity: Activity, active: Boolean): android.graphics.drawable.Drawable {
+        val density = activity.resources.displayMetrics.density
+        val accent = NbPalette.accent(activity)
+        return android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 12 * density
+            if (active) {
+                setColor(accent)
+            } else {
+                setColor((accent and 0x00FFFFFF) or (0x14 shl 24))
+            }
+        }
+    }
+
+    private fun choiceRow(
+        activity: Activity,
+        label: CharSequence,
+        desc: CharSequence?,
+        active: Boolean,
+        onClick: () -> Unit,
+    ): View {
+        val density = activity.resources.displayMetrics.density
+        val accent = NbPalette.accent(activity)
+        val box = LinearLayout(activity)
+        box.orientation = LinearLayout.HORIZONTAL
+        box.gravity = android.view.Gravity.CENTER_VERTICAL
+        box.setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
+        box.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 15 * density
+            if (active) {
+                setColor((accent and 0x00FFFFFF) or (0x12 shl 24))
+                setStroke((1.4f * density).toInt(), accent)
+            } else {
+                setColor(0x00000000)
+                setStroke((1 * density).toInt(), (NbPalette.textSecondary(activity) and 0x00FFFFFF) or (0x33 shl 24))
+            }
+        }
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = (8 * density).toInt()
+        box.layoutParams = params
+        val texts = LinearLayout(activity)
+        texts.orientation = LinearLayout.VERTICAL
+        val title = TextView(activity)
+        title.text = label
+        title.textSize = 15f
+        title.setTextColor(if (active) accent else NbPalette.textPrimary(activity))
+        texts.addView(title)
+        if (!desc.isNullOrBlank()) {
+            val sub = TextView(activity)
+            sub.text = desc
+            sub.textSize = 11.5f
+            sub.setTextColor(NbPalette.textSecondary(activity))
+            sub.setPadding(0, (2 * density).toInt(), 0, 0)
+            texts.addView(sub)
+        }
+        box.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val mark = TextView(activity)
+        mark.text = if (active) "\u2713" else ""
+        mark.textSize = 16f
+        mark.setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        mark.setTextColor(accent)
+        mark.setPadding((10 * density).toInt(), 0, 0, 0)
+        box.addView(mark)
+        box.setOnClickListener { onClick() }
+        return box
+    }
+
     private fun boardGroupHeader(activity: Activity, group: String, count: Int): View {
         val row = LinearLayout(activity)
         row.orientation = LinearLayout.HORIZONTAL

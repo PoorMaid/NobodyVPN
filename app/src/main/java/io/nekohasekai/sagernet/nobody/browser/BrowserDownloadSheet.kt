@@ -39,7 +39,7 @@ object BrowserDownloadSheet {
         ),
     )
 
-    fun show(activity: Activity, name: String, mime: String, onPick: (Int, Int, Boolean) -> Unit) {
+    fun show(activity: Activity, name: String, mime: String, onPick: (Int, Int, Boolean, String) -> Unit) {
         val items = options()
         var selected = BrowserStore.downloaderKind.coerceIn(0, 2)
         var threads = BrowserStore.downloadThreads
@@ -58,6 +58,26 @@ object BrowserDownloadSheet {
         root.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
         })
+
+        val nameLabel = TextView(activity)
+        nameLabel.text = "保存文件名"
+        nameLabel.textSize = 12f
+        nameLabel.setTextColor(NbPalette.textSecondary(activity))
+        root.addView(nameLabel)
+        val nameInput = android.widget.EditText(activity)
+        nameInput.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        nameInput.setText(name)
+        nameInput.textSize = 14f
+        nameInput.setTextColor(NbPalette.textPrimary(activity))
+        nameInput.setHintTextColor(NbPalette.textSecondary(activity))
+        nameInput.setPadding(dp(12), dp(9), dp(12), dp(9))
+        nameInput.background = activity.getDrawable(R.drawable.bg_nobody_field)
+        root.addView(
+            nameInput,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            },
+        )
 
         val cards = ArrayList<LinearLayout>()
         val radios = ArrayList<RadioButton>()
@@ -135,20 +155,19 @@ object BrowserDownloadSheet {
         threadLabel.textSize = 13f
         threadLabel.setTextColor(NbPalette.textPrimary(activity))
         row.addView(threadLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val threadValue = TextView(activity)
-        threadValue.textSize = 13f
-        threadValue.setTextColor(NbPalette.accent(activity))
-        fun paintThreads() {
-            threadValue.text = threads.toString() + " 线程  ›"
-        }
-        paintThreads()
-        threadValue.setPadding(dp(10), dp(4), dp(2), dp(4))
-        threadValue.setOnClickListener {
-            threads = if (threads >= 8) 1 else threads + 1
-            paintThreads()
-            NbUi.toast(activity, "内建下载器将使用 " + threads + " 个线程")
-        }
-        row.addView(threadValue)
+        val threadInput = android.widget.EditText(activity)
+        threadInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        threadInput.setText(threads.toString())
+        threadInput.textSize = 13f
+        threadInput.gravity = Gravity.CENTER
+        threadInput.setTextColor(NbPalette.accent(activity))
+        threadInput.setBackgroundColor(0x00000000)
+        row.addView(threadInput, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val threadUnit = TextView(activity)
+        threadUnit.text = "线程"
+        threadUnit.textSize = 12.5f
+        threadUnit.setTextColor(NbPalette.textSecondary(activity))
+        row.addView(threadUnit)
         root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(6)
         })
@@ -169,12 +188,16 @@ object BrowserDownloadSheet {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("开始下载") { _, _ ->
                 val kind = selected
-                val count = threads
+                val count = threadInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: threads
                 val keep = remember.isChecked
+                val safeName = nameInput.text.toString()
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    .trim()
+                    .ifBlank { name }
                 BrowserStore.downloaderKind = kind
                 BrowserStore.downloadThreads = count
                 BrowserStore.downloadAskEach = !keep
-                onPick(kind, count, keep)
+                onPick(kind, count, keep, safeName)
             }
             .show()
     }
