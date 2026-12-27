@@ -3,8 +3,6 @@ package io.nekohasekai.sagernet.nobody.browser
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +28,7 @@ class BrowserSafActivity : ThemedActivity() {
     private var currentDoc: String = ""
     private var showHidden = false
     private var query = ""
+    private var search: io.nekohasekai.sagernet.nobody.core.NbTextGuard? = null
     private var entries: List<BrowserFs.Entry> = emptyList()
     private val crumbs = ArrayList<Pair<String, String>>()
 
@@ -69,14 +68,10 @@ class BrowserSafActivity : ThemedActivity() {
                 goUp()
             }
         })
-        binding.safSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                query = s?.toString().orEmpty()
-                reload()
-            }
-        })
+        search = io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.safSearch) { next ->
+            query = next
+            reload()
+        }
         adapter = SafAdapter(
             onClick = { entry -> onEntry(entry) },
             onMore = { entry -> showEntryMenu(entry) },
@@ -106,6 +101,16 @@ class BrowserSafActivity : ThemedActivity() {
         }
     }
 
+    private fun setQueryText(text: String) {
+        query = text
+        val guard = search
+        if (guard != null) {
+            guard.set(text)
+        } else if (binding.safSearch.text?.toString() != text) {
+            runCatching { binding.safSearch.setText(text) }
+        }
+    }
+
     private fun goUp() {
         if (crumbs.size <= 1) {
             finish()
@@ -114,7 +119,7 @@ class BrowserSafActivity : ThemedActivity() {
         crumbs.removeAt(crumbs.size - 1)
         currentDoc = crumbs.last().first
         query = ""
-        binding.safSearch.setText("")
+        setQueryText("")
         reload()
     }
 
@@ -122,7 +127,7 @@ class BrowserSafActivity : ThemedActivity() {
         val bar = binding.safSearch
         if (bar.visibility == View.VISIBLE) {
             bar.visibility = View.GONE
-            bar.setText("")
+            setQueryText("")
             query = ""
             reload()
         } else {
@@ -149,7 +154,7 @@ class BrowserSafActivity : ThemedActivity() {
             currentDoc = docIdOf(entry) ?: return
             crumbs.add(currentDoc to entry.name)
             query = ""
-            binding.safSearch.setText("")
+            setQueryText("")
             reload()
             return
         }

@@ -269,6 +269,14 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         row("最近日志", "环形缓存最近 500 条运行记录", NbLog.list().size.toString() + " 条") {
             showLog()
         }
+        row(
+            "异常退出记录",
+            "崩溃堆栈全文，可复制、分享或保存到你选择的目录",
+            if (io.nekohasekai.sagernet.nobody.core.NbCrashReport.last(this) == null) "无记录" else "有记录",
+        ) {
+            runCatching { startActivity(Intent(this, BrowserCrashActivity::class.java)) }
+                .onFailure { toast("打不开记录页面") }
+        }
         button("刷新体检", danger = false) {
             measureCache()
             render()

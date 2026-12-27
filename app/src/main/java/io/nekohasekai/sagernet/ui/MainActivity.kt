@@ -169,16 +169,15 @@ class MainActivity : ThemedActivity(), SagerConnection.Callback,
     private fun reportLastCrash() {
         val report = runCatching { io.nekohasekai.sagernet.nobody.core.NbCrashReport.pending(this) }.getOrNull() ?: return
         runCatching { io.nekohasekai.sagernet.nobody.core.NbCrashReport.markShown(this) }
-        val lines = report.split("\n").take(36)
-        io.nekohasekai.sagernet.nobody.NbSheet.showDetail(
-            this,
-            "上次启动异常退出",
-            "已记录堆栈，可复制后反馈；若反复出现请清除数据后重试",
-            lines,
-            onCopy = {
-                runCatching { io.nekohasekai.sagernet.SagerNet.trySetPrimaryClip(report) }
-            },
-        )
+        if (report.isBlank()) return
+        runCatching {
+            startActivity(
+                android.content.Intent(
+                    this,
+                    io.nekohasekai.sagernet.nobody.browser.BrowserCrashActivity::class.java,
+                ),
+            )
+        }
     }
 
     private fun ensureNotification() {

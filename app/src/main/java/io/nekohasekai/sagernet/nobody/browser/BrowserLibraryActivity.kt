@@ -62,14 +62,10 @@ class BrowserLibraryActivity : ThemedActivity() {
                 true
             } else false
         }
-        binding.libSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                query = s?.toString()?.trim()?.lowercase() ?: ""
-                refresh()
-            }
-        })
+        io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.libSearch) { next ->
+            query = next.trim().lowercase()
+            refresh()
+        }
         adapter = EntryAdapter(
             onClick = { row ->
                 if (selecting) {

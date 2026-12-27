@@ -14,6 +14,9 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/core/NbReflect',
     'io/nekohasekai/sagernet/nobody/core/NbSzDirect',
     'io/nekohasekai/sagernet/nobody/core/NbDzDirect',
+    'io/nekohasekai/sagernet/nobody/core/NbAppOps',
+    'io/nekohasekai/sagernet/nobody/core/NbTextGuard',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserCrashActivity',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 

@@ -57,14 +57,10 @@ class BrowserAppsActivity : ThemedActivity() {
         binding.btnAppsRefresh.setOnClickListener { load(true) }
         binding.btnAppsMore.setOnClickListener { showMore() }
         binding.appsFilter.setOnClickListener { showFilter() }
-        binding.appsSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                query = s?.toString().orEmpty()
-                applyFilter()
-            }
-        })
+        io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.appsSearch) { next ->
+            query = next
+            applyFilter()
+        }
         adapter = AppAdapter({ item -> launch(item) }, { item -> showAppMenu(item) })
         lastUsage = io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)
         binding.appsList.layoutManager = LinearLayoutManager(this)
@@ -105,7 +101,7 @@ class BrowserAppsActivity : ThemedActivity() {
     }
 
     private fun load(force: Boolean) {
-        if (loading && !force) loading = true
+        if (loading && !force) return
         loading = true
         binding.appsEmpty.visibility = View.VISIBLE
         binding.appsEmpty.text = "正在读取已安装应用…"
@@ -113,7 +109,8 @@ class BrowserAppsActivity : ThemedActivity() {
             val pm = packageManager
             val usage = todayUsage()
             val list = ArrayList<AppItem>()
-            val flags = runCatching { pm.getInstalledApplications(0) }.getOrNull().orEmpty()
+            val appFlags = if (Build.VERSION.SDK_INT >= 24) PackageManager.MATCH_DISABLED_COMPONENTS else 0
+            val flags = runCatching { pm.getInstalledApplications(appFlags) }.getOrNull().orEmpty()
             for (info in flags) {
                 val pkg = info.packageName ?: continue
                 val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
@@ -192,19 +189,24 @@ class BrowserAppsActivity : ThemedActivity() {
 
     private fun showAppMenu(item: AppItem) {
         val actions = arrayListOf<NbSheet.Action>()
+        if (!item.enabled) {
+            actions.add(
+                NbSheet.Action("启用这个应用", R.drawable.ic_baseline_lock_24, emphasized = true, detail = "恢复后即可正常启动") {
+                    toggleEnabled(item)
+                },
+            )
+        }
         actions.add(NbSheet.Action("启动", R.drawable.ic_nobody_open_in_new_24, emphasized = item.launchable) { launch(item) })
-        actions.add(NbSheet.Action("应用信息", R.drawable.ic_baseline_info_24) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + item.pkg)))
-        })
+        actions.add(NbSheet.Action("应用信息", R.drawable.ic_baseline_info_24) { openAppDetail(item.pkg) })
         actions.add(NbSheet.Action("复制包名", R.drawable.ic_nobody_copy) {
             BrowserClip.copy(this, item.pkg, "包名")
         })
         actions.add(NbSheet.Action("提取安装包", R.drawable.ic_nobody_file_apk) { extractApk(item) })
         actions.add(NbSheet.Action("分享安装包", R.drawable.ic_social_share) { shareApk(item) })
         actions.add(NbSheet.Action("停止运行", R.drawable.ic_baseline_layers_24) { forceStop(item) })
-        actions.add(NbSheet.Action(if (item.enabled) "停用" else "启用", R.drawable.ic_baseline_lock_24) {
-            toggleEnabled(item)
-        })
+        if (item.enabled) {
+            actions.add(NbSheet.Action("停用", R.drawable.ic_baseline_lock_24, danger = true) { toggleEnabled(item) })
+        }
         actions.add(NbSheet.Action("清除数据", R.drawable.ic_nobody_delete) { clearData(item) })
         actions.add(NbSheet.Action("卸载", R.drawable.ic_action_delete, danger = true) { uninstall(item) })
         actions.add(NbSheet.Action("分享包名", R.drawable.ic_baseline_link_24) {
@@ -367,23 +369,55 @@ class BrowserAppsActivity : ThemedActivity() {
             NbUi.toast(this, "不能停用自己")
             return
         }
+        val enable = !item.enabled
+        val label = if (enable) "启用" else "停用"
+        NbUi.toast(this, "正在" + label + " " + item.label)
         NbTask.io {
-            val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.firstReady(this)
-            if (channel == io.nekohasekai.sagernet.nobody.core.NbPriv.APP) {
-                NbUi.post { NbUi.toast(this, "停用或启用需要 Root 或 Shizuku 授权") }
-                return@io
-            }
-            val command = if (item.enabled) {
-                "pm disable-user --user 0 " + item.pkg
-            } else {
-                "pm enable " + item.pkg
-            }
-            io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, command, channel, 25)
+            io.nekohasekai.sagernet.nobody.core.NbPriv.warmUp(this)
+            val outcome = io.nekohasekai.sagernet.nobody.core.NbAppOps.setEnabled(this, item.pkg, enable)
             NbUi.post {
-                NbUi.toast(this, if (item.enabled) "已尝试停用，列表刷新后生效" else "已尝试启用")
-                load(true)
+                if (isFinishing || isDestroyed) return@post
+                if (outcome.ok) {
+                    NbUi.toast(this, item.label + " 已" + label)
+                    load(true)
+                } else {
+                    showToggleFailed(item, enable, outcome)
+                }
             }
         }
+    }
+
+    private fun showToggleFailed(
+        item: AppItem,
+        enable: Boolean,
+        outcome: io.nekohasekai.sagernet.nobody.core.NbAppOps.Outcome,
+    ) {
+        val title = if (enable) "启用没有生效" else "停用没有生效"
+        val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.label(outcome.channel)
+        val subtitle = "通道：" + channel + " · " + outcome.detail
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("打开应用详情", R.drawable.ic_baseline_info_24, emphasized = true, detail = "在系统页面里手动启用") {
+                openAppDetail(item.pkg)
+            },
+        )
+        actions.add(
+            NbSheet.Action("打开提权与权限", R.drawable.ic_baseline_lock_24, detail = "Shizuku / Dhizuku 授权后可自动启停") {
+                runCatching {
+                    startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
+                }.onFailure { NbUi.toast(this, "打不开提权页面") }
+            },
+        )
+        actions.add(
+            NbSheet.Action("再试一次", R.drawable.ic_baseline_refresh_24) { toggleEnabled(item) },
+        )
+        NbSheet.showMenu(this, title, subtitle, actions)
+    }
+
+    private fun openAppDetail(pkg: String) {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)))
+        }.onFailure { NbUi.toast(this, "打不开应用详情") }
     }
 
     private fun uninstall(item: AppItem) {
