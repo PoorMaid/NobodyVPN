@@ -106,7 +106,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Start">
         <provider
-            android:name="rikka.shizuku.ShizukuProvider"
+            android:name="io.nekohasekai.sagernet.nobody.core.NbShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:enabled="true"
             android:exported="true"
