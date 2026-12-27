@@ -417,16 +417,13 @@ class BrowserLibraryActivity : ThemedActivity() {
         inner class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
             val text: TextView = view.findViewById(R.id.dl_header)
         }
-
-        companion object {
-            const val TYPE_ITEM = 0
-            const val TYPE_HEADER = 1
-        }
     }
 
     companion object {
         const val EXTRA_MODE = "browser_lib_mode"
         const val MODE_HISTORY = 0
         const val MODE_BOOKMARKS = 1
+        private const val TYPE_ITEM = 0
+        private const val TYPE_HEADER = 1
     }
 }
