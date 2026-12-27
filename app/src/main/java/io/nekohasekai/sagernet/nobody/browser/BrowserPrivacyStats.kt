@@ -28,10 +28,13 @@ object BrowserPrivacyStats {
         runCatching {
             WebStorage.getInstance().getOrigins { origins ->
                 val list = ArrayList<OriginUsage>()
-                if (origins != null) {
-                    for ((origin, quota) in origins) {
-                        if (origin.isNullOrBlank()) continue
-                        list.add(OriginUsage(origin, quota.usage))
+                val map = origins as? Map<*, *>
+                if (map != null) {
+                    for (entry in map.entries) {
+                        val origin = entry.key as? String ?: continue
+                        if (origin.isBlank()) continue
+                        val value = entry.value as? WebStorage.Origin
+                        list.add(OriginUsage(origin, value?.usage ?: 0L))
                     }
                 }
                 list.sortByDescending { it.usage }
