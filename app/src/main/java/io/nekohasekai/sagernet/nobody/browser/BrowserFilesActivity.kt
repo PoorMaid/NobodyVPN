@@ -666,7 +666,7 @@ class BrowserFilesActivity : ThemedActivity() {
             .show()
     }
 
-    private fun dp(value: Int): Int = io.nekohasekai.sagernet.nobody.NbB.dp(this, value)
+    private fun dp(value: Int): Int = NbB.dp(this, value)
 
     inner class FileAdapter(
         private val onClick: (BrowserFs.Entry) -> Unit,
