@@ -441,6 +441,16 @@ class BrowserSettingsActivity : ThemedActivity() {
             "防止网站通过 WebRTC 获取真实 IP",
             !BrowserStore.webRtc,
         ) { checked -> BrowserStore.webRtc = !checked }
+        row(
+            "指纹防护",
+            "Canvas、WebGL、音频、时区、元素位置逐项可开关",
+            if (BrowserFingerprint.enabled()) "已启用 " + BrowserFingerprint.count() + " 项" else "全部关闭",
+        ) {
+            startActivity(Intent(this, BrowserFingerprintActivity::class.java))
+        }
+        row("混合内容策略", mixedContentLabel() + "（点击切换）") {
+            pickMixedContent()
+        }
         switchRow(
             "不出售或分享数据",
             "向网站发送 Global Privacy Control 请求（实验性）",
@@ -1044,6 +1054,25 @@ class BrowserSettingsActivity : ThemedActivity() {
             .setTitle("失败自动重试")
             .setSingleChoiceItems(values, current) { dialog, which ->
                 BrowserStore.downloadAutoRetry = keys[which]
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun mixedContentLabel(): String = when (BrowserStore.mixedContent) {
+        1 -> "全部阻止"
+        2 -> "全部允许"
+        else -> "兼容模式"
+    }
+
+    private fun pickMixedContent() {
+        val values = arrayOf("兼容模式（推荐）", "全部阻止", "全部允许")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("混合内容策略")
+            .setSingleChoiceItems(values, BrowserStore.mixedContent) { dialog, which ->
+                BrowserStore.mixedContent = which
                 dialog.dismiss()
                 render()
             }

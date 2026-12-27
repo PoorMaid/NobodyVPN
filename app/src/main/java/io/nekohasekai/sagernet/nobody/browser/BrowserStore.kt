@@ -675,6 +675,39 @@ object BrowserStore {
         get() = prefs.getString("adblock_hosts", "") ?: ""
         set(value) = prefs.edit().putString("adblock_hosts", value).apply()
 
+
+    var translateGlossary: String
+        get() = prefs.getString("translate_glossary", "") ?: ""
+        set(value) = prefs.edit().putString("translate_glossary", value).apply()
+
+    var fpCanvas: Boolean
+        get() = prefs.getBoolean("fp_canvas", false)
+        set(value) = prefs.edit().putBoolean("fp_canvas", value).apply()
+
+    var fpWebgl: Boolean
+        get() = prefs.getBoolean("fp_webgl", false)
+        set(value) = prefs.edit().putBoolean("fp_webgl", value).apply()
+
+    var fpAudio: Boolean
+        get() = prefs.getBoolean("fp_audio", false)
+        set(value) = prefs.edit().putBoolean("fp_audio", value).apply()
+
+    var fpTimezone: Boolean
+        get() = prefs.getBoolean("fp_timezone", false)
+        set(value) = prefs.edit().putBoolean("fp_timezone", value).apply()
+
+    var fpRects: Boolean
+        get() = prefs.getBoolean("fp_rects", false)
+        set(value) = prefs.edit().putBoolean("fp_rects", value).apply()
+
+    var mixedContent: Int
+        get() = prefs.getInt("mixed_content", 0)
+        set(value) = prefs.edit().putInt("mixed_content", value.coerceIn(0, 2)).apply()
+
+    var aiConfirmWrites: Boolean
+        get() = prefs.getBoolean("ai_confirm_writes", true)
+        set(value) = prefs.edit().putBoolean("ai_confirm_writes", value).apply()
+
     var aiProvider: String
         get() = prefs.getString("ai_provider", "") ?: ""
         set(value) = prefs.edit().putString("ai_provider", value).apply()

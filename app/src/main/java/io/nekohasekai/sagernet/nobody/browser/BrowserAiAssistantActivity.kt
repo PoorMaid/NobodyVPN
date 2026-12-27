@@ -59,6 +59,14 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             toast(if (checked) "已允许改页面（实验性）" else "已收回改页面权限，只能读")
         }
 
+        switchRow(
+            "改页面前请求确认",
+            "AI 每次点击、输入、滚动前都先问你一次，避免误操作",
+            BrowserStore.aiConfirmWrites,
+        ) { checked ->
+            BrowserStore.aiConfirmWrites = checked
+        }
+
         row("内置站点", "站点结构变了可以换一个同类站点", BrowserStore.aiWebUrl) { editWebUrl() }
 
         button("测试内置通道") { testChannel() }
@@ -171,6 +179,17 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         BrowserAiAgent.run(
             task,
             onEvent = { line -> NbUi.post { append(line) } },
+            onConfirm = { name, args, reply ->
+                NbUi.post {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("AI 想执行 " + name)
+                        .setMessage(args.toString().take(600))
+                        .setNegativeButton("拒绝") { _, _ -> reply(false) }
+                        .setPositiveButton("允许") { _, _ -> reply(true) }
+                        .setCancelable(false)
+                        .show()
+                }
+            },
         ) { ok, text ->
             NbUi.post {
                 running = false

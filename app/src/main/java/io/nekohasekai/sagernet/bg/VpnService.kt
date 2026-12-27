@@ -152,7 +152,18 @@ class VpnService : BaseVpnService(),
                 }
             }
             if (proxyApps) {
-                individual.addAll(DataStore.individual.split('\n').filter { it.isNotBlank() })
+                for (line in DataStore.individual.split('\n')) {
+                    val item = line.trim()
+                    if (item.isEmpty()) continue
+                    if (item.all { it.isDigit() }) {
+                        val uid = item.toIntOrNull() ?: continue
+                        runCatching {
+                            packageManager.getPackagesForUid(uid)?.let { individual.addAll(it) }
+                        }
+                    } else {
+                        individual.add(item)
+                    }
+                }
                 if (bypass && needBypassRootUid) {
                     val individualNew = allApps.toMutableList()
                     individualNew.removeAll(individual)
@@ -183,6 +194,13 @@ class VpnService : BaseVpnService(),
                 }
             }
 
+            if (!bypass && added.isEmpty()) {
+                runCatching {
+                    builder.addAllowedApplication(packageName)
+                    added.add(packageName)
+                    io.nekohasekai.sagernet.nobody.core.NbLog.add("route", "分应用名单为空，已回落到仅本软件")
+                }.onFailure { Logs.w(it) }
+            }
             if (bypass) {
                 Logs.d("Add bypass: ${added.joinToString(", ")}")
             } else {

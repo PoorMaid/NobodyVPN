@@ -505,7 +505,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.mediaPlaybackRequiresUserGesture = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.mixedContentMode = when (BrowserStore.mixedContent) {
+            1 -> WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            2 -> WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            else -> WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        }
         settings.userAgentString = currentUserAgent()
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.blockNetworkImage = BrowserStore.noImage
@@ -2707,6 +2711,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
         if (BrowserStore.autofill && BrowserStore.savePrompt) js.append(AUTOSAVE_JS).append(';')
         if (!BrowserStore.webRtc) js.append(WEBRTC_JS).append(';')
+        if (BrowserFingerprint.enabled()) js.append(BrowserFingerprint.script()).append(';')
         if (BrowserStore.homeCss.isNotBlank()) {
             js.append("(function(){var s=document.getElementById('nb_custom_css');if(!s){s=document.createElement('style');s.id='nb_custom_css';(document.head||document.documentElement).appendChild(s);}s.textContent=")
                 .append(org.json.JSONObject.quote(BrowserStore.homeCss))
@@ -2961,6 +2966,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         })
         cells.add(NbSheet.Cell("AI 设置", R.drawable.ic_action_settings, BrowserPanels.DEBUG, null) {
             startActivity(Intent(this, BrowserAiActivity::class.java))
+        })
+        cells.add(NbSheet.Cell("外观与动效", R.drawable.ic_action_settings, BrowserPanels.SETTINGS, null) {
+            startActivity(Intent(this, BrowserAppearanceActivity::class.java))
+        })
+        cells.add(NbSheet.Cell("指纹防护", R.drawable.ic_action_lock, BrowserPanels.DEBUG, null) {
+            startActivity(Intent(this, BrowserFingerprintActivity::class.java))
         })
         cells.add(NbSheet.Cell("首页定制", R.drawable.ic_baseline_home_24, BrowserPanels.SETTINGS, null) {
             startActivity(Intent(this, BrowserCustomizeActivity::class.java))

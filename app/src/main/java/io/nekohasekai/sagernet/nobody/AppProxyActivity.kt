@@ -105,11 +105,19 @@ class AppProxyActivity : ThemedActivity() {
         NbUi.toastLong(this, getString(R.string.nobody_perm_hint))
     }
 
+    private var dirty = false
+
     private fun writeStore(): Boolean {
         return try {
+            val bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
+            if (binding.switchEnable.isChecked && !bypass && selected.isEmpty()) {
+                NbUi.toastLong(this, "至少选一个应用；名单为空会变成代理全部应用")
+                return false
+            }
             DataStore.proxyApps = binding.switchEnable.isChecked
-            DataStore.bypass = binding.modeGroup.checkedButtonId == R.id.mode_bypass
+            DataStore.bypass = bypass
             DataStore.individual = TextUtils.join("\n", selected.toList())
+            dirty = false
             true
         } catch (e: Throwable) {
             NbUi.toastLong(this, e.readableMessage)
@@ -142,6 +150,7 @@ class AppProxyActivity : ThemedActivity() {
         bindingUi = true
         selected.clear()
         selected.add(packageName)
+        dirty = true
         binding.switchEnable.isChecked = true
         binding.modeGroup.check(R.id.mode_only)
         bindingUi = false
@@ -213,9 +222,11 @@ class AppProxyActivity : ThemedActivity() {
                 listOf(AppEntry(self, "本软件（内置浏览器）")) + others
             }
             allApps = entries
-            val raw = DataStore.individual
-            selected.clear()
-            selected.addAll(raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() })
+            if (!dirty) {
+                val raw = DataStore.individual
+                selected.clear()
+                selected.addAll(raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() })
+            }
             applyFilter()
             if (entries.isEmpty()) {
                 NbUi.toastLong(this@AppProxyActivity, getString(R.string.nobody_refresh_empty))
@@ -236,6 +247,7 @@ class AppProxyActivity : ThemedActivity() {
 
     fun toggle(pkg: String, checked: Boolean) {
         if (checked) selected.add(pkg) else selected.remove(pkg)
+        dirty = true
         autoSave()
     }
 

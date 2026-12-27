@@ -131,12 +131,31 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             if (BrowserStore.doNotSell) "已开启" else "已关闭",
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "privacy")) }
         row(
+            "指纹防护",
+            "Canvas、WebGL、音频、时区、元素位置逐项开关",
+            if (BrowserFingerprint.enabled()) "已启用 " + BrowserFingerprint.count() + " 项" else "全部关闭",
+        ) { startActivity(Intent(this, BrowserFingerprintActivity::class.java)) }
+        row(
+            "混合内容策略",
+            "HTTPS 页面里的 HTTP 资源如何处理",
+            when (BrowserStore.mixedContent) {
+                1 -> "全部阻止"
+                2 -> "全部允许"
+                else -> "兼容模式"
+            },
+        ) { startActivity(Intent(this, BrowserFingerprintActivity::class.java)) }
+        row(
+            "术语表",
+            "专有名词固定译法，翻译前保护、译后还原",
+            if (BrowserGlossary.count() > 0) BrowserGlossary.count().toString() + " 条" else "未配置",
+        ) { startActivity(Intent(this, BrowserGlossaryActivity::class.java)) }
+        row(
             "退出时清数据",
             "退出浏览器自动清缓存、Cookie 与网页存储",
             if (BrowserStore.clearOnExit) "已开启" else "已关闭",
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
 
-        section("翻译与 AI", "这两个都靠外部服务，没配好就是摆设")
+        section("翻译与 AI", "均依赖外部服务，未配置时不可用")
         row("翻译目标语言", "整页翻译与持续翻译都用这个语言", BrowserTranslate.targetLabel(BrowserStore.translateTo))
         row("翻译源语言", "自动判断或指定，同语言段落会跳过", if (BrowserStore.translateFrom == "auto") "自动判断" else BrowserTranslate.targetLabel(BrowserStore.translateFrom))
         row("翻译通道", "上次实际用上的翻译服务", BrowserTranslate.engineName())

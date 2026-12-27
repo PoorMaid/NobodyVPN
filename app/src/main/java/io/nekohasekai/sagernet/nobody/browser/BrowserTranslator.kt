@@ -194,6 +194,7 @@ return hits;
                 val target = BrowserStore.translateTo
                 val from = BrowserStore.translateFrom
                 val outgoing = ArrayList<String>()
+                val shields = ArrayList<List<String>>()
                 val offsets = ArrayList<Int>()
                 for (i in rawList.indices) {
                     val text = rawList[i]
@@ -202,7 +203,9 @@ return hits;
                         skipped++
                         continue
                     }
-                    outgoing.add(text)
+                    val shield = BrowserGlossary.protect(text)
+                    outgoing.add(shield.first)
+                    shields.add(shield.second)
                     offsets.add(start + i)
                 }
                 if (outgoing.isEmpty()) {
@@ -224,7 +227,11 @@ return hits;
                             done(false, "翻译服务连不上，已试过微软与谷歌两条通道，请检查网络后重试")
                             return@post
                         }
-                        applyBatch(view, offsets, result)
+                        val restored = ArrayList<String>()
+                        for (i in result.indices) {
+                            restored.add(BrowserGlossary.restore(result[i], shields.getOrElse(i) { emptyList() }))
+                        }
+                        applyBatch(view, offsets, restored)
                         translated += result.size
                         progress?.invoke("已翻译 " + translated + " 段")
                         if (translated >= MAX_NODES) {

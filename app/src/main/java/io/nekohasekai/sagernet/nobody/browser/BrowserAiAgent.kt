@@ -18,7 +18,12 @@ object BrowserAiAgent {
         stopped = true
     }
 
-    fun run(instruction: String, onEvent: (String) -> Unit, onDone: (Boolean, String) -> Unit) {
+    fun run(
+        instruction: String,
+        onEvent: (String) -> Unit,
+        onConfirm: ((String, JSONObject, (Boolean) -> Unit) -> Unit)? = null,
+        onDone: (Boolean, String) -> Unit,
+    ) {
         stopped = false
         val task = instruction.trim()
         if (task.isEmpty()) {
@@ -76,6 +81,19 @@ object BrowserAiAgent {
                     )
                     continue
                 }
+                if (name in BrowserAiTools.writable && BrowserStore.aiConfirmWrites && onConfirm != null) {
+                    onEvent("? " + name + " 等待确认")
+                    if (!askConfirm(name, args, onConfirm)) {
+                        history.add("assistant" to reply)
+                        history.add("user" to "用户拒绝了 $name 这一次操作。请不要重复同一动作，换个思路或直接说明需要用户手动做什么。")
+                        denied++
+                        if (denied > 3) {
+                            answer = "连续被拒绝，先停在这里。需要你手动操作后再让我继续。"
+                            break
+                        }
+                        continue
+                    }
+                }
                 onEvent("→ " + name + " " + args.toString().take(160))
                 val result = runTool(name, args)
                 onEvent("← " + result.take(220))
@@ -123,6 +141,25 @@ object BrowserAiAgent {
         }
         latch.await(3, TimeUnit.SECONDS)
         return url to title
+    }
+
+    private fun askConfirm(
+        name: String,
+        args: JSONObject,
+        onConfirm: (String, JSONObject, (Boolean) -> Unit) -> Unit,
+    ): Boolean {
+        val latch = CountDownLatch(1)
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(false)
+        NbUi.post {
+            runCatching {
+                onConfirm(name, args) { ok ->
+                    allowed.set(ok)
+                    latch.countDown()
+                }
+            }.onFailure { latch.countDown() }
+        }
+        latch.await(60, TimeUnit.SECONDS)
+        return allowed.get()
     }
 
     private fun runTool(name: String, args: JSONObject): String {
