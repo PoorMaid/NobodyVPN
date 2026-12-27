@@ -46,6 +46,16 @@ class BrowserDownloadsActivity : ThemedActivity() {
         binding.btnDlSettings.setOnClickListener {
             startActivity(Intent(this, BrowserSettingsActivity::class.java))
         }
+        binding.dlUsage.setOnClickListener {
+            if (!io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) {
+                io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
+            } else {
+                startActivity(
+                    Intent(this, BrowserFilesActivity::class.java)
+                        .putExtra(BrowserFilesActivity.EXTRA_PATH, BrowserPaths.downloadRoot(this).absolutePath),
+                )
+            }
+        }
         adapter = DownloadAdapter(
             onOpen = { item -> openDownload(item) },
             onMenu = { item -> showMenu(item) },
@@ -75,11 +85,8 @@ class BrowserDownloadsActivity : ThemedActivity() {
         val root = Environment.getExternalStorageDirectory()
         val usable = runCatching { root.usableSpace }.getOrDefault(0L)
         val total = runCatching { root.totalSpace }.getOrDefault(0L)
-        binding.dlUsage.text = getString(
-            R.string.nobody_browser_download_usage,
-            formatSize(items.sumOf { it.size }),
-            formatSize(usable),
-        )
+        binding.dlUsage.text = BrowserPaths.label(this) + " · 已完成 " + formatSize(items.sumOf { it.size }) +
+            " · 剩 " + formatSize(usable)
     }
 
     private fun formatSize(bytes: Long): String = io.nekohasekai.sagernet.nobody.core.NbFmt.size(bytes)

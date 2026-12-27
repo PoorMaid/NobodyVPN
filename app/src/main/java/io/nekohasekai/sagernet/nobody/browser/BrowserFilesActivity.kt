@@ -83,6 +83,23 @@ class BrowserFilesActivity : ThemedActivity() {
         } else {
             goPositions()
         }
+        if (!io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this) && !autoAsked) {
+            autoAsked = true
+            binding.fsPermBar.postDelayed({
+                if (!isFinishing && !isDestroyed) io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
+            }, 350)
+        }
+    }
+
+    private var autoAsked = false
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == io.nekohasekai.sagernet.nobody.core.NbPerm.REQ_STORAGE) {
+            binding.fsPermBar.visibility =
+                if (io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) View.GONE else View.VISIBLE
+            reload(true)
+        }
     }
 
     private fun openPath(path: String) {
@@ -638,11 +655,11 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     private fun requestPermission() {
-        if (BrowserFs.allAllowed(this)) {
+        if (io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) {
             NbUi.toast(this, "已经有权限了")
             return
         }
-        val ok = BrowserFs.requestAll(this)
+        val ok = io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
         if (!ok) NbUi.toast(this, "这台设备需要手动在系统设置里授权")
     }
 
@@ -733,6 +750,13 @@ class BrowserFilesActivity : ThemedActivity() {
 
     companion object {
         const val EXTRA_PATH = "nobody_fs_path"
+
+        fun usageText(ms: Long): String = when {
+            ms < 60_000L -> (ms / 1000L).toString() + " 秒"
+            ms < 3_600_000L -> (ms / 60_000L).toString() + " 分钟"
+            else -> (ms / 3_600_000L).toString() + " 小时 " + ((ms % 3_600_000L) / 60_000L) + " 分"
+        }
+
         const val SORT_NAME = 0
         const val SORT_SIZE = 1
         const val SORT_TIME = 2

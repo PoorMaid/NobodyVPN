@@ -519,8 +519,46 @@ class BrowserSettingsActivity : ThemedActivity() {
             NbUi.toast(this, getString(R.string.nobody_browser_quick_reset_done))
         }
         section(MEDIA, getString(R.string.nobody_browser_section_download))
-        row(getString(R.string.nobody_browser_download_dir), BrowserStore.downloadDir() + "/NobodyBrowser") {
-            NbUi.toast(this, BrowserStore.downloadDir())
+        row(getString(R.string.nobody_browser_download_dir), BrowserPaths.explain(this)) {
+            val actions = arrayListOf<NbSheet.Action>()
+            actions.add(NbSheet.Action(
+                if (io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) "重新查看权限" else "申请所有文件访问权限",
+                R.drawable.ic_action_lock,
+                emphasized = !io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this),
+            ) {
+                io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
+            })
+            actions.add(NbSheet.Action(
+                if (BrowserStore.downloadPrivate) "改回自动（有权限就存公共目录）" else "强制存到应用私有目录",
+                R.drawable.ic_baseline_rule_folder_24,
+            ) {
+                BrowserStore.downloadPrivate = !BrowserStore.downloadPrivate
+                render()
+                NbUi.toast(this, BrowserPaths.label(this))
+            })
+            actions.add(NbSheet.Action("用文件管理打开这个目录", R.drawable.ic_baseline_code_24) {
+                val dir = BrowserPaths.downloadRoot(this)
+                startActivity(android.content.Intent(this, BrowserFilesActivity::class.java)
+                    .putExtra(BrowserFilesActivity.EXTRA_PATH, dir.absolutePath))
+            })
+            actions.add(NbSheet.Action("复制目录路径", R.drawable.ic_nobody_copy) {
+                BrowserClip.copy(this, BrowserPaths.downloadRoot(this).absolutePath, "下载目录")
+            })
+            NbSheet.showMenu(this, "下载内容保存位置", BrowserPaths.label(this), actions)
+        }
+        row(
+            "通知权限",
+            if (io.nekohasekai.sagernet.nobody.core.NbPerm.notifyGranted(this)) {
+                "已授权，下载完成与连接状态会正常提醒"
+            } else {
+                "未授权，下载完成与部分提醒不会显示，点这里申请"
+            },
+        ) {
+            if (io.nekohasekai.sagernet.nobody.core.NbPerm.notifyGranted(this)) {
+                NbUi.toast(this, "通知权限已开启")
+            } else if (!io.nekohasekai.sagernet.nobody.core.NbPerm.requestNotify(this)) {
+                NbUi.toast(this, "这台系统没有可申请的通知权限")
+            }
         }
         switchRow(
             getString(R.string.nobody_browser_ask_save_path),

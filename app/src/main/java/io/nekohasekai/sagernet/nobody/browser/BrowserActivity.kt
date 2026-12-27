@@ -189,6 +189,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         BrowserEye.attach(this)
         if (BrowserStore.keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyPrivacyOnStart()
+        if (!io.nekohasekai.sagernet.nobody.core.NbPerm.notifyGranted(this)) {
+            binding.root.postDelayed({
+                if (!isFinishing && !isDestroyed) io.nekohasekai.sagernet.nobody.core.NbPerm.requestNotify(this)
+            }, 900)
+        }
         loadTabs()
         RuleEngine.ensureLoaded()
         RuleEngine.bootstrapIfNeeded()

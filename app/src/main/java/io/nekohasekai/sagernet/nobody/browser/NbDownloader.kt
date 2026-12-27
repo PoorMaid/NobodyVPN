@@ -70,12 +70,7 @@ object NbDownloader {
         NbHttp.download
     }
 
-    fun dir(context: Context): File {
-        val root = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-        val file = File(root, "NobodyBrowser")
-        if (!file.exists()) file.mkdirs()
-        return file
-    }
+    fun dir(context: Context): File = BrowserPaths.downloadRoot(context)
 
     fun tasks(): List<Task> = slots.map {
         Task(it.id, it.url, it.name, it.path, it.total, it.doneRef.get(), it.status, it.error, it.at, it.speed, it.tries)
@@ -158,23 +153,7 @@ object NbDownloader {
         }
     }
 
-    fun dirFor(context: Context, name: String): File {
-        val root = dir(context)
-        if (!BrowserStore.downloadClassify) return root
-        val ext = name.substringAfterLast('.', "").lowercase()
-        val folder = when (ext) {
-            "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "svg" -> "图片"
-            "mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m3u8" -> "视频"
-            "mp3", "m4a", "flac", "wav", "ogg", "aac", "opus" -> "音频"
-            "apk", "apks", "xapk", "apkm", "aab" -> "安装包"
-            "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso" -> "压缩包"
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub", "csv" -> "文档"
-            else -> "其它"
-        }
-        val target = File(root, folder)
-        if (!target.exists()) target.mkdirs()
-        return target
-    }
+    fun dirFor(context: Context, name: String): File = BrowserPaths.downloadRootFor(context, name)
 
     fun suggestName(url: String, suggested: String?, mime: String?): String {
         val base = suggested?.takeIf { it.isNotBlank() }

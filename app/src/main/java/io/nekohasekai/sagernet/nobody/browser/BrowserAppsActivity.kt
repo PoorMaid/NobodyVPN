@@ -43,6 +43,7 @@ class BrowserAppsActivity : ThemedActivity() {
     private var sort = SORT_NAME
     private var query = ""
     private var loading = true
+    private var lastUsage = false
 
     private val icons = java.util.concurrent.ConcurrentHashMap<String, Drawable>()
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -66,9 +67,42 @@ class BrowserAppsActivity : ThemedActivity() {
             }
         })
         adapter = AppAdapter({ item -> launch(item) }, { item -> showAppMenu(item) })
+        lastUsage = io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)
         binding.appsList.layoutManager = LinearLayoutManager(this)
         binding.appsList.adapter = adapter
         load(false)
+    }
+
+    private fun todayUsage(): Map<String, Long> {
+        if (!io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)) return emptyMap()
+        return runCatching {
+            val manager = getSystemService(android.content.Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val calendar = java.util.Calendar.getInstance()
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+            calendar.set(java.util.Calendar.MILLISECOND, 0)
+            val stats = manager.queryUsageStats(
+                android.app.usage.UsageStatsManager.INTERVAL_DAILY,
+                calendar.timeInMillis,
+                System.currentTimeMillis(),
+            ).orEmpty()
+            val map = HashMap<String, Long>()
+            for (item in stats) {
+                if (item.totalTimeInForeground <= 0) continue
+                map[item.packageName] = (map[item.packageName] ?: 0L) + item.totalTimeInForeground
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val now = io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)
+        if (now != lastUsage) {
+            lastUsage = now
+            load(true)
+        }
     }
 
     private fun load(force: Boolean) {
@@ -78,6 +112,7 @@ class BrowserAppsActivity : ThemedActivity() {
         binding.appsEmpty.text = "正在读取已安装应用…"
         NbTask.io {
             val pm = packageManager
+            val usage = todayUsage()
             val list = ArrayList<AppItem>()
             val flags = runCatching { pm.getInstalledApplications(0) }.getOrNull().orEmpty()
             for (info in flags) {
@@ -96,7 +131,7 @@ class BrowserAppsActivity : ThemedActivity() {
                 val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 val launchable = runCatching { pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
                 val enabled = runCatching { info.enabled }.getOrDefault(true)
-                list.add(AppItem(pkg, label, version, size, system, installed, apk, launchable, enabled))
+                list.add(AppItem(pkg, label, version, size, system, installed, apk, launchable, enabled, usage[pkg] ?: 0L))
                 if (!icons.containsKey(pkg)) {
                     val drawable = runCatching { pm.getApplicationIcon(info) }.getOrNull()
                     if (drawable != null) icons[pkg] = drawable
@@ -215,6 +250,17 @@ class BrowserAppsActivity : ThemedActivity() {
         actions.add(NbSheet.Action("排序：安装时间", R.drawable.ic_baseline_view_list_24, checked = sort == SORT_TIME) {
             sort = SORT_TIME
             applyFilter()
+        })
+        actions.add(NbSheet.Action(
+            if (io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)) "使用情况已授权" else "授权使用情况（显示今日用量）",
+            R.drawable.ic_baseline_shutter_speed_24,
+            emphasized = !io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this),
+        ) {
+            if (!io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)) {
+                io.nekohasekai.sagernet.nobody.core.NbPerm.requestUsage(this)
+            } else {
+                NbUi.toast(this, "已授权，列表会显示今日前台用量")
+            }
         })
         actions.add(NbSheet.Action("导出应用清单", R.drawable.ic_baseline_save_24) { exportList() })
         actions.add(NbSheet.Action("刷新列表", R.drawable.ic_baseline_refresh_24) { load(true) })
@@ -359,6 +405,7 @@ class BrowserAppsActivity : ThemedActivity() {
         val apk: String,
         val launchable: Boolean,
         val enabled: Boolean,
+        val today: Long = 0L,
     )
 
     inner class AppAdapter(
@@ -388,6 +435,7 @@ class BrowserAppsActivity : ThemedActivity() {
             parts.add(BrowserFs.sizeText(item.size))
             if (item.system) parts.add("系统")
             if (!item.enabled) parts.add("已停用")
+            if (item.today > 0L) parts.add("今日 " + BrowserFilesActivity.usageText(item.today))
             holder.meta.text = parts.joinToString(" · ") + " · " + item.pkg
             val drawable = icons[item.pkg]
             if (drawable != null) {

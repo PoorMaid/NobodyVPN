@@ -186,6 +186,7 @@ object BrowserStore {
     private const val KEY_FS_SORT = "fs_sort"
     private const val KEY_FS_HIDDEN = "fs_show_hidden"
     private const val KEY_FS_FAV = "fs_favourites"
+    private const val KEY_DOWNLOAD_PRIVATE = "download_private"
     private const val KEY_MUTED_HOSTS = "muted_hosts"
     private const val KEY_RECENT_CLOSED = "recent_closed"
     private const val KEY_LAST_VISIT = "last_visit"
@@ -313,6 +314,10 @@ object BrowserStore {
     var tabMode: String
         get() = prefs.getString(KEY_TAB_MODE, "grid") ?: "grid"
         set(value) = prefs.edit().putString(KEY_TAB_MODE, value).apply()
+
+    var downloadPrivate: Boolean
+        get() = prefs.getBoolean(KEY_DOWNLOAD_PRIVATE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DOWNLOAD_PRIVATE, value).apply()
 
     var fsSort: Int
         get() = prefs.getInt(KEY_FS_SORT, 0)
