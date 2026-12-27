@@ -31,6 +31,9 @@ class BrowserAppearanceActivity : BrowserPageActivity() {
     )
 
     override fun onPageCreate() {
+        row("主页主题", "从公开主题库挑一套现成的首页，含搜索与壁纸", homeThemeLabel()) {
+            startActivity(android.content.Intent(this, BrowserHomeThemeActivity::class.java))
+        }
         buildPreview()
         buildPalette()
         buildSliders()
@@ -46,6 +49,28 @@ class BrowserAppearanceActivity : BrowserPageActivity() {
             recreate()
         }
     }
+
+    private var themeMark = ""
+    private var themeMarked = false
+
+    private fun homeThemeLabel(): String {
+        if (!NbHomeTheme.active(this)) return "原生主页"
+        return "已启用"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val now = themeStamp()
+        if (themeMarked && themeMark != now) {
+            themeMark = now
+            recreate()
+        } else {
+            themeMark = now
+            themeMarked = true
+        }
+    }
+
+    private fun themeStamp(): String = NbHomeTheme.appliedId() + ":" + NbHomeTheme.active(this)
 
     private fun buildPreview() {
         section("预览", "当前圆角、透明度与描边的实际效果")

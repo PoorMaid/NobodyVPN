@@ -171,6 +171,10 @@
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserHomeThemeActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAppearanceActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />

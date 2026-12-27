@@ -1315,6 +1315,101 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         binding.btnEngine.text = BrowserStore.engine().name
         applyHomeSkin()
         refreshHomeHint()
+        applyHomeThemeView()
+    }
+
+    private var homeThemeReady = false
+    private var loadedThemeId = ""
+
+    private fun setupHomeThemeView() {
+        if (homeThemeReady) return
+        val view = binding.homeThemeView
+        runCatching {
+            view.settings.javaScriptEnabled = true
+            view.settings.domStorageEnabled = true
+            view.settings.databaseEnabled = true
+            view.settings.javaScriptCanOpenWindowsAutomatically = true
+            view.settings.allowFileAccess = false
+            view.settings.allowContentAccess = false
+            view.settings.mediaPlaybackRequiresUserGesture = true
+            view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            view.isVerticalScrollBarEnabled = false
+            view.isHorizontalScrollBarEnabled = false
+            view.webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: android.webkit.WebView, url: String): Boolean =
+                    openFromHomeTheme(url)
+
+                override fun shouldOverrideUrlLoading(
+                    v: android.webkit.WebView,
+                    request: android.webkit.WebResourceRequest,
+                ): Boolean = openFromHomeTheme(request.url?.toString().orEmpty())
+            }
+            view.webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onCreateWindow(
+                    v: android.webkit.WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: android.os.Message,
+                ): Boolean {
+                    val helper = android.webkit.WebView(this@BrowserActivity)
+                    helper.webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            h: android.webkit.WebView,
+                            request: android.webkit.WebResourceRequest,
+                        ): Boolean {
+                            openFromHomeTheme(request.url?.toString().orEmpty())
+                            runCatching { h.destroy() }
+                            return true
+                        }
+                    }
+                    (resultMsg.obj as android.webkit.WebView.WebViewTransport).webView = helper
+                    resultMsg.sendToTarget()
+                    return true
+                }
+            }
+            homeThemeReady = true
+        }
+    }
+
+    private fun openFromHomeTheme(url: String): Boolean {
+        if (url.isBlank() || url == "about:blank") return true
+        if (url.startsWith("https://home.local")) return false
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            openUrl(url)
+            return true
+        }
+        if (url.startsWith("javascript:")) return false
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        return true
+    }
+
+    private fun applyHomeThemeView() {
+        setupHomeThemeView()
+        if (!homeThemeReady) return
+        val id = BrowserStore.homeThemeId
+        val page = NbHomeTheme.page(this)
+        if (page.isNullOrBlank()) {
+            binding.startNative.visibility = View.VISIBLE
+            if (binding.homeThemeView.visibility == View.VISIBLE) {
+                binding.homeThemeView.visibility = View.GONE
+                runCatching { binding.homeThemeView.loadUrl("about:blank") }
+            }
+            loadedThemeId = ""
+            return
+        }
+        binding.startNative.visibility = View.GONE
+        binding.homeThemeView.visibility = View.VISIBLE
+        if (id == loadedThemeId) return
+        loadedThemeId = id
+        runCatching {
+            binding.homeThemeView.loadDataWithBaseURL(
+                "https://home.local/",
+                page,
+                "text/html",
+                "utf-8",
+                null,
+            )
+        }
     }
 
     private fun liveTranslateStep(reset: Boolean) {

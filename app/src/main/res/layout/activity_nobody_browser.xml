@@ -236,6 +236,7 @@
                 android:visibility="gone" />
 
             <ScrollView
+                android:id="@+id/start_native"
                 android:scrollbars="none"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -366,6 +367,13 @@
                     android:textSize="11sp" />
             </LinearLayout>
             </ScrollView>
+
+            <android.webkit.WebView
+                android:id="@+id/home_theme_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:visibility="gone" />
 
             <ImageButton
                 android:id="@+id/btn_scan"
