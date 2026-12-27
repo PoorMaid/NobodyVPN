@@ -100,18 +100,51 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/fs_path"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="start"
-        android:paddingStart="18dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="12sp" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="10dp">
+
+        <ImageButton
+            android:id="@+id/btn_fs_up"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="上一级目录"
+            android:src="@drawable/ic_navigation_arrow_up" />
+
+        <TextView
+            android:id="@+id/fs_path"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="start"
+            android:paddingStart="2dp"
+            android:paddingEnd="6dp"
+            android:singleLine="true"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp" />
+
+        <ImageButton
+            android:id="@+id/btn_fs_star"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="收藏当前目录"
+            android:src="@drawable/ic_nobody_star_outline" />
+
+        <ImageButton
+            android:id="@+id/btn_fs_eye"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="显示或隐藏隐藏文件"
+            android:src="@drawable/ic_baseline_visibility_off_24" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/fs_meta"

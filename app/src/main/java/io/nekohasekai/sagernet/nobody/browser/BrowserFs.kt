@@ -25,13 +25,19 @@ object BrowserFs {
         val size: Long,
         val time: Long,
         val kind: Kind,
-    )
+        val docUri: String? = null,
+        val section: Boolean = false,
+    ) {
+        val key: String get() = docUri ?: file.absolutePath
+        val saf: Boolean get() = docUri != null
+    }
 
     val htmlExt = setOf("html", "htm", "xhtml", "shtml", "mht", "mhtml")
     val imageExt = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "svg", "ico")
     val videoExt = setOf("mp4", "mkv", "webm", "avi", "mov", "flv", "ts", "m3u8", "3gp")
     val audioExt = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "amr")
-    val textExt = setOf("txt", "md", "json", "xml", "csv", "log", "yml", "yaml", "ini", "conf", "js", "css", "kt", "java", "py", "sh", "properties")
+    val textExt = setOf("txt", "md", "json", "xml", "csv", "log", "yml", "yaml", "ini", "conf", "js", "css", "kt", "java", "py", "sh", "properties", "prop", "cfg", "toml", "gradle", "sql", "html")
+    val scriptExt = setOf("sh", "bash", "zsh")
     val archiveExt = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")
 
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
@@ -53,7 +59,7 @@ object BrowserFs {
     }
 
     fun iconOf(kind: Kind): Int = when (kind) {
-        Kind.FOLDER -> R.drawable.ic_baseline_rule_folder_24
+        Kind.FOLDER -> R.drawable.ic_baseline_folder_24
         Kind.HTML -> R.drawable.ic_baseline_code_24
         Kind.IMAGE -> R.drawable.ic_nobody_file_image
         Kind.VIDEO -> R.drawable.ic_nobody_file_video
@@ -144,6 +150,25 @@ object BrowserFs {
     }
 
     fun sizeText(bytes: Long): String = io.nekohasekai.sagernet.nobody.core.NbFmt.size(bytes)
+
+    fun extensionOf(file: File): String =
+        if (file.name.contains('.')) file.name.substringAfterLast('.').lowercase() else ""
+
+    fun folderSize(dir: File): Long {
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(dir)
+        var guard = 0
+        while (stack.isNotEmpty() && guard < 20000) {
+            guard++
+            val current = stack.removeLast()
+            val children = runCatching { current.listFiles() }.getOrNull() ?: continue
+            for (file in children) {
+                if (file.isDirectory) stack.addLast(file) else total += runCatching { file.length() }.getOrDefault(0L)
+            }
+        }
+        return total
+    }
 
     fun timeText(time: Long): String {
         if (time <= 0L) return ""

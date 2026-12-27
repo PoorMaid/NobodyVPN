@@ -7,17 +7,19 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserFilesBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbPerm
+import io.nekohasekai.sagernet.nobody.core.NbRoot
+import io.nekohasekai.sagernet.nobody.core.NbShell
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
@@ -35,9 +37,20 @@ class BrowserFilesActivity : ThemedActivity() {
     private var query = ""
     private var entries: List<BrowserFs.Entry> = emptyList()
     private val selected = LinkedHashSet<String>()
+    private var autoAsked = false
 
-    private var clipPaths: List<String> = emptyList()
-    private var clipCut = false
+    private val pickTree = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode != RESULT_OK || uri == null) return@registerForActivityResult
+        if (BrowserSaf.add(this, uri)) {
+            NbUi.toast(this, "目录授权成功，已加入可用位置")
+            goPositions()
+        } else {
+            NbUi.toast(this, "授权未生效，请重新选择该目录")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,19 +58,22 @@ class BrowserFilesActivity : ThemedActivity() {
         binding = ActivityNobodyBrowserFilesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
-        binding.btnFsBack.setOnClickListener { onBack() }
+        binding.btnFsBack.setOnClickListener { exitManager() }
+        binding.btnFsUp.setOnClickListener { goUp() }
+        binding.btnFsStar.setOnClickListener { toggleFavouriteHere() }
+        binding.btnFsEye.setOnClickListener { toggleHidden() }
         binding.btnFsSearch.setOnClickListener { toggleSearch() }
         binding.btnFsRefresh.setOnClickListener { reload(true) }
         binding.btnFsMore.setOnClickListener { showMore() }
         binding.fsPermAction.setOnClickListener { requestPermission() }
-        binding.fsPath.setOnClickListener { goPositions() }
+        binding.fsPath.setOnClickListener { showCrumbs() }
         binding.fsSelCancel.setOnClickListener { exitSelect() }
-        binding.fsSelCopy.setOnClickListener { copySelected() }
+        binding.fsSelCopy.setOnClickListener { copySelected(false) }
         binding.fsSelShare.setOnClickListener { shareSelected() }
         binding.fsSelDelete.setOnClickListener { deleteSelected() }
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                onBack()
+                if (selecting) exitSelect() else goUp()
             }
         })
         binding.fsSearch.addTextChangedListener(object : TextWatcher {
@@ -70,36 +86,38 @@ class BrowserFilesActivity : ThemedActivity() {
         })
         adapter = FileAdapter(
             onClick = { entry -> onEntry(entry) },
-            onLongClick = { entry -> onLong(entry) },
+            onLongClick = { entry -> showEntryMenu(entry) },
             onMore = { entry -> showEntryMenu(entry) },
         )
         binding.fsList.layoutManager = LinearLayoutManager(this)
         binding.fsList.adapter = adapter
-        sortMode = io.nekohasekai.sagernet.nobody.browser.BrowserStore.fsSort
-        showHidden = io.nekohasekai.sagernet.nobody.browser.BrowserStore.fsShowHidden
+        sortMode = BrowserStore.fsSort
+        showHidden = BrowserStore.fsShowHidden
+        binding.btnFsEye.setImageResource(
+            if (showHidden) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24,
+        )
         val entry = intent?.getStringExtra(EXTRA_PATH).orEmpty()
-        if (entry.isNotBlank()) {
-            openPath(entry)
-        } else {
-            goPositions()
-        }
-        if (!io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this) && !autoAsked) {
+        if (entry.isNotBlank()) openPath(entry) else goPositions()
+        if (!NbPerm.storageGranted(this) && !autoAsked) {
             autoAsked = true
             binding.fsPermBar.postDelayed({
-                if (!isFinishing && !isDestroyed) io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
+                if (!isFinishing && !isDestroyed) NbPerm.requestStorage(this)
             }, 350)
         }
     }
 
-    private var autoAsked = false
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == io.nekohasekai.sagernet.nobody.core.NbPerm.REQ_STORAGE) {
-            binding.fsPermBar.visibility =
-                if (io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) View.GONE else View.VISIBLE
-            reload(true)
+        if (requestCode == NbPerm.REQ_STORAGE) {
+            binding.fsPermBar.visibility = if (NbPerm.storageGranted(this)) View.GONE else View.VISIBLE
+            goPositions()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.fsPermBar.visibility = if (NbPerm.storageGranted(this)) View.GONE else View.VISIBLE
+        reload(false)
     }
 
     private fun openPath(path: String) {
@@ -120,16 +138,14 @@ class BrowserFilesActivity : ThemedActivity() {
         binding.fsSearch.setText(file.name)
         binding.fsSearch.visibility = View.VISIBLE
         reload(true)
-        if (!file.exists()) NbUi.toast(this, "文件不在这里了：" + file.name)
+        if (!file.exists()) NbUi.toast(this, "目标文件已不存在")
     }
 
-    override fun onResume() {
-        super.onResume()
-        binding.fsPermBar.visibility = if (BrowserFs.allAllowed(this)) View.GONE else View.VISIBLE
-        reload(false)
+    private fun exitManager() {
+        if (selecting) exitSelect() else finish()
     }
 
-    private fun onBack() {
+    private fun goUp() {
         if (selecting) {
             exitSelect()
             return
@@ -170,6 +186,38 @@ class BrowserFilesActivity : ThemedActivity() {
         }
     }
 
+    private fun toggleHidden() {
+        showHidden = !showHidden
+        BrowserStore.fsShowHidden = showHidden
+        binding.btnFsEye.setImageResource(
+            if (showHidden) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24,
+        )
+        NbUi.toast(this, if (showHidden) "已显示隐藏文件" else "已隐藏以点开头的文件")
+        reload(false)
+    }
+
+    private fun toggleFavouriteHere() {
+        val dir = current
+        if (dir == null) {
+            NbUi.toast(this, "请先进入一个目录再收藏")
+            return
+        }
+        val path = dir.absolutePath
+        if (BrowserStore.fsFavourites().contains(path)) {
+            BrowserStore.removeFsFavourite(path)
+            NbUi.toast(this, "已取消收藏")
+        } else {
+            BrowserStore.addFsFavourite(path)
+            NbUi.toast(this, "已收藏此目录")
+        }
+        refreshStar()
+    }
+
+    private fun refreshStar() {
+        val saved = current?.let { BrowserStore.fsFavourites().contains(it.absolutePath) } ?: false
+        binding.btnFsStar.setImageResource(if (saved) R.drawable.ic_nobody_star else R.drawable.ic_nobody_star_outline)
+    }
+
     private fun goPositions() {
         current = null
         selecting = false
@@ -179,9 +227,75 @@ class BrowserFilesActivity : ThemedActivity() {
         binding.fsSearch.visibility = View.GONE
         binding.fsTitle.text = "文件管理"
         binding.fsPath.text = "全部位置"
-        binding.fsMeta.text = if (BrowserFs.allAllowed(this)) "可读写共享存储" else "只读，修改共享存储前请先授权"
-        binding.fsPermBar.visibility = if (BrowserFs.allAllowed(this)) View.GONE else View.VISIBLE
+        binding.fsMeta.text = if (NbPerm.storageGranted(this)) {
+            "共享存储可读写"
+        } else {
+            "共享存储只读，修改前需要授予文件访问权限"
+        }
+        binding.fsPermBar.visibility = if (NbPerm.storageGranted(this)) View.GONE else View.VISIBLE
+        refreshStar()
         val rows = ArrayList<BrowserFs.Entry>()
+
+        val favourites = BrowserStore.fsFavourites()
+        if (favourites.isNotEmpty()) {
+            rows.add(sectionOf("收藏的目录"))
+            for (path in favourites) {
+                val item = favouriteEntry(path)
+                if (item != null) rows.add(item)
+            }
+        }
+
+        val history = BrowserStore.fsHistory()
+        if (history.isNotEmpty()) {
+            rows.add(sectionOf("最近访问"))
+            for (path in history) {
+                val dir = File(path)
+                if (!dir.isDirectory) continue
+                rows.add(
+                    BrowserFs.Entry(
+                        file = dir,
+                        name = dir.name.ifBlank { path },
+                        folder = true,
+                        size = 0L,
+                        time = runCatching { dir.lastModified() }.getOrDefault(0L),
+                        kind = BrowserFs.Kind.FOLDER,
+                    ),
+                )
+            }
+        }
+
+        val trees = BrowserSaf.trees(this)
+        rows.add(sectionOf("已授权目录"))
+        if (trees.isEmpty()) {
+            rows.add(infoOf("尚未添加授权目录", "存储卡等目录若被系统限制为只读，可在此添加授权后读写"))
+        } else {
+            for ((uri, name) in trees) {
+                rows.add(
+                    BrowserFs.Entry(
+                        file = File("/"),
+                        name = name.ifBlank { "已授权目录" },
+                        folder = true,
+                        size = 0L,
+                        time = 0L,
+                        kind = BrowserFs.Kind.FOLDER,
+                        docUri = SAF_DIR + uri,
+                    ),
+                )
+            }
+        }
+        rows.add(
+            BrowserFs.Entry(
+                file = File("/"),
+                name = "添加目录授权",
+                folder = true,
+                size = 0L,
+                time = 0L,
+                kind = BrowserFs.Kind.FOLDER,
+                docUri = ADD_TREE,
+            ),
+        )
+
+        rows.add(sectionOf("本机位置"))
         for ((label, dir) in BrowserFs.roots(this)) {
             rows.add(
                 BrowserFs.Entry(
@@ -189,15 +303,63 @@ class BrowserFilesActivity : ThemedActivity() {
                     name = label,
                     folder = true,
                     size = runCatching { dir.usableSpace }.getOrDefault(0L),
-                    time = dir.absolutePath.hashCode().toLong(),
+                    time = 0L,
                     kind = BrowserFs.Kind.FOLDER,
                 ),
             )
         }
         entries = rows
-        adapter.submit(rows, emptySet(), selecting)
+        adapter.submit(rows, emptySet(), false)
         binding.fsEmpty.visibility = View.GONE
         renderActions()
+    }
+
+    private fun sectionOf(title: String): BrowserFs.Entry = BrowserFs.Entry(
+        file = File("/"),
+        name = title,
+        folder = false,
+        size = 0L,
+        time = 0L,
+        kind = BrowserFs.Kind.OTHER,
+        section = true,
+    )
+
+    private fun infoOf(title: String, detail: String): BrowserFs.Entry = BrowserFs.Entry(
+        file = File("/"),
+        name = title,
+        folder = false,
+        size = 0L,
+        time = 0L,
+        kind = BrowserFs.Kind.OTHER,
+        docUri = INFO + detail,
+    )
+
+    private fun favouriteEntry(path: String): BrowserFs.Entry? {
+        if (path.startsWith("saf:")) {
+            val body = path.removePrefix("saf:")
+            val uri = body.substringBefore("#")
+            val doc = body.substringAfter("#", "")
+            if (uri.isBlank()) return null
+            return BrowserFs.Entry(
+                file = File("/"),
+                name = BrowserSaf.nameOf(this, uri),
+                folder = true,
+                size = 0L,
+                time = 0L,
+                kind = BrowserFs.Kind.FOLDER,
+                docUri = SAF_FAVOURITE + uri + "#" + doc,
+            )
+        }
+        val dir = File(path)
+        if (!dir.isDirectory) return null
+        return BrowserFs.Entry(
+            file = dir,
+            name = dir.name.ifBlank { path },
+            folder = true,
+            size = 0L,
+            time = runCatching { dir.lastModified() }.getOrDefault(0L),
+            kind = BrowserFs.Kind.FOLDER,
+        )
     }
 
     private fun reload(scrollTop: Boolean) {
@@ -206,20 +368,26 @@ class BrowserFilesActivity : ThemedActivity() {
             goPositions()
             return
         }
-        if (!dir.exists()) {
+        if (!dir.isDirectory) {
             current = BrowserFs.parentOf(dir)
             reload(true)
             return
         }
         binding.fsTitle.text = dir.name.ifBlank { "文件管理" }
         binding.fsPath.text = dir.absolutePath
-        val kernel = if (deepSearch && query.isNotBlank()) "搜索 · " else ""
-        binding.fsMeta.text = kernel + BrowserFs.sizeText(runCatching { dir.usableSpace }.getOrDefault(0L)) + " 可用"
+        val deep = if (deepSearch && query.isNotBlank()) " · 深度搜索" else ""
+        binding.fsMeta.text = BrowserFs.sizeText(runCatching { dir.usableSpace }.getOrDefault(0L)) + " 可用" + deep
+        refreshStar()
+        BrowserStore.addFsHistory(dir.absolutePath)
         refreshEntries(scrollTop)
     }
 
     private fun refreshEntries(scrollTop: Boolean = true) {
-        val dir = current ?: return
+        val dir = current
+        if (dir == null) {
+            goPositions()
+            return
+        }
         val deep = deepSearch
         val keyword = query
         val hidden = showHidden
@@ -231,32 +399,48 @@ class BrowserFilesActivity : ThemedActivity() {
             }
             val sorted = sortEntries(list)
             NbUi.post {
-                if (isFinishing || current == null || current!!.absolutePath != dir.absolutePath) return@post
+                if (isFinishing) return@post
+                val now = current
+                if (now == null || now.absolutePath != dir.absolutePath) return@post
                 entries = sorted
                 adapter.submit(sorted, selected, selecting)
                 binding.fsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
-                binding.fsEmpty.text = if (keyword.isNotBlank()) "没有匹配「" + keyword + "」的项目" else "这个位置没有内容"
+                binding.fsEmpty.text = if (keyword.isNotBlank()) "没有匹配项目" else "此目录为空"
                 if (scrollTop) binding.fsList.scrollToPosition(0)
                 renderActions()
             }
         }
     }
 
-    private fun sortEntries(list: List<BrowserFs.Entry>): List<BrowserFs.Entry> {
-        val sorted = when (sortMode) {
-            SORT_SIZE -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenByDescending { it.size })
-            SORT_TIME -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenByDescending { it.time })
-            else -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenBy { it.name.lowercase() })
-        }
-        return sorted
+    private fun sortEntries(list: List<BrowserFs.Entry>): List<BrowserFs.Entry> = when (sortMode) {
+        SORT_SIZE -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenByDescending { it.size })
+        SORT_TIME -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenByDescending { it.time })
+        else -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenBy { it.name.lowercase() })
     }
 
     private fun onEntry(entry: BrowserFs.Entry) {
+        if (entry.section) return
         if (selecting) {
             toggleSelect(entry)
             return
         }
+        val doc = entry.docUri
+        if (doc != null) {
+            if (doc == ADD_TREE) {
+                pickDirectory()
+                return
+            }
+            if (doc.startsWith(INFO)) {
+                NbUi.toast(this, doc.removePrefix(INFO))
+                return
+            }
+            if (doc.startsWith(SAF_DIR) || doc.startsWith(SAF_FAVOURITE)) {
+                openAuthorised(doc)
+                return
+            }
+        }
         if (current == null) {
+            if (!entry.folder) return
             current = entry.file
             reload(true)
             return
@@ -271,16 +455,23 @@ class BrowserFilesActivity : ThemedActivity() {
         openFile(entry)
     }
 
-    private fun onLong(entry: BrowserFs.Entry) {
-        if (!selecting) {
-            selecting = true
-            selected.clear()
+    private fun openAuthorised(doc: String) {
+        val body = doc.removePrefix(SAF_FAVOURITE).removePrefix(SAF_DIR)
+        val uri = body.substringBefore("#")
+        val target = body.substringAfter("#", "")
+        if (uri.isBlank()) {
+            NbUi.toast(this, "授权信息不完整，请重新添加该目录")
+            return
         }
-        toggleSelect(entry)
+        startActivity(
+            Intent(this, BrowserSafActivity::class.java)
+                .putExtra(BrowserSafActivity.EXTRA_TREE, uri)
+                .putExtra(BrowserSafActivity.EXTRA_DOC, target),
+        )
     }
 
     private fun toggleSelect(entry: BrowserFs.Entry) {
-        val key = entry.file.absolutePath
+        val key = entry.key
         if (selected.contains(key)) selected.remove(key) else selected.add(key)
         if (selected.isEmpty()) selecting = false
         adapter.submit(entries, selected, selecting)
@@ -300,134 +491,308 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     private fun openFile(entry: BrowserFs.Entry) {
+        val file = entry.file
         when (entry.kind) {
-            BrowserFs.Kind.HTML -> openInBrowser(entry.file)
-            BrowserFs.Kind.TEXT -> showTextMenu(entry)
+            BrowserFs.Kind.HTML -> openInBrowser(file)
+            BrowserFs.Kind.TEXT -> openEditor(file)
+            BrowserFs.Kind.IMAGE -> openImage(entry)
+            BrowserFs.Kind.VIDEO -> showVideoMenu(entry)
+            BrowserFs.Kind.AUDIO -> showAudioMenu(entry)
             BrowserFs.Kind.APK -> confirmInstall(entry)
             else -> {
-                if (!BrowserFs.openWith(this, entry.file)) {
-                    NbUi.toast(this, "没有能打开它的应用，已尝试用浏览器查看")
-                    openInBrowser(entry.file)
-                }
+                if (!BrowserMedia.openDefault(this, file)) BrowserMedia.chooseOpener(this, file)
             }
         }
     }
 
+    private fun openImage(entry: BrowserFs.Entry) {
+        val siblings = entries
+            .filter { !it.folder && it.kind == BrowserFs.Kind.IMAGE }
+            .map { it.file.absolutePath }
+        startActivity(
+            Intent(this, BrowserImageViewerActivity::class.java)
+                .putExtra(BrowserImageViewerActivity.EXTRA_PATH, entry.file.absolutePath)
+                .putExtra(BrowserImageViewerActivity.EXTRA_LIST, siblings.joinToString(LINE)),
+        )
+    }
+
+    private fun openEditor(file: File) {
+        startActivity(
+            Intent(this, BrowserEditorActivity::class.java)
+                .putExtra(BrowserEditorActivity.EXTRA_PATH, file.absolutePath)
+                .putExtra(BrowserEditorActivity.EXTRA_TITLE, file.name),
+        )
+    }
+
     private fun openInBrowser(file: File) {
-        if (!BrowserFs.allAllowed(this) && file.absolutePath.startsWith("/storage")) {
-            NbUi.toast(this, "没有文件访问权限，网页可能加载失败，点上方「去授权」")
-        }
         startActivity(
             Intent(this, BrowserActivity::class.java)
                 .putExtra(BrowserActivity.EXTRA_URL, BrowserFs.fileUriOf(file)),
         )
     }
 
-    private fun showTextMenu(entry: BrowserFs.Entry) {
+    private fun showVideoMenu(entry: BrowserFs.Entry) {
+        val file = entry.file
         val actions = arrayListOf<NbSheet.Action>()
-        actions.add(NbSheet.Action("用浏览器查看", R.drawable.ic_baseline_code_24) { openInBrowser(entry.file) })
-        actions.add(NbSheet.Action("用其他应用打开", R.drawable.ic_nobody_open_in_new_24) {
-            if (!BrowserFs.openWith(this, entry.file)) NbUi.toast(this, "没有能打开它的应用")
+        actions.add(NbSheet.Action("播放", R.drawable.ic_nobody_file_video, emphasized = true) {
+            BrowserMedia.chooseOpener(this, file, "选择播放器")
         })
-        actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(entry.file)) })
-        actions.add(NbSheet.Action("查看属性", R.drawable.ic_baseline_info_24) { showProperties(entry.file) })
-        NbSheet.showMenu(this, entry.name, BrowserFs.kindLabel(entry.kind), actions)
+        actions.add(NbSheet.Action("分享给视频播放器", R.drawable.ic_social_share) {
+            BrowserMedia.playVideo(this, file)
+        })
+        actions.add(NbSheet.Action("在浏览器中播放", R.drawable.ic_baseline_code_24) { openInBrowser(file) })
+        actions.add(NbSheet.Action("设为默认打开方式", R.drawable.ic_nobody_star) {
+            pickDefault(file, "设为默认播放器")
+        })
+        actions.add(NbSheet.Action("清除默认打开方式", R.drawable.ic_nobody_delete) {
+            BrowserMedia.clearDefault(this, file)
+        })
+        actions.add(NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(file) })
+        NbSheet.showMenu(this, entry.name, "视频 · " + BrowserFs.sizeText(entry.size), actions)
+    }
+
+    private fun showAudioMenu(entry: BrowserFs.Entry) {
+        val file = entry.file
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("播放", R.drawable.ic_nobody_file_audio, emphasized = true) {
+            BrowserMedia.chooseOpener(this, file, "选择播放器")
+        })
+        actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) {
+            BrowserMedia.shareTo(this, file, "audio/*")
+        })
+        actions.add(NbSheet.Action("在浏览器中播放", R.drawable.ic_baseline_code_24) { openInBrowser(file) })
+        actions.add(NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(file) })
+        NbSheet.showMenu(this, entry.name, "音频 · " + BrowserFs.sizeText(entry.size), actions)
+    }
+
+    private fun pickDefault(file: File, title: String) {
+        val targets = BrowserMedia.candidates(this, file)
+        if (targets.isEmpty()) {
+            NbUi.toast(this, "未找到可打开该类型文件的应用")
+            return
+        }
+        val picker = arrayListOf<NbSheet.Action>()
+        for (target in targets) {
+            picker.add(
+                NbSheet.Action(target.label, R.drawable.ic_nobody_star, detail = target.packageName) {
+                    BrowserMedia.setDefault(this, file, target)
+                },
+            )
+        }
+        NbSheet.showMenu(this, title, BrowserFs.extensionOf(file) + " 类型文件", picker)
     }
 
     private fun confirmInstall(entry: BrowserFs.Entry) {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("安装", R.drawable.ic_nobody_file_apk, emphasized = true) {
-            if (!BrowserFs.openWith(this, entry.file)) NbUi.toast(this, "系统安装器没有响应")
+            if (!BrowserFs.openWith(this, entry.file)) NbUi.toast(this, "系统安装组件没有响应")
         })
-        actions.add(NbSheet.Action("分享安装包", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(entry.file)) })
-        actions.add(NbSheet.Action("查看属性", R.drawable.ic_baseline_info_24) { showProperties(entry.file) })
+        actions.add(NbSheet.Action("分享安装包", R.drawable.ic_social_share) {
+            BrowserFs.share(this, listOf(entry.file))
+        })
+        actions.add(NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(entry.file) })
         NbSheet.showMenu(this, entry.name, "安装包 · " + BrowserFs.sizeText(entry.size), actions)
     }
 
     private fun showEntryMenu(entry: BrowserFs.Entry) {
+        if (entry.section) return
+        if (entry.docUri == ADD_TREE) {
+            pickDirectory()
+            return
+        }
+        val file = entry.file
         val actions = arrayListOf<NbSheet.Action>()
         if (entry.folder) {
-            actions.add(NbSheet.Action("进入", R.drawable.ic_baseline_rule_folder_24) {
-                current = entry.file
+            actions.add(NbSheet.Action("进入", R.drawable.ic_baseline_folder_24) {
+                current = file
                 reload(true)
             })
         } else {
             actions.add(NbSheet.Action("打开", R.drawable.ic_nobody_open_in_new_24) { openFile(entry) })
-            actions.add(NbSheet.Action("在浏览器打开", R.drawable.ic_baseline_code_24) { openInBrowser(entry.file) })
+            if (entry.kind == BrowserFs.Kind.TEXT) {
+                actions.add(NbSheet.Action("编辑文本", R.drawable.ic_nobody_edit_24) { openEditor(file) })
+            }
+            if (BrowserFs.scriptExt.contains(BrowserFs.extensionOf(file))) {
+                actions.add(
+                    NbSheet.Action("执行脚本", R.drawable.ic_action_description, emphasized = true) {
+                        runScript(file, false)
+                    },
+                )
+                if (NbRoot.available()) {
+                    actions.add(
+                        NbSheet.Action("以 root 执行脚本", R.drawable.ic_baseline_bug_report_24) {
+                            runScript(file, true)
+                        },
+                    )
+                }
+            }
+            actions.add(NbSheet.Action("打开方式", R.drawable.ic_nobody_open_in_new_24) {
+                BrowserMedia.chooseOpener(this, file)
+            })
+            actions.add(NbSheet.Action("设为默认打开方式", R.drawable.ic_nobody_star) {
+                pickDefault(file, "设为默认打开方式")
+            })
+            actions.add(NbSheet.Action("清除默认打开方式", R.drawable.ic_nobody_delete) {
+                BrowserMedia.clearDefault(this, file)
+            })
+            if (entry.kind == BrowserFs.Kind.HTML || entry.kind == BrowserFs.Kind.TEXT) {
+                actions.add(NbSheet.Action("在浏览器打开", R.drawable.ic_baseline_code_24) { openInBrowser(file) })
+            }
+            actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(file)) })
         }
-        actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(entry.file)) })
-        actions.add(NbSheet.Action("重命名", R.drawable.ic_nobody_edit_24) { rename(entry.file) })
-        actions.add(NbSheet.Action("复制", R.drawable.ic_nobody_copy) {
-            clipPaths = listOf(entry.file.absolutePath)
-            clipCut = false
-            NbUi.toast(this, "已复制到剪贴板，进入目标文件夹后点更多里的「粘贴」")
-        })
-        actions.add(NbSheet.Action("移动", R.drawable.ic_baseline_import_contacts_24) {
-            clipPaths = listOf(entry.file.absolutePath)
-            clipCut = true
-            NbUi.toast(this, "已剪切，进入目标文件夹后点更多里的「粘贴」")
-        })
+        actions.add(NbSheet.Action("重命名", R.drawable.ic_nobody_edit_24) { rename(file) })
+        actions.add(NbSheet.Action("复制", R.drawable.ic_nobody_copy) { putClip(listOf(file), false) })
+        actions.add(NbSheet.Action("移动", R.drawable.ic_baseline_import_contacts_24) { putClip(listOf(file), true) })
         if (entry.folder) {
             actions.add(NbSheet.Action("收藏此目录", R.drawable.ic_nobody_star_outline) {
-                BrowserStore.addFsFavourite(entry.file.absolutePath)
-                NbUi.toast(this, "已收藏")
+                BrowserStore.addFsFavourite(file.absolutePath)
+                refreshStar()
+                NbUi.toast(this, "已收藏此目录")
             })
         }
-        actions.add(NbSheet.Action("查看属性", R.drawable.ic_baseline_info_24) { showProperties(entry.file) })
+        actions.add(NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(file) })
         actions.add(NbSheet.Action("选择", R.drawable.nobody_ic_check) {
             selecting = true
             toggleSelect(entry)
         })
-        actions.add(NbSheet.Action("删除", R.drawable.ic_nobody_delete, danger = true) { confirmDelete(listOf(entry.file)) })
-        NbSheet.showMenu(this, entry.name, entry.file.parent.orEmpty(), actions)
+        actions.add(NbSheet.Action("删除", R.drawable.ic_nobody_delete, danger = true) { confirmDelete(listOf(file)) })
+        NbSheet.showMenu(this, entry.name, if (entry.folder) "文件夹" else BrowserFs.kindLabel(entry.kind), actions)
+    }
+
+    private fun runScript(file: File, root: Boolean) {
+        NbSheet.showConfirm(
+            this,
+            if (root) "以 root 执行脚本" else "执行脚本",
+            file.absolutePath + "\n\n将使用系统 shell 运行该脚本，请确认脚本来源可信。",
+            "执行",
+            danger = true,
+        ) {
+            NbTask.io {
+                val result = NbShell.runFile(file.absolutePath, 90, root)
+                NbUi.post {
+                    val lines = arrayListOf<String>()
+                    lines.add("退出码：" + result.code)
+                    lines.add("解释器：" + if (root) "root shell" else "应用 shell")
+                    lines.add("输出：")
+                    val body = result.output.trim()
+                    if (body.isEmpty()) lines.add("（没有输出）") else lines.add(body.take(4000))
+                    NbSheet.showDetail(this, file.name, "脚本执行结果", lines)
+                }
+            }
+        }
     }
 
     private fun showMore() {
         val actions = arrayListOf<NbSheet.Action>()
-        actions.add(NbSheet.Action("位置", R.drawable.ic_baseline_home_24) { goPositions() })
+        actions.add(NbSheet.Action("全部位置", R.drawable.ic_baseline_home_24) { goPositions() })
         val dir = current
         if (dir != null) {
-            actions.add(NbSheet.Action("上一级", R.drawable.baseline_arrow_back_24) { onBack() })
+            actions.add(NbSheet.Action("上一级目录", R.drawable.ic_navigation_arrow_up) { goUp() })
             actions.add(NbSheet.Action("新建文件夹", R.drawable.ic_nobody_add_24) { newFolder(dir) })
             actions.add(NbSheet.Action("新建文本文件", R.drawable.ic_action_description) { newText(dir) })
         }
-        if (clipPaths.isNotEmpty()) {
-            actions.add(NbSheet.Action(if (clipCut) "粘贴（移动）" else "粘贴（复制）", R.drawable.ic_nobody_copy) {
+        if (!BrowserFileClip.isEmpty()) {
+            val label = if (BrowserFileClip.isCut()) "粘贴（移动）" else "粘贴（复制）"
+            actions.add(NbSheet.Action(label + " · " + BrowserFileClip.count() + " 项", R.drawable.ic_nobody_copy) {
                 val target = current
                 if (target != null) pasteInto(target)
             })
         }
-        actions.add(NbSheet.Action(
-            "排序：" + sortLabel(),
-            R.drawable.ic_baseline_view_list_24,
-        ) { showSort() })
-        actions.add(NbSheet.Action(
-            "显示隐藏文件",
-            R.drawable.ic_baseline_manage_search_24,
-            checked = showHidden,
-            onToggle = { on ->
-                showHidden = on
-                BrowserStore.fsShowHidden = on
-                refreshEntries(false)
-            },
-        ) {})
-        actions.add(NbSheet.Action(
-            "深度搜索",
-            R.drawable.ic_baseline_manage_search_24,
-            checked = deepSearch,
-            onToggle = { on ->
-                deepSearch = on
-                if (on) NbUi.toast(this, "会在子目录里找，目录很大时慢一些")
-                refreshEntries()
-            },
-        ) {})
-        actions.add(NbSheet.Action("所有文件访问权限", R.drawable.ic_action_lock) { requestPermission() })
+        val trees = BrowserSaf.trees(this)
+        if (trees.isNotEmpty()) {
+            actions.add(NbSheet.Action("复制到授权目录", R.drawable.ic_baseline_folder_24) { copyToAuthorised(trees) })
+        }
+        actions.add(NbSheet.Action("添加目录授权", R.drawable.ic_nobody_add_24) { pickDirectory() })
+        actions.add(NbSheet.Action("排序：" + sortLabel(), R.drawable.ic_baseline_view_list_24) { showSort() })
+        actions.add(
+            NbSheet.Action(
+                "显示隐藏文件",
+                R.drawable.ic_baseline_visibility_24,
+                checked = showHidden,
+                onToggle = { on ->
+                    showHidden = on
+                    BrowserStore.fsShowHidden = on
+                    binding.btnFsEye.setImageResource(
+                        if (on) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24,
+                    )
+                    reload(false)
+                },
+            ) {},
+        )
+        actions.add(
+            NbSheet.Action(
+                "深度搜索",
+                R.drawable.ic_baseline_manage_search_24,
+                checked = deepSearch,
+                onToggle = { on ->
+                    deepSearch = on
+                    if (on) NbUi.toast(this, "将同时搜索子目录，目录较大时耗时较长")
+                    refreshEntries()
+                },
+            ) {},
+        )
+        actions.add(NbSheet.Action("文件访问权限", R.drawable.ic_action_lock) { requestPermission() })
         actions.add(NbSheet.Action("收藏的目录", R.drawable.ic_nobody_star) { showFavourites() })
+        actions.add(NbSheet.Action("访问历史", R.drawable.ic_baseline_refresh_24) { showHistory() })
         if (dir != null) {
-            actions.add(NbSheet.Action("选择多项", R.drawable.nobody_ic_check) { selecting = true; renderActions() })
+            actions.add(NbSheet.Action("选择多项", R.drawable.nobody_ic_check) {
+                selecting = true
+                renderActions()
+            })
             actions.add(NbSheet.Action("目录属性", R.drawable.ic_baseline_info_24) { showProperties(dir) })
         }
         NbSheet.showMenu(this, "文件管理", current?.absolutePath ?: "全部位置", actions)
+    }
+
+    private fun copyToAuthorised(trees: List<Pair<String, String>>) {
+        val picked = ArrayList<File>()
+        if (selected.isNotEmpty()) {
+            for (key in selected) {
+                val item = entries.firstOrNull { it.key == key }
+                if (item != null && !item.folder) picked.add(item.file)
+            }
+        } else {
+            for (item in entries) {
+                if (!item.folder && !item.section) picked.add(item.file)
+            }
+        }
+        if (picked.isEmpty()) {
+            NbUi.toast(this, "没有可复制的文件")
+            return
+        }
+        val actions = arrayListOf<NbSheet.Action>()
+        for ((uri, name) in trees) {
+            val rootDoc = BrowserSaf.rootDocId(uri).orEmpty()
+            actions.add(
+                NbSheet.Action(name, R.drawable.ic_baseline_folder_24, detail = picked.size.toString() + " 个文件") {
+                    NbTask.io {
+                        var done = 0
+                        var fail = 0
+                        for (file in picked) {
+                            if (BrowserSaf.copyFromFile(this, uri, rootDoc, file)) done++ else fail++
+                        }
+                        NbUi.post {
+                            NbUi.toast(this, "已复制 " + done + " 个文件" + if (fail > 0) "，失败 " + fail + " 个" else "")
+                        }
+                    }
+                },
+            )
+        }
+        NbSheet.showMenu(this, "复制到授权目录", picked.size.toString() + " 个文件", actions)
+    }
+
+    private fun pickDirectory() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+            )
+        }
+        runCatching { pickTree.launch(intent) }.onFailure {
+            NbUi.toast(this, "当前系统没有提供目录选择界面")
+        }
     }
 
     private fun sortLabel(): String = when (sortMode) {
@@ -450,7 +815,7 @@ class BrowserFilesActivity : ThemedActivity() {
             sortMode = SORT_TIME
             applySort()
         })
-        NbSheet.showMenu(this, "排序方式", "只影响显示顺序", actions)
+        NbSheet.showMenu(this, "排序方式", "仅影响显示顺序", actions)
     }
 
     private fun applySort() {
@@ -461,29 +826,29 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     private fun newFolder(dir: File) {
-        input("新建文件夹", "", "文件夹名") { name ->
+        NbSheet.showInput(this, "新建文件夹", dir.absolutePath, "", "文件夹名称") { name ->
             val clean = name.trim()
             if (clean.isEmpty()) {
-                NbUi.toast(this, "名字不能为空")
-                return@input
+                NbUi.toast(this, "名称不能为空")
+                return@showInput
             }
             val target = File(dir, clean)
-            val ok = runCatching { target.mkdirs() }.getOrDefault(false) || target.exists()
+            val ok = runCatching { target.mkdirs() }.getOrDefault(false) || target.isDirectory
             if (ok) {
                 NbUi.toast(this, "已创建")
                 reload(true)
             } else {
-                NbUi.toast(this, "创建失败，检查是否已授权")
+                NbUi.toast(this, "创建失败，请检查该目录的写入权限")
             }
         }
     }
 
     private fun newText(dir: File) {
-        input("新建文本文件", "note.txt", "文件名") { name ->
+        NbSheet.showInput(this, "新建文本文件", dir.absolutePath, "note.txt", "文件名") { name ->
             val clean = name.trim()
             if (clean.isEmpty()) {
-                NbUi.toast(this, "名字不能为空")
-                return@input
+                NbUi.toast(this, "文件名不能为空")
+                return@showInput
             }
             val target = File(dir, clean)
             val ok = runCatching {
@@ -494,193 +859,231 @@ class BrowserFilesActivity : ThemedActivity() {
             if (ok) {
                 NbUi.toast(this, "已创建")
                 reload(true)
+                openEditor(target)
             } else {
-                NbUi.toast(this, "创建失败，检查是否已授权")
+                NbUi.toast(this, "创建失败，请检查该目录的写入权限")
             }
         }
     }
 
     private fun rename(file: File) {
-        input("重命名", file.name, "新名字") { name ->
+        NbSheet.showInput(this, "重命名", file.parent.orEmpty(), file.name, "新名称") { name ->
             val clean = name.trim()
-            if (clean.isEmpty() || clean == file.name) return@input
+            if (clean.isEmpty() || clean == file.name) return@showInput
             val target = File(file.parentFile, clean)
             val ok = runCatching { file.renameTo(target) }.getOrDefault(false)
             if (ok) {
                 NbUi.toast(this, "已重命名")
                 reload(true)
             } else {
-                NbUi.toast(this, "重命名失败，检查是否已授权")
+                NbUi.toast(this, "重命名失败，请检查该目录的写入权限")
             }
         }
     }
 
+    private fun putClip(files: List<File>, move: Boolean) {
+        BrowserFileClip.putLocal(files.map { it.absolutePath }, move)
+        NbUi.toast(
+            this,
+            if (move) {
+                "已剪切 " + files.size + " 项，进入目标目录后选择粘贴"
+            } else {
+                "已复制 " + files.size + " 项，进入目标目录后选择粘贴"
+            },
+        )
+    }
+
     private fun pasteInto(dir: File) {
-        if (clipPaths.isEmpty()) return
-        val cut = clipCut
-        val paths = clipPaths
         NbTask.io {
-            var done = 0
-            var fail = 0
-            for (path in paths) {
-                val source = File(path)
-                if (!source.exists()) {
-                    fail++
-                    continue
-                }
-                val result = if (cut) BrowserFs.moveInto(source, dir) else BrowserFs.copyInto(source, dir)
-                if (result != null) done++ else fail++
-            }
+            val result = BrowserFileClip.pasteInto(this, dir)
             NbUi.post {
-                if (clipCut) {
-                    clipPaths = emptyList()
-                    clipCut = false
-                }
-                NbUi.toast(this, "完成 " + done + " 项" + if (fail > 0) "，失败 " + fail + " 项" else "")
+                val extra = if (result.second > 0) "，失败 " + result.second + " 项" else ""
+                NbUi.toast(this, "完成 " + result.first + " 项" + extra)
                 reload(true)
             }
         }
     }
 
-    private fun copySelected() {
-        val paths = selected.toList()
-        if (paths.isEmpty()) return
-        clipPaths = paths
-        clipCut = false
-        NbUi.toast(this, "已复制 " + paths.size + " 项，去目标文件夹粘贴")
+    private fun copySelected(move: Boolean) {
+        val files = selected.mapNotNull { key -> entries.firstOrNull { it.key == key }?.file }
+        if (files.isEmpty()) return
+        putClip(files, move)
         exitSelect()
     }
 
     private fun shareSelected() {
-        val files = selected.map { File(it) }.filter { it.exists() }
+        val files = selected.mapNotNull { key -> entries.firstOrNull { it.key == key }?.file }.filter { it.exists() }
         if (files.isEmpty()) return
         BrowserFs.share(this, files)
     }
 
     private fun deleteSelected() {
-        val files = selected.map { File(it) }.filter { it.exists() }
+        val files = selected.mapNotNull { key -> entries.firstOrNull { it.key == key }?.file }.filter { it.exists() }
         if (files.isEmpty()) return
         confirmDelete(files)
     }
 
     private fun confirmDelete(files: List<File>) {
         val names = files.joinToString("、") { it.name }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("删除确认")
-            .setMessage("将从设备删除：" + (if (names.length > 120) names.take(120) + "…" else names))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("删除") { _, _ ->
-                NbTask.io {
-                    var ok = 0
-                    var fail = 0
-                    for (file in files) {
-                        if (BrowserFs.delete(file)) ok++ else fail++
-                    }
-                    NbUi.post {
-                        NbUi.toast(this, "已删除 " + ok + " 项" + if (fail > 0) "，失败 " + fail + " 项" else "")
-                        exitSelect()
-                        reload(true)
-                    }
+        val shown = if (names.length > 160) names.take(160) + "…" else names
+        NbSheet.showConfirm(
+            this,
+            "删除确认",
+            "将从设备删除 " + files.size + " 项：\n" + shown,
+            "删除",
+            danger = true,
+        ) {
+            NbTask.io {
+                var ok = 0
+                var fail = 0
+                for (file in files) {
+                    if (BrowserFs.delete(file)) ok++ else fail++
+                }
+                NbUi.post {
+                    val extra = if (fail > 0) "，失败 " + fail + " 项" else ""
+                    NbUi.toast(this, "已删除 " + ok + " 项" + extra)
+                    exitSelect()
+                    reload(true)
                 }
             }
-            .show()
+        }
     }
 
     private fun showProperties(file: File) {
         NbTask.io {
-            val dirSize = if (file.isDirectory) folderSize(file) else 0L
+            val total = if (file.isDirectory) BrowserFs.folderSize(file) else 0L
             val count = if (file.isDirectory) runCatching { file.listFiles()?.size ?: 0 }.getOrDefault(0) else 0
-            val lines = ArrayList<String>()
+            val lines = arrayListOf<String>()
             lines.add("路径：" + file.absolutePath)
             lines.add("类型：" + BrowserFs.kindLabel(BrowserFs.kindOf(file.name, file.isDirectory)))
             if (file.isDirectory) {
                 lines.add("子项：" + count + " 个")
-                lines.add("占用：" + BrowserFs.sizeText(dirSize))
+                lines.add("占用：" + BrowserFs.sizeText(total))
             } else {
                 lines.add("大小：" + BrowserFs.sizeText(runCatching { file.length() }.getOrDefault(0L)))
             }
             lines.add("修改时间：" + BrowserFs.timeText(runCatching { file.lastModified() }.getOrDefault(0L)))
             lines.add("可读：" + (if (file.canRead()) "是" else "否") + "　可写：" + (if (file.canWrite()) "是" else "否"))
-            val copy = file.absolutePath
             NbUi.post {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(file.name)
-                    .setMessage(lines.joinToString("\n"))
-                    .setNegativeButton("关闭", null)
-                    .setNeutralButton("复制路径") { _, _ -> BrowserClip.copy(this, copy, "路径") }
-                    .show()
+                NbSheet.showDetail(this, file.name, "属性", lines)
             }
         }
     }
 
-    private fun folderSize(dir: File): Long {
-        var total = 0L
-        val stack = ArrayDeque<File>()
-        stack.addLast(dir)
-        var guard = 0
-        while (stack.isNotEmpty() && guard < 20000) {
-            guard++
-            val current = stack.removeLast()
-            val children = runCatching { current.listFiles() }.getOrNull() ?: continue
-            for (file in children) {
-                if (file.isDirectory) stack.addLast(file) else total += runCatching { file.length() }.getOrDefault(0L)
-            }
+    private fun showCrumbs() {
+        val dir = current
+        if (dir == null) {
+            NbUi.toast(this, "当前位于全部位置")
+            return
         }
-        return total
+        val chain = ArrayList<File>()
+        var cursor: File? = dir
+        var guard = 0
+        while (cursor != null && guard < 24) {
+            guard++
+            chain.add(0, cursor)
+            cursor = BrowserFs.parentOf(cursor)
+        }
+        val actions = arrayListOf<NbSheet.Action>()
+        for (item in chain.reversed()) {
+            actions.add(
+                NbSheet.Action(
+                    item.name.ifBlank { item.absolutePath },
+                    R.drawable.ic_baseline_folder_24,
+                    detail = item.absolutePath,
+                ) {
+                    current = item
+                    reload(true)
+                },
+            )
+        }
+        actions.add(NbSheet.Action("全部位置", R.drawable.ic_baseline_home_24) { goPositions() })
+        NbSheet.showMenu(this, "目录层级", dir.absolutePath, actions)
     }
 
     private fun showFavourites() {
         val list = BrowserStore.fsFavourites()
         if (list.isEmpty()) {
-            NbUi.toast(this, "还没有收藏的目录，长按目录可以收藏")
+            NbUi.toast(this, "还没有收藏的目录，可在目录内点星标收藏")
             return
         }
         val actions = arrayListOf<NbSheet.Action>()
         for (path in list) {
-            actions.add(NbSheet.Action(File(path).name.ifBlank { path }, R.drawable.ic_baseline_rule_folder_24, detail = path) {
+            if (path.startsWith("saf:")) {
+                val body = path.removePrefix("saf:")
+                val uri = body.substringBefore("#")
+                val doc = body.substringAfter("#", "")
+                actions.add(
+                    NbSheet.Action(BrowserSaf.nameOf(this, uri), R.drawable.ic_baseline_folder_24, detail = "授权目录") {
+                        startActivity(
+                            Intent(this, BrowserSafActivity::class.java)
+                                .putExtra(BrowserSafActivity.EXTRA_TREE, uri)
+                                .putExtra(BrowserSafActivity.EXTRA_DOC, doc),
+                        )
+                    },
+                )
+            } else {
                 val dir = File(path)
-                if (dir.exists()) {
-                    current = dir
-                    reload(true)
-                } else {
-                    NbUi.toast(this, "这个目录已不存在")
-                }
-            })
+                actions.add(
+                    NbSheet.Action(
+                        dir.name.ifBlank { path },
+                        R.drawable.ic_baseline_folder_24,
+                        detail = if (dir.isDirectory) path else "目录已不存在",
+                    ) {
+                        if (dir.isDirectory) {
+                            current = dir
+                            reload(true)
+                        } else {
+                            NbUi.toast(this, "该目录已不存在")
+                        }
+                    },
+                )
+            }
         }
         actions.add(NbSheet.Action("清空收藏", R.drawable.ic_nobody_delete, danger = true) {
             BrowserStore.clearFsFavourites()
             NbUi.toast(this, "已清空")
+            if (current == null) goPositions()
         })
         NbSheet.showMenu(this, "收藏的目录", list.size.toString() + " 个", actions)
     }
 
-    private fun requestPermission() {
-        if (io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) {
-            NbUi.toast(this, "已经有权限了")
+    private fun showHistory() {
+        val list = BrowserStore.fsHistory()
+        if (list.isEmpty()) {
+            NbUi.toast(this, "还没有访问记录")
             return
         }
-        val ok = io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
-        if (!ok) NbUi.toast(this, "这台设备需要手动在系统设置里授权")
+        val actions = arrayListOf<NbSheet.Action>()
+        for (path in list) {
+            val dir = File(path)
+            actions.add(
+                NbSheet.Action(dir.name.ifBlank { path }, R.drawable.ic_baseline_folder_24, detail = path) {
+                    if (dir.isDirectory) {
+                        current = dir
+                        reload(true)
+                    } else {
+                        NbUi.toast(this, "该目录已不存在")
+                    }
+                },
+            )
+        }
+        actions.add(NbSheet.Action("清空访问历史", R.drawable.ic_nobody_delete, danger = true) {
+            BrowserStore.clearFsHistory()
+            NbUi.toast(this, "已清空")
+            if (current == null) goPositions()
+        })
+        NbSheet.showMenu(this, "访问历史", list.size.toString() + " 条", actions)
     }
 
-    private fun input(title: String, value: String, hint: String, onDone: (String) -> Unit) {
-        val field = EditText(this)
-        field.setText(value)
-        field.setHint(hint)
-        field.setSingleLine(true)
-        field.setPadding(dp(20), dp(14), dp(20), dp(14))
-        val wrap = android.widget.FrameLayout(this)
-        wrap.setPadding(dp(8), dp(8), dp(8), 0)
-        wrap.addView(field, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ))
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(wrap)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("确定") { _, _ -> onDone(field.text?.toString().orEmpty()) }
-            .show()
+    private fun requestPermission() {
+        if (NbPerm.storageGranted(this)) {
+            NbUi.toast(this, "文件访问权限已开启")
+            return
+        }
+        if (!NbPerm.requestStorage(this)) {
+            NbUi.toast(this, "当前系统需要在设置中手动授予该权限")
+        }
     }
 
     private fun dp(value: Int): Int = NbB.dp(this, value)
@@ -711,19 +1114,54 @@ class BrowserFilesActivity : ThemedActivity() {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val entry = items[position]
+            if (entry.section) {
+                holder.name.text = entry.name
+                holder.name.textSize = 11f
+                holder.name.alpha = 0.62f
+                holder.name.setPadding(dp(6), dp(8), 0, dp(4))
+                holder.meta.visibility = View.GONE
+                holder.icon.visibility = View.GONE
+                holder.check.visibility = View.GONE
+                holder.more.visibility = View.GONE
+                holder.itemView.setOnClickListener(null)
+                holder.itemView.setOnLongClickListener(null)
+                holder.itemView.isClickable = false
+                return
+            }
+            holder.name.textSize = 14f
+            holder.name.alpha = 1f
+            holder.name.setPadding(0, 0, 0, 0)
+            holder.meta.visibility = View.VISIBLE
+            holder.icon.visibility = View.VISIBLE
+            holder.more.visibility = View.VISIBLE
             holder.name.text = entry.name
-            holder.icon.setImageResource(BrowserFs.iconOf(entry.kind))
+            val info = entry.docUri?.takeIf { it.startsWith(INFO) }
+            if (entry.kind == BrowserFs.Kind.IMAGE && !entry.folder) {
+                holder.icon.scaleType = ImageView.ScaleType.CENTER_CROP
+                BrowserThumbs.load(holder.icon, entry.file, dp(96), R.drawable.ic_nobody_file_image)
+            } else {
+                holder.icon.scaleType = ImageView.ScaleType.FIT_CENTER
+                holder.icon.setImageResource(
+                    if (info != null) R.drawable.ic_baseline_info_24 else BrowserFs.iconOf(entry.kind),
+                )
+            }
             val parts = ArrayList<String>()
-            if (entry.kind == BrowserFs.Kind.FOLDER && current == null) {
-                parts.add(BrowserFs.sizeText(runCatching { entry.file.usableSpace }.getOrDefault(0L)) + " 可用")
+            if (info != null) {
+                parts.add(info.removePrefix(INFO))
+            } else if (current == null) {
+                if (entry.docUri != null) {
+                    parts.add(if (entry.docUri == ADD_TREE) "选择系统目录并授予读写权限" else "授权目录 · 可读写")
+                } else {
+                    parts.add(BrowserFs.sizeText(runCatching { entry.file.usableSpace }.getOrDefault(0L)) + " 可用")
+                }
             } else {
                 if (entry.folder) parts.add("文件夹") else parts.add(BrowserFs.kindLabel(entry.kind))
                 if (!entry.folder) parts.add(BrowserFs.sizeText(entry.size))
-                val whenText = if (current == null) "" else BrowserFs.timeText(entry.time)
+                val whenText = BrowserFs.timeText(entry.time)
                 if (whenText.isNotBlank()) parts.add(whenText)
             }
             holder.meta.text = parts.joinToString(" · ")
-            val picked = chosen.contains(entry.file.absolutePath)
+            val picked = chosen.contains(entry.key)
             holder.check.visibility = if (selecting) View.VISIBLE else View.GONE
             holder.check.setImageResource(R.drawable.nobody_ic_check)
             holder.check.background = if (picked) {
@@ -731,6 +1169,7 @@ class BrowserFilesActivity : ThemedActivity() {
             } else {
                 androidx.core.content.ContextCompat.getDrawable(holder.itemView.context, R.drawable.nobody_circle_bg_off)
             }
+            holder.itemView.isClickable = true
             holder.itemView.setOnClickListener { onClick(entry) }
             holder.itemView.setOnLongClickListener {
                 onLongClick(entry)
@@ -750,15 +1189,19 @@ class BrowserFilesActivity : ThemedActivity() {
 
     companion object {
         const val EXTRA_PATH = "nobody_fs_path"
+        const val SORT_NAME = 0
+        const val SORT_SIZE = 1
+        const val SORT_TIME = 2
+        private const val LINE = "\n"
+        private const val SAF_DIR = "safdir:"
+        private const val SAF_FAVOURITE = "saffav:"
+        private const val ADD_TREE = "safadd:"
+        private const val INFO = "safinfo:"
 
         fun usageText(ms: Long): String = when {
             ms < 60_000L -> (ms / 1000L).toString() + " 秒"
             ms < 3_600_000L -> (ms / 60_000L).toString() + " 分钟"
             else -> (ms / 3_600_000L).toString() + " 小时 " + ((ms % 3_600_000L) / 60_000L) + " 分"
         }
-
-        const val SORT_NAME = 0
-        const val SORT_SIZE = 1
-        const val SORT_TIME = 2
     }
 }

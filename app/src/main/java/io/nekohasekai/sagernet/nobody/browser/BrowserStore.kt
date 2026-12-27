@@ -186,6 +186,9 @@ object BrowserStore {
     private const val KEY_FS_SORT = "fs_sort"
     private const val KEY_FS_HIDDEN = "fs_show_hidden"
     private const val KEY_FS_FAV = "fs_favourites"
+    private const val KEY_FS_HISTORY = "fs_history"
+    private const val KEY_FS_TREES = "fs_trees"
+    private const val KEY_OPEN_DEFAULT = "open_defaults"
     private const val KEY_DOWNLOAD_PRIVATE = "download_private"
     private const val KEY_MUTED_HOSTS = "muted_hosts"
     private const val KEY_RECENT_CLOSED = "recent_closed"
@@ -347,6 +350,58 @@ object BrowserStore {
 
     fun clearFsFavourites() {
         prefs.edit().putString(KEY_FS_FAV, "").apply()
+    }
+
+    fun fsHistory(): List<String> {
+        val raw = prefs.getString(KEY_FS_HISTORY, "").orEmpty()
+        return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun addFsHistory(path: String) {
+        if (path.isBlank()) return
+        val list = fsHistory().toMutableList()
+        list.remove(path)
+        list.add(0, path)
+        while (list.size > 24) list.removeAt(list.size - 1)
+        prefs.edit().putString(KEY_FS_HISTORY, list.joinToString("\n")).apply()
+    }
+
+    fun clearFsHistory() {
+        prefs.edit().putString(KEY_FS_HISTORY, "").apply()
+    }
+
+    fun fsTrees(): List<String> {
+        val raw = prefs.getString(KEY_FS_TREES, "").orEmpty()
+        return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun saveFsTrees(list: List<String>) {
+        prefs.edit().putString(KEY_FS_TREES, list.joinToString("\n")).apply()
+    }
+
+    fun openDefaults(): Map<String, String> {
+        val raw = prefs.getString(KEY_OPEN_DEFAULT, "").orEmpty()
+        val out = HashMap<String, String>()
+        for (part in raw.split(";")) {
+            if (part.isBlank()) continue
+            val key = part.substringBefore("=").trim()
+            val value = part.substringAfter("=", "").trim()
+            if (key.isNotEmpty() && value.isNotEmpty()) out[key] = value
+        }
+        return out
+    }
+
+    fun openDefaultFor(ext: String): String? {
+        if (ext.isBlank()) return null
+        return openDefaults()[ext.lowercase()]
+    }
+
+    fun setOpenDefault(ext: String, component: String?) {
+        if (ext.isBlank()) return
+        val map = openDefaults()
+        if (component.isNullOrBlank()) map.remove(ext.lowercase()) else map[ext.lowercase()] = component
+        val text = map.entries.joinToString(";") { it.key + "=" + it.value }
+        prefs.edit().putString(KEY_OPEN_DEFAULT, text).apply()
     }
 
     var closeUndo: Boolean
