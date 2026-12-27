@@ -59,6 +59,26 @@ jobs:
         with:
           path: app/libs/libcore.aar
           key: nobody-libcore-${{ hashFiles('.github/workflows/nobody.yml', 'golang_status', 'libcore_status') }}
+      - name: Ensure LibCore
+        run: |
+          if [ -s app/libs/libcore.aar ]; then
+            ls -l app/libs
+            sha256sum app/libs/libcore.aar
+          else
+            echo "libcore.aar 缺失，本作业自行构建"
+            echo "NEED_LIBCORE=1" >> $GITHUB_ENV
+          fi
+      - name: Install Golang
+        if: env.NEED_LIBCORE == '1'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: Native Build Fallback
+        if: env.NEED_LIBCORE == '1'
+        run: ./run lib core
+      - name: LibCore Ready
+        run: |
+          test -s app/libs/libcore.aar || { echo "libcore.aar 仍然缺失，终止"; exit 1; }
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
