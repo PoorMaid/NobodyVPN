@@ -67,9 +67,11 @@ function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;
 object BrowserTranslate {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
         .build()
+
+    private const val BLOCK = 16
 
     @Volatile private var cachedToken: String? = null
 
@@ -135,73 +137,101 @@ object BrowserTranslate {
 
     fun cached(to: String, text: String): String? = cache.get(cacheKey(to, text))
 
+    private val translatePool = java.util.concurrent.Executors.newFixedThreadPool(4)
+
     fun translateAll(
         texts: List<String>,
         to: String = "zh-Hans",
         onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): List<String>? {
         if (texts.isEmpty()) return emptyList()
-        val result = ArrayList<String>(texts.size)
-        var index = 0
-        var answered = false
-        while (index < texts.size) {
-            val end = minOf(index + 20, texts.size)
-            val chunk = texts.subList(index, end)
-            val part = translateChunk(chunk, to)
-            if (part.second) answered = true
-            result.addAll(part.first)
-            index = end
-            onProgress?.invoke(index, texts.size)
+        val total = texts.size
+        val result = arrayOfNulls<String>(total)
+        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finished = java.util.concurrent.atomic.AtomicInteger(0)
+        val deadline = System.currentTimeMillis() + 90_000L
+        val blocks = ArrayList<IntArray>()
+        var cursor = 0
+        while (cursor < total) {
+            val end = minOf(cursor + BLOCK, total)
+            blocks.add(IntArray(end - cursor) { cursor + it })
+            cursor = end
         }
-        return if (answered) result else null
+        val latch = java.util.concurrent.CountDownLatch(blocks.size)
+        for (range in blocks) {
+            translatePool.execute {
+                try {
+                    val part = translateBlock(texts, range, to, deadline, answered)
+                    for (k in range.indices) result[range[k]] = part[k]
+                } catch (error: Throwable) {
+                    for (k in range.indices) result[range[k]] = texts[range[k]]
+                } finally {
+                    val now = finished.addAndGet(range.size)
+                    runCatching { onProgress?.invoke(now, total) }
+                    latch.countDown()
+                }
+            }
+        }
+        runCatching { latch.await(100, TimeUnit.SECONDS) }
+        for (i in 0 until total) if (result[i] == null) result[i] = texts[i]
+        return if (answered.get()) ArrayList(result.map { it ?: "" }) else null
     }
 
-    private fun translateChunk(texts: List<String>, to: String): Pair<List<String>, Boolean> {
-        val out = arrayOfNulls<String>(texts.size)
+    private fun translateBlock(
+        texts: List<String>,
+        range: IntArray,
+        to: String,
+        deadline: Long,
+        answered: java.util.concurrent.atomic.AtomicBoolean,
+    ): Array<String> {
+        val out = Array(range.size) { texts[range[it]] }
         val todo = ArrayList<Int>()
         val todoText = ArrayList<String>()
-        for (i in texts.indices) {
-            val text = texts[i]
+        for (k in range.indices) {
+            val text = texts[range[k]]
             if (text.length > 1800) {
-                out[i] = text.take(1800)
+                out[k] = text.take(1800)
                 continue
             }
             val hit = cache.get(cacheKey(to, text))
             if (hit != null) {
-                out[i] = hit
+                out[k] = hit
                 continue
             }
-            todo.add(i)
+            todo.add(k)
             todoText.add(text)
         }
-        var answered = todoText.isEmpty()
-        if (todoText.isNotEmpty()) {
-            var part = translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
-            if (part == null && todoText.size > 1) {
-                val half = todoText.size / 2
-                val left = translateChunk(todoText.subList(0, half), to)
-                val right = translateChunk(todoText.subList(half, todoText.size), to)
-                if (left.second || right.second) {
-                    part = left.first + right.first
-                    answered = true
-                }
-            }
-            if (part == null) {
-                for (i in todo) out[i] = texts[i]
-            } else {
-                answered = true
-                for (k in todo.indices) {
-                    val value = part.getOrElse(k) { todoText[k] }
-                    out[todo[k]] = value
-                    if (value.isNotBlank() && value != todoText[k]) {
-                        cache.put(cacheKey(to, todoText[k]), value)
-                    }
+        if (todoText.isEmpty()) {
+            answered.set(true)
+            return out
+        }
+        if (System.currentTimeMillis() >= deadline) return out
+        var part = translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
+        if (part == null && todoText.size >= 8 && System.currentTimeMillis() < deadline) {
+            val half = todoText.size / 2
+            val left = translateBatchOrNull(todoText.subList(0, half), to)
+                ?: googleBatch(todoText.subList(0, half), to)
+            val right = translateBatchOrNull(todoText.subList(half, todoText.size), to)
+                ?: googleBatch(todoText.subList(half, todoText.size), to)
+            if (left != null || right != null) {
+                val merged = arrayOfNulls<String>(todoText.size)
+                left?.forEachIndexed { i, value -> if (i < merged.size) merged[i] = value }
+                right?.forEachIndexed { i, value -> if (half + i < merged.size) merged[half + i] = value }
+                if (merged.any { it != null }) {
+                    part = ArrayList(merged.mapIndexed { i, value -> value ?: todoText[i] })
                 }
             }
         }
-        val list = ArrayList<String>(texts.size)
-        for (i in out.indices) list.add(out[i] ?: texts[i])
-        return list to answered
+        if (part == null) return out
+        answered.set(true)
+        for (k in todo.indices) {
+            val value = part.getOrElse(k) { todoText[k] }
+            out[todo[k]] = value
+            if (value.isNotBlank() && value != todoText[k]) {
+                cache.put(cacheKey(to, todoText[k]), value)
+            }
+        }
+        return out
     }
 
     fun detect(text: String): String {

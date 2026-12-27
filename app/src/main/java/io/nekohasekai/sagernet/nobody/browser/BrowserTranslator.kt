@@ -179,9 +179,25 @@ return hits;
         translated = 0
     }
 
+    @Volatile private var stepAt = 0L
+
+    private fun armWatchdog(incremental: Boolean) {
+        val started = stepAt
+        handler.postDelayed({
+            if (!busy || stepAt != started) return@postDelayed
+            busy = false
+            if (!incremental) {
+                phase = "fail"
+                done(false, "这次翻译超过 110 秒还没结果，已经停下。建议先连上节点再试，或缩小到当前可视区域")
+            }
+        }, 110_000L)
+    }
+
     private fun step(incremental: Boolean) {
         if (busy) return
         busy = true
+        stepAt = System.currentTimeMillis()
+        armWatchdog(incremental)
         val view = DevtoolsAgent.web()
         if (view == null) {
             busy = false

@@ -42,9 +42,41 @@ object BrowserAiWeb {
                     inject(target, question)
                 }
             }
+
+            override fun onRenderProcessGone(target: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                val cb = callback
+                callback = null
+                pendingQuestion = null
+                watchdog?.removeCallbacksAndMessages(null)
+                watchdog = null
+                web = null
+                loadedUrl = ""
+                runCatching { (target.parent as? ViewGroup)?.removeView(target) }
+                runCatching { target.destroy() }
+                cb?.invoke(false, "内置通道的页面进程崩了，重开一次 AI 就能恢复")
+                return true
+            }
+
+            override fun onReceivedError(target: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (!request.isForMainFrame) return
+                val cb = callback
+                callback = null
+                watchdog?.removeCallbacksAndMessages(null)
+                cb?.invoke(false, "内置通道打不开站点，检查网络或换一个站点地址")
+            }
         }
         parent.addView(view, ViewGroup.LayoutParams(1, 1))
         web = view
+    }
+
+    fun idleRelease() {
+        if (owners > 0) return
+        if (callback != null || pendingQuestion != null) return
+        if (web == null) return
+        runCatching { web?.stopLoading() }
+        runCatching { web?.destroy() }
+        web = null
+        loadedUrl = ""
     }
 
     fun detach(force: Boolean = false) {

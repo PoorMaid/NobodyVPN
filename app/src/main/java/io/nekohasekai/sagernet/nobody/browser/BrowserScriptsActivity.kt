@@ -42,7 +42,11 @@ class BrowserScriptsActivity : ThemedActivity() {
         val scroll = ScrollView(this)
         scroll.addView(container)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::container.isInitialized) refresh()
     }
 
     private fun background(): Int = if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt()

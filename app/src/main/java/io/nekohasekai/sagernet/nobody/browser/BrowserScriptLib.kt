@@ -2,11 +2,20 @@ package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.ktx.app
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 
 data class ScriptLibResult(
     val list: List<LibScript>,
     val note: String,
     val online: Boolean,
+    val tried: List<Pair<String, String>> = emptyList(),
 )
 
 data class LibScript(
@@ -19,20 +28,26 @@ data class LibScript(
 
 object BrowserScriptLib {
 
-    private const val REPO_RAW = "JiGuroLGC/BetterVia/main/scripts.json"
-    private const val REPO_CDN = "JiGuroLGC/BetterVia@main/scripts.json"
+    private const val REPO = "JiGuroLGC/BetterVia"
+    private const val REPO_BRANCH = "main"
+    private const val REPO_PATH = "scripts.json"
+    private const val REPO_RAW = "$REPO/$REPO_BRANCH/$REPO_PATH"
+    private const val REPO_CDN = "$REPO@$REPO_BRANCH/$REPO_PATH"
+    private const val UA = "Mozilla/5.0 (Linux; Android 10; NobodyVPN) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
 
-    data class Mirror(val label: String, val url: String)
+    data class Mirror(val label: String, val url: String, val domestic: Boolean = false)
 
     val mirrors = listOf(
-        Mirror("jsDelivr 主线", "https://cdn.jsdelivr.net/gh/" + REPO_CDN),
-        Mirror("jsDelivr 国际", "https://fastly.jsdelivr.net/gh/" + REPO_CDN),
-        Mirror("jsDelivr 亚太", "https://gcore.jsdelivr.net/gh/" + REPO_CDN),
-        Mirror("jsDelivr 备用", "https://testingcf.jsdelivr.net/gh/" + REPO_CDN),
-        Mirror("gh-proxy 反代", "https://gh-proxy.com/https://raw.githubusercontent.com/" + REPO_RAW),
-        Mirror("ghproxy.net 反代", "https://ghproxy.net/https://raw.githubusercontent.com/" + REPO_RAW),
-        Mirror("GitHub 直连", "https://raw.githubusercontent.com/" + REPO_RAW),
-        Mirror("GitHub 备用仓", "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/scripts.json"),
+        Mirror("jsDelivr 国内", "https://jsd.onmicrosoft.cn/gh/$REPO_CDN", true),
+        Mirror("jsDelivr 主线", "https://cdn.jsdelivr.net/gh/$REPO_CDN", true),
+        Mirror("jsDelivr 备用 CDN", "https://jsdelivr.b-cdn.net/gh/$REPO_CDN"),
+        Mirror("jsDelivr 国际", "https://fastly.jsdelivr.net/gh/$REPO_CDN"),
+        Mirror("jsDelivr 亚太", "https://gcore.jsdelivr.net/gh/$REPO_CDN"),
+        Mirror("jsDelivr 测试节点", "https://testingcf.jsdelivr.net/gh/$REPO_CDN"),
+        Mirror("gh-proxy 反代", "https://gh-proxy.com/https://raw.githubusercontent.com/$REPO_RAW", true),
+        Mirror("ghproxy.net 反代", "https://ghproxy.net/https://raw.githubusercontent.com/$REPO_RAW"),
+        Mirror("GitHub 直连", "https://raw.githubusercontent.com/$REPO_RAW"),
+        Mirror("CDN 仓库备用", "https://cdn.jsdelivr.net/gh/JiGuroLGC/CDN@main/$REPO_PATH"),
     )
 
     val builtInSources: List<String> = mirrors.map { it.url }
@@ -82,36 +97,59 @@ object BrowserScriptLib {
                     parsed,
                     mirrorLabel(fetched.first) + " · 共 " + parsed.size + " 个脚本",
                     true,
+                    fetched.third,
                 )
             }
         }
         val offline = bundled()
+        val why = fetched?.third?.takeIf { it.isNotEmpty() }
+        val tried = fetched?.third.orEmpty()
         return if (offline.isEmpty()) {
-            ScriptLibResult(emptyList(), "所有镜像都没有连上，也没有可用的内置清单", false)
+            ScriptLibResult(emptyList(), "全部镜像都连不上，内置清单也读不出来", false, tried)
         } else {
-            ScriptLibResult(offline, "内置离线清单 · 共 " + offline.size + " 个脚本（联网源暂不可用）", false)
+            ScriptLibResult(
+                offline,
+                if (why == null) "内置离线清单 · 共 " + offline.size + " 个脚本" else "内置离线清单 · 共 " + offline.size + " 个脚本（联网源不可用）",
+                false,
+                tried,
+            )
         }
     }
 
-    private fun fetchAny(): Pair<String, String>? {
-        val list = candidates().distinct().take(8)
+    private fun fetchAny(): Triple<String, String, List<Pair<String, String>>>? {
+        val list = candidates().distinct().take(10)
         if (list.isEmpty()) return null
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(list.size.coerceAtMost(6))
-        val completion = java.util.concurrent.ExecutorCompletionService<Pair<String, String>?>(pool)
+        val pool = Executors.newFixedThreadPool(list.size.coerceAtMost(6))
+        val completion = ExecutorCompletionService<Pair<String, String>?>(pool)
+        val tried = java.util.Collections.synchronizedList(ArrayList<Pair<String, String>>())
         for (source in list) {
-            completion.submit(java.util.concurrent.Callable {
-                val text = runCatching { BrowserMedia.fetchText(source, 6000) }.getOrNull()
-                if (text.isNullOrBlank() || !text.trimStart().startsWith("{")) null else source to text
+            completion.submit(Callable {
+                val response = runCatching { httpGet(source, 7000) }.getOrNull()
+                if (response == null) {
+                    tried.add(mirrorLabel(source) to "连不上")
+                    return@Callable null
+                }
+                val body = response.second.trimStart()
+                if (response.first != 200) {
+                    tried.add(mirrorLabel(source) to ("HTTP " + response.first))
+                    return@Callable null
+                }
+                if (!body.startsWith("{")) {
+                    tried.add(mirrorLabel(source) to "返回内容不是脚本清单")
+                    return@Callable null
+                }
+                tried.add(mirrorLabel(source) to ("可用 · " + (body.length / 1024) + " KB"))
+                source to response.second
             })
         }
         var got: Pair<String, String>? = null
-        val deadline = System.currentTimeMillis() + 10000
+        val deadline = System.currentTimeMillis() + 11000
         try {
             var left = list.size
             while (left > 0 && got == null) {
                 val remain = deadline - System.currentTimeMillis()
                 if (remain <= 0) break
-                val future = completion.poll(remain, java.util.concurrent.TimeUnit.MILLISECONDS) ?: break
+                val future = completion.poll(remain, TimeUnit.MILLISECONDS) ?: break
                 left--
                 val value = runCatching { future.get() }.getOrNull() ?: continue
                 if (value != null) got = value
@@ -119,21 +157,94 @@ object BrowserScriptLib {
         } finally {
             pool.shutdownNow()
         }
-        return got
+        val result = got ?: return null
+        return Triple(result.first, result.second, ArrayList(tried))
     }
 
     fun testMirror(url: String): String {
-        val text = runCatching { BrowserMedia.fetchText(url, 8000) }.getOrNull()
-        if (text.isNullOrBlank()) return "连不上"
-        val parsed = runCatching { parse(text) }.getOrNull()
+        val response = runCatching { httpGet(url, 9000) }.getOrNull() ?: return "连不上"
+        if (response.first != 200) return "HTTP " + response.first
+        val parsed = runCatching { parse(response.second) }.getOrNull()
         if (parsed.isNullOrEmpty()) return "返回内容不是脚本清单"
         return "可用 · " + parsed.size + " 个脚本"
+    }
+
+    fun testAll(): List<Triple<String, String, String>> {
+        val pool = Executors.newFixedThreadPool(6)
+        val completion = ExecutorCompletionService<Triple<String, String, String>>(pool)
+        for (mirror in mirrors) {
+            completion.submit(Callable {
+                val started = System.currentTimeMillis()
+                val result = runCatching { testMirror(mirror.url) }.getOrDefault("连不上")
+                val cost = System.currentTimeMillis() - started
+                Triple(mirror.label, result + if (result.startsWith("可用")) " · " + cost + " ms" else "", mirror.url)
+            })
+        }
+        val out = ArrayList<Triple<String, String, String>>()
+        try {
+            repeat(mirrors.size) {
+                val future = completion.poll(12, TimeUnit.SECONDS) ?: return@repeat
+                runCatching { future.get() }.getOrNull()?.let { out.add(it) }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        return out
+    }
+
+    fun prettyUrl(url: String): String {
+        val raw = url.trim()
+        if (raw.isEmpty()) return raw
+        val normalized = raw
+        val match = Regex("^https://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$").find(normalized)
+        if (match != null) {
+            val owner = match.groupValues[1]
+            val repo = match.groupValues[2]
+            val branch = match.groupValues[3]
+            val path = match.groupValues[4]
+            return "https://jsd.onmicrosoft.cn/gh/$owner/$repo@$branch/$path"
+        }
+        val blob = Regex("^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/([^/]+)/(.+)$").find(normalized)
+        if (blob != null) {
+            val owner = blob.groupValues[1]
+            val repo = blob.groupValues[2]
+            val branch = blob.groupValues[3]
+            val path = blob.groupValues[4]
+            return "https://jsd.onmicrosoft.cn/gh/$owner/$repo@$branch/$path"
+        }
+        return raw
+    }
+
+    fun mirrorUrls(url: String): List<String> {
+        val out = ArrayList<String>()
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return out
+        val raw = Regex("^https://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$").find(trimmed)
+        val blob = Regex("^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/([^/]+)/(.+)$").find(trimmed)
+        val match = raw ?: blob
+        if (match == null) {
+            out.add(trimmed)
+            return out
+        }
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2]
+        val branch = match.groupValues[3]
+        val path = match.groupValues[4]
+        out.add("https://jsd.onmicrosoft.cn/gh/$owner/$repo@$branch/$path")
+        out.add("https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path")
+        out.add("https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$path")
+        out.add("https://gh-proxy.com/https://raw.githubusercontent.com/$owner/$repo/$branch/$path")
+        out.add("https://ghproxy.net/https://raw.githubusercontent.com/$owner/$repo/$branch/$path")
+        out.add(trimmed)
+        return out.distinct()
     }
 
     fun bundled(): List<LibScript> = runCatching {
         val text = app.assets.open("scripts_seed.json").bufferedReader().use { it.readText() }
         parse(text)
     }.getOrDefault(emptyList())
+
+    fun parseText(text: String): List<LibScript> = runCatching { parse(text) }.getOrDefault(emptyList())
 
     private fun parse(text: String): List<LibScript> {
         val root = JSONObject(text)
@@ -175,24 +286,58 @@ object BrowserScriptLib {
         }.ifBlank { null }
     }
 
-    fun download(script: LibScript): String? {
-        for (url in script.urls) {
-            val code = runCatching { BrowserMedia.fetchText(url, 15000) }.getOrNull()
-            if (!code.isNullOrBlank()) {
-                val existing = ScriptStore.list().filter { it.name == ScriptStore.metaName(code) }
-                ScriptStore.save(ScriptStore.list().filterNot { existing.contains(it) } + UserScript(
-                    id = "lib_" + script.id + "_" + System.currentTimeMillis(),
-                    name = ScriptStore.metaName(code),
-                    version = ScriptStore.metaVersion(code),
-                    matches = ScriptStore.metaMatches(code),
-                    runAt = "document-end",
-                    enabled = true,
-                    code = code,
-                    at = System.currentTimeMillis(),
-                ))
-                return null
-            }
+    fun httpGet(url: String, timeout: Int): Pair<Int, String>? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = timeout
+            connection.readTimeout = timeout
+            connection.instanceFollowRedirects = true
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", UA)
+            connection.setRequestProperty("Accept", "application/json,text/plain,*/*")
+            connection.setRequestProperty("Accept-Encoding", "gzip")
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val encoding = connection.contentEncoding.orEmpty().lowercase()
+            val bytes = stream?.let { input ->
+                val source = if (encoding.contains("gzip")) GZIPInputStream(input) else input
+                source.use { raw ->
+                    val out = ByteArrayOutputStream()
+                    raw.copyTo(out, 32 * 1024)
+                    out.toByteArray()
+                }
+            } ?: ByteArray(0)
+            code to String(bytes, Charsets.UTF_8)
+        } catch (error: Throwable) {
+            null
+        } finally {
+            runCatching { connection?.disconnect() }
         }
-        return "下载失败，换一个源再试"
+    }
+
+    fun download(script: LibScript): String? {
+        val queue = ArrayList<String>()
+        for (url in script.urls) mirrorUrls(url).forEach { if (it !in queue) queue.add(it) }
+        for (url in queue) {
+            val response = runCatching { httpGet(url, 15000) }.getOrNull() ?: continue
+            if (response.first !in 200..299) continue
+            val code = response.second
+            if (code.isBlank()) continue
+            val existing = ScriptStore.list().filter { it.name == ScriptStore.metaName(code) }
+            ScriptStore.save(ScriptStore.list().filterNot { existing.contains(it) } + UserScript(
+                id = "lib_" + script.id + "_" + System.currentTimeMillis(),
+                name = ScriptStore.metaName(code),
+                version = ScriptStore.metaVersion(code),
+                matches = ScriptStore.metaMatches(code),
+                runAt = "document-end",
+                enabled = true,
+                code = code,
+                at = System.currentTimeMillis(),
+            ))
+            return null
+        }
+        return "下载失败，所有镜像都没拿到脚本内容"
     }
 }

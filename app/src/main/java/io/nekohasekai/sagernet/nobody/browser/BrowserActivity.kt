@@ -1319,6 +1319,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private var homeThemeReady = false
+    private var homeThemeCrashed = false
     private var loadedThemeId = ""
 
     private fun setupHomeThemeView() {
@@ -1336,6 +1337,21 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             view.isVerticalScrollBarEnabled = false
             view.isHorizontalScrollBarEnabled = false
             view.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onRenderProcessGone(
+                    v: android.webkit.WebView,
+                    detail: android.webkit.RenderProcessGoneDetail,
+                ): Boolean {
+                    homeThemeReady = false
+                    loadedThemeId = ""
+                    runCatching { (v.parent as? android.view.ViewGroup)?.removeView(v) }
+                    runCatching { v.destroy() }
+                    runCatching { binding.startNative.visibility = View.VISIBLE }
+                    runCatching { binding.homeThemeView.visibility = View.GONE }
+                    homeThemeCrashed = true
+                    NbUi.toast(this@BrowserActivity, "主页主题渲染崩了，本次先回原生主页")
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(v: android.webkit.WebView, url: String): Boolean =
                     openFromHomeTheme(url)
 
@@ -1384,6 +1400,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun applyHomeThemeView() {
+        if (homeThemeCrashed) {
+            binding.startNative.visibility = View.VISIBLE
+            return
+        }
         setupHomeThemeView()
         if (!homeThemeReady) return
         val id = BrowserStore.homeThemeId
