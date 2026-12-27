@@ -185,8 +185,8 @@ class BrowserSettingsActivity : ThemedActivity() {
         row("个人资料", if (BrowserStore.profileName.isBlank()) "未设置" else BrowserStore.profileName) {
             startActivity(Intent(this, BrowserAccountActivity::class.java))
         }
-        row("云同步", if (BrowserStore.githubToken.isBlank()) "未登录" else "已登录") {
-            startActivity(Intent(this, BrowserAccountActivity::class.java))
+        row("云同步", if (BrowserStore.githubToken.isBlank()) "未连接账号" else "已连接：" + (BrowserStore.cloudLogin.ifBlank { "GitHub" })) {
+            startActivity(Intent(this, BrowserBackupActivity::class.java))
         }
 
         section(GENERAL, "浏览")
@@ -726,10 +726,10 @@ class BrowserSettingsActivity : ThemedActivity() {
         row("密码管理", PasswordStore.list().size.toString() + " 个账号") {
             startActivity(Intent(this, BrowserPasswordActivity::class.java))
         }
-        row("导入 / 导出", "zip 包，可勾选历史、收藏、Cookie、缓存、设置、脚本") {
+        row("数据与同步", "云端多版本备份、本地 zip 导入导出、连接配置备份") {
             startActivity(Intent(this, BrowserBackupActivity::class.java))
         }
-        row("账号与同步", "GitHub 私人仓库备份，支持补充与覆盖") {
+        row("账号与资料", "昵称、邮箱、头像与登录状态") {
             startActivity(Intent(this, BrowserAccountActivity::class.java))
         }
         row("底部栏定制", "长按拖动调整顺序") {

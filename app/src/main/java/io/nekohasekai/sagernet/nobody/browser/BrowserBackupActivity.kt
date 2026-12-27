@@ -2,122 +2,360 @@ package io.nekohasekai.sagernet.nobody.browser
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
-import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
 
-class BrowserBackupActivity : ThemedActivity() {
+class BrowserBackupActivity : BrowserPageActivity() {
 
-    private lateinit var container: LinearLayout
-    private val checks = LinkedHashMap<String, CheckBox>()
-    private lateinit var overwriteSwitch: Switch
+    override val pageTitle = "数据与同步"
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        NbPalette.apply(this)
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
-        setContentView(root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(root)
+    private var loading = false
+    private var remotes: List<BrowserCloud.Remote> = emptyList()
 
-        val bar = LinearLayout(this)
-        bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(12), dp(10), dp(12), dp(6))
-        val back = TextView(this)
-        back.text = "←"
-        back.textSize = 22f
-        back.setTextColor(NbPalette.textPrimary(this))
-        back.setPadding(dp(4), dp(2), dp(14), dp(2))
-        back.setOnClickListener { finish() }
-        bar.addView(back)
-        val title = TextView(this)
-        title.text = "导入 / 导出"
-        title.textSize = 18f
-        title.setTextColor(NbPalette.textPrimary(this))
-        bar.addView(title)
-        root.addView(bar)
-
-        val tip = TextView(this)
-        tip.text = "导入默认是「合并添加」，不会覆盖已有数据；打开覆盖模式才会用包里的数据替换。Cookie 按域名逐条写入，无需登录态环境一致也能生效。"
-        tip.textSize = 11.5f
-        tip.setTextColor(NbPalette.textSecondary(this))
-        tip.setPadding(dp(16), dp(4), dp(16), dp(8))
-        root.addView(tip)
-
-        container = LinearLayout(this)
-        container.orientation = LinearLayout.VERTICAL
-        container.setPadding(dp(14), 0, dp(14), dp(24))
-        val scroll = ScrollView(this)
-        scroll.addView(container)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        for (kind in BrowserBackup.allKinds) {
-            val box = CheckBox(this)
-            box.text = BrowserBackup.label(kind)
-            box.setTextColor(NbPalette.textPrimary(this))
-            box.isChecked = kind != BrowserBackup.DATA_CACHE
-            checks[kind] = box
-            container.addView(box)
-        }
-
-        overwriteSwitch = Switch(this)
-        overwriteSwitch.text = "覆盖模式（用包内数据替换本地）"
-        overwriteSwitch.setTextColor(NbPalette.textPrimary(this))
-        val switchParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        switchParams.topMargin = dp(10)
-        container.addView(overwriteSwitch, switchParams)
-
-        val export = MaterialButton(this)
-        export.text = "导出为 zip"
-        export.setOnClickListener { doExport() }
-        container.addView(export, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(14) })
-
-        val importButton = MaterialButton(this)
-        importButton.text = "从 zip 导入"
-        importButton.setOnClickListener { doImport() }
-        container.addView(importButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+    override fun onBarExtra(bar: LinearLayout) {
+        val refresh = TextView(this)
+        refresh.text = "刷新"
+        refresh.textSize = 14f
+        refresh.setTextColor(NbPalette.accent(this))
+        refresh.setPadding(dp(10), dp(4), dp(6), dp(4))
+        refresh.setOnClickListener { loadCloud(true) }
+        bar.addView(refresh)
     }
 
-    private fun dp(value: Int): Int = NbB.dp(this, value)
+    override fun onPageCreate() {
+        render()
+        loadCloud(false)
+    }
 
-    private fun selected(): Set<String> = checks.filter { it.value.isChecked }.keys.toSet()
+    private fun kindSet(): MutableSet<String> {
+        val saved = BrowserStore.syncKinds.split(",").filter { it.isNotBlank() }
+        val valid = saved.filter { it in BrowserBackup.allKinds }
+        return if (valid.isEmpty()) BrowserBackup.allKinds.toMutableSet() else valid.toMutableSet()
+    }
 
-    private fun doExport() {
-        val kinds = selected()
+    private fun saveKinds(set: Set<String>) {
+        BrowserStore.syncKinds = set.joinToString(",")
+    }
+
+    private fun render() {
+        pageBody.removeAllViews()
+        section("云同步账号", "使用 GitHub 私有仓库保存整机数据，换设备后用同一账号即可还原")
+        if (BrowserStore.githubToken.isBlank()) {
+            val line = TextView(this)
+            line.text = "尚未连接账号"
+            line.textSize = 13f
+            line.setTextColor(NbPalette.textSecondary(this))
+            line.setPadding(dp(2), dp(4), dp(2), dp(6))
+            pageBody.addView(line)
+            button("连接 GitHub 账号") { askToken() }
+            hint("需要个人访问令牌，权限勾选 repo。令牌只保存在本机，不会写入备份包。")
+        } else {
+            val card = card()
+            NbB.row(card, "账号", "仓库 " + BrowserStore.githubRepo, accountText(), null)
+            NbB.row(
+                card,
+                "云端备份",
+                "共 " + remotes.size + " 个版本",
+                BrowserCloud.sizeText(remotes.sumOf { it.size }),
+            )
+            button("校验账号与仓库") { loadCloud(true) }
+            button("退出登录") {
+                NbSheet.showConfirm(this, "退出登录", "将清除本机保存的令牌，云端备份不受影响。", "退出", "取消") {
+                    BrowserStore.githubToken = ""
+                    BrowserStore.cloudLogin = ""
+                    toast("已退出登录")
+                    render()
+                }
+            }
+        }
+
+        section("云端备份", "每次备份生成独立版本，可随时还原或删除")
+        button("立即备份到云端") { uploadCloud() }
+        row("保留份数", "超出后自动清理最早的版本", BrowserStore.cloudKeep.toString() + " 份") { pickKeep() }
+        if (loading) {
+            hint("正在读取云端备份列表")
+        } else if (remotes.isEmpty()) {
+            hint(if (BrowserStore.githubToken.isBlank()) "连接账号后可使用云端备份" else "云端暂无备份")
+        } else {
+            val listCard = card()
+            for (item in remotes) {
+                NbB.row(
+                    listCard,
+                    BrowserCloud.timeText(item.at),
+                    BrowserCloud.sizeText(item.size) + " · " + item.name,
+                    "",
+                ) { remoteMenu(item) }
+            }
+        }
+
+        section("本地备份", "导出的 zip 可保存到任意目录，也可直接分享给其他设备")
+        row("导出为 zip 文件", "共 " + kindSet().size + " 项内容", "") { exportLocal() }
+        row("从 zip 文件导入", "支持增量合并与完全覆盖", "") { importLocal() }
+        switchRow("导入时覆盖本机数据", "关闭时只补充本机缺少的内容", BrowserStore.syncOverwrite) {
+            BrowserStore.syncOverwrite = it
+        }
+
+        section("备份内容", "网页缓存体积较大，默认不包含")
+        val kinds = kindSet()
+        row("已选内容", "点击逐项开关", kinds.size.toString() + " / " + BrowserBackup.allKinds.size + " 项") {
+            pickKinds()
+        }
+
+        section("自动备份")
+        switchRow("定时自动备份", "开启后每 6 小时在联网状态下自动上传一次", BrowserStore.autoSync) {
+            BrowserStore.autoSync = it
+            render()
+        }
+        row("自动备份状态", "仅在已连接账号时生效", BrowserAutoBackup.describe())
+        row("最近一次同步", "本机记录的时间", if (BrowserStore.syncAt <= 0L) "从未同步" else BrowserCloud.timeText(BrowserStore.syncAt))
+
+        hint("覆盖模式会用备份包里的内容替换本机同类数据，操作前建议先导出一份当前数据。")
+    }
+
+    private fun accountText(): String {
+        val login = BrowserStore.cloudLogin
+        return if (login.isBlank()) "待校验" else "@" + login
+    }
+
+    private fun askToken() {
+        NbSheet.showInput(
+            this,
+            "连接 GitHub",
+            "粘贴个人访问令牌，权限勾选 repo",
+            "",
+            "ghp_ 开头的令牌",
+            password = true,
+        ) { token ->
+            val value = token.trim()
+            if (value.length < 20) {
+                toast("令牌格式不正确")
+                return@showInput
+            }
+            toast("正在校验账号")
+            NbTask.io {
+                val result = runCatching { BrowserCloud.repoState(value, BrowserStore.githubRepo) }
+                NbUi.post {
+                    val state = result.getOrNull()
+                    if (state == null) {
+                        val message = result.exceptionOrNull()?.message ?: "校验失败"
+                        NbSheet.showConfirm(this, "连接失败", message, "重试", "取消") { askToken() }
+                    } else {
+                        BrowserStore.githubToken = value
+                        BrowserStore.cloudLogin = state.login
+                        toast("已连接 " + state.name)
+                        render()
+                        loadCloud(true)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadCloud(force: Boolean) {
+        if (BrowserStore.githubToken.isBlank()) {
+            remotes = emptyList()
+            if (force) toast("请先连接 GitHub 账号")
+            return
+        }
+        if (loading) return
+        loading = true
+        if (force) render()
+        NbTask.io {
+            val result = runCatching { BrowserCloud.list(BrowserStore.githubToken, BrowserStore.githubRepo) }
+            NbUi.post {
+                loading = false
+                if (isFinishing || isDestroyed) return@post
+                val list = result.getOrNull()
+                if (list == null) {
+                    remotes = emptyList()
+                    val message = result.exceptionOrNull()?.message ?: "读取失败"
+                    render()
+                    if (force) NbSheet.showDetail(this, "云端读取失败", message, listOf("请检查网络、令牌权限与仓库名"))
+                } else {
+                    remotes = list
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun pickKeep() {
+        val actions = listOf(2, 3, 5, 10, 20).map { value ->
+            NbSheet.Action(
+                value.toString() + " 份",
+                detail = if (value == BrowserStore.cloudKeep) "当前设置" else null,
+                checked = value == BrowserStore.cloudKeep,
+            ) {
+                BrowserStore.cloudKeep = value
+                toast("已设置为保留 " + value + " 份")
+                render()
+            }
+        }
+        NbSheet.showMenu(this, "保留份数", "超出后自动删除最早的云端备份", actions)
+    }
+
+    private fun pickKinds() {
+        val current = kindSet()
+        val actions = BrowserBackup.allKinds.map { kind ->
+            NbSheet.Action(
+                BrowserBackup.label(kind),
+                checked = current.contains(kind),
+                onToggle = { checked ->
+                    if (checked) current.add(kind) else current.remove(kind)
+                    saveKinds(current)
+                },
+            ) { }
+        }
+        NbSheet.showMenu(this, "备份内容", "勾选需要备份与同步的数据", actions)
+    }
+
+    private fun remoteMenu(item: BrowserCloud.Remote) {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("还原到本机（增量合并）", detail = "只补充本机缺少的内容") {
+                restoreRemote(item, false)
+            }
+        )
+        actions.add(
+            NbSheet.Action("还原到本机（完全覆盖）", danger = true, detail = "用云端数据替换本机同类数据") {
+                NbSheet.showConfirm(
+                    this,
+                    "完全覆盖",
+                    "本机现有的历史、收藏、设置等同类数据会被云端版本替换，确定继续？",
+                    "覆盖",
+                    "取消",
+                ) { restoreRemote(item, true) }
+            }
+        )
+        actions.add(
+            NbSheet.Action("下载到本机文件", detail = "保存为 zip，可跨设备传输") {
+                downloadRemote(item)
+            }
+        )
+        actions.add(
+            NbSheet.Action("删除该备份", danger = true) {
+                NbSheet.showConfirm(this, "删除备份", "将删除云端的 " + item.name + "，操作不可撤销。", "删除", "取消", true) {
+                    deleteRemote(item)
+                }
+            }
+        )
+        NbSheet.showMenu(this, BrowserCloud.timeText(item.at), item.name, actions)
+    }
+
+    private fun uploadCloud() {
+        if (BrowserStore.githubToken.isBlank()) {
+            toast("请先连接 GitHub 账号")
+            return
+        }
+        val kinds = kindSet()
         if (kinds.isEmpty()) {
-            NbUi.toast(this, "请至少选一项")
+            toast("请至少选择一项备份内容")
+            return
+        }
+        toast("正在生成备份")
+        NbTask.io {
+            val temp = File(cacheDir, "cloud-" + System.currentTimeMillis() + ".zip")
+            val result = runCatching {
+                BrowserBackup.export(this, temp, kinds)
+                BrowserCloud.upload(BrowserStore.githubToken, BrowserStore.githubRepo, temp, BrowserStore.cloudKeep)
+            }
+            temp.delete()
+            NbUi.post {
+                val remote = result.getOrNull()
+                if (remote == null) {
+                    val message = result.exceptionOrNull()?.message ?: "上传失败"
+                    NbSheet.showConfirm(this, "备份失败", message, "重试", "取消") { uploadCloud() }
+                } else {
+                    BrowserStore.syncAt = System.currentTimeMillis()
+                    toast("已备份 " + BrowserCloud.sizeText(remote.size))
+                    loadCloud(true)
+                }
+            }
+        }
+    }
+
+    private fun restoreRemote(item: BrowserCloud.Remote, overwrite: Boolean) {
+        toast("正在下载备份")
+        NbTask.io {
+            val temp = File(cacheDir, "restore-" + System.currentTimeMillis() + ".zip")
+            val result = runCatching {
+                BrowserCloud.download(BrowserStore.githubToken, BrowserStore.githubRepo, item, temp)
+                BrowserBackup.import(this, temp, kindSet(), overwrite)
+            }
+            temp.delete()
+            NbUi.post {
+                val value = result.getOrNull()
+                if (value == null) {
+                    val message = result.exceptionOrNull()?.message ?: "还原失败"
+                    NbSheet.showConfirm(this, "还原失败", message, "重试", "取消") { restoreRemote(item, overwrite) }
+                } else {
+                    BrowserStore.syncAt = System.currentTimeMillis()
+                    NbSheet.showDetail(
+                        this,
+                        "还原完成",
+                        BrowserCloud.timeText(item.at),
+                        listOf(BrowserBackup.describe(value), "部分设置需要重新打开浏览器后生效"),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun downloadRemote(item: BrowserCloud.Remote) {
+        pendingRemote = item
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, item.name)
+        }
+        runCatching { startActivityForResult(intent, REQ_CLOUD_SAVE) }
+            .onFailure { toast("无法打开保存对话框") }
+    }
+
+    private fun deleteRemote(item: BrowserCloud.Remote) {
+        toast("正在删除")
+        NbTask.io {
+            val result = runCatching { BrowserCloud.delete(BrowserStore.githubToken, BrowserStore.githubRepo, item) }
+            NbUi.post {
+                if (result.isSuccess) {
+                    toast("已删除")
+                    loadCloud(true)
+                } else {
+                    NbSheet.showConfirm(this, "删除失败", result.exceptionOrNull()?.message ?: "", "重试", "取消") {
+                        deleteRemote(item)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun exportLocal() {
+        val kinds = kindSet()
+        if (kinds.isEmpty()) {
+            toast("请至少选择一项备份内容")
             return
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/zip"
-            putExtra(Intent.EXTRA_TITLE, "nobody-browser-" + System.currentTimeMillis() + ".zip")
+            putExtra(Intent.EXTRA_TITLE, "nobody-" + BrowserCloud.stamp() + ".zip")
         }
         runCatching { startActivityForResult(intent, REQ_EXPORT) }
-            .onFailure { NbUi.toast(this, "无法打开保存对话框") }
+            .onFailure { toast("无法打开保存对话框") }
     }
 
-    private fun doImport() {
+    private fun importLocal() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
         runCatching { startActivityForResult(intent, REQ_IMPORT) }
-            .onFailure { NbUi.toast(this, "无法打开文件选择器") }
+            .onFailure { toast("无法打开文件选择器") }
     }
 
     @Deprecated("Deprecated in Java")
@@ -128,26 +366,43 @@ class BrowserBackupActivity : ThemedActivity() {
         when (requestCode) {
             REQ_EXPORT -> exportTo(uri)
             REQ_IMPORT -> importFrom(uri)
+            REQ_CLOUD_SAVE -> saveRemote(uri)
         }
     }
 
     private fun exportTo(uri: Uri) {
-        val kinds = selected()
+        val kinds = kindSet()
         val temp = File(cacheDir, "export.zip")
         NbTask.io {
             val result = runCatching {
-                BrowserBackup.export(this@BrowserBackupActivity, temp, kinds)
+                BrowserBackup.export(this, temp, kinds)
                 contentResolver.openOutputStream(uri)?.use { output ->
                     temp.inputStream().use { it.copyTo(output) }
                 }
                 true
             }
+            temp.delete()
             NbUi.post {
-                if (result.isSuccess) {
-                    NbUi.toast(this@BrowserBackupActivity, "导出完成")
-                } else {
-                    NbUi.toast(this@BrowserBackupActivity, "导出失败：" + (result.exceptionOrNull()?.message ?: ""))
+                if (result.isSuccess) toast("导出完成") else toast("导出失败：" + (result.exceptionOrNull()?.message ?: ""))
+            }
+        }
+    }
+
+    private fun saveRemote(uri: Uri) {
+        val item = pendingRemote ?: return
+        toast("正在下载")
+        NbTask.io {
+            val temp = File(cacheDir, "remote-" + System.currentTimeMillis() + ".zip")
+            val result = runCatching {
+                BrowserCloud.download(BrowserStore.githubToken, BrowserStore.githubRepo, item, temp)
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    temp.inputStream().use { it.copyTo(output) }
                 }
+                true
+            }
+            temp.delete()
+            NbUi.post {
+                if (result.isSuccess) toast("已保存到所选位置") else toast("保存失败：" + (result.exceptionOrNull()?.message ?: ""))
             }
         }
     }
@@ -156,9 +411,9 @@ class BrowserBackupActivity : ThemedActivity() {
         NbTask.io {
             val probe = runCatching {
                 contentResolver.openInputStream(uri)?.use { input ->
-                    val buf = ByteArray(8192)
-                    val n = input.read(buf)
-                    if (n > 0) String(buf, 0, n, Charsets.UTF_8) else ""
+                    val buffer = ByteArray(8192)
+                    val read = input.read(buffer)
+                    if (read > 0) String(buffer, 0, read, Charsets.UTF_8) else ""
                 }
             }.getOrNull() ?: ""
             if (BrowserBackup.looksLikeBookmarkHtml(probe)) {
@@ -167,27 +422,28 @@ class BrowserBackupActivity : ThemedActivity() {
                 }.getOrNull() ?: ""
                 val added = BrowserBackup.importBookmarkHtml(full)
                 NbUi.post {
-                    NbUi.toast(
-                        this@BrowserBackupActivity,
-                        if (added > 0) "已导入书签 $added 条" else "没有可导入的书签链接",
-                    )
+                    toast(if (added > 0) "已导入书签 " + added + " 条" else "没有可导入的书签链接")
                 }
             } else {
-                NbUi.post { confirmZipImport(uri) }
+                NbUi.post { confirmImport(uri) }
             }
         }
     }
 
-    private fun confirmZipImport(uri: Uri) {
-        val kinds = selected()
-        val overwrite = overwriteSwitch.isChecked
-        if (overwrite) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("覆盖模式")
-                .setMessage("将用包内数据替换本地对应的数据，本地原有内容会丢失，确定继续？")
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("继续") { _, _ -> runImport(uri, kinds, true) }
-                .show()
+    private fun confirmImport(uri: Uri) {
+        val kinds = kindSet()
+        if (kinds.isEmpty()) {
+            toast("请至少选择一项备份内容")
+            return
+        }
+        if (BrowserStore.syncOverwrite) {
+            NbSheet.showConfirm(
+                this,
+                "覆盖导入",
+                "将用包内数据替换本机同类数据，本机原有内容会丢失。",
+                "继续",
+                "取消",
+            ) { runImport(uri, kinds, true) }
         } else {
             runImport(uri, kinds, false)
         }
@@ -200,25 +456,38 @@ class BrowserBackupActivity : ThemedActivity() {
                 contentResolver.openInputStream(uri)?.use { input ->
                     temp.outputStream().use { input.copyTo(it) }
                 }
-                BrowserBackup.import(this@BrowserBackupActivity, temp, kinds, overwrite)
+                BrowserBackup.import(this, temp, kinds, overwrite)
             }
+            temp.delete()
             NbUi.post {
                 val value = result.getOrNull()
                 if (value == null) {
-                    NbUi.toast(this@BrowserBackupActivity, "导入失败：" + (result.exceptionOrNull()?.message ?: ""))
+                    toast("导入失败：" + (result.exceptionOrNull()?.message ?: ""))
                 } else {
-                    NbUi.toast(this@BrowserBackupActivity, "导入完成：" + BrowserBackup.describe(value))
+                    NbSheet.showDetail(
+                        this,
+                        "导入完成",
+                        if (overwrite) "覆盖模式" else "增量合并",
+                        listOf(BrowserBackup.describe(value), "部分设置需要重新打开浏览器后生效"),
+                    )
                 }
             }
         }
     }
 
+    private var pendingRemote: BrowserCloud.Remote? = null
+
     companion object {
         private const val REQ_EXPORT = 0x4E81
         private const val REQ_IMPORT = 0x4E82
+        private const val REQ_CLOUD_SAVE = 0x4E83
 
         fun open(activity: android.app.Activity) {
             activity.startActivity(Intent(activity, BrowserBackupActivity::class.java))
+        }
+
+        fun start(context: android.content.Context) {
+            runCatching { context.startActivity(Intent(context, BrowserBackupActivity::class.java)) }
         }
     }
 }

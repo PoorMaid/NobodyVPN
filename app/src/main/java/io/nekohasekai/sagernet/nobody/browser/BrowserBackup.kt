@@ -21,10 +21,13 @@ object BrowserBackup {
     const val DATA_CACHE = "cache"
     const val DATA_DEVICE = "device"
     const val DATA_AI = "ai"
+    const val DATA_SITES = "sites"
+    const val DATA_VPN = "vpn"
 
     val allKinds = listOf(
         DATA_HISTORY, DATA_BOOKMARKS, DATA_QUICK, DATA_SETTINGS,
         DATA_SCRIPTS, DATA_COOKIES, DATA_CACHE, DATA_DEVICE, DATA_AI,
+        DATA_SITES, DATA_VPN,
     )
 
     fun label(kind: String): String = when (kind) {
@@ -37,6 +40,8 @@ object BrowserBackup {
         DATA_CACHE -> "网页缓存"
         DATA_DEVICE -> "设备信息 / 浏览器标识"
         DATA_AI -> "AI 助手记忆（配置 + 会话）"
+        DATA_SITES -> "站点设置（缩放 / 桌面模式 / 脚本）"
+        DATA_VPN -> "连接配置（订阅源 / 收藏 / 路由）"
         else -> kind
     }
 
@@ -135,6 +140,8 @@ object BrowserBackup {
                 "config" to BrowserStore.aiConfig(),
                 "history" to BrowserStore.aiHistory(),
             )))
+            if (DATA_SITES in kinds) put("sites.json", gson.toJson(SiteOptions.exportMap(context)))
+            if (DATA_VPN in kinds) put("vpn.json", io.nekohasekai.sagernet.nobody.core.NbBackup.exportJson())
             zip.putNextEntry(ZipEntry("meta.json"))
             zip.write(gson.toJson(mapOf(
                 "version" to 1,
@@ -171,6 +178,8 @@ object BrowserBackup {
         val cache: Boolean = false,
         val settings: Boolean = false,
         val ai: Int = 0,
+        val sites: Int = 0,
+        val vpn: Boolean = false,
     )
 
     fun import(context: Context, source: File, kinds: Set<String>, overwrite: Boolean): ImportResult {
@@ -341,7 +350,20 @@ object BrowserBackup {
             }
             aiImported = historyList.size
         }
-        return ImportResult(history, bookmarks, cookies, scripts, cache, settings, aiImported)
+        var sites = 0
+        if (DATA_SITES in kinds && entries["sites.json"] != null) {
+            val map: Map<String, String> = runCatching {
+                gson.fromJson(entries["sites.json"], object : TypeToken<Map<String, String>>() {}.type)
+            }.getOrNull() ?: emptyMap()
+            sites = SiteOptions.importMap(context, map, overwrite)
+        }
+        var vpnOk = false
+        if (DATA_VPN in kinds && entries["vpn.json"] != null) {
+            vpnOk = runCatching {
+                io.nekohasekai.sagernet.nobody.core.NbBackup.importJson(entries["vpn.json"]!!).ok
+            }.getOrDefault(false)
+        }
+        return ImportResult(history, bookmarks, cookies, scripts, cache, settings, aiImported, sites, vpnOk)
     }
 
     private fun importCookies(gson: Gson, raw: String): Int {
@@ -443,6 +465,8 @@ object BrowserBackup {
         if (result.cache) parts.add("缓存已还原")
         if (result.settings) parts.add("设置已还原")
         if (result.ai > 0) parts.add("AI 会话 ${result.ai} 条")
+        if (result.sites > 0) parts.add("站点设置 ${result.sites} 项")
+        if (result.vpn) parts.add("连接配置已还原")
         return if (parts.isEmpty()) "没有可导入的数据" else parts.joinToString("、")
     }
 }

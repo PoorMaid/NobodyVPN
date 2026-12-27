@@ -1071,6 +1071,18 @@ object BrowserStore {
         get() = prefs.getLong("sync_at", 0L)
         set(value) = prefs.edit().putLong("sync_at", value).apply()
 
+    var cloudKeep: Int
+        get() = prefs.getInt("cloud_keep", 5).coerceIn(BrowserCloud.KEEP_MIN, BrowserCloud.KEEP_MAX)
+        set(value) = prefs.edit().putInt("cloud_keep", value.coerceIn(BrowserCloud.KEEP_MIN, BrowserCloud.KEEP_MAX)).apply()
+
+    var syncOverwrite: Boolean
+        get() = prefs.getBoolean("sync_overwrite", false)
+        set(value) = prefs.edit().putBoolean("sync_overwrite", value).apply()
+
+    var cloudLogin: String
+        get() = prefs.getString("cloud_login", "") ?: ""
+        set(value) = prefs.edit().putString("cloud_login", value).apply()
+
     var pendingTabsRestore: Boolean
         get() = prefs.getBoolean("pending_tabs_restore", false)
         set(value) = prefs.edit().putBoolean("pending_tabs_restore", value).apply()

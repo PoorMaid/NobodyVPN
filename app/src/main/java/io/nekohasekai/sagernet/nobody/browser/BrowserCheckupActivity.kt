@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.nobody.browser
 import android.content.Intent
 import android.webkit.WebSettings
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbSourceMap
 import io.nekohasekai.sagernet.nobody.core.NbFmt
@@ -156,10 +157,26 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             if (BrowserStore.clearOnExit) "已开启" else "已关闭",
         ) { startActivity(Intent(this, BrowserSettingsActivity::class.java).putExtra(BrowserSettingsActivity.EXTRA_GROUP, "general")) }
 
+    private fun testTranslate() {
+        toast("正在检测翻译通道")
+        NbTask.io {
+            val probes = BrowserTranslate.selfTest()
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                NbSheet.showDetail(
+                    this,
+                    "翻译通道自检",
+                    "逐条测试当前网络下的可用性",
+                    probes.map { (if (it.ok) "可用  " else "不可用  ") + it.name + "：" + it.detail },
+                )
+            }
+        }
+    }
+
         section("翻译与 AI", "均依赖外部服务，未配置时不可用")
         row("翻译目标语言", "整页翻译与持续翻译都用这个语言", BrowserTranslate.targetLabel(BrowserStore.translateTo))
         row("翻译源语言", "自动判断或指定，同语言段落会跳过", if (BrowserStore.translateFrom == "auto") "自动判断" else BrowserTranslate.targetLabel(BrowserStore.translateFrom))
-        row("翻译通道", "上次实际用上的翻译服务", BrowserTranslate.engineName())
+        row("翻译通道", "点击自检各通道是否可用", BrowserTranslate.engineName()) { testTranslate() }
         val autoHosts = BrowserStore.autoTranslateHosts()
         row(
             "按站点自动翻译",

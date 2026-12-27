@@ -230,4 +230,42 @@ object SiteOptions {
         if (host.isBlank()) return
         prefs(context).edit().putLong(key(host, "last"), System.currentTimeMillis()).apply()
     }
+
+    fun exportMap(context: android.content.Context): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        prefs(context).all.forEach { (key, value) ->
+            when (value) {
+                is String -> out[key] = "s:" + value
+                is Boolean -> out[key] = "b:" + value
+                is Int -> out[key] = "i:" + value
+                is Long -> out[key] = "l:" + value
+                is Float -> out[key] = "f:" + value
+            }
+        }
+        return out
+    }
+
+    fun importMap(context: android.content.Context, map: Map<String, String>, overwrite: Boolean): Int {
+        val editor = prefs(context).edit()
+        var count = 0
+        map.forEach { (key, raw) ->
+            if (!overwrite && prefs(context).contains(key)) return@forEach
+            val value = raw.substringAfter(":", "")
+            when {
+                raw.startsWith("s:") -> editor.putString(key, value)
+                raw.startsWith("b:") -> editor.putBoolean(key, value.toBoolean())
+                raw.startsWith("i:") -> value.toIntOrNull()?.let { editor.putInt(key, it) }
+                raw.startsWith("l:") -> value.toLongOrNull()?.let { editor.putLong(key, it) }
+                raw.startsWith("f:") -> value.toFloatOrNull()?.let { editor.putFloat(key, it) }
+                else -> return@forEach
+            }
+            count++
+        }
+        editor.apply()
+        return count
+    }
+
+    fun clearAll(context: android.content.Context) {
+        prefs(context).edit().clear().apply()
+    }
 }

@@ -129,6 +129,117 @@ object BrowserTranslate {
         }.getOrNull()
     }
 
+    fun aiReady(): Boolean =
+        BrowserStore.aiKey.isNotBlank() && BrowserStore.aiBaseUrl.isNotBlank() && BrowserStore.aiModel.isNotBlank()
+
+    private fun chatUrl(): String {
+        val base = BrowserStore.aiBaseUrl.trim().trimEnd('/')
+        if (base.endsWith("/chat/completions")) return base
+        return base + "/chat/completions"
+    }
+
+    fun aiBatchOrNull(texts: List<String>, to: String): List<String>? {
+        if (!aiReady() || texts.isEmpty()) return null
+        val target = when (to) {
+            "zh-Hans" -> "简体中文"
+            "zh-Hant" -> "繁体中文"
+            else -> to
+        }
+        val payload = JSONObject()
+            .put("model", BrowserStore.aiModel)
+            .put("temperature", 0)
+            .put("stream", false)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(
+                        JSONObject()
+                            .put("role", "system")
+                            .put(
+                                "content",
+                                "你是翻译引擎。把用户给出的 JSON 字符串数组逐条翻译为" + target +
+                                    "，只输出与输入等长的 JSON 字符串数组，不要输出任何解释、编号或代码块标记。",
+                            )
+                    )
+                    .put(
+                        JSONObject()
+                            .put("role", "user")
+                            .put("content", JSONArray(texts).toString())
+                    )
+            )
+        val request = Request.Builder()
+            .url(chatUrl())
+            .header("Authorization", "Bearer " + BrowserStore.aiKey)
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string() ?: return@use null
+                val content = JSONObject(body)
+                    .optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+                    ?: return@use null
+                val cleaned = content.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                val start = cleaned.indexOf('[')
+                val end = cleaned.lastIndexOf(']')
+                if (start < 0 || end <= start) return@use null
+                val array = runCatching { JSONArray(cleaned.substring(start, end + 1)) }.getOrNull() ?: return@use null
+                if (array.length() != texts.size) return@use null
+                val out = ArrayList<String>(texts.size)
+                for (i in texts.indices) {
+                    val value = array.optString(i)
+                    out.add(value.ifBlank { texts[i] })
+                }
+                lastEngine = "AI 通道"
+                out
+            }
+        }.getOrNull()
+    }
+
+    data class Probe(val name: String, val ok: Boolean, val detail: String)
+
+    fun selfTest(): List<Probe> {
+        val result = ArrayList<Probe>()
+        val sample = "Hello, this is a translation test."
+        if (aiReady()) {
+            val started = System.currentTimeMillis()
+            val out = aiBatchOrNull(listOf(sample), "zh-Hans")
+            val cost = System.currentTimeMillis() - started
+            result.add(
+                Probe(
+                    "AI 通道",
+                    out != null,
+                    if (out == null) "调用失败，请检查接口地址、密钥与模型名" else "可用，" + cost + " 毫秒，示例：" + out.first()
+                )
+            )
+        } else {
+            result.add(Probe("AI 通道", false, "未配置，前往 AI 助手设置填写接口地址、密钥与模型"))
+        }
+        val started2 = System.currentTimeMillis()
+        val ms = translateBatchOrNull(listOf(sample), "zh-Hans")
+        result.add(
+            Probe(
+                "微软通道",
+                ms != null,
+                if (ms == null) "当前网络无法访问微软翻译服务" else "可用，" + (System.currentTimeMillis() - started2) + " 毫秒"
+            )
+        )
+        val started3 = System.currentTimeMillis()
+        val go = googleBatch(listOf(sample), "zh-Hans")
+        result.add(
+            Probe(
+                "Google 通道",
+                go != null,
+                if (go == null) "当前网络无法访问谷歌翻译服务" else "可用，" + (System.currentTimeMillis() - started3) + " 毫秒"
+            )
+        )
+        return result
+    }
+
     private val cache = android.util.LruCache<String, String>(2048)
 
     private fun cacheKey(to: String, text: String): String = to + "\u0001" + text
@@ -204,12 +315,14 @@ object BrowserTranslate {
             return out
         }
         if (System.currentTimeMillis() >= deadline) return out
-        var part = translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
+        var part = aiBatchOrNull(todoText, to) ?: translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
         if (part == null && todoText.size >= 8 && System.currentTimeMillis() < deadline) {
             val half = todoText.size / 2
-            val left = translateBatchOrNull(todoText.subList(0, half), to)
+            val left = aiBatchOrNull(todoText.subList(0, half), to)
+                ?: translateBatchOrNull(todoText.subList(0, half), to)
                 ?: googleBatch(todoText.subList(0, half), to)
-            val right = translateBatchOrNull(todoText.subList(half, todoText.size), to)
+            val right = aiBatchOrNull(todoText.subList(half, todoText.size), to)
+                ?: translateBatchOrNull(todoText.subList(half, todoText.size), to)
                 ?: googleBatch(todoText.subList(half, todoText.size), to)
             if (left != null || right != null) {
                 val merged = arrayOfNulls<String>(todoText.size)
@@ -277,7 +390,9 @@ object BrowserTranslate {
 
     @Volatile private var lastEngine = ""
 
-    fun engineName(): String = lastEngine.ifBlank { "自动（微软优先，失败切谷歌）" }
+    fun engineName(): String = lastEngine.ifBlank {
+        if (aiReady()) "自动（AI 优先，失败切微软与谷歌）" else "自动（微软优先，失败切谷歌）"
+    }
 
     fun engineKnown(): Boolean = lastEngine.isNotBlank()
 

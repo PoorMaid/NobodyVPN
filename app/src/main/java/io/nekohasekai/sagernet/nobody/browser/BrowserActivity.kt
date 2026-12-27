@@ -209,6 +209,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         BrowserLock.show(this) {
             if (!isFinishing) BrowserStartup.show(this)
         }
+        BrowserAutoBackup.schedule(this)
     }
 
     private fun restoreAfterCrash() {
@@ -2899,86 +2900,21 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             NbUi.toast(this, getString(R.string.nobody_browser_capture_no_page))
             return
         }
-        val width = web.width
-        val viewport = web.height
-        if (width <= 0 || viewport <= 0) {
-            NbUi.toast(this, getString(R.string.nobody_browser_capture_no_page))
-            return
-        }
         NbUi.toast(this, getString(R.string.nobody_browser_capture_start))
-        lifecycleScope.launch(Dispatchers.Main) {
-            val original = web.scrollY
-            var ok = false
-            var name = ""
-            runCatching {
-                val content = if (web.contentHeight > 0) web.contentHeight else viewport
-                val total = minOf(content.coerceAtLeast(viewport), MAX_CAPTURE_HEIGHT)
-                val bitmap = Bitmap.createBitmap(width, total, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bitmap)
-                var offset = 0
-                while (offset < total) {
-                    web.scrollTo(0, offset)
-                    delay(180)
-                    val slice = Bitmap.createBitmap(width, viewport, Bitmap.Config.ARGB_8888)
-                    web.draw(Canvas(slice))
-                    canvas.drawBitmap(slice, 0f, offset.toFloat(), null)
-                    slice.recycle()
-                    offset += viewport
+        BrowserCapture.longShot(this, web) { result ->
+            if (isFinishing || isDestroyed) return@longShot
+            val file = result.file
+            if (file != null) {
+                val text = if (result.reason.isBlank()) {
+                    getString(R.string.nobody_browser_capture_done, file.name)
+                } else {
+                    result.reason + "：" + file.name
                 }
-                web.scrollTo(0, original)
-                name = "nobody-shot-" + System.currentTimeMillis() + ".png"
-                ok = withContext(Dispatchers.IO) { saveBitmap(bitmap, name) }
-                bitmap.recycle()
-            }.onFailure {
-                runCatching { web.scrollTo(0, original) }
-            }
-            if (ok) {
-                NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_done, name))
+                NbUi.toast(this, text)
             } else {
-                NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_capture_save_failed))
+                NbUi.toast(this, if (result.reason.isBlank()) getString(R.string.nobody_browser_capture_save_failed) else result.reason)
             }
         }
-    }
-
-    private fun saveBitmap(bitmap: Bitmap, name: String): Boolean {
-        val published = runCatching { saveBitmapToGallery(bitmap, name) }.getOrDefault(false)
-        if (published) return true
-        return runCatching {
-            val dir = getExternalFilesDir("shot") ?: java.io.File(filesDir, "shot")
-            if (!dir.exists()) dir.mkdirs()
-            java.io.File(dir, name).outputStream().use {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun saveBitmapToGallery(bitmap: Bitmap, name: String): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = android.content.ContentValues()
-            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png")
-            values.put(
-                android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-                Environment.DIRECTORY_DOWNLOADS + "/NobodyBrowser"
-            )
-            val uri = contentResolver.insert(
-                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
-            ) ?: return false
-            contentResolver.openOutputStream(uri)?.use {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-            } ?: return false
-        } else {
-            val dir = java.io.File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "NobodyBrowser"
-            )
-            if (!dir.exists()) dir.mkdirs()
-            java.io.File(dir, name).outputStream().use {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-        }
-        return true
     }
 
     private fun saveArchive() {

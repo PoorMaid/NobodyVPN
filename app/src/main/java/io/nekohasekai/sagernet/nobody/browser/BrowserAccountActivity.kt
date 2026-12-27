@@ -12,23 +12,17 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class BrowserAccountActivity : ThemedActivity() {
 
     private lateinit var container: LinearLayout
-    private lateinit var tokenInput: EditText
-    private lateinit var repoInput: EditText
-    private lateinit var status: TextView
     private lateinit var avatar: android.widget.ImageView
     private lateinit var nameText: TextView
     private lateinit var emailText: TextView
+    private lateinit var accountValue: TextView
 
     private val avatarPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -64,7 +58,7 @@ class BrowserAccountActivity : ThemedActivity() {
         back.setOnClickListener { finish() }
         bar.addView(back)
         val title = TextView(this)
-        title.text = "个人账号与同步"
+        title.text = "账号与数据"
         title.textSize = 18f
         title.setTextColor(NbPalette.textPrimary(this))
         bar.addView(title)
@@ -80,43 +74,27 @@ class BrowserAccountActivity : ThemedActivity() {
         buildProfile()
         loadAvatar()
 
-        hint("通过 GitHub 私有仓库保存浏览器数据。配置一次访问令牌即可：首次将自动创建私有仓库，更换设备后使用相同令牌与仓库名即可同步。")
-        tokenInput = EditText(this)
-        tokenInput.hint = "GitHub 令牌（repo 权限）"
-        tokenInput.setText(BrowserStore.githubToken)
-        tokenInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        tokenInput.setTextColor(NbPalette.textPrimary(this))
-        container.addView(tokenInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-        repoInput = EditText(this)
-        repoInput.hint = "仓库名"
-        repoInput.setText(BrowserStore.githubRepo)
-        repoInput.setTextColor(NbPalette.textPrimary(this))
-        container.addView(repoInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-
-        status = TextView(this)
-        status.textSize = 12f
-        status.setTextColor(NbPalette.textSecondary(this))
-        status.setPadding(0, dp(10), 0, dp(4))
-        status.text = syncText()
-        container.addView(status)
-
-        button("登录并创建 / 校验仓库") { login() }
-        button("上传（补充到云端）") { upload(false) }
-        button("上传（覆盖云端）") { upload(true) }
-        button("拉取（补充到本地）") { pull(false) }
-        button("拉取（覆盖本地）") { pull(true) }
-        button("同步内容") { pickSyncKinds() }
+        hint("本机资料仅用于界面显示。数据备份、云端同步与还原统一在「数据与同步」中管理，支持 GitHub 私有仓库与本地 zip 两种方式。")
+        button("数据与同步") { startActivity(Intent(this, BrowserBackupActivity::class.java)) }
         button("修改密码 / 密码管理") { startActivity(Intent(this, BrowserPasswordActivity::class.java)) }
         button("帮助与反馈") { startActivity(Intent(this, BrowserAboutActivity::class.java)) }
         button("退出登录") { logout() }
-        button("账号注销") { deleteAccount() }
-        button("本地导出 zip") { startActivity(Intent(this, BrowserBackupActivity::class.java)) }
-        hint("补充模式：云端已有的数据不会丢，双方独有的数据会合并到一起。覆盖模式：直接用一端的数据替换另一端。")
+        button("清除本机资料") { clearProfile() }
+        hint("退出登录只清除本机保存的访问令牌，云端备份不会被删除；需要删除云端数据请到「数据与同步」中逐条操作。")
+    }
 
-        tokenInput.setText(BrowserStore.githubToken)
+    override fun onResume() {
+        super.onResume()
+        if (::accountValue.isInitialized) accountValue.text = accountText()
     }
 
     private fun dp(value: Int): Int = NbB.dp(this, value)
+
+    private fun accountText(): String {
+        if (BrowserStore.githubToken.isBlank()) return "未连接"
+        val login = BrowserStore.cloudLogin
+        return if (login.isBlank()) "已连接" else "@" + login
+    }
 
     private fun buildProfile() {
         val card = LinearLayout(this)
@@ -151,14 +129,39 @@ class BrowserAccountActivity : ThemedActivity() {
         text.addView(emailText)
         card.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.setOnClickListener { editProfile() }
-        container.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        container.addView(
+            card,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(10) },
+        )
+
+        val accountRow = LinearLayout(this)
+        accountRow.gravity = Gravity.CENTER_VERTICAL
+        accountRow.setPadding(dp(16), dp(12), dp(16), dp(12))
+        accountRow.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_row)
+        val label = TextView(this)
+        label.text = "云同步账号"
+        label.textSize = 14.5f
+        label.setTextColor(NbPalette.textPrimary(this))
+        accountRow.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        accountValue = TextView(this)
+        accountValue.text = accountText()
+        accountValue.textSize = 12.5f
+        accountValue.setTextColor(NbPalette.textSecondary(this))
+        accountRow.addView(accountValue)
+        accountRow.setOnClickListener { startActivity(Intent(this, BrowserBackupActivity::class.java)) }
+        container.addView(
+            accountRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(10) },
+        )
 
         val syncRow = LinearLayout(this)
         syncRow.gravity = Gravity.CENTER_VERTICAL
         syncRow.setPadding(dp(16), dp(12), dp(16), dp(12))
         syncRow.setBackgroundResource(io.nekohasekai.sagernet.R.drawable.bg_nobody_row)
         val syncLabel = TextView(this)
-        syncLabel.text = "云同步"
+        syncLabel.text = "自动备份"
         syncLabel.textSize = 14.5f
         syncLabel.setTextColor(NbPalette.textPrimary(this))
         syncRow.addView(syncLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -166,7 +169,11 @@ class BrowserAccountActivity : ThemedActivity() {
         syncSwitch.isChecked = BrowserStore.autoSync
         syncSwitch.setOnCheckedChangeListener { _, checked -> BrowserStore.autoSync = checked }
         syncRow.addView(syncSwitch)
-        container.addView(syncRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        container.addView(
+            syncRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(10) },
+        )
     }
 
     private fun loadAvatar() {
@@ -202,53 +209,32 @@ class BrowserAccountActivity : ThemedActivity() {
             .show()
     }
 
-    private fun pickSyncKinds() {
-        val kinds = BrowserBackup.allKinds
-        val current = BrowserStore.syncKinds.split(",").filter { it.isNotBlank() }.toMutableSet()
-        val labels = kinds.map { BrowserBackup.label(it) }.toTypedArray()
-        val checked = BooleanArray(kinds.size) { current.contains(kinds[it]) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("同步内容")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                checked[which] = isChecked
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("保存") { _, _ ->
-                val picked = kinds.filterIndexed { index, _ -> checked[index] }
-                BrowserStore.syncKinds = picked.joinToString(",")
-                NbUi.toast(this, "已保存")
-            }
-            .show()
-    }
-
     private fun logout() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("退出登录")
-            .setMessage("会清掉本机保存的令牌，已上传的云端数据不受影响。")
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("退出") { _, _ ->
-                BrowserStore.githubToken = ""
-                tokenInput.setText("")
-                NbUi.toast(this, "已退出")
-            }
-            .show()
+        NbSheet.showConfirm(this, "退出登录", "会清除本机保存的访问令牌，云端备份不受影响。", "退出", "取消") {
+            BrowserStore.githubToken = ""
+            BrowserStore.cloudLogin = ""
+            if (::accountValue.isInitialized) accountValue.text = accountText()
+            NbUi.toast(this, "已退出登录")
+        }
     }
 
-    private fun deleteAccount() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("账号注销")
-            .setMessage("会清空本机令牌、仓库名与个人资料，不会删除 GitHub 上的仓库。确定继续？")
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("注销") { _, _ ->
-                BrowserStore.githubToken = ""
-                BrowserStore.githubRepo = "nobody-browser-backup"
-                BrowserStore.profileName = ""
-                BrowserStore.profileEmail = ""
-                BrowserStore.profileAvatar = ""
-                BrowserStore.syncAt = 0L
-                finish()
-            }
-            .show()
+    private fun clearProfile() {
+        NbSheet.showConfirm(
+            this,
+            "清除本机资料",
+            "将清除昵称、邮箱与头像，不影响书签、历史与云端备份。",
+            "清除",
+            "取消",
+            danger = true,
+        ) {
+            BrowserStore.profileName = ""
+            BrowserStore.profileEmail = ""
+            BrowserStore.profileAvatar = ""
+            nameText.text = "未设置昵称"
+            emailText.text = "轻触设置邮箱"
+            avatar.setImageResource(io.nekohasekai.sagernet.R.drawable.ic_nobody_browser_logo)
+            NbUi.toast(this, "已清除")
+        }
     }
 
     private fun hint(text: String) {
@@ -267,121 +253,5 @@ class BrowserAccountActivity : ThemedActivity() {
         view.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         view.setOnClickListener { action() }
         container.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
-    }
-
-    private fun syncText(): String {
-        val at = BrowserStore.syncAt
-        if (at <= 0L) return "尚未同步"
-        val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-        return "上次同步：" + format.format(Date(at))
-    }
-
-    private fun saveInputs(): Boolean {
-        val token = tokenInput.text.toString().trim()
-        val repo = repoInput.text.toString().trim()
-        if (token.isBlank()) {
-            NbUi.toast(this, "请先填写令牌")
-            return false
-        }
-        if (repo.isBlank()) {
-            NbUi.toast(this, "请填写仓库名")
-            return false
-        }
-        BrowserStore.githubToken = token
-        BrowserStore.githubRepo = repo
-        return true
-    }
-
-    private fun login() {
-        if (!saveInputs()) return
-        val token = BrowserStore.githubToken
-        val repo = BrowserStore.githubRepo
-        NbUi.toast(this, "正在校验")
-        NbTask.io {
-            val result = runCatching { BrowserSync.ensureRepo(token, repo) }
-            NbUi.post {
-                if (result.isSuccess) {
-                    NbUi.toast(this, "已登录：" + result.getOrNull() + " / " + repo)
-                } else {
-                    NbUi.toast(this, "失败：" + (result.exceptionOrNull()?.message ?: ""))
-                }
-            }
-        }
-    }
-
-    private fun syncKinds(): Set<String> {
-        val picked = BrowserStore.syncKinds.split(",").filter { it.isNotBlank() }.toSet()
-        return if (picked.isEmpty()) BrowserBackup.allKinds.toSet() else picked
-    }
-
-    private fun upload(overwrite: Boolean) {
-        if (!saveInputs()) return
-        val run = {
-            val token = BrowserStore.githubToken
-            val repo = BrowserStore.githubRepo
-            val file = File(cacheDir, "sync-upload.zip")
-            NbUi.toast(this, "开始上传")
-            NbTask.io {
-                val result = runCatching {
-                    BrowserBackup.export(this@BrowserAccountActivity, file, syncKinds())
-                    BrowserSync.upload(token, repo, file)
-                }
-                NbUi.post {
-                    if (result.isSuccess) {
-                        BrowserStore.syncAt = System.currentTimeMillis()
-                        status.text = syncText()
-                        NbUi.toast(this, "上传完成")
-                    } else {
-                        NbUi.toast(this, "上传失败：" + (result.exceptionOrNull()?.message ?: ""))
-                    }
-                }
-            }
-        }
-        if (overwrite) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("覆盖云端")
-                .setMessage("会用本机数据替换云端备份，确定？")
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("覆盖") { _, _ -> run() }
-                .show()
-        } else {
-            run()
-        }
-    }
-
-    private fun pull(overwrite: Boolean) {
-        if (!saveInputs()) return
-        val run = {
-            val token = BrowserStore.githubToken
-            val repo = BrowserStore.githubRepo
-            val file = File(cacheDir, "sync-download.zip")
-            NbUi.toast(this, "开始拉取")
-            NbTask.io {
-                val result = runCatching {
-                    BrowserSync.download(token, repo, file)
-                    BrowserBackup.import(this@BrowserAccountActivity, file, syncKinds(), overwrite)
-                }
-                NbUi.post {
-                    val value = result.getOrNull()
-                    if (value == null) {
-                        NbUi.toast(this, "拉取失败：" + (result.exceptionOrNull()?.message ?: ""))
-                    } else {
-                        BrowserStore.syncAt = System.currentTimeMillis()
-                        status.text = syncText()
-                        NbUi.toast(this, "拉取完成：" + BrowserBackup.describe(value))
-                    }
-                }
-            }
-        }
-        if (overwrite) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("覆盖本地")
-                .setMessage("会用云端数据替换本机数据，确定？")
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("覆盖") { _, _ -> run() }
-                .show()
-        } else {
-            run()
-        }
     }
 }
