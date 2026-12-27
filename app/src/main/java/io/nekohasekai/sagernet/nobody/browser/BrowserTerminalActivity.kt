@@ -452,8 +452,12 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun runCommand(command: String) {
-        if (session == null) {
-            NbUi.toast(this, "会话还没启动，稍等一下")
+        if (session?.running() != true) {
+            append(System.lineSeparator() + "[会话已断开，正在重新连接]" + System.lineSeparator())
+            startSession()
+            binding.termInput.postDelayed({
+                if (!isFinishing && !isDestroyed) submit(command)
+            }, 600)
             return
         }
         submit(command)

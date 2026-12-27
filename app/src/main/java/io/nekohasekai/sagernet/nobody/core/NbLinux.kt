@@ -34,6 +34,18 @@ object NbLinux {
 
     fun loader(context: Context): File = File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so")
 
+    fun abiSupported(): Boolean {
+        val abis = android.os.Build.SUPPORTED_ABIS ?: return false
+        return abis.any { it.equals("arm64-v8a", true) }
+    }
+
+    fun freeSpace(context: Context): Long {
+        val dir = if (base(context).exists()) base(context) else context.filesDir
+        return runCatching { dir.usableSpace }.getOrDefault(0L)
+    }
+
+    fun spaceEnough(context: Context): Boolean = freeSpace(context) > 320L * 1024 * 1024
+
     fun installed(context: Context): Boolean =
         proot(context).exists() && complete(rootfs(context))
 
@@ -93,6 +105,8 @@ object NbLinux {
         if (!base.exists() && !base.mkdirs()) return "无法创建环境目录"
         if (!cache.exists() && !cache.mkdirs()) return "无法创建缓存目录"
         File(base, "tmp").mkdirs()
+        if (!abiSupported()) return "这台设备的 CPU 是 32 位，装不了 64 位 Linux 环境"
+        if (!spaceEnough(context)) return "可用空间不足，至少需要 320MB"
         if (!proot(context).exists()) return "缺少 proot 组件，请重新安装应用"
         if (!loader(context).exists()) return "缺少 proot 加载器，请重新安装应用"
 

@@ -164,8 +164,12 @@ class BrowserLinuxActivity : ThemedActivity() {
         binding.linuxHeadline.text = if (ready) "Alpine " + version else "Alpine Linux"
         binding.linuxSub.text = if (ready) {
             "根目录 " + NbLinux.rootfs(this).absolutePath + "\n执行身份 " + NbPriv.label(channel) + " · 已占用 " + sizeText(size)
+        } else if (!NbLinux.abiSupported()) {
+            "这台设备的 CPU 只支持 32 位，64 位 Linux 环境跑不起来。可以继续用 Android Shell 执行系统命令。"
+        } else if (!NbLinux.spaceEnough(this)) {
+            "存储空间不足，至少要留出 320MB 才能装下环境与工具。清一点空间再回来。"
         } else {
-            "在手机里跑一个独立 Linux：装 Python、SSH、Git 都不动系统。首次安装会下载约 3MB 的根文件系统。"
+            "在手机里跑一个独立 Linux：装 Python、SSH、Git 都不动系统。首次安装会下载约 3MB 的根文件系统，全部文件放在应用私有目录，卸载应用即清空。"
         }
         binding.linuxStats.removeAllViews()
         if (ready) {
@@ -174,6 +178,9 @@ class BrowserLinuxActivity : ThemedActivity() {
             addStat(NbPriv.label(channel), "执行身份")
         }
         binding.btnLinuxInstall.text = if (ready) "重装环境" else "安装 Linux 环境"
+        val usable = NbLinux.abiSupported() && NbLinux.spaceEnough(this)
+        binding.btnLinuxInstall.isEnabled = usable
+        binding.btnLinuxInstall.alpha = if (usable) 1f else 0.5f
         binding.btnLinuxTerminal.isEnabled = ready
         binding.btnLinuxTerminal.alpha = if (ready) 1f else 0.5f
     }
@@ -424,4 +431,12 @@ class BrowserLinuxActivity : ThemedActivity() {
     private val DOLLAR = "$"
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        fun start(context: android.content.Context) {
+            runCatching {
+                context.startActivity(android.content.Intent(context, BrowserLinuxActivity::class.java))
+            }
+        }
+    }
 }
