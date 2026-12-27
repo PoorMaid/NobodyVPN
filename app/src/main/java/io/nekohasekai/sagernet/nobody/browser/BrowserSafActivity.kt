@@ -194,7 +194,7 @@ class BrowserSafActivity : ThemedActivity() {
                             .putExtra(BrowserImageViewerActivity.EXTRA_PATH, cache.absolutePath),
                     )
                     BrowserFs.Kind.APK -> confirmInstall(cache)
-                    else -> BrowserMedia.chooseOpener(this, cache, "打开方式")
+                    else -> BrowserOpen.chooseOpener(this, cache, "打开方式")
                 }
             }
         }
@@ -210,7 +210,7 @@ class BrowserSafActivity : ThemedActivity() {
                     if (!BrowserFs.openWith(this, file)) NbUi.toast(this, "系统安装组件没有响应")
                 },
                 NbSheet.Action("打开方式", R.drawable.ic_nobody_open_in_new_24) {
-                    BrowserMedia.chooseOpener(this, file, "打开安装包")
+                    BrowserOpen.chooseOpener(this, file, "打开安装包")
                 },
             ),
         )
