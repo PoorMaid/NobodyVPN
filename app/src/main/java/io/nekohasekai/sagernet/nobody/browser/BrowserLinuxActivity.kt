@@ -49,6 +49,7 @@ class BrowserLinuxActivity : ThemedActivity() {
         setContentView(binding.root)
         NbInsets.applyBottom(binding.root)
         style()
+        log.append(NbLinux.readLog(this))
         binding.btnLinuxBack.setOnClickListener { finish() }
         binding.btnLinuxRefresh.setOnClickListener { refresh(true) }
         binding.btnLinuxInstall.setOnClickListener { installEnvironment() }
@@ -101,7 +102,7 @@ class BrowserLinuxActivity : ThemedActivity() {
             }
         })
         actions.add(NbSheet.Action("导出安装日志") {
-            val text = synchronized(log) { log.toString() }
+            val text = synchronized(log) { log.toString() }.ifBlank { NbLinux.readLog(this) }
             if (text.isBlank()) {
                 NbUi.toast(this, "还没有日志")
                 return@Action
@@ -146,7 +147,7 @@ class BrowserLinuxActivity : ThemedActivity() {
             val version = if (ready) NbLinux.version(this@BrowserLinuxActivity) else ""
             val map = NbLinuxTools.state(this@BrowserLinuxActivity)
             val channel = NbPriv.firstReady(this@BrowserLinuxActivity)
-            val size = runCatching { dirSize(NbLinux.rootfs(this@BrowserLinuxActivity)) }.getOrDefault(0L)
+            val size = NbLinux.cachedSize(this@BrowserLinuxActivity)
             NbUi.post {
                 if (isFinishing || isDestroyed) return@post
                 states = map
@@ -336,6 +337,7 @@ class BrowserLinuxActivity : ThemedActivity() {
                 busy.set(false)
                 if (isFinishing || isDestroyed) return@post
                 NbUi.toast(this@BrowserLinuxActivity, if (ok) tool.name + " 安装完成" else tool.name + " 没装上，看看下方输出")
+                NbLinux.invalidateSize()
                 refresh(false)
             }
         }
@@ -350,6 +352,7 @@ class BrowserLinuxActivity : ThemedActivity() {
                 busy.set(false)
                 if (isFinishing || isDestroyed) return@post
                 NbUi.toast(this@BrowserLinuxActivity, if (ok) tool.name + " 已卸载" else "卸载没有成功")
+                NbLinux.invalidateSize()
                 refresh(false)
             }
         }
@@ -382,6 +385,7 @@ class BrowserLinuxActivity : ThemedActivity() {
                 binding.linuxProgressText.visibility = View.GONE
                 binding.btnLinuxInstall.isEnabled = true
                 if (error.isBlank()) {
+                    NbLinux.invalidateSize()
                     NbUi.toast(this@BrowserLinuxActivity, "Linux 环境已就绪")
                     refresh(false)
                 } else {
@@ -399,26 +403,20 @@ class BrowserLinuxActivity : ThemedActivity() {
 
     private fun appendLog(line: String) {
         if (line.isBlank()) return
+        NbLinux.appendLog(this, line)
         synchronized(log) {
             log.append(line.trimEnd()).append('\n')
             if (log.length > 12000) log.delete(0, log.length - 9000)
-            binding.linuxLog.text = log.toString()
         }
-        binding.linuxScroll.post {
-            runCatching { binding.linuxScroll.fullScroll(View.FOCUS_DOWN) }
+        NbUi.post {
+            if (isFinishing || isDestroyed) return@post
+            binding.linuxLog.text = log.toString()
+            binding.linuxScroll.post {
+                runCatching { binding.linuxScroll.fullScroll(View.FOCUS_DOWN) }
+            }
         }
     }
 
-    private fun dirSize(file: java.io.File, depth: Int = 0): Long {
-        if (depth > 5) return 0L
-        val list = runCatching { file.listFiles() }.getOrNull() ?: return 0L
-        var total = 0L
-        for (item in list) {
-            total += if (item.isDirectory) dirSize(item, depth + 1) else item.length()
-            if (total > 4L * 1024 * 1024 * 1024) return total
-        }
-        return total
-    }
 
     private fun sizeText(bytes: Long): String = when {
         bytes <= 0L -> "0 B"

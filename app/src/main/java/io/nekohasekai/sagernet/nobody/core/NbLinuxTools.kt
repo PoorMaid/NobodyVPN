@@ -18,7 +18,7 @@ object NbLinuxTools {
         Tool("ssh", "SSH 客户端", "ssh、scp、sftp，连远程主机", "openssh-client", "ssh"),
         Tool("sshd", "SSH 服务端", "把手机当远程终端登录", "openssh-server", "sshd"),
         Tool("git", "Git", "克隆、提交与查看仓库", "git", "git"),
-        Tool("node", "Node.js", "node 与 npm 运行时", "nodejs npm", "node"),
+        Tool("node", "Node.js", "node 与 npm 运行时", "nodejs", "node"),
         Tool("build", "编译工具链", "gcc、make、musl-dev", "build-base", "gcc"),
         Tool("editor", "进阶编辑器", "vim 与 nano 增强", "vim nano", "vim"),
         Tool("net", "网络工具", "ping、traceroute、nmap、nc", "iputils traceroute nmap netcat-openbsd", "nmap"),

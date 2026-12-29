@@ -84,9 +84,10 @@ object NbDzDirect {
         return NbReflect.invokeExact(t, "requestPermission", null) != null
     }
 
-    fun process(argv: Array<String>, dir: String): Process? {
+    fun process(argv: Array<String>, dir: String, extraEnv: Array<String> = emptyArray()): Process? {
         val t = svc ?: return null
-        val rp = NbReflect.invoke(t, "remoteProcess", argv, ENV, dir) ?: return null
+        val env = if (extraEnv.isEmpty()) ENV else ENV + extraEnv
+        val rp = NbReflect.invoke(t, "remoteProcess", argv, env, dir) ?: return null
         return NbRemoteProcess(rp)
     }
 

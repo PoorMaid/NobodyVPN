@@ -142,13 +142,25 @@ object NbPriv {
         if (!NbDzDirect.available()) runCatching { NbDzDirect.connect(context) }
     }
 
-    fun rootAvailable(): Boolean = runCatching {
-        val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().use { it.readText() }
-        val finished = waitExit(p, 4)
-        if (!finished) runCatching { p.destroy() }
-        finished && text.contains("uid=0")
-    }.getOrDefault(false)
+    @Volatile
+    private var rootCacheAt = 0L
+    @Volatile
+    private var rootCache = false
+
+    fun rootAvailable(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - rootCacheAt < 30_000L) return rootCache
+        val result = runCatching {
+            val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
+            val text = p.inputStream.bufferedReader().use { it.readText() }
+            val finished = waitExit(p, 4)
+            if (!finished) runCatching { p.destroy() }
+            finished && text.contains("uid=0")
+        }.getOrDefault(false)
+        rootCache = result
+        rootCacheAt = now
+        return result
+    }
 
     fun best(context: Context): Int = status(context).best
 
@@ -199,7 +211,7 @@ object NbPriv {
             ROOT -> runCatching {
                 val joined = StringBuilder()
                 if (dir != "/") joined.append("cd ").append(quote(dir)).append(" && ")
-                env.forEach { joined.append("export ").append(it).append("; ") }
+                (ENV + env).forEach { joined.append("export ").append(it).append("; ") }
                 joined.append("exec")
                 argv.forEach { joined.append(' ').append(quote(it)) }
                 ProcessBuilder("su", "-c", joined.toString()).redirectErrorStream(true).start()
@@ -220,7 +232,7 @@ object NbPriv {
                     val p = m.invoke(null, argv, ENV + env, File(dir)) as? Process
                     if (p != null) return p
                 }
-                NbDzDirect.process(argv, dir)
+                NbDzDirect.process(argv, dir, env)
             }.getOrNull()
 
             else -> runCatching {

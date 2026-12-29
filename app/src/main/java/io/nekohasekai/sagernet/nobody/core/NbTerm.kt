@@ -22,7 +22,6 @@ class NbTermSession(
     private var writer: OutputStream? = null
     private var pump: Thread? = null
     private var errPump: Thread? = null
-    private val buffer = StringBuilder()
 
     fun running(): Boolean = process?.let { alive(it) } == true
 
@@ -35,6 +34,13 @@ class NbTermSession(
         val pending = StringBuilder()
         val lock = Any()
         val status = Streams(listener, pending, lock)
+
+        val err = Thread {
+            status.pump(started.errorStream)
+            status.drain()
+        }
+        err.isDaemon = true
+        errPump = err
 
         val thread = Thread {
             status.pump(started.inputStream)
@@ -52,14 +58,7 @@ class NbTermSession(
         thread.isDaemon = true
         thread.start()
         pump = thread
-
-        val err = Thread {
-            status.pump(started.errorStream)
-            status.drain()
-        }
-        err.isDaemon = true
         err.start()
-        errPump = err
         return ""
     }
 

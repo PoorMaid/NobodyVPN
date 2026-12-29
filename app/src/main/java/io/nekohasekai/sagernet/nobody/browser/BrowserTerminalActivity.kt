@@ -1,22 +1,20 @@
 package io.nekohasekai.sagernet.nobody.browser
 
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserTerminalBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbLinux
 import io.nekohasekai.sagernet.nobody.core.NbLinuxTools
+import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.core.NbTermSession
@@ -29,7 +27,6 @@ class BrowserTerminalActivity : ThemedActivity() {
     private var channel = NbPriv.APP
     private var linux = false
     private var installing = false
-    private var autoInstallStarted = false
     private val history = ArrayList<String>()
     private var historyIndex = -1
     private val transcript = StringBuilder()
@@ -42,6 +39,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
         styleWindow()
         bindActions()
+        history.addAll(NbPrefs.termHistory)
         refreshState()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -136,11 +134,6 @@ class BrowserTerminalActivity : ThemedActivity() {
                 } else if (channel != best) {
                     updateChannelButton()
                 }
-                if (!ready && !autoInstallStarted) {
-                    autoInstallStarted = true
-                    binding.termInstallText.text = "首次使用会自动安装 Linux 环境"
-                    installEnvironment()
-                }
             }
         }
     }
@@ -207,9 +200,11 @@ class BrowserTerminalActivity : ThemedActivity() {
             return
         }
         if (preset == null) binding.termInput.setText("")
+        history.remove(line)
         history.add(line)
-        if (history.size > 200) history.removeAt(0)
+        if (history.size > 50) history.removeAt(0)
         historyIndex = history.size
+        NbPrefs.termHistory = history
         append((if (linux) "# " else "$ ") + line + System.lineSeparator())
         current.send(line)
     }
@@ -268,6 +263,10 @@ class BrowserTerminalActivity : ThemedActivity() {
 
     private fun switchChannel(target: Int) {
         if (target == channel) return
+        if (target != NbPriv.APP && !NbPriv.channelReady(this, target)) {
+            NbUi.toast(this, NbPriv.label(target) + " 当前不可用，先完成授权或启动服务")
+            return
+        }
         channel = target
         updateChannelButton()
         append(System.lineSeparator() + "[切换身份：" + NbPriv.label(target) + "]" + System.lineSeparator())
@@ -457,7 +456,7 @@ class BrowserTerminalActivity : ThemedActivity() {
             startSession()
             binding.termInput.postDelayed({
                 if (!isFinishing && !isDestroyed) submit(command)
-            }, 600)
+            }, 800)
             return
         }
         submit(command)

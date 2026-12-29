@@ -32,6 +32,7 @@ object NbPrefs {
     private const val KEY_LOCKED_ID = "locked_proxy_id"
     private const val KEY_SYNC_VIA_PROXY = "sync_via_proxy"
     private const val KEY_AUTO_SYNC = "auto_sync"
+    private const val KEY_TERM_HISTORY = "term_history"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -146,4 +147,25 @@ object NbPrefs {
     var syncHours: Int
         get() = prefs.getInt(KEY_SYNC_HOURS, 6)
         set(value) = prefs.edit().putInt(KEY_SYNC_HOURS, value.coerceIn(1, 72)).apply()
+
+    var termHistory: List<String>
+        get() {
+            val raw = prefs.getString(KEY_TERM_HISTORY, "") ?: ""
+            if (raw.isBlank()) return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(raw)
+                val out = ArrayList<String>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val v = arr.getString(i)
+                    if (v.isNotBlank()) out.add(v)
+                }
+                out
+            }.getOrDefault(emptyList())
+        }
+        set(value) {
+            val capped = value.takeLast(50)
+            val arr = org.json.JSONArray()
+            capped.forEach { arr.put(it) }
+            prefs.edit().putString(KEY_TERM_HISTORY, arr.toString()).apply()
+        }
 }

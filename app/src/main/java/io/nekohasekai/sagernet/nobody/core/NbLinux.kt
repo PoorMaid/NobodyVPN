@@ -9,18 +9,42 @@ object NbLinux {
     private const val ALPINE = "3.20.3"
     private const val BRANCH = "v3.20"
 
-    private val MIRRORS = arrayOf(
-        "https://mirrors.aliyun.com/alpine/" + BRANCH + "/releases/aarch64/alpine-minirootfs-" + ALPINE + "-aarch64.tar.gz",
-        "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/releases/aarch64/alpine-minirootfs-" + ALPINE + "-aarch64.tar.gz",
-        "https://mirrors.nju.edu.cn/alpine/" + BRANCH + "/releases/aarch64/alpine-minirootfs-" + ALPINE + "-aarch64.tar.gz"
-    )
-
     private val APK_SOURCES = arrayOf(
         "https://mirrors.aliyun.com/alpine/" + BRANCH + "/main",
         "https://mirrors.aliyun.com/alpine/" + BRANCH + "/community",
         "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/main",
         "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/community"
     )
+
+    private val lock = java.util.concurrent.locks.ReentrantLock()
+
+    fun <T> withLock(block: () -> T): T {
+        lock.lock()
+        return try {
+            block()
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun archTag(): String {
+        val abis = android.os.Build.SUPPORTED_ABIS ?: return ""
+        return when {
+            abis.any { it.equals("arm64-v8a", true) } -> "aarch64"
+            abis.any { it.equals("x86_64", true) } -> "x86_64"
+            else -> ""
+        }
+    }
+
+    private fun mirrors(): Array<String> {
+        val tag = archTag()
+        val name = "alpine-minirootfs-" + ALPINE + "-" + tag + ".tar.gz"
+        return arrayOf(
+            "https://mirrors.aliyun.com/alpine/" + BRANCH + "/releases/" + tag + "/" + name,
+            "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/releases/" + tag + "/" + name,
+            "https://mirrors.nju.edu.cn/alpine/" + BRANCH + "/releases/" + tag + "/" + name
+        )
+    }
 
     data class Progress(val percent: Int, val message: String)
 
@@ -34,10 +58,7 @@ object NbLinux {
 
     fun loader(context: Context): File = File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so")
 
-    fun abiSupported(): Boolean {
-        val abis = android.os.Build.SUPPORTED_ABIS ?: return false
-        return abis.any { it.equals("arm64-v8a", true) }
-    }
+    fun abiSupported(): Boolean = archTag().isNotEmpty()
 
     fun freeSpace(context: Context): Long {
         val dir = if (base(context).exists()) base(context) else context.filesDir
@@ -45,6 +66,25 @@ object NbLinux {
     }
 
     fun spaceEnough(context: Context): Boolean = freeSpace(context) > 320L * 1024 * 1024
+
+    @Volatile
+    private var sizeCache = 0L
+    @Volatile
+    private var sizeCacheAt = 0L
+
+    fun invalidateSize() {
+        sizeCacheAt = 0L
+    }
+
+    fun cachedSize(context: Context): Long {
+        val now = System.currentTimeMillis()
+        if (now - sizeCacheAt < 60_000L) return sizeCache
+        sizeCache = dirSize(rootfs(context))
+        sizeCacheAt = now
+        return sizeCache
+    }
+
+    fun logFile(context: Context): File = File(base(context), "linux.log")
 
     fun installed(context: Context): Boolean =
         proot(context).exists() && complete(rootfs(context))
@@ -63,6 +103,17 @@ object NbLinux {
         for (item in list) {
             if (total > 500) return total
             if (item.isDirectory) total += count(item, depth + 1)
+        }
+        return total
+    }
+
+    private fun dirSize(file: File, depth: Int = 0): Long {
+        if (depth > 5) return 0L
+        val list = runCatching { file.listFiles() }.getOrNull() ?: return 0L
+        var total = 0L
+        for (item in list) {
+            total += if (item.isDirectory) dirSize(item, depth + 1) else item.length()
+            if (total > 4L * 1024 * 1024) return total
         }
         return total
     }
@@ -98,7 +149,10 @@ object NbLinux {
         "PROOT_NO_SECCOMP=1"
     )
 
-    fun install(context: Context, onProgress: (Progress) -> Unit): String {
+    fun install(context: Context, onProgress: (Progress) -> Unit): String =
+        withLock { installLocked(context, onProgress) }
+
+    private fun installLocked(context: Context, onProgress: (Progress) -> Unit): String {
         val base = base(context)
         val cache = File(base, "cache")
         val root = rootfs(context)
@@ -114,7 +168,7 @@ object NbLinux {
         if (!tar.exists() || tar.length() < 1024L * 512L) {
             var lastError = ""
             var done = false
-            for ((index, url) in MIRRORS.withIndex()) {
+            for ((index, url) in mirrors().withIndex()) {
                 onProgress(Progress(8 + index * 6, "正在下载镜像源 " + (index + 1)))
                 val error = download(context, url, tar, onProgress)
                 if (error.isEmpty()) {
@@ -198,10 +252,10 @@ object NbLinux {
 
     private fun unpack(context: Context, tar: File, root: File): String {
         val attempts = arrayOf(
-            arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "--no-same-owner"),
-            arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath),
-            arrayOf("/system/bin/toybox", "tar", "-xzf", tar.absolutePath, "-C", root.absolutePath),
-            arrayOf("/system/bin/sh", "-c", "cd " + NbPriv.quote(root.absolutePath) + " && tar -xzf " + NbPriv.quote(tar.absolutePath))
+            arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "-o", "--no-same-owner"),
+            arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "-o"),
+            arrayOf("/system/bin/toybox", "tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "-o"),
+            arrayOf("/system/bin/sh", "-c", "cd " + NbPriv.quote(root.absolutePath) + " && tar -xzf " + NbPriv.quote(tar.absolutePath) + " -o")
         )
         var last = ""
         for (argv in attempts) {
@@ -224,7 +278,10 @@ object NbLinux {
         return NbPriv.Result(result.ok, result.code, result.output, NbPriv.APP)
     }
 
-    fun execIn(context: Context, command: String, timeoutSeconds: Int = 600): NbPriv.Result {
+    fun execIn(context: Context, command: String, timeoutSeconds: Int = 600): NbPriv.Result =
+        withLock { execInLocked(context, command, timeoutSeconds) }
+
+    private fun execInLocked(context: Context, command: String, timeoutSeconds: Int): NbPriv.Result {
         if (!installed(context)) {
             return NbPriv.Result(false, -1, "Linux 环境还没安装完成", NbPriv.APP)
         }
@@ -275,21 +332,22 @@ object NbLinux {
         }
     }
 
-    fun installTools(context: Context, onLine: (String) -> Unit): Boolean {
-        val command = "apk update && apk add --no-cache bash curl wget nano git python3 coreutils findutils grep sed tar gzip unzip openssh-client ca-certificates"
-        var result = execIn(context, command, 1200)
-        onLine(result.output)
-        if (result.ok) return true
-        repairSources(context)
-        result = execIn(context, command, 1200)
-        onLine(result.output)
-        return result.ok
+    fun remove(context: Context): Boolean = withLock {
+        val base = base(context)
+        runCatching { base.deleteRecursively() }
+        invalidateSize()
+        !installed(context)
     }
 
-    fun remove(context: Context): Boolean {
-        val base = base(context)
-        NbPriv.execAny(context, "rm -rf " + NbPriv.quote(base.absolutePath), 120)
-        runCatching { base.deleteRecursively() }
-        return !installed(context)
+    fun appendLog(context: Context, line: String) {
+        runCatching {
+            val file = logFile(context)
+            file.parentFile?.mkdirs()
+            if (file.exists() && file.length() > 64 * 1024) file.delete()
+            file.appendText(line.trimEnd() + "\n")
+        }
     }
+
+    fun readLog(context: Context): String =
+        runCatching { logFile(context).readText() }.getOrDefault("")
 }
