@@ -145,6 +145,7 @@ class BrowserTerminalActivity : ThemedActivity() {
     private fun startSession() {
         session?.stop()
         session = null
+        NbLinux.ensureLibs(this)
         val app = if (linux) NbPriv.APP else channel
         val argv = if (linux) NbLinux.startArgv(this) else arrayOf("/system/bin/sh")
         val env = if (linux) NbLinux.startEnv(this) else emptyArray()

@@ -54,6 +54,26 @@ object NbLinux {
 
     fun loader(context: Context): File = File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so")
 
+    fun libDir(context: Context): File = File(base(context), "lib")
+
+    fun ensureLibs(context: Context) {
+        runCatching {
+            val dir = libDir(context)
+            if (!dir.exists()) dir.mkdirs()
+            val srcDir = File(context.applicationInfo.nativeLibraryDir)
+            copyLib(srcDir, "libtalloc.so", dir, "libtalloc.so.2")
+            copyLib(srcDir, "libandroid-shmem.so", dir, "libandroid-shmem.so")
+        }
+    }
+
+    private fun copyLib(srcDir: File, srcName: String, dstDir: File, dstName: String) {
+        val src = File(srcDir, srcName)
+        if (!src.exists()) return
+        val dst = File(dstDir, dstName)
+        if (dst.exists() && dst.length() == src.length()) return
+        src.inputStream().use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
+    }
+
     fun abiSupported(): Boolean = archTag().isNotEmpty()
 
     fun freeSpace(context: Context): Long {
@@ -143,7 +163,7 @@ object NbLinux {
         "PROOT_LOADER=" + loader(context).absolutePath,
         "PROOT_TMP_DIR=" + File(base(context), "tmp").absolutePath,
         "PROOT_NO_SECCOMP=1",
-        "LD_LIBRARY_PATH=" + context.applicationInfo.nativeLibraryDir,
+        "LD_LIBRARY_PATH=" + libDir(context).absolutePath + ":" + context.applicationInfo.nativeLibraryDir,
     )
 
     fun install(context: Context, onProgress: (Progress) -> Unit): String =
@@ -282,6 +302,7 @@ object NbLinux {
         if (!installed(context)) {
             return NbPriv.Result(false, -1, "Linux 环境还没安装完成", NbPriv.APP)
         }
+        ensureLibs(context)
         val base = startArgv(context)
         val argv = base.dropLast(2).toTypedArray() + arrayOf("/bin/sh", "-c", command)
         return runApp(context, argv, startEnv(context), timeoutSeconds)
