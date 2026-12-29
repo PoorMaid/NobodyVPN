@@ -26,6 +26,8 @@ REQUIRED_LIBS = [
     'lib/arm64-v8a/libproot.so',
     'lib/arm64-v8a/libproot_loader.so',
     'lib/arm64-v8a/libproot_loader32.so',
+    'lib/arm64-v8a/libtalloc.so.2',
+    'lib/arm64-v8a/libandroid-shmem.so',
 ]
 
 

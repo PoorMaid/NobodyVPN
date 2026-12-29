@@ -29,11 +29,7 @@ object NbLinux {
 
     private fun archTag(): String {
         val abis = android.os.Build.SUPPORTED_ABIS ?: return ""
-        return when {
-            abis.any { it.equals("arm64-v8a", true) } -> "aarch64"
-            abis.any { it.equals("x86_64", true) } -> "x86_64"
-            else -> ""
-        }
+        return if (abis.any { it.equals("arm64-v8a", true) }) "aarch64" else ""
     }
 
     private fun mirrors(): Array<String> {
@@ -146,7 +142,8 @@ object NbLinux {
     fun startEnv(context: Context): Array<String> = arrayOf(
         "PROOT_LOADER=" + loader(context).absolutePath,
         "PROOT_TMP_DIR=" + File(base(context), "tmp").absolutePath,
-        "PROOT_NO_SECCOMP=1"
+        "PROOT_NO_SECCOMP=1",
+        "LD_LIBRARY_PATH=" + context.applicationInfo.nativeLibraryDir,
     )
 
     fun install(context: Context, onProgress: (Progress) -> Unit): String =
