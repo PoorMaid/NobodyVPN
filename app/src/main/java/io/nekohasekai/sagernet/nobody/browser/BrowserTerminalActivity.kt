@@ -8,6 +8,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserTerminalBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
@@ -35,6 +36,18 @@ class BrowserTerminalActivity : ThemedActivity() {
     private var fontSp = 13
     @Volatile
     private var flushQueued = false
+    private var pendingSave = ""
+
+    private val saveOutput = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val text = pendingSave
+        pendingSave = ""
+        if (uri == null || text.isEmpty()) return@registerForActivityResult
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)?.use { stream -> stream.write(text.toByteArray()) }
+            true
+        }.getOrDefault(false)
+        NbUi.toast(this, if (ok) "输出已保存" else "保存失败，换个目录再试")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -573,6 +586,16 @@ class BrowserTerminalActivity : ThemedActivity() {
         actions.add(NbSheet.Action("中文帮助") { submit("help") })
         actions.add(NbSheet.Action("一键装工具") { showToolCenter() })
         actions.add(NbSheet.Action("环境诊断与修复") { showDiagnose() })
+        actions.add(NbSheet.Action("保存输出到文件") {
+            val text = synchronized(transcript) { transcript.toString() }
+            if (text.isBlank()) {
+                NbUi.toast(this, "还没有输出")
+            } else {
+                pendingSave = text
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                saveOutput.launch("nobody-terminal-" + stamp + ".txt")
+            }
+        })
         actions.add(NbSheet.Action("复制全部输出") {
             val text = synchronized(transcript) { transcript.toString() }
             val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager

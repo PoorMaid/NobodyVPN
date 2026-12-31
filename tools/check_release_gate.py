@@ -95,6 +95,22 @@ def main():
         fail('APK 文件名版本 ' + os.path.basename(apk) + ' 与 nb4a.properties 的 ' + version + ' 不一致')
     print('OK version ' + version + ' (' + code + ')')
 
+    big = []
+    src = os.path.join(ROOT, 'app', 'src', 'main', 'java')
+    for base, dirs, files in os.walk(src):
+        for name in files:
+            if not name.endswith('.kt'):
+                continue
+            path = os.path.join(base, name)
+            with open(path, encoding='utf-8', errors='ignore') as f:
+                lines = sum(1 for _ in f)
+            if lines >= 3000:
+                big.append((lines, os.path.relpath(path, ROOT)))
+    big.sort(reverse=True)
+    print('DEBT 超大文件 ' + str(len(big)) + ' 个（仅提示，不阻断）')
+    for lines, path in big:
+        print('     %6d  %s' % (lines, path))
+
     checker = os.path.join(ROOT, 'tools', 'check_manifest_classes.py')
     r = subprocess.run([sys.executable, checker, apk], cwd=ROOT)
     if r.returncode != 0:

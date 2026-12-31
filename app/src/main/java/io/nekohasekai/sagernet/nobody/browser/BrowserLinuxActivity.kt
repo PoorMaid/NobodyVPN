@@ -75,6 +75,9 @@ class BrowserLinuxActivity : ThemedActivity() {
 
     private fun showMore() {
         val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("一键修复环境", detail = "重建依赖 → 切换镜像 → 刷新索引 → 连通自检") {
+            repairAll()
+        })
         actions.add(NbSheet.Action("切换为国内镜像", detail = NbLinux.sourceLabel(this)) {
             NbLinux.useMirror(this)
             NbUi.toast(this, "已切到国内镜像，装工具时会自动生效")
@@ -475,6 +478,76 @@ class BrowserLinuxActivity : ThemedActivity() {
                 if (isFinishing || isDestroyed) return@post
                 NbUi.toast(this@BrowserLinuxActivity, if (ok) tool.name + " 已卸载" else "卸载没有成功")
                 NbLinux.invalidateSize()
+                refresh(false)
+            }
+        }
+    }
+
+    private fun repairAll() {
+        if (!NbLinux.installed(this)) {
+            NbUi.toast(this, "先安装 Linux 环境")
+            return
+        }
+        if (!busy.compareAndSet(false, true)) {
+            NbUi.toast(this, "正在处理中，稍等一下")
+            return
+        }
+        binding.linuxProgress.visibility = View.VISIBLE
+        binding.linuxProgressText.visibility = View.VISIBLE
+        binding.linuxProgress.progress = 0
+        binding.linuxProgressText.text = "正在修复"
+        showLog("\n" + DOLLAR + " 一键修复：依赖 → 软件源 → 索引 → 连通自检")
+        NbTask.launchHeavy {
+            val report = ArrayList<String>()
+            val libs = NbLinux.repairLibs(this@BrowserLinuxActivity)
+            report.add("依赖库 " + libs)
+            appendLog("依赖库 " + libs)
+            NbUi.post {
+                binding.linuxProgress.progress = 25
+                binding.linuxProgressText.text = "正在切换软件源"
+            }
+            NbLinux.useMirror(this@BrowserLinuxActivity)
+            val label = NbLinux.sourceLabel(this@BrowserLinuxActivity)
+            report.add("软件源 " + label)
+            appendLog("软件源 " + label)
+            NbUi.post {
+                binding.linuxProgress.progress = 45
+                binding.linuxProgressText.text = "正在更新索引"
+            }
+            val update = NbLinux.execIn(this@BrowserLinuxActivity, "apk update", 300)
+            report.add("索引 " + (if (update.ok) "已更新" else "失败，可能网络不通"))
+            appendLog(update.output)
+            NbUi.post {
+                binding.linuxProgress.progress = 70
+                binding.linuxProgressText.text = "正在连通自检"
+            }
+            val probe = NbLinux.execIn(this@BrowserLinuxActivity, "echo nobody-ok && cat /etc/alpine-release", 90)
+            val alive = probe.ok && probe.output.contains("nobody-ok")
+            report.add("自检 " + (if (alive) "环境可用，可以正常执行命令" else "环境仍起不来"))
+            appendLog(probe.output)
+            val diag = NbLinux.diagnose(this@BrowserLinuxActivity)
+            appendLog(diag)
+            val detail = ArrayList<String>(report)
+            detail.add("")
+            detail.add("—— 依赖对照 ——")
+            detail.addAll(diag.lines())
+            if (!alive) {
+                detail.add("")
+                detail.add("若依赖对照显示全部满足、却仍报找不到库，说明系统加载器没有采纳库路径，请把这页内容发给开发者，改走静态链接方案")
+            }
+            NbUi.post {
+                busy.set(false)
+                if (isFinishing || isDestroyed) return@post
+                binding.linuxProgress.progress = 100
+                binding.linuxProgress.visibility = View.GONE
+                binding.linuxProgressText.visibility = View.GONE
+                NbLinux.invalidateSize()
+                NbSheet.showDetail(
+                    this@BrowserLinuxActivity,
+                    "一键修复结果",
+                    if (alive) "环境已可用" else "环境仍起不来，下面是证据",
+                    detail,
+                )
                 refresh(false)
             }
         }

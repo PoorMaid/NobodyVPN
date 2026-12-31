@@ -48,11 +48,12 @@ class NbTermSession(
             runCatching { errPump?.join(400) }
             status.drain()
             NbUi.post {
-                if (process === started) {
+                val same = process === started
+                if (same) {
                     process = null
                     writer = null
                 }
-                listener.onExit(code)
+                if (same) listener.onExit(code)
             }
         }
         thread.isDaemon = true
@@ -160,8 +161,14 @@ class NbTermSession(
         writer = null
         runCatching { current?.outputStream?.close() }
         runCatching { current?.destroy() }
+        val threads = listOfNotNull(pump, errPump)
         pump = null
         errPump = null
+        val self = Thread.currentThread()
+        for (thread in threads) {
+            if (thread === self) continue
+            runCatching { thread.join(300L) }
+        }
     }
 
     private fun alive(p: Process): Boolean = runCatching { p.exitValue(); false }.getOrDefault(true)
