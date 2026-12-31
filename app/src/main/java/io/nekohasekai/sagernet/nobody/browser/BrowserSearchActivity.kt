@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbPerm
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
@@ -35,6 +36,9 @@ class BrowserSearchActivity : ThemedActivity() {
     private var cancelled = false
     private var job: kotlinx.coroutines.Job? = null
     private var token = 0
+    private var selectBar: NbSelect.Bar? = null
+    private val select = NbSelect.State { onSelectChanged() }
+    private var listed: List<BrowserFs.Entry> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +53,7 @@ class BrowserSearchActivity : ThemedActivity() {
         binding.seKind.setOnClickListener { pickKind() }
         binding.seExclude.setOnClickListener { askExclude() }
         adapter = ScanAdapter({ entry -> openEntry(entry) }, { entry -> showMenu(entry) })
+        selectBar = NbSelect.Bar(this)
         binding.seList.layoutManager = LinearLayoutManager(this)
         binding.seList.adapter = adapter
         binding.seInput.setOnEditorActionListener { _, _, _ ->
@@ -340,6 +345,89 @@ class BrowserSearchActivity : ThemedActivity() {
         NbSheet.showDetail(this, entry.name, BrowserFs.kindLabel(entry.kind), lines)
     }
 
+    private fun pickedEntries(): List<BrowserFs.Entry> = listed.filter { select.has(it.key) }
+
+    private fun onSelectChanged() {
+        adapter.notifyDataSetChanged()
+        val bar = selectBar ?: return
+        if (!select.active) {
+            bar.hide()
+            return
+        }
+        val picked = pickedEntries()
+        val actions = arrayListOf<NbSelect.Act>()
+        actions.add(NbSelect.Act("复制路径") {
+            BrowserClip.copy(this, picked.joinToString("\n") { it.file.absolutePath }, "路径列表")
+        })
+        actions.add(NbSelect.Act("分享") {
+            val files = picked.map { it.file }.filter { it.exists() }
+            if (files.isEmpty()) NbUi.toast(this, "先选择文件") else BrowserFs.share(this, files)
+        })
+        actions.add(NbSelect.Act("导出到下载") { exportPicked(picked) })
+        actions.add(NbSelect.Act("删除", danger = true) { deletePicked(picked) })
+        bar.render(
+            picked.size,
+            listed.size,
+            actions,
+            onAll = { select.selectAll(listed.map { it.key }) },
+            onInvert = { select.invert(listed.map { it.key }) },
+            onCancel = { select.clear() },
+        )
+    }
+
+    private fun exportPicked(list: List<BrowserFs.Entry>) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择文件")
+            return
+        }
+        NbTask.io {
+            val root = BrowserFileScan.deviceRoots().firstOrNull()
+            if (root == null) {
+                NbUi.postAlive(this@BrowserSearchActivity) { NbUi.toast(this@BrowserSearchActivity, "没有可写入的存储位置") }
+                return@io
+            }
+            val target = File(root, "Download")
+            target.mkdirs()
+            var ok = 0
+            var failed = 0
+            for (entry in list) {
+                if (BrowserFs.copyInto(entry.file, target) == null) failed++ else ok++
+            }
+            NbUi.postAlive(this@BrowserSearchActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                select.clear()
+                val tail = if (failed > 0) "，失败 " + failed + " 项" else ""
+                NbUi.toast(this@BrowserSearchActivity, "已导出 " + ok + " 项到下载目录" + tail)
+            }
+        }
+    }
+
+    private fun deletePicked(list: List<BrowserFs.Entry>) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择文件")
+            return
+        }
+        val names = list.take(6).joinToString("、") { it.name }
+        val tail = if (list.size > 6) " 等 " + list.size + " 项" else ""
+        NbSheet.showConfirm(this, "删除确认", "将删除：" + names + tail, "删除", "取消", danger = true) {
+            NbTask.io {
+                var ok = 0
+                var failed = 0
+                for (entry in list) {
+                    if (BrowserFs.delete(entry.file)) ok++ else failed++
+                }
+                NbUi.postAlive(this@BrowserSearchActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    select.clear()
+                    val remaining = listed.filter { it.file.exists() }
+                    adapter.submit(remaining)
+                    val extra = if (failed > 0) "，失败 " + failed + " 项" else ""
+                    NbUi.toast(this@BrowserSearchActivity, "已删除 " + ok + " 项" + extra)
+                }
+            }
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private inner class ScanAdapter(
@@ -351,6 +439,7 @@ class BrowserSearchActivity : ThemedActivity() {
 
         fun submit(list: List<BrowserFs.Entry>) {
             items = list
+            listed = list
             notifyDataSetChanged()
         }
 
@@ -379,13 +468,26 @@ class BrowserSearchActivity : ThemedActivity() {
             holder.meta.text = BrowserFs.sizeText(entry.size) + " · " + BrowserFs.timeText(entry.time) +
                 if (tail.isBlank()) "" else " · " + tail
             holder.ratio.visibility = View.GONE
-            holder.check.visibility = View.GONE
-            holder.itemView.setOnClickListener { onClick(entry) }
+            val picked = select.has(entry.key)
+            holder.check.visibility = if (select.active) View.VISIBLE else View.GONE
+            if (holder.check.visibility == View.VISIBLE) {
+                holder.check.setImageResource(R.drawable.nobody_ic_check)
+                holder.check.background = if (picked) {
+                    androidx.core.content.ContextCompat.getDrawable(this@BrowserSearchActivity, R.drawable.nobody_circle_bg_on)
+                } else {
+                    androidx.core.content.ContextCompat.getDrawable(this@BrowserSearchActivity, R.drawable.nobody_circle_bg_off)
+                }
+            }
+            holder.itemView.setOnClickListener {
+                if (select.active) select.toggle(entry.key) else onClick(entry)
+            }
             holder.itemView.setOnLongClickListener {
-                onLongClick(entry)
+                if (select.active) select.toggle(entry.key) else select.enter(entry.key)
                 true
             }
-            holder.more.setOnClickListener { onLongClick(entry) }
+            holder.more.setOnClickListener {
+                if (select.active) select.toggle(entry.key) else onLongClick(entry)
+            }
         }
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {

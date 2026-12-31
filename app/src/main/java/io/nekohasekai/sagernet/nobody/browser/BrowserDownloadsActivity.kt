@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserDownloadsBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
 import java.text.SimpleDateFormat
@@ -32,6 +33,9 @@ class BrowserDownloadsActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserDownloadsBinding
     private lateinit var adapter: DownloadAdapter
+    private var selectBar: NbSelect.Bar? = null
+    private val select = NbSelect.State { onSelectChanged() }
+    private var listed: List<DownloadItem> = emptyList()
 
     private val dayFormat = SimpleDateFormat("yyyy年M月d日", Locale.getDefault())
 
@@ -59,6 +63,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
             onOpen = { item -> openDownload(item) },
             onMenu = { item -> showMenu(item) },
         )
+        selectBar = NbSelect.Bar(this)
         binding.dlList.layoutManager = LinearLayoutManager(this)
         binding.dlList.adapter = adapter
     }
@@ -80,6 +85,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
 
     private fun refresh() {
         val items = load()
+        listed = items
         adapter.submit(items, NbDownloader.tasks())
         val root = Environment.getExternalStorageDirectory()
         val usable = runCatching { root.usableSpace }.getOrDefault(0L)
@@ -449,6 +455,79 @@ class BrowserDownloadsActivity : ThemedActivity() {
             .show()
     }
 
+    private fun pickedDownloads(): List<DownloadItem> = listed.filter { select.has(it.id.toString()) }
+
+    private fun onSelectChanged() {
+        adapter.notifyDataSetChanged()
+        val bar = selectBar ?: return
+        if (!select.active) {
+            bar.hide()
+            return
+        }
+        val picked = pickedDownloads()
+        val actions = arrayListOf<NbSelect.Act>()
+        actions.add(NbSelect.Act("分享") {
+            val files = picked.mapNotNull { item ->
+                if (item.localPath.startsWith("file://")) File(Uri.decode(item.localPath.removePrefix("file://"))) else null
+            }.filter { it.exists() }
+            if (files.isEmpty()) NbUi.toast(this, "选中的项目还没有本地文件") else BrowserFs.share(this, files)
+        })
+        actions.add(NbSelect.Act("复制路径") {
+            BrowserClip.copy(this, picked.joinToString("\n") { it.localPath }, "下载路径")
+        })
+        actions.add(NbSelect.Act("重新下载") { redownload(picked) })
+        actions.add(NbSelect.Act("删除", danger = true) { batchDelete(picked) })
+        bar.render(
+            picked.size,
+            listed.size,
+            actions,
+            onAll = { select.selectAll(listed.map { it.id.toString() }) },
+            onInvert = { select.invert(listed.map { it.id.toString() }) },
+            onCancel = { select.clear() },
+        )
+    }
+
+    private fun redownload(list: List<DownloadItem>) {
+        val targets = list.filter { it.uri.startsWith("http") }
+        if (targets.isEmpty()) {
+            NbUi.toast(this, "选中的项目没有可重新下载的链接")
+            return
+        }
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        var ok = 0
+        for (item in targets) {
+            val request = DownloadManager.Request(Uri.parse(item.uri))
+            request.setTitle(item.name)
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, item.name)
+            if (runCatching { manager.enqueue(request) }.isSuccess) ok++
+        }
+        select.clear()
+        refresh()
+        NbUi.toast(this, "已重新加入 " + ok + " 个下载任务")
+    }
+
+    private fun batchDelete(list: List<DownloadItem>) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择项目")
+            return
+        }
+        val names = list.take(6).joinToString("、") { it.name }
+        val tail = if (list.size > 6) " 等 " + list.size + " 项" else ""
+        NbSheet.showConfirm(this, "删除确认", "将删除记录与本地文件：" + names + tail, "删除", "取消", danger = true) {
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            for (item in list) {
+                runCatching { manager.remove(item.id) }
+                if (item.localPath.startsWith("file://")) {
+                    runCatching { File(Uri.decode(item.localPath.removePrefix("file://"))).delete() }
+                }
+            }
+            select.clear()
+            refresh()
+            NbUi.toast(this, "已删除 " + list.size + " 项")
+        }
+    }
+
     private fun deleteDownload(item: DownloadItem) {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.nobody_browser_delete)
@@ -553,10 +632,14 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 if (row.status == DownloadManager.STATUS_RUNNING) R.drawable.ic_baseline_download_24
                 else R.drawable.ic_action_description
             )
-            holder.itemView.setOnClickListener { onOpen(row) }
+            val picked = select.has(row.id.toString())
+            holder.name.text = (if (picked) "✓ " else "") + row.name
+            holder.itemView.setOnClickListener {
+                if (select.active) select.toggle(row.id.toString()) else onOpen(row)
+            }
             holder.more.setOnClickListener { onMenu(row) }
             holder.itemView.setOnLongClickListener {
-                onMenu(row)
+                if (select.active) select.toggle(row.id.toString()) else select.enter(row.id.toString())
                 true
             }
         }

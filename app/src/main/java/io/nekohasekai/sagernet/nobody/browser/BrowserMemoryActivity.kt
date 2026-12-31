@@ -23,6 +23,7 @@ import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbMem
 import io.nekohasekai.sagernet.nobody.core.NbMemStats
 import io.nekohasekai.sagernet.nobody.core.NbPriv
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import kotlinx.coroutines.Job
@@ -43,6 +44,8 @@ class BrowserMemoryActivity : ThemedActivity() {
     private var colorSystem = 0xFF9E9E9E.toInt()
     private var colorUser = 0xFF42A5F5.toInt()
     private val iconLoading = HashSet<String>()
+    private var selectBar: NbSelect.Bar? = null
+    private val select = NbSelect.State { onSelectChanged() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +63,7 @@ class BrowserMemoryActivity : ThemedActivity() {
         binding.btnMmRefresh.setOnClickListener { load(true) }
         binding.btnMmUnit.setOnClickListener { switchUnit() }
         binding.mmTitle.text = "进程与内存"
+        selectBar = NbSelect.Bar(this)
         load(false)
     }
 
@@ -70,6 +74,7 @@ class BrowserMemoryActivity : ThemedActivity() {
 
     override fun onDestroy() {
         job?.cancel()
+        selectBar?.hide()
         super.onDestroy()
     }
 
@@ -516,6 +521,103 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
     }
 
+    private fun procRows(): List<Row> = rows.filter { it.kind == PROC }
+
+    private fun pickedRows(): List<Row> = procRows().filter { select.has(it.pid.toString()) }
+
+    private fun onSelectChanged() {
+        adapter.notifyDataSetChanged()
+        val bar = selectBar ?: return
+        if (!select.active) {
+            bar.hide()
+            return
+        }
+        val picked = pickedRows()
+        val actions = arrayListOf<NbSelect.Act>()
+        actions.add(NbSelect.Act("结束运行") { batchStop(picked, false) })
+        actions.add(NbSelect.Act("强制结束", danger = true) { batchStop(picked, true) })
+        actions.add(NbSelect.Act("加入白名单") { batchWhite(picked, true) })
+        actions.add(NbSelect.Act("移出白名单") { batchWhite(picked, false) })
+        actions.add(NbSelect.Act("复制信息") { copyRows(picked) })
+        bar.render(
+            picked.size,
+            procRows().size,
+            actions,
+            onAll = { select.selectAll(procRows().map { it.pid.toString() }) },
+            onInvert = { select.invert(procRows().map { it.pid.toString() }) },
+            onCancel = { select.clear() },
+        )
+    }
+
+    private fun batchStop(list: List<Row>, force: Boolean) {
+        if (list.isEmpty()) return
+        val guarded = list.count { it.protected }
+        val body = StringBuilder()
+        body.append("将结束 ").append(list.size).append(" 个进程")
+        if (guarded > 0) {
+            body.append("，其中 ").append(guarded).append(" 个为受保护或系统进程，结束可能影响系统稳定性")
+        }
+        NbSheet.showConfirm(
+            this,
+            if (force) "强制结束进程" else "结束进程",
+            body.toString(),
+            "结束",
+            "取消",
+            force || guarded > 0,
+        ) {
+            binding.mmState.text = "正在结束 " + list.size + " 个进程…"
+            job = NbTask.launchHeavy {
+                var ok = 0
+                val fails = ArrayList<String>()
+                for (row in list) {
+                    var done = false
+                    if (force || row.pkg.isBlank()) {
+                        done = NbMemStats.killPid(this@BrowserMemoryActivity, row.pid).ok
+                    } else {
+                        done = NbMemStats.killBackground(this@BrowserMemoryActivity, row.pkg)
+                        if (!done) {
+                            done = NbMemStats.forceStop(this@BrowserMemoryActivity, row.pkg).ok
+                        }
+                    }
+                    if (done) ok++ else if (fails.size < 4) fails.add(row.title)
+                }
+                val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+                NbUi.postAlive(this@BrowserMemoryActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    snapshot = after
+                    render(after)
+                    select.clear()
+                    val tail = if (fails.isEmpty()) "" else " · 失败 " + fails.joinToString("、")
+                    NbUi.toast(this@BrowserMemoryActivity, "已结束 " + ok + " 个进程" + tail)
+                }
+            }
+        }
+    }
+
+    private fun batchWhite(list: List<Row>, add: Boolean) {
+        if (list.isEmpty()) return
+        val current = NbMemStats.whitelist(this)
+        var changed = 0
+        for (row in list) {
+            if (row.pkg.isBlank()) continue
+            if (current.contains(row.pkg) == add) continue
+            NbMemStats.toggleWhite(this, row.pkg)
+            changed++
+        }
+        select.clear()
+        NbUi.toast(this, if (changed == 0) "没有需要变更的进程" else (if (add) "已加入白名单 " else "已移出白名单 ") + changed + " 项")
+        load(true)
+    }
+
+    private fun copyRows(list: List<Row>) {
+        if (list.isEmpty()) return
+        val text = list.joinToString("\n") { row ->
+            row.title + "  " + row.pkg + "  PID " + row.pid + "  " + NbMemStats.sizeText(row.size) +
+                (if (row.protected) "  受保护" else "")
+        }
+        BrowserClip.copy(this, text, "进程信息")
+    }
+
     private var trackColor: Int = 0
 
     private data class Row(
@@ -603,7 +705,18 @@ class BrowserMemoryActivity : ThemedActivity() {
                     }
                 }
             }
-            holder.itemView.setOnClickListener { showProcMenu(row) }
+            val chosen = select.has(row.pid.toString())
+            holder.name?.text = if (chosen) "✓ " + row.title else row.title
+            holder.dot?.setBackgroundColor(
+                if (chosen) NbPalette.accent(this@BrowserMemoryActivity) else if (row.isSystem) colorSystem else colorUser,
+            )
+            holder.itemView.setOnClickListener {
+                if (select.active) select.toggle(row.pid.toString()) else showProcMenu(row)
+            }
+            holder.itemView.setOnLongClickListener {
+                if (select.active) select.toggle(row.pid.toString()) else select.enter(row.pid.toString())
+                true
+            }
         }
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {

@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbStorage
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
@@ -33,6 +34,8 @@ class BrowserDualActivity : ThemedActivity() {
     private lateinit var top: Pane
     private lateinit var bottom: Pane
     private var axis = 0
+    private var selectBar: NbSelect.Bar? = null
+    private var activePane: Pane? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +50,7 @@ class BrowserDualActivity : ThemedActivity() {
         binding.btnDlAxis.setOnClickListener { toggleAxis() }
         binding.btnDlSwap.setOnClickListener { swapPanes() }
         binding.btnDlMore.setOnClickListener { showMore() }
+        selectBar = NbSelect.Bar(this)
         top = Pane(binding.dlTopPath, binding.dlTopList)
         bottom = Pane(binding.dlBottomPath, binding.dlBottomList)
         binding.dlTopPath.setOnClickListener { askPath(top) }
@@ -63,6 +67,7 @@ class BrowserDualActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
+        selectBar?.hide()
         top.close()
         bottom.close()
         super.onDestroy()
@@ -398,6 +403,98 @@ class BrowserDualActivity : ThemedActivity() {
         NbSheet.showDetail(this, entry.name, BrowserFs.kindLabel(entry.kind), lines)
     }
 
+    private fun peerOf(pane: Pane): Pane = if (pane === top) bottom else top
+
+    fun onPaneSelect(pane: Pane) {
+        val bar = selectBar ?: return
+        if (!pane.select.active) {
+            if (activePane === pane) {
+                bar.hide()
+                activePane = null
+            }
+            return
+        }
+        activePane = pane
+        val all = pane.listed().filter { !it.section }
+        val picked = all.filter { pane.select.has(it.key) }
+        val peer = peerOf(pane)
+        val actions = arrayListOf<NbSelect.Act>()
+        actions.add(NbSelect.Act("复制到对侧") { transfer(pane, picked, false) })
+        actions.add(NbSelect.Act("移动到对侧") { transfer(pane, picked, true) })
+        actions.add(NbSelect.Act("分享") {
+            val files = picked.filter { !it.folder }.map { it.file }
+            if (files.isEmpty()) NbUi.toast(this, "文件夹请使用复制或移动") else BrowserFs.share(this, files)
+        })
+        actions.add(NbSelect.Act("删除", danger = true) { deletePicked(pane, picked) })
+        bar.render(
+            picked.size,
+            all.size,
+            actions,
+            onAll = { pane.select.selectAll(all.map { it.key }) },
+            onInvert = { pane.select.invert(all.map { it.key }) },
+            onCancel = { pane.select.clear() },
+        )
+    }
+
+    private fun transfer(pane: Pane, picked: List<BrowserFs.Entry>, move: Boolean) {
+        if (picked.isEmpty()) {
+            NbUi.toast(this, "先选择文件")
+            return
+        }
+        val peer = peerOf(pane)
+        val target = peer.target()
+        if (target == null) {
+            NbUi.toast(this, "对侧窗格还没有打开目录")
+            return
+        }
+        NbTask.io {
+            var ok = 0
+            var failed = 0
+            for (entry in picked) {
+                val done = if (move) {
+                    BrowserFs.moveInto(entry.file, target)
+                } else {
+                    BrowserFs.copyInto(entry.file, target)
+                }
+                if (done == null) failed++ else ok++
+            }
+            NbUi.postAlive(this@BrowserDualActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                pane.select.clear()
+                peer.reload()
+                pane.reload()
+                val tail = if (failed > 0) "，失败 " + failed + " 项" else ""
+                NbUi.toast(this@BrowserDualActivity, (if (move) "已移动 " else "已复制 ") + ok + " 项" + tail)
+            }
+        }
+    }
+
+    private fun deletePicked(pane: Pane, picked: List<BrowserFs.Entry>) {
+        if (picked.isEmpty()) {
+            NbUi.toast(this, "先选择文件")
+            return
+        }
+        val names = picked.take(8).joinToString("、") { it.name }
+        val tail = if (picked.size > 8) " 等 " + picked.size + " 项" else ""
+        NbSheet.showConfirm(this, "删除确认", "将删除：" + names + tail, "删除", "取消", danger = true) {
+            NbTask.io {
+                var ok = 0
+                var failed = 0
+                for (entry in picked) {
+                    if (BrowserFs.delete(entry.file)) ok++ else failed++
+                }
+                NbUi.postAlive(this@BrowserDualActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    pane.select.clear()
+                    pane.reload()
+                    peerOf(pane).reload()
+                    val extra = if (failed > 0) "，失败 " + failed + " 项" else ""
+                    NbUi.toast(this@BrowserDualActivity, "已删除 " + ok + " 项" + extra)
+                }
+            }
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private inner class Pane(
@@ -517,7 +614,16 @@ class BrowserDualActivity : ThemedActivity() {
                 } else {
                     BrowserFs.sizeText(own) + " · " + BrowserFs.timeText(entry.time)
                 } + if (ratioTotal > 0L && !entry.section) " · 占 " + (ratio * 100).toInt().toString() + "%" else ""
-                holder.check.visibility = View.GONE
+                val picked = select.has(entry.key)
+                holder.check.visibility = if (select.active && !entry.section) View.VISIBLE else View.GONE
+                if (holder.check.visibility == View.VISIBLE) {
+                    holder.check.setImageResource(R.drawable.nobody_ic_check)
+                    holder.check.background = if (picked) {
+                        androidx.core.content.ContextCompat.getDrawable(this@BrowserDualActivity, R.drawable.nobody_circle_bg_on)
+                    } else {
+                        androidx.core.content.ContextCompat.getDrawable(this@BrowserDualActivity, R.drawable.nobody_circle_bg_off)
+                    }
+                }
                 if (ratioTotal > 0L && !entry.section) {
                     holder.ratio.visibility = View.VISIBLE
                     holder.ratio.setRatio(
@@ -529,9 +635,13 @@ class BrowserDualActivity : ThemedActivity() {
                     holder.ratio.visibility = View.GONE
                 }
                 holder.more.setOnClickListener { showEntryMenu(this@Pane, entry) }
-                holder.itemView.setOnClickListener { openEntry(this@Pane, entry) }
+                holder.itemView.setOnClickListener {
+                    if (entry.section) return@setOnClickListener
+                    if (select.active) select.toggle(entry.key) else openEntry(this@Pane, entry)
+                }
                 holder.itemView.setOnLongClickListener {
-                    showEntryMenu(this@Pane, entry)
+                    if (entry.section) return@setOnLongClickListener false
+                    if (select.active) select.toggle(entry.key) else select.enter(entry.key)
                     true
                 }
             }

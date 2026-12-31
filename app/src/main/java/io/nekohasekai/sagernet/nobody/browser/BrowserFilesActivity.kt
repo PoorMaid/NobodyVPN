@@ -72,6 +72,7 @@ class BrowserFilesActivity : ThemedActivity() {
         binding.btnFsMore.setOnClickListener { showMore() }
         binding.fsPermAction.setOnClickListener { requestPermission() }
         binding.fsPath.setOnClickListener { showCrumbs() }
+        binding.fsSelCount.setOnClickListener { showBatchPanel() }
         binding.fsSelCancel.setOnClickListener { exitSelect() }
         binding.fsSelCopy.setOnClickListener { copySelected(false) }
         binding.fsSelShare.setOnClickListener { shareSelected() }
@@ -517,6 +518,159 @@ class BrowserFilesActivity : ThemedActivity() {
         if (selected.isEmpty()) selecting = false
         adapter.submit(entries, selected, selecting)
         renderActions()
+    }
+
+    private fun selectedFiles(): List<File> =
+        selected.mapNotNull { key -> entries.firstOrNull { it.key == key }?.file }
+
+    private fun visibleKeys(): List<String> = entries.filter { !it.section }.map { it.key }
+
+    private fun selectAllVisible() {
+        selected.clear()
+        selected.addAll(visibleKeys())
+        selecting = selected.isNotEmpty()
+        adapter.submit(entries, selected, selecting)
+        renderActions()
+    }
+
+    private fun invertVisible() {
+        val next = LinkedHashSet<String>()
+        for (key in visibleKeys()) if (!selected.contains(key)) next.add(key)
+        selected.clear()
+        selected.addAll(next)
+        selecting = selected.isNotEmpty()
+        adapter.submit(entries, selected, selecting)
+        renderActions()
+    }
+
+    private fun showBatchPanel() {
+        val files = selectedFiles()
+        if (files.isEmpty()) {
+            NbUi.toast(this, "先选择文件，长按任意一项即可进入多选")
+            return
+        }
+        val totalSize = files.sumOf { if (it.isDirectory) BrowserFs.folderSize(it) else it.length() }
+        val folderCount = files.count { it.isDirectory }
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("全选本目录", R.drawable.nobody_ic_check, section = "选择") { selectAllVisible() })
+        actions.add(NbSheet.Action("反选", R.drawable.ic_baseline_swap_horiz_24, section = "选择") { invertVisible() })
+        actions.add(NbSheet.Action("剪切", R.drawable.ic_nobody_copy, section = "搬运", detail = "进入目标目录后粘贴即可移动") {
+            putClip(files, true)
+            exitSelect()
+        })
+        actions.add(NbSheet.Action("批量重命名", R.drawable.ic_nobody_edit_24, section = "整理", detail = "按前缀加序号统一改名") {
+            batchRename(files)
+        })
+        actions.add(NbSheet.Action("压缩为 ZIP", R.drawable.ic_baseline_save_24, section = "整理", detail = "在当前目录生成压缩包") {
+            batchZip(files)
+        })
+        actions.add(NbSheet.Action("属性合计", R.drawable.ic_baseline_info_24, section = "信息", detail = "查看总大小与数量") {
+            val biggest = files.maxByOrNull { if (it.isDirectory) BrowserFs.folderSize(it) else it.length() }
+            NbSheet.showDetail(
+                this,
+                "属性合计",
+                "已选 " + files.size + " 项 · 目录 " + folderCount + " 个 · 文件 " + (files.size - folderCount) + " 个",
+                listOf(
+                    "总占用：" + BrowserFs.sizeText(totalSize),
+                    "所在目录：" + (current?.absolutePath ?: ""),
+                    "最大的项：" + (biggest?.name ?: "无"),
+                ),
+            )
+        })
+        actions.add(NbSheet.Action("复制完整路径", R.drawable.ic_nobody_copy, section = "信息") {
+            BrowserClip.copy(this, files.joinToString("\n") { it.absolutePath }, "路径列表")
+        })
+        actions.add(NbSheet.Action("取消选择", R.drawable.ic_navigation_close, section = "选择") { exitSelect() })
+        NbSheet.showMenu(
+            this,
+            "批量操作",
+            "已选 " + files.size + " 项 · 合计 " + BrowserFs.sizeText(totalSize),
+            actions,
+        )
+    }
+
+    private fun batchRename(files: List<File>) {
+        if (files.isEmpty()) return
+        NbSheet.showInput(this, "批量重命名", "按前缀加序号，扩展名保持不变", "", "前缀") { raw ->
+            val prefix = raw.trim()
+            if (prefix.isEmpty()) return@showInput
+            NbTask.io {
+                var ok = 0
+                var failed = 0
+                var index = 1
+                val ordered = files.sortedBy { it.name.lowercase() }
+                for (file in ordered) {
+                    val parent = file.parentFile
+                    if (parent == null) {
+                        failed++
+                        continue
+                    }
+                    val extension = if (file.isDirectory) "" else "." + file.name.substringAfterLast('.', "")
+                    val base = prefix + "_" + index
+                    val name = BrowserFs.uniqueName(parent, if (extension == "." || extension.isEmpty()) base else base + extension)
+                    val target = File(parent, name)
+                    val done = runCatching { file.renameTo(target) }.getOrDefault(false)
+                    if (done) {
+                        ok++
+                        index++
+                    } else {
+                        failed++
+                    }
+                }
+                NbUi.postAlive(this@BrowserFilesActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    exitSelect()
+                    reload(true)
+                    val tail = if (failed > 0) "，失败 " + failed + " 项" else ""
+                    NbUi.toast(this@BrowserFilesActivity, "已重命名 " + ok + " 项" + tail)
+                }
+            }
+        }
+    }
+
+    private fun batchZip(files: List<File>) {
+        val dir = current ?: return
+        if (files.isEmpty()) return
+        val stamp = java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+        val target = File(dir, "选中打包-" + stamp + ".zip")
+        NbUi.toast(this, "正在压缩 " + files.size + " 项…")
+        NbTask.io {
+            var entries = 0
+            var failed = false
+            runCatching {
+                java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(target))).use { zip ->
+                    for (file in files) {
+                        if (file.isDirectory) {
+                            val baseLength = (file.parentFile?.absolutePath?.length ?: 0) + 1
+                            file.walkTopDown().forEach { child ->
+                                if (child.isFile) {
+                                    val name = child.absolutePath.substring(baseLength)
+                                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                                    child.inputStream().use { input -> input.copyTo(zip) }
+                                    zip.closeEntry()
+                                    entries++
+                                }
+                            }
+                        } else if (file.isFile) {
+                            zip.putNextEntry(java.util.zip.ZipEntry(file.name))
+                            file.inputStream().use { input -> input.copyTo(zip) }
+                            zip.closeEntry()
+                            entries++
+                        }
+                    }
+                }
+            }.onFailure { failed = true }
+            NbUi.postAlive(this@BrowserFilesActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                exitSelect()
+                reload(true)
+                if (failed) {
+                    NbUi.toast(this@BrowserFilesActivity, "压缩失败，请检查存储权限与剩余空间")
+                } else {
+                    NbUi.toast(this@BrowserFilesActivity, "已生成 " + target.name + " · 共 " + entries + " 个文件")
+                }
+            }
+        }
     }
 
     private fun exitSelect() {

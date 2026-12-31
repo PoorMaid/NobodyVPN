@@ -326,12 +326,27 @@ class BrowserAppsActivity : ThemedActivity() {
 
     private fun showBatchMenu() {
         val items = collectSelected()
-        if (items.isEmpty()) {
-            NbUi.toast(this, "先选择应用，长按任意一行即可进入多选")
-            return
-        }
         val userOnly = items.filter { !it.system }
         val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("全选当前结果", R.drawable.nobody_ic_check, section = "选择", detail = "已筛选的 " + shown.size + " 个全部选中") {
+            selected.clear()
+            for (row in shown) selected.add(row.pkg)
+            selecting = selected.isNotEmpty()
+            applyFilter()
+            showBatchMenu()
+        })
+        actions.add(NbSheet.Action("反选", R.drawable.ic_baseline_swap_horiz_24, section = "选择") {
+            val next = LinkedHashSet<String>()
+            for (row in shown) if (!selected.contains(row.pkg)) next.add(row.pkg)
+            selected.clear()
+            selected.addAll(next)
+            selecting = selected.isNotEmpty()
+            applyFilter()
+            showBatchMenu()
+        })
+        if (items.isEmpty()) {
+            actions.add(NbSheet.Action("全选后可批量操作", R.drawable.ic_baseline_info_24, section = "批量操作", detail = "先全选或反选，再回到这里执行") {})
+        }
         actions.add(NbSheet.Action("停用（禁用）", R.drawable.ic_baseline_lock_24, section = "批量操作", emphasized = true, detail = "系统会把它从启动器隐藏，等同隐藏") {
             batchEnable(items, false)
         })
@@ -357,7 +372,11 @@ class BrowserAppsActivity : ThemedActivity() {
         NbSheet.showMenu(
             this,
             "批量操作",
-            "已选 " + items.size + " 个 · 个人 " + userOnly.size + " · 系统 " + (items.size - userOnly.size),
+            if (items.isEmpty()) {
+                "尚未选择 · 当前筛选结果 " + shown.size + " 个，可用全选"
+            } else {
+                "已选 " + items.size + " 个 · 个人 " + userOnly.size + " · 系统 " + (items.size - userOnly.size)
+            },
             actions,
         )
     }
