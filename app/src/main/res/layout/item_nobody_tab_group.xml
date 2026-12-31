@@ -15,7 +15,7 @@
         android:id="@+id/group_dot"
         android:layout_width="12dp"
         android:layout_height="12dp"
-        android:background="#8AB4F8" />
+        android:background="?attr/nobodyAccent" />
 
     <ImageView
         android:id="@+id/group_arrow"
