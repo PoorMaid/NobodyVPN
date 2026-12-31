@@ -13,6 +13,10 @@ object NbTarGz {
     private const val BLOCK = 512
     private const val MAX_ENTRIES = 400_000
     private const val MAX_NAME = 4096
+    private const val MAX_FAIL = 24
+
+    @Volatile
+    var lastIo: String = ""
 
     data class Report(
         val ok: Boolean,
@@ -24,17 +28,25 @@ object NbTarGz {
         val skipped: Int,
         val bytes: Long,
         val message: String,
+        val failures: List<String> = emptyList(),
     ) {
         fun summary(): String = buildString {
             append("条目 ").append(entries)
             append(" · 文件 ").append(files)
             append(" · 目录 ").append(dirs)
             append(" · 链接 ").append(links)
-            if (linksFallback > 0) append("（其中复制落地 ").append(linksFallback).append("）")
+            if (linksFallback > 0) append("（复制落地 ").append(linksFallback).append("）")
             if (skipped > 0) append(" · 跳过 ").append(skipped)
             append(" · 写入 ").append(NbFmt.size(bytes))
         }
+
+        fun detail(): String {
+            if (failures.isEmpty()) return message
+            return message + " · " + failures.take(3).joinToString(" / ")
+        }
     }
+
+    private class LinkItem(val name: String, val target: String, val hard: Boolean)
 
     fun extract(
         archive: File,
@@ -50,12 +62,16 @@ object NbTarGz {
         var skipped = 0
         var bytes = 0L
         var message = ""
+        val failures = ArrayList<String>(MAX_FAIL)
+        val deferred = ArrayList<LinkItem>()
 
         val input: InputStream = runCatching {
             BufferedInputStream(GZIPInputStream(archive.inputStream(), 1 shl 16), 1 shl 16)
         }.getOrElse {
             return Report(false, 0, 0, 0, 0, 0, 0, 0L, "这不是可解压的 gzip 包：" + (it.message ?: it.javaClass.simpleName))
         }
+
+        if (!root.isDirectory) root.mkdirs()
 
         input.use { stream ->
             val header = ByteArray(BLOCK)
@@ -75,19 +91,23 @@ object NbTarGz {
                 }
                 val read = readBlock(stream, header)
                 if (read == 0) {
-                    message = "压缩包提前结束：已解出 " + entries + " 项后没有结束标记，包可能不完整"
+                    if (message.isEmpty() && entries == 0) message = "压缩包里没有任何条目"
                     break
                 }
                 if (read < 0) {
-                    message = "读取压缩包失败：数据块不足 512 字节"
+                    message = "压缩包提前结束：已处理 " + entries + " 项后数据不足"
                     break
                 }
                 if (isZeroBlock(header)) break
 
-                val check = checksum(header)
                 val stored = octal(header, 148, 8)
-                if (check >= 0 && stored >= 0 && check != stored) {
-                    message = "第 " + (entries + 1) + " 项校验和不匹配（包头损坏或格式不支持）"
+                val sum = checksum(header)
+                if (stored > 0L && sum != stored) {
+                    if (entries == 0) {
+                        message = "包头校验失败，可能不是 tar 格式（校验 " + sum + " / 记录 " + stored + "）"
+                        break
+                    }
+                    message = "第 " + (entries + 1) + " 项包头校验失败，已停止以保证已解内容完整"
                     break
                 }
 
@@ -96,7 +116,7 @@ object NbTarGz {
                 var name = pendingName ?: cString(header, 0, 100)
                 val prefix = cString(header, 345, 155)
                 if (pendingName == null && prefix.isNotEmpty()) name = prefix + "/" + name
-                var link = pendingLink ?: cString(header, 157, 100)
+                val link = pendingLink ?: cString(header, 157, 100)
                 val mode = if (pendingMode >= 0) pendingMode else octal(header, 100, 8)
 
                 pendingName = null
@@ -132,46 +152,18 @@ object NbTarGz {
                 if (relative.isEmpty()) {
                     skipped++
                     skipData(stream, size)
+                    if (entries % 128 == 0) onStep(entries, bytes, name.take(48))
                     continue
                 }
                 val target = File(root, relative)
                 when (type) {
                     '5' -> {
                         if (!target.isDirectory) {
-                            if (target.exists()) target.delete()
+                            if (target.exists() && !target.isDirectory) target.delete()
                             target.mkdirs()
                         }
                         dirs++
                         applyMode(target, mode)
-                        skipData(stream, size)
-                    }
-                    '1' -> {
-                        val from = sanitize(link)
-                        val source = if (from.isEmpty()) null else File(root, from)
-                        ensureParent(target)
-                        val placed = if (source != null) linkFile(source, target) else false
-                        if (placed) {
-                            links++
-                        } else if (source != null && copyFile(source, target)) {
-                            fallback++
-                            files++
-                        } else {
-                            skipped++
-                        }
-                        skipData(stream, size)
-                    }
-                    '2' -> {
-                        ensureParent(target)
-                        if (target.exists()) target.delete()
-                        val placed = symlink(link, target)
-                        if (placed) {
-                            links++
-                        } else if (copyLinkTarget(root, link, target)) {
-                            fallback++
-                            files++
-                        } else {
-                            skipped++
-                        }
                         skipData(stream, size)
                     }
                     '0', '7', '\u0000' -> {
@@ -179,19 +171,26 @@ object NbTarGz {
                         if (target.isDirectory) target.deleteRecursively()
                         if (size > 0L) {
                             val wrote = streamTo(stream, target, size)
-                            if (wrote < 0) {
-                                message = "写入失败：" + relative + " · " + lastIo
-                                return@use
+                            if (wrote < 0L) {
+                                addFailure(failures, relative + "：" + lastIo.ifBlank { "写入失败" })
+                                if (message.isEmpty()) message = "部分文件写入失败"
+                            } else {
+                                bytes += wrote
+                                files++
+                                applyMode(target, mode)
                             }
-                            bytes += wrote
                         } else {
                             runCatching { target.createNewFile() }
+                            files++
+                            applyMode(target, mode)
                         }
-                        files++
-                        applyMode(target, mode)
                     }
-                    '3', '4', '6' -> {
-                        skipped++
+                    '1' -> {
+                        deferred.add(LinkItem(relative, sanitize(link), true))
+                        skipData(stream, size)
+                    }
+                    '2' -> {
+                        deferred.add(LinkItem(relative, link, false))
                         skipData(stream, size)
                     }
                     else -> {
@@ -203,12 +202,43 @@ object NbTarGz {
             }
         }
 
-        val ok = message.isEmpty()
-        return Report(ok, entries, files, dirs, links, fallback, skipped, bytes, message)
-    }
+        for (item in deferred) {
+            val target = File(root, item.name)
+            ensureParent(target)
+            if (item.hard) {
+                val source = if (item.target.isEmpty()) null else File(root, item.target)
+                if (source != null && source.exists() && linkFile(source, target)) {
+                    links++
+                } else if (source != null && source.exists() && copyFile(source, target)) {
+                    fallback++
+                    files++
+                } else {
+                    skipped++
+                }
+                continue
+            }
+            if (item.target.isEmpty()) {
+                skipped++
+                continue
+            }
+            val source = relativize(root, target, item.target)
+            if (symlink(source, target)) {
+                links++
+            } else if (copyLinkTarget(root, item.target, target)) {
+                fallback++
+                files++
+            } else {
+                skipped++
+                addFailure(failures, item.name + "：链接与复制都失败（" + lastIo + "）")
+            }
+        }
 
-    @Volatile
-    var lastIo: String = ""
+        if (files + dirs == 0 && message.isEmpty()) {
+            message = "没有解出任何文件或目录"
+        }
+        val ok = message.isEmpty()
+        return Report(ok, entries, files, dirs, links, fallback, skipped, bytes, message, failures)
+    }
 
     fun inspect(archive: File, limit: Int = 12): String {
         val sb = StringBuilder()
@@ -234,6 +264,11 @@ object NbTarGz {
             }
         }
         return if (sb.isEmpty()) "包内没有可读条目" else sb.toString()
+    }
+
+    private fun addFailure(list: ArrayList<String>, text: String) {
+        if (list.size >= MAX_FAIL) return
+        list.add(text.take(120))
     }
 
     private fun readBlock(stream: InputStream, header: ByteArray): Int {
@@ -311,7 +346,7 @@ object NbTarGz {
     private fun skipFully(stream: InputStream, count: Long) {
         var left = count
         val buffer = ByteArray(8192)
-        while (left > 0) {
+        while (left > 0L) {
             val n = runCatching { stream.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt()) }.getOrDefault(-1)
             if (n <= 0) return
             left -= n
@@ -320,28 +355,40 @@ object NbTarGz {
 
     private fun streamTo(stream: InputStream, target: File, size: Long): Long {
         var wrote = 0L
-        return try {
-            FileOutputStream(target).use { output ->
+        var ok = true
+        val output = runCatching { FileOutputStream(target) }.getOrElse {
+            lastIo = it.message ?: it.javaClass.simpleName
+            skipData(stream, size)
+            return -1L
+        }
+        runCatching {
+            output.use { out ->
                 val buffer = ByteArray(1 shl 16)
                 var left = size
-                while (left > 0) {
+                while (left > 0L) {
                     val n = stream.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
                     if (n <= 0) {
                         lastIo = "包内数据不足，期望 " + size + " 字节，实收 " + wrote
-                        return -1L
+                        ok = false
+                        break
                     }
-                    output.write(buffer, 0, n)
+                    out.write(buffer, 0, n)
                     left -= n
                     wrote += n
                 }
+                if (ok) out.flush()
             }
-            val pad = (BLOCK - size % BLOCK) % BLOCK
-            if (pad > 0) skipFully(stream, pad)
-            wrote
-        } catch (error: Throwable) {
-            lastIo = error.message ?: error.javaClass.simpleName
-            -1L
+        }.onFailure {
+            lastIo = it.message ?: it.javaClass.simpleName
+            ok = false
         }
+        if (!ok) {
+            skipData(stream, size - wrote)
+            return -1L
+        }
+        val pad = (BLOCK - size % BLOCK) % BLOCK
+        if (pad > 0) skipFully(stream, pad)
+        return wrote
     }
 
     private fun sanitize(name: String): String {
@@ -349,16 +396,36 @@ object NbTarGz {
         var value = name.replace('\\', '/')
         while (value.startsWith("./")) value = value.substring(2)
         while (value.startsWith("/")) value = value.substring(1)
-        if (value == "." || value == "./" || value.isEmpty()) return ""
+        if (value == "." || value.isEmpty()) return ""
         val parts = value.split('/').filter { it.isNotEmpty() && it != "." }
         if (parts.isEmpty()) return ""
         for (part in parts) if (part == "..") return ""
         return parts.joinToString("/")
     }
 
+    private fun relativize(root: File, target: File, link: String): String {
+        if (!link.startsWith("/")) return link
+        val rootPath = root.absolutePath.trimEnd('/')
+        val parentPath = target.parentFile?.absolutePath?.trimEnd('/') ?: rootPath
+        val from = if (parentPath.length > rootPath.length) parentPath.substring(rootPath.length) else ""
+        val fromParts = from.trim('/').split('/').filter { it.isNotEmpty() }
+        val toParts = link.trim('/').split('/').filter { it.isNotEmpty() }
+        if (toParts.isEmpty()) return ""
+        var common = 0
+        while (common < fromParts.size && common < toParts.size && fromParts[common] == toParts[common]) common++
+        val builder = StringBuilder()
+        repeat(fromParts.size - common) { builder.append("../") }
+        builder.append(toParts.drop(common).joinToString("/"))
+        if (builder.isEmpty()) return "."
+        return builder.toString()
+    }
+
     private fun ensureParent(target: File) {
         val parent = target.parentFile ?: return
-        if (!parent.isDirectory) parent.mkdirs()
+        if (!parent.isDirectory) {
+            if (parent.exists() && !parent.isDirectory) parent.delete()
+            parent.mkdirs()
+        }
     }
 
     private fun applyMode(target: File, mode: Long) {
@@ -376,10 +443,17 @@ object NbTarGz {
         }
     }
 
+    private fun isLink(file: File): Boolean {
+        return runCatching {
+            val stat = Os.lstat(file.absolutePath)
+            (stat.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK
+        }.getOrDefault(false)
+    }
+
     private fun symlink(source: String, target: File): Boolean {
         if (source.isEmpty()) return false
         return runCatching {
-            if (target.exists()) target.delete()
+            if (target.exists() || isLink(target)) target.delete()
             Os.symlink(source, target.absolutePath)
             true
         }.getOrElse {
@@ -391,10 +465,13 @@ object NbTarGz {
     private fun linkFile(source: File, target: File): Boolean {
         if (!source.exists()) return false
         return runCatching {
-            if (target.exists()) target.delete()
+            if (target.exists() || isLink(target)) target.delete()
             Os.link(source.absolutePath, target.absolutePath)
             true
-        }.getOrElse { false }
+        }.getOrElse {
+            lastIo = "link " + (it.message ?: it.javaClass.simpleName)
+            false
+        }
     }
 
     private fun copyLinkTarget(root: File, link: String, target: File): Boolean {
@@ -408,12 +485,15 @@ object NbTarGz {
     private fun copyFile(source: File, target: File): Boolean {
         return runCatching {
             ensureParent(target)
-            if (target.exists()) target.delete()
+            if (target.exists() && target.isDirectory) target.deleteRecursively()
             source.inputStream().use { input ->
                 FileOutputStream(target).use { output -> input.copyTo(output, 1 shl 16) }
             }
             runCatching {
-                Os.chmod(target.absolutePath, OsConstants.S_IRWXU or OsConstants.S_IRGRP or OsConstants.S_IXGRP or OsConstants.S_IROTH or OsConstants.S_IXOTH)
+                Os.chmod(
+                    target.absolutePath,
+                    OsConstants.S_IRWXU or OsConstants.S_IRGRP or OsConstants.S_IXGRP or OsConstants.S_IROTH or OsConstants.S_IXOTH,
+                )
             }
             true
         }.getOrElse {

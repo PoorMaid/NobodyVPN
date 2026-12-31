@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.nobody.core
 
 import android.content.Context
+import android.system.Os
+import android.system.OsConstants
 import okhttp3.Request
 import java.io.File
 
@@ -99,6 +101,50 @@ object NbLinux {
         if (!File(root, "usr/bin/env").exists()) return false
         if (!File(root, "bin/sh").exists()) return false
         return true
+    }
+
+    fun repairLinks(root: File): Int {
+        if (!root.isDirectory) return 0
+        val rootPath = root.absolutePath.trimEnd('/')
+        val stack = ArrayDeque<File>()
+        stack.addLast(root)
+        var fixed = 0
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 20000) {
+            val dir = stack.removeLast()
+            visited++
+            val list = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            for (item in list) {
+                val path = item.absolutePath
+                val stat = runCatching { Os.lstat(path) }.getOrNull() ?: continue
+                val mode = stat.st_mode
+                if ((mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
+                    val link = runCatching { Os.readlink(path) }.getOrNull() ?: continue
+                    if (!link.startsWith("/")) continue
+                    val parent = item.parentFile ?: continue
+                    val parentPath = parent.absolutePath.trimEnd('/')
+                    val from = if (parentPath.length > rootPath.length) parentPath.substring(rootPath.length) else ""
+                    val fromParts = from.trim('/').split('/').filter { it.isNotEmpty() }
+                    val toParts = link.trim('/').split('/').filter { it.isNotEmpty() }
+                    if (toParts.isEmpty()) continue
+                    var common = 0
+                    while (common < fromParts.size && common < toParts.size && fromParts[common] == toParts[common]) common++
+                    val builder = StringBuilder()
+                    repeat(fromParts.size - common) { builder.append("../") }
+                    builder.append(toParts.drop(common).joinToString("/"))
+                    val relative = if (builder.isEmpty()) "." else builder.toString()
+                    val done = runCatching {
+                        Os.unlink(path)
+                        Os.symlink(relative, path)
+                        true
+                    }.getOrDefault(false)
+                    if (done) fixed++
+                    continue
+                }
+                if ((mode and OsConstants.S_IFMT) == OsConstants.S_IFDIR) stack.addLast(item)
+            }
+        }
+        return fixed
     }
 
     fun diagnose(root: File): String {
@@ -310,7 +356,10 @@ object NbLinux {
                 appendLog(context, "解包进度：已处理 " + done + " 项 · 写入 " + NbFmt.size(bytes) + " · " + name)
             }
         }
-        appendLog(context, "内置解包结果：" + builtin.summary() + (if (builtin.ok) "" else " · " + builtin.message))
+        appendLog(context, "内置解包结果：" + builtin.summary() + (if (builtin.ok) "" else " · " + builtin.detail()))
+        if (complete(root)) return ""
+        val fixed = repairLinks(root)
+        if (fixed > 0) appendLog(context, "已把 " + fixed + " 个绝对符号链接改写为相对链接")
         if (complete(root)) return ""
         appendLog(context, "内置解包后仍不完整：" + diagnose(root))
         val cd = "cd " + NbPriv.quote(root.absolutePath) + " && "
@@ -324,11 +373,9 @@ object NbLinux {
             arrayOf("/system/bin/sh", "-c", cd + "busybox tar -xzf " + archive + " -o"),
         )
         val notes = ArrayList<String>()
-        notes.add("内置解包 " + builtin.summary() + (if (builtin.ok) "" else " 停在：" + builtin.message))
+        notes.add("内置解包 " + builtin.summary() + (if (builtin.ok) "" else " 停在：" + builtin.detail()))
         appendLog(context, "改用系统 tar 兜底")
         for ((index, argv) in attempts.withIndex()) {
-            runCatching { root.deleteRecursively() }
-            root.mkdirs()
             val result = runApp(context, argv, emptyArray(), 300)
             appendLog(
                 context,
@@ -339,6 +386,11 @@ object NbLinux {
                 appendLog(context, "兜底尝试 " + (index + 1) + " 成功")
                 return ""
             }
+            val healed = repairLinks(root)
+            if (healed > 0 && complete(root)) {
+                appendLog(context, "兜底尝试 " + (index + 1) + " 解出后修复 " + healed + " 个链接，校验通过")
+                return ""
+            }
             if (notes.size < 3) {
                 val text = result.output.trim().lineSequence().take(2).joinToString(" ").take(120)
                 notes.add("尝试" + (index + 1) + " 退出码 " + result.code + (if (text.isEmpty()) " 无输出" else "：" + text))
@@ -346,7 +398,7 @@ object NbLinux {
         }
         val files = count(root)
         appendLog(context, "解包失败：共 " + files + " 项 · " + diagnose(root))
-        return "解包失败：" + notes.joinToString(" / ") + " · 共 " + files + " 项 · " + diagnose(root)
+        return "解包失败：" + notes.joinToString(" / ") + " · 共 " + files + " 项 · " + diagnose(root) + " · 可在日志页查看每一项的处理记录"
     }
 
     fun runApp(

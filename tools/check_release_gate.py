@@ -43,6 +43,8 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/core/NbMemStats',
     'io/nekohasekai/sagernet/nobody/browser/BrowserMemoryActivity',
     'io/nekohasekai/sagernet/nobody/NbStoreBar',
+    'io/nekohasekai/sagernet/nobody/core/NbSystemOps',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserSystemActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserFileScan',
     'io/nekohasekai/sagernet/nobody/browser/BrowserStorageActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserSearchActivity',

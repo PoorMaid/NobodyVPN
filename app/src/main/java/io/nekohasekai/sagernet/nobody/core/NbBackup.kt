@@ -1,12 +1,13 @@
 package io.nekohasekai.sagernet.nobody.core
 
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import org.json.JSONArray
 import org.json.JSONObject
 
 object NbBackup {
 
-    private const val FORMAT = 2
+    private const val FORMAT = 3
 
     data class RestoreResult(
         val ok: Boolean,
@@ -14,6 +15,7 @@ object NbBackup {
         val favs: Int = 0,
         val sources: Int = 0,
         val prefs: Int = 0,
+        val guard: Int = 0,
     )
 
     fun exportJson(): String {
@@ -55,6 +57,12 @@ object NbBackup {
         network.put("remoteDns", DataStore.remoteDns)
         network.put("directDns", DataStore.directDns)
         root.put("network", network)
+
+        val guard = JSONArray()
+        runCatching {
+            NbMemStats.whitelist(SagerNet.application).forEach { guard.put(it) }
+        }
+        root.put("guard", guard)
 
         return root.toString(FORMAT)
     }
@@ -137,9 +145,19 @@ object NbBackup {
             node.length()
         } ?: 0
 
+        var guard = 0
+        root.optJSONArray("guard")?.let { arr ->
+            val set = LinkedHashSet<String>()
+            for (i in 0 until arr.length()) {
+                val name = arr.optString(i, "").trim()
+                if (name.isNotEmpty()) set.add(name)
+            }
+            guard = NbMemStats.restoreWhitelist(SagerNet.application, set)
+        }
+
         val summary = "订阅源 " + sources + " 项 · 收藏 " + favs + " 个 · 偏好 " + prefs +
-            " 项 · 标签 " + tagCount + " 节点"
+            " 项 · 标签 " + tagCount + " 节点" + (if (guard > 0) " · 内存白名单 " + guard + " 个" else "")
         NbEventLog.record("已从备份恢复：" + summary)
-        return RestoreResult(true, summary, favs, sources, prefs)
+        return RestoreResult(true, summary, favs, sources, prefs, guard)
     }
 }

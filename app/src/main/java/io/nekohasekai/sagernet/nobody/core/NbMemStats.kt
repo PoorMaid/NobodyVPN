@@ -289,6 +289,17 @@ object NbMemStats {
         return HashSet(raw)
     }
 
+    fun restoreWhitelist(context: Context, packages: Set<String>): Int {
+        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val clean = LinkedHashSet<String>()
+        for (item in packages) {
+            val name = item.trim()
+            if (name.isNotEmpty()) clean.add(name)
+        }
+        prefs.edit().putStringSet(KEY_WHITE, clean).commit()
+        return clean.size
+    }
+
     fun toggleWhite(context: Context, pkg: String): Boolean {
         if (pkg.isBlank()) return false
         val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
