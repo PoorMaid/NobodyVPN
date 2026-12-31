@@ -167,11 +167,11 @@ class BrowserRulesActivity : BrowserPageActivity() {
                 }
                 done++
                 val current = done
-                NbUi.postAlive(this) {
+                NbUi.postAlive(this@BrowserRulesActivity) {
                     if (!isFinishing) toast("已更新 " + current + " / " + targets.size)
                 }
             }
-            NbUi.postAlive(this) {
+            NbUi.postAlive(this@BrowserRulesActivity) {
                 busy = false
                 if (!isFinishing) {
                     RuleEngine.reload { count ->

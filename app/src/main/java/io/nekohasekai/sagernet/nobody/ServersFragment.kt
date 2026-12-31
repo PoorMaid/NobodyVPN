@@ -1050,7 +1050,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
             val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
         } catch (e: Throwable) {
-            toastNbErr.text(e)
+            toast(NbErr.text(e))
         }
     }
 
