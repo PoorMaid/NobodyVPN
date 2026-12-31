@@ -2425,13 +2425,21 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private val MENU_IDS = listOf(
         "workbench", "autofill", "password", "backup", "account", "bottombar", "home_custom",
-        "scripts", "about", "new_tab", "recent", "incognito", "tabs", "a11y", "refresh", "home",
+        "scripts", "about", "new_tab", "recent", "tabs", "a11y", "refresh", "home",
         "add_bookmark", "bookmarks", "history", "downloads", "capture", "archive", "copy_link",
         "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
         "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
-        "desktop", "adblock_toggle", "no_image", "clear_history", "back", "forward",
-        "settings", "otherapp", "print", "game", "tts", "set_home",
+        "desktop", "adblock_toggle", "no_image", "privacy_toggle", "clear_history", "back",
+        "forward", "settings", "otherapp", "print", "game", "tts", "set_home",
+    )
+
+    private val MORE_GROUPS: List<Pair<String, List<String>>> = listOf(
+        "标签与导航" to listOf("new_tab", "tabs", "recent", "a11y"),
+        "账号与数据" to listOf("autofill", "password", "backup", "account"),
+        "界面与定制" to listOf("bottombar", "home_custom", "immersive", "game"),
+        "站点与增强" to listOf("site", "shortcut", "archive", "quick", "video_enhance", "privacy_toggle"),
+        "关于" to listOf("about"),
     )
 
     private fun menuActionList(): List<NbSheet.Action> {
@@ -2666,13 +2674,50 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         )
     }
 
-    private fun showMenu() {
-        BrowserMenuConfig.migrate()
+    private fun menuById(): Map<String, NbSheet.Action> {
         val actions = menuActionList()
         val ids = MENU_IDS
-        val ordered = if (ids.size == actions.size) {
-            val byId = LinkedHashMap<String, NbSheet.Action>()
-            ids.forEachIndexed { index, id -> byId[id] = actions[index] }
+        if (ids.size != actions.size) return emptyMap()
+        val map = LinkedHashMap<String, NbSheet.Action>()
+        ids.forEachIndexed { index, id -> map[id] = actions[index] }
+        return map
+    }
+
+    private fun showMorePanel() {
+        val map = menuById()
+        val items = ArrayList<NbSheet.BoardItem>()
+        for ((group, ids) in MORE_GROUPS) {
+            for (id in ids) {
+                val action = map[id] ?: continue
+                items.add(
+                    NbSheet.BoardItem(
+                        action.label,
+                        action.detail,
+                        action.icon,
+                        group,
+                        action.badge ?: if (action.checked == true) "已启用" else null,
+                        active = action.checked == true,
+                    ) { action.onClick() }
+                )
+            }
+        }
+        if (items.isEmpty()) {
+            NbUi.toast(this, "菜单项尚未就绪，请稍后再试")
+            return
+        }
+        NbSheet.showBoard(
+            this,
+            "更多功能",
+            "页面级操作在「页面工具」里，这里只放管理类入口",
+            items,
+            searchHint = "搜索功能",
+        )
+    }
+
+    private fun showMenu() {
+        BrowserMenuConfig.migrate()
+        val ordered = if (menuById().isNotEmpty()) {
+            val byId = menuById()
             val picked = BrowserMenuConfig.mainSelected().mapNotNull { id -> byId[id]?.let { id to it } }
             val source = if (picked.isEmpty()) {
                 BrowserMenuConfig.DEFAULT_MAIN.mapNotNull { id -> byId[id]?.let { id to it } }
@@ -2706,13 +2751,18 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 }
             )
             list.add(
+                NbSheet.Action("更多功能", R.drawable.ic_baseline_apps_24, section = "更多") {
+                    showMorePanel()
+                }
+            )
+            list.add(
                 NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
                     openBrowserSettings()
                 }
             )
             list
         } else {
-            actions
+            menuActionList()
         }
         NbSheet.showMenu(
             this,

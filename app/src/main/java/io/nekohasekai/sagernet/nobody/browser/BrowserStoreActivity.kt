@@ -13,6 +13,8 @@ import io.nekohasekai.sagernet.nobody.NbInsets
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbApkInstall
+import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbAppStore
 import io.nekohasekai.sagernet.nobody.core.NbFmt
 import io.nekohasekai.sagernet.nobody.core.NbHttp
@@ -133,7 +135,8 @@ class BrowserStoreActivity : ThemedActivity() {
         if (filtered.isEmpty() && all.isNotEmpty()) {
             binding.stStatus.text = "没有匹配「" + query + "」的安装包"
         } else if (filtered.size > shown.size) {
-            binding.stStatus.text = "共 " + all.size + " 个应用 · 已显示 " + shown.size + " 个，继续下滑加载更多"
+            binding.stStatus.text = "共 " + all.size + " 个应用 · 已显示 " + shown.size + " 个，继续下滑加载更多" +
+                " · 安装：" + NbApkInstall.describe(this)
         }
     }
 
@@ -304,7 +307,16 @@ class BrowserStoreActivity : ThemedActivity() {
                             }
                             refreshRow(key)
                         }
-                        BrowserOpener.chooseOpener(this@BrowserStoreActivity, target, "安装 " + item.name)
+                        val channel = NbApkInstall.best(this@BrowserStoreActivity)
+                        if (channel != NbPriv.APP) {
+                            states[key] = "安装中 · " + NbApkInstall.channelName(channel) + " 静默安装"
+                            refreshRow(key)
+                        }
+                        NbApkInstall.install(this@BrowserStoreActivity, target) { outcome ->
+                            states[key] = if (outcome.ok) "已安装 · " + outcome.channel else "安装失败 · 点开重试"
+                            refreshRow(key)
+                            NbUi.toast(this@BrowserStoreActivity, outcome.message)
+                        }
                     }
                 } else {
                     states[key] = "下载失败 · " + failure

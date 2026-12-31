@@ -70,18 +70,10 @@ object BrowserMenuConfig {
     val PINNED = setOf("bookmarks", "history", "downloads")
 
     val DEFAULT_MAIN = listOf(
+        "add_bookmark",
         "bookmarks",
         "history",
         "downloads",
-        "add_bookmark",
-        "site",
-        "shortcut",
-        "tabs",
-        "new_tab",
-        "incognito",
-        "adblock_toggle",
-        "no_image",
-        "clear_history",
     )
 
     val DEFAULT_SECTION = mapOf(
@@ -104,7 +96,7 @@ object BrowserMenuConfig {
         "settings" to "设置",
     )
 
-    private const val MAIN_VERSION = 3
+    private const val MAIN_VERSION = 4
 
     private val LEGACY_MAIN = listOf(
         "add_bookmark", "bookmarks", "history", "downloads", "site", "tabs", "new_tab",
@@ -116,11 +108,16 @@ object BrowserMenuConfig {
         "new_tab", "incognito", "adblock_toggle", "no_image", "clear", "clear_history",
     )
 
+    private val LEGACY_MAIN_V3 = listOf(
+        "bookmarks", "history", "downloads", "add_bookmark", "site", "shortcut", "tabs",
+        "new_tab", "incognito", "adblock_toggle", "no_image", "clear_history",
+    )
+
     fun migrate() {
         if (BrowserStore.menuMainVersion >= MAIN_VERSION) return
         val saved = parse(BrowserStore.menuMain)
         if (saved.isEmpty() || saved.toSet() == LEGACY_MAIN.toSet() ||
-            saved.toSet() == LEGACY_MAIN_V2.toSet()
+            saved.toSet() == LEGACY_MAIN_V2.toSet() || saved.toSet() == LEGACY_MAIN_V3.toSet()
         ) {
             BrowserStore.menuMain = ""
         }
