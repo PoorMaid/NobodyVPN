@@ -84,6 +84,8 @@ class BrowserSystemActivity : ThemedActivity() {
             Triple(NbSystemOps.SETTING, R.drawable.ic_action_settings, "系统级开关与运行参数"),
             Triple(NbSystemOps.INSTALL, R.drawable.ic_baseline_download_24, "安装来源、调试与开发者选项"),
             Triple(NbSystemOps.POLICY, R.drawable.ic_baseline_rule_folder_24, "设备所有者可下发的系统策略"),
+            Triple(NbSystemOps.RESTRICT, R.drawable.ic_nobody_verified, "禁止用户改动特定系统能力的限制项"),
+            Triple(NbSystemOps.PASSWD, R.drawable.ic_baseline_lock_24, "密码长度、错误上限、锁定与有效期"),
             Triple(NbSystemOps.ACTION, R.drawable.ic_baseline_apps_24, "重启、关机、恢复出厂等设备动作"),
             Triple(NbSystemOps.SECURITY, R.drawable.ic_baseline_security_24, "密码、锁定与加密要求"),
             Triple(NbSystemOps.APPGOV, R.drawable.ic_baseline_layers_24, "对单个应用下发限制与管理"),
@@ -96,6 +98,7 @@ class BrowserSystemActivity : ThemedActivity() {
                 NbSystemOps.SECURITY -> NbSystemOps.guards().size
                 NbSystemOps.APPGOV -> NbSystemOps.governance().size
                 NbSystemOps.DHIZUKU -> NbSystemOps.dhizukuPolicies().size
+                NbSystemOps.PASSWD -> NbSystemOps.passwdNumeric().size
                 else -> items.count { it.group == name }
             }
             if (count == 0) continue
@@ -155,6 +158,9 @@ class BrowserSystemActivity : ThemedActivity() {
             }
             NbSystemOps.DHIZUKU -> {
                 for (policy in NbSystemOps.dhizukuPolicies()) addPolicyRow(policy.second)
+            }
+            NbSystemOps.PASSWD -> {
+                for (row in NbSystemOps.passwdNumeric()) addNumericRow(row.first, row.second, row.third)
             }
             else -> {
                 for (item in NbSystemOps.items().filter { it.group == group }) addItemRow(item)
@@ -324,6 +330,33 @@ class BrowserSystemActivity : ThemedActivity() {
         binding.sysContainer.addView(holder.root)
     }
 
+    private fun addNumericRow(key: String, title: String, desc: String) {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = title
+        holder.sysRowDesc.text = desc
+        holder.sysRowSwitch.visibility = View.GONE
+        holder.sysRowState.visibility = View.VISIBLE
+        holder.sysRowState.text = "点击输入数值下发"
+        holder.root.setOnClickListener {
+            NbSheet.showInput(this, title, desc, "", "输入数值") { text ->
+                NbTask.io {
+                    val result = NbSystemOps.numeric(this@BrowserSystemActivity, key, text)
+                    NbUi.postAlive(this@BrowserSystemActivity) {
+                        if (isFinishing || isDestroyed) return@postAlive
+                        val message = if (result.ok) {
+                            title + " 已下发"
+                        } else {
+                            title + " 失败：" + result.output.trim().ifBlank { "通道无权限" }.take(80)
+                        }
+                        NbUi.toast(this@BrowserSystemActivity, message)
+                        if (result.ok) refresh(false)
+                    }
+                }
+            }
+        }
+        binding.sysContainer.addView(holder.root)
+    }
+
     private fun addPolicyRow(text: String) {
         val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
         holder.sysRowTitle.text = text.substringBefore('：')
@@ -362,6 +395,11 @@ class BrowserSystemActivity : ThemedActivity() {
         for (policy in NbSystemOps.dhizukuPolicies()) {
             if (!hit(q, policy.second)) continue
             addPolicyRow(policy.second)
+            found++
+        }
+        for (row in NbSystemOps.passwdNumeric()) {
+            if (!hit(q, row.second + " " + row.third)) continue
+            addNumericRow(row.first, row.second, row.third)
             found++
         }
         if (found == 0) {

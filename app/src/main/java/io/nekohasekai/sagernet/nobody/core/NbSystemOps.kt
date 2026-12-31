@@ -16,6 +16,8 @@ object NbSystemOps {
     const val SETTING = "系统设置"
     const val SECURITY = "安全与密码"
     const val APPGOV = "应用治理"
+    const val RESTRICT = "用户限制"
+    const val PASSWD = "密码与锁定"
 
     const val CAP_SHELL = 1
     const val CAP_DPM = 2
@@ -217,6 +219,114 @@ object NbSystemOps {
             POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_usb_file_transfer",
         ),
         Item(
+            "privateDns", "私有 DNS",
+            "打开后使用加密 DNS 解析域名，关闭则回落到运营商默认解析",
+            NET,
+            "settings put global private_dns_mode opportunistic",
+            "settings put global private_dns_mode off",
+            "settings get global private_dns_mode",
+        ),
+        Item(
+            "autoTimeRequired", "强制自动时间",
+            "要求设备必须开启自动时间，防止改系统时间绕过证书校验",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setAutoTimeRequired",
+        ),
+        Item(
+            "btContactSharing", "禁止蓝牙共享联系人",
+            "关闭通过蓝牙把联系人共享给车机等外设的通道",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setBluetoothContactSharingDisabled",
+        ),
+        Item(
+            "printingDisabled", "禁止打印",
+            "关闭系统打印服务，避免文档经由打印通道外流",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setPrintingDisabled",
+        ),
+        Item(
+            "usbDataSignal", "USB 数据信令",
+            "关闭后仅保留供电，连充电器也不会进入数据传输协商",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setUsbDataSignalingEnabled", minSdk = 31,
+        ),
+        Item(
+            "commonCriteria", "通用准则模式",
+            "按 CC 认证要求收紧设备行为，企业采购设备常用",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setCommonCriteriaModeEnabled", minSdk = 30,
+        ),
+        Item(
+            "noAdjustVolume", "禁止调整音量",
+            "锁定音量后按键与设置里的音量调节都会失效",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_adjust_volume",
+        ),
+        Item(
+            "noConfigLocation", "禁止配置位置",
+            "不允许用户修改定位开关与定位模式",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_config_location",
+        ),
+        Item(
+            "noModifyAccounts", "禁止修改账户",
+            "关闭账户增删改入口，防止登录个人账户同步数据",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_modify_accounts",
+        ),
+        Item(
+            "noSafeBoot", "禁止安全模式",
+            "阻止进入安全模式，避免通过安全模式绕过管控应用",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_safe_boot",
+        ),
+        Item(
+            "noAmbientDisplay", "禁止息屏显示",
+            "关闭抬腕亮屏与息屏通知，减少锁屏界面泄露的信息",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_ambient_display",
+        ),
+        Item(
+            "noNetworkReset", "禁止重置网络",
+            "关闭设置里的重置网络选项，防止清空管控下的网络配置",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_network_reset",
+        ),
+        Item(
+            "noAirplaneMode", "禁止切换飞行模式",
+            "锁定飞行模式开关，避免用飞行模式切断管控链路",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_airplane_mode",
+        ),
+        Item(
+            "noConfigDateTime", "禁止修改日期时间",
+            "禁止手动改时间与时区，与强制自动时间配合使用",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_config_date_time",
+        ),
+        Item(
+            "noOemUnlock", "禁止 OEM 解锁",
+            "关闭开发者选项里的 OEM 解锁开关，阻断刷机路径",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_oem_unlock",
+        ),
+        Item(
+            "noBluetoothSharing", "禁止蓝牙共享",
+            "禁止通过蓝牙分享文件与联系人，仅保留音频外设",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_bluetooth_sharing",
+        ),
+        Item(
+            "noConfigMobileNetworks", "禁止配置移动网络",
+            "不允许修改 APN 与移动数据设置，防止流量被改道",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_config_mobile_networks",
+        ),
+        Item(
+            "noRemoveUser", "禁止删除用户",
+            "只允许保留现有用户，不能删除或切换多用户",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_remove_user",
+        ),
+        Item(
+            "noCreateWindows", "禁止创建窗口",
+            "除应用自身界面外不允许弹出系统级悬浮窗口",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_create_windows", minSdk = 31,
+        ),
+        Item(
+            "noSystemUpdate", "禁止系统更新",
+            "关闭系统升级入口，保持当前已验证的系统版本",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_system_update", minSdk = 33,
+        ),
+        Item(
+            "noConfigBrightness", "禁止调整亮度",
+            "锁定屏幕亮度设置，防止通过亮度界面跳出管控",
+            RESTRICT, "", "", "", caps = DPM_ONLY, restrict = "no_config_brightness", minSdk = 33,
+        ),
+        Item(
             "location", "位置服务",
             "整机定位总开关，关闭后所有应用都拿不到定位结果",
             SETTING,
@@ -413,6 +523,7 @@ object NbSystemOps {
         return when {
             lower == "1" || lower == "true" || lower == "yes" || lower == "on" -> true
             lower == "0" || lower == "false" || lower == "no" || lower == "off" -> false
+            lower == "opportunistic" || lower == "hostname" -> true
             lower.contains("night mode: yes") -> true
             lower.contains("night mode: no") -> false
             lower.contains("enabled") && !lower.contains("disabled") -> true
@@ -427,6 +538,8 @@ object NbSystemOps {
             if (channel != NbPriv.APP) {
                 return NbPriv.exec(context, if (enable) item.on else item.off, channel, 15)
             }
+            val routed = routeSetting(context, if (enable) item.on else item.off)
+            if (routed != null) return routed
         }
         if (item.caps and CAP_DPM != 0) {
             if (!NbDpm.available(context)) {
@@ -440,6 +553,22 @@ object NbSystemOps {
             return NbPriv.Result(outcome.ok, if (outcome.ok) 0 else -1, outcome.message, NbPriv.DHIZUKU)
         }
         return NbPriv.Result(false, -1, "需要 Root、Shizuku 或 Dhizuku 设备所有者", NbPriv.APP)
+    }
+
+    private fun routeSetting(context: Context, command: String): NbPriv.Result? {
+        val match = Regex("^settings put (global|system|secure) ([A-Za-z0-9_.]+) (.+)$").find(command.trim()) ?: return null
+        if (!NbDpm.available(context)) return null
+        val kind = match.groupValues[1]
+        val key = match.groupValues[2]
+        val value = match.groupValues[3].trim()
+        val outcome = NbDpm.setting(context, kind, key, value)
+        if (!outcome.ok) return null
+        val label = when (kind) {
+            "secure" -> "安全设置"
+            "system" -> "系统设置"
+            else -> "全局设置"
+        }
+        return NbPriv.Result(true, 0, "已通过设备所有者改写" + label, NbPriv.DHIZUKU)
     }
 
     fun action(context: Context, key: String): NbPriv.Result {
@@ -473,12 +602,20 @@ object NbSystemOps {
         Triple("brightness", "屏幕亮度", "输入 0 到 255 之间的数值"),
         Triple("fontScale", "字体缩放", "输入百分比，例如 100 表示标准大小"),
         Triple("animatorScale", "动画速度", "输入缩放倍数，例如 1 表示标准速度"),
+        Triple("dpPwdLength", "密码最小长度", "设备所有者策略：输入 4 到 16 之间的位数，0 表示不限制"),
+        Triple("dpPwdFail", "密码错误上限", "设备所有者策略：连续输错多少次后触发清除数据，0 表示不限制"),
+        Triple("dpLockTime", "自动锁定时间", "设备所有者策略：输入分钟数，到期后强制锁屏，0 表示不限制"),
+        Triple("dpPwdExpire", "密码有效期", "设备所有者策略：输入天数，到期后要求改密码，0 表示不限制"),
     )
+
+    fun passwdNumeric(): List<Triple<String, String, String>> =
+        numericActions().filter { it.first.startsWith("dp") }
 
     fun numeric(context: Context, key: String, raw: String): NbPriv.Result {
         val text = raw.trim()
         if (text.isEmpty()) return NbPriv.Result(false, -1, "请输入数值", NbPriv.APP)
         val number = text.toIntOrNull() ?: return NbPriv.Result(false, -1, "请输入整数", NbPriv.APP)
+        if (key.startsWith("dp")) return devicePolicyNumber(context, key, number)
         val command = when (key) {
             "screenTimeout" -> "settings put system screen_off_timeout " + (number.coerceIn(5, 1800) * 1000)
             "brightness" -> "settings put system screen_brightness " + number.coerceIn(0, 255)
@@ -489,6 +626,22 @@ object NbSystemOps {
         val channel = NbPriv.firstProcessChannel(context)
         if (channel == NbPriv.APP) return NbPriv.Result(false, -1, "需要 Root 或 Shizuku", NbPriv.APP)
         return NbPriv.exec(context, command, channel, 10)
+    }
+
+    private fun devicePolicyNumber(context: Context, key: String, number: Int): NbPriv.Result {
+        if (!NbDpm.available(context)) {
+            return NbPriv.Result(false, -1, "需要 Dhizuku 成为设备所有者并授权本应用", NbPriv.DHIZUKU)
+        }
+        val value = number.coerceAtLeast(0)
+        val outcome = when (key) {
+            "dpPwdLength" -> NbDpm.invoke(context, "setPasswordMinimumLength", listOf(value.coerceAtMost(16)))
+            "dpPwdFail" -> NbDpm.invoke(context, "setMaximumFailedPasswordsForWipe", listOf(value.coerceAtMost(20)))
+            "dpLockTime" -> NbDpm.invoke(context, "setMaximumTimeToLock", listOf(value.coerceAtMost(1440) * 60_000L))
+            "dpPwdExpire" -> NbDpm.invoke(context, "setPasswordExpirationTimeout", listOf(value.coerceAtMost(365) * 86_400_000L))
+            else -> return NbPriv.Result(false, -1, "未知设备策略", NbPriv.APP)
+        }
+        val note = if (outcome.ok) "" else outcome.message
+        return NbPriv.Result(outcome.ok, if (outcome.ok) 0 else -1, note, NbPriv.DHIZUKU)
     }
 
     fun users(context: Context): String {
