@@ -197,6 +197,9 @@ object BrowserStore {
     private const val KEY_TAB_PINNED = "tab_pinned"
     private const val KEY_FS_SORT = "fs_sort"
     private const val KEY_FS_HIDDEN = "fs_show_hidden"
+    private const val KEY_FS_DUAL = "fs_dual"
+    private const val KEY_FS_DUAL_TOP = "fs_dual_top"
+    private const val KEY_FS_DUAL_BOTTOM = "fs_dual_bottom"
     private const val KEY_FS_FAV = "fs_favourites"
     private const val KEY_FS_HISTORY = "fs_history"
     private const val KEY_FS_TREES = "fs_trees"
@@ -341,6 +344,18 @@ object BrowserStore {
     var fsShowHidden: Boolean
         get() = prefs.getBoolean(KEY_FS_HIDDEN, false)
         set(value) = prefs.edit().putBoolean(KEY_FS_HIDDEN, value).apply()
+
+    var fsDual: Boolean
+        get() = prefs.getBoolean(KEY_FS_DUAL, false)
+        set(value) = prefs.edit().putBoolean(KEY_FS_DUAL, value).apply()
+
+    var fsDualTop: String
+        get() = prefs.getString(KEY_FS_DUAL_TOP, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_FS_DUAL_TOP, value).apply()
+
+    var fsDualBottom: String
+        get() = prefs.getString(KEY_FS_DUAL_BOTTOM, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_FS_DUAL_BOTTOM, value).apply()
 
     fun fsFavourites(): List<String> {
         val raw = prefs.getString(KEY_FS_FAV, "").orEmpty()

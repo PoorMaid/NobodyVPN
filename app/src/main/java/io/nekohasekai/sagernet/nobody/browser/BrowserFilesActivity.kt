@@ -838,6 +838,20 @@ class BrowserFilesActivity : ThemedActivity() {
                 },
             ) {},
         )
+        actions.add(
+            NbSheet.Action(
+                "双链文件模式",
+                R.drawable.ic_baseline_compare_arrows_24,
+                checked = BrowserStore.fsDual,
+                detail = if (BrowserStore.fsDual) "已开启：工具入口直接进双窗格" else "开启后可用上下双窗格对拷",
+                onToggle = { on ->
+                    BrowserStore.fsDual = on
+                    NbUi.toast(this, if (on) "双链文件模式已开启" else "双链文件模式已关闭")
+                },
+            ) {
+                openDual()
+            },
+        )
         if (dir != null) {
             actions.add(NbSheet.Action("在此检索", R.drawable.ic_baseline_manage_search_24) {
                 startActivity(
@@ -863,6 +877,14 @@ class BrowserFilesActivity : ThemedActivity() {
             actions.add(NbSheet.Action("目录属性", R.drawable.ic_baseline_info_24) { showProperties(dir) })
         }
         NbSheet.showMenu(this, "文件管理", current?.absolutePath ?: "全部位置", actions)
+    }
+
+    fun openDual() {
+        val dir = current
+        startActivity(
+            Intent(this, BrowserDualActivity::class.java)
+                .putExtra(BrowserDualActivity.EXTRA_TOP, dir?.absolutePath.orEmpty()),
+        )
     }
 
     private fun copyToAuthorised(trees: List<Pair<String, String>>) {

@@ -3873,7 +3873,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("用其它应用打开", "将当前链接交由外部应用处理", R.drawable.ic_baseline_android_24, "提取与分享") { openInOtherApp() })
 
         items.add(NbSheet.BoardItem("文件管理", "浏览本机文件，可编辑文本、预览图片与视频，支持授权目录", R.drawable.ic_baseline_folder_24, "本机") {
-            startActivity(Intent(this, BrowserFilesActivity::class.java))
+            if (BrowserStore.fsDual) {
+                startActivity(Intent(this, BrowserDualActivity::class.java))
+            } else {
+                startActivity(Intent(this, BrowserFilesActivity::class.java))
+            }
+        })
+        items.add(NbSheet.BoardItem("双链文件", "上下双窗格，主窗格与对侧窗格互相复制、移动，适合整理与对拷", R.drawable.ic_baseline_compare_arrows_24, "本机") {
+            startActivity(Intent(this, BrowserDualActivity::class.java))
         })
         items.add(NbSheet.BoardItem("存储管理", "按类型统计占用、找出大文件、清理空文件夹、一键进入同类检索", R.drawable.ic_baseline_rule_folder_24, "本机") {
             startActivity(Intent(this, BrowserStorageActivity::class.java))
@@ -3883,6 +3890,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         })
         items.add(NbSheet.BoardItem("应用管理", "查看已装应用，停用、卸载、清除数据、导出安装包", R.drawable.ic_baseline_apps_24, "本机") {
             startActivity(Intent(this, BrowserAppsActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("权限管理", "管理其他应用的运行时权限、应用操作与组件启停，支持一键授予", R.drawable.ic_baseline_security_24, "本机") {
+            val intent = Intent(this, BrowserAppsActivity::class.java)
+            intent.putExtra(BrowserAppsActivity.EXTRA_PERM_MODE, true)
+            startActivity(intent)
         })
         items.add(NbSheet.BoardItem("终端", "命令行工具，可安装 Alpine Linux 环境，支持提权身份执行", R.drawable.ic_baseline_code_24, "本机") {
             startActivity(Intent(this, BrowserTerminalActivity::class.java))

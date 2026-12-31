@@ -196,7 +196,7 @@ class BrowserStorageActivity : ThemedActivity() {
 
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.setBackgroundResource(R.drawable.nobody_glass_panel)
+        card.setBackgroundResource(R.drawable.bg_nobody_row)
         card.setPadding(dp(14), dp(14), dp(14), dp(14))
         body.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 

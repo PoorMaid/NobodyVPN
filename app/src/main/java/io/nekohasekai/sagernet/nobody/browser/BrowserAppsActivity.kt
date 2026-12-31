@@ -50,6 +50,7 @@ class BrowserAppsActivity : ThemedActivity() {
     private var scanTotal = 0
     private var scanDone = 0
     private var limitShown = false
+    private var permMode = false
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +67,9 @@ class BrowserAppsActivity : ThemedActivity() {
             query = next
             applyFilter()
         }
-        adapter = AppAdapter({ item -> launch(item) }, { item -> showAppMenu(item) })
+        permMode = intent?.getBooleanExtra(EXTRA_PERM_MODE, false) == true
+        if (permMode) binding.appsTitle.text = "选择应用"
+        adapter = AppAdapter({ item -> if (permMode) openPerm(item) else launch(item) }, { item -> showAppMenu(item) })
         lastUsage = io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)
         binding.appsList.layoutManager = LinearLayoutManager(this)
         binding.appsList.adapter = adapter
@@ -196,6 +199,13 @@ class BrowserAppsActivity : ThemedActivity() {
         if (shown.isEmpty() && !loading) binding.appsEmpty.text = "没有匹配的应用"
     }
 
+    private fun openPerm(item: AppItem) {
+        val intent = Intent(this, BrowserAppPermActivity::class.java)
+        intent.putExtra(BrowserAppPermActivity.EXTRA_PKG, item.pkg)
+        intent.putExtra(BrowserAppPermActivity.EXTRA_LABEL, item.label)
+        runCatching { startActivity(intent) }.onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
+    }
+
     private fun launch(item: AppItem) {
         if (!item.enabled) {
             NbUi.toast(this, "这个应用已停用，先在菜单里启用")
@@ -220,6 +230,16 @@ class BrowserAppsActivity : ThemedActivity() {
             )
         }
         actions.add(NbSheet.Action("启动", R.drawable.ic_nobody_open_in_new_24, emphasized = item.launchable) { launch(item) })
+        actions.add(
+            NbSheet.Action("权限管理", R.drawable.ic_baseline_security_24, detail = "运行时权限与应用操作") {
+                openPerm(item)
+            },
+        )
+        actions.add(
+            NbSheet.Action("组件管理", R.drawable.ic_baseline_layers_24, detail = "页面、服务、广播、提供器启停") {
+                openPerm(item)
+            },
+        )
         actions.add(NbSheet.Action("应用信息", R.drawable.ic_baseline_info_24) { openAppDetail(item.pkg) })
         actions.add(NbSheet.Action("复制包名", R.drawable.ic_nobody_copy) {
             BrowserClip.copy(this, item.pkg, "包名")
@@ -565,5 +585,6 @@ class BrowserAppsActivity : ThemedActivity() {
         const val SORT_NAME = 0
         const val SORT_SIZE = 1
         const val SORT_TIME = 2
+        const val EXTRA_PERM_MODE = "nobody_apps_perm_mode"
     }
 }
