@@ -111,7 +111,7 @@ object NbLinux {
         )
         val missing = need.filter { !File(root, it).exists() }
         val tops = runCatching {
-            root.listFiles()?.map { it.name }?.sorted()?.joinToString(" ")
+            root.listFiles()?.map { it.name }?.sorted()?.joinToString(" ").orEmpty()
         }.getOrDefault("")
         val head = if (missing.isEmpty()) "关键文件齐全，但环境仍未就绪" else "缺少 " + missing.joinToString("、")
         return head + " · 顶层 [" + tops.take(240) + "]"
