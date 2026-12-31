@@ -21,18 +21,18 @@ import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.core.NbTermInput
 import io.nekohasekai.sagernet.nobody.core.NbTermSession
+import io.nekohasekai.sagernet.nobody.core.NbTermSessions
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
 class BrowserTerminalActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserTerminalBinding
-    private var session: NbTermSession? = null
+    private val session: NbTermSession? get() = NbTermSessions.active()?.session
     private var channel = NbPriv.APP
     private var linux = false
     private var installing = false
     private val history = ArrayList<String>()
     private var historyIndex = -1
-    private val transcript = StringBuilder()
     private var fontSp = 13
     @Volatile
     private var flushQueued = false
@@ -60,22 +60,25 @@ class BrowserTerminalActivity : ThemedActivity() {
         history.addAll(NbPrefs.termHistory)
         fontSp = NbPrefs.termFont
         applyFont()
+        NbTermSessions.bind(object : NbTermSessions.Sink {
+            override fun onUpdate(id: Int) {
+                if (isFinishing || isDestroyed) return
+                if (id != NbTermSessions.activeId) return
+                scheduleFlush()
+            }
+
+            override fun onExit(id: Int, code: Int) {
+                if (isFinishing || isDestroyed) return
+                if (id == NbTermSessions.activeId) {
+                    scheduleFlush()
+                    renderActive()
+                }
+            }
+        })
         refreshState()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val running = session?.running() == true
-                if (!running) {
-                    finish()
-                    return
-                }
-                NbSheet.showConfirm(
-                    this@BrowserTerminalActivity,
-                    "关闭终端",
-                    "当前会话还在运行，关闭会结束它以及里面正在执行的命令",
-                    "关闭会话",
-                    "继续使用",
-                    false,
-                ) { finish() }
+                finish()
             }
         })
     }
@@ -164,7 +167,9 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun helpEnv(): Int {
-        if (linux) return NbShellHelp.ENV_LINUX
+        val tab = NbTermSessions.active()
+        if (tab != null && tab.linux) return NbShellHelp.ENV_LINUX
+        if (linux && tab == null) return NbShellHelp.ENV_LINUX
         return when (channel) {
             NbPriv.ROOT -> NbShellHelp.ENV_ROOT
             NbPriv.SHIZUKU -> NbShellHelp.ENV_SHIZUKU
@@ -209,8 +214,7 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
-        session?.stop()
-        session = null
+        NbTermSessions.bind(null)
         super.onDestroy()
     }
 
@@ -229,40 +233,26 @@ class BrowserTerminalActivity : ThemedActivity() {
                     "基础 Shell · " + NbPriv.label(best) + " · 可安装 Linux 环境"
                 }
                 renderQuick()
-                if (session == null) {
+                if (NbTermSessions.active() == null) {
                     channel = best
                     updateChannelButton()
                     startSession()
-                } else if (channel != best) {
-                    updateChannelButton()
+                } else {
+                    renderActive()
                 }
             }
         }
     }
 
     private fun updateChannelButton() {
-        binding.btnTermChannel.text = if (linux) "本机" else NbPriv.label(channel)
+        binding.btnTermChannel.text = if (NbTermSessions.active()?.linux == true) "本机 · Linux" else NbPriv.label(channel)
         renderHints(binding.termInput.text.toString())
     }
 
     private fun startSession() {
-        session?.stop()
-        session = null
-        NbLinux.ensureLibs(this)
         val app = if (linux) NbPriv.APP else channel
-        val argv = if (linux) NbLinux.startArgv(this) else arrayOf("/system/bin/sh")
-        val env = if (linux) NbLinux.startEnv(this) else emptyArray()
-        val current = NbTermSession(this, argv, env, app, if (linux) NbLinux.rootfs(this).absolutePath else "/")
-        val error = current.start(object : NbTermSession.Listener {
-            override fun onOutput(text: String) {
-                append(text)
-            }
-
-            override fun onExit(code: Int) {
-                if (isFinishing || isDestroyed) return
-                append(System.lineSeparator() + "[会话已结束，退出码 " + code + "]" + System.lineSeparator())
-            }
-        })
+        val title = if (linux) "alpine" else "android · " + NbPriv.label(app)
+        val error = NbTermSessions.open(this, app, linux, title)
         if (error.isNotEmpty()) {
             append(error + System.lineSeparator())
             append("[已触发自动自检，下面是对照信息]" + System.lineSeparator())
@@ -276,29 +266,41 @@ class BrowserTerminalActivity : ThemedActivity() {
             }
             return
         }
-        session = current
-        binding.termPrompt.text = if (linux) "#" else "$"
-        val title = if (linux) "Alpine Linux" else "Android Shell"
-        val who = if (linux) "本机" else NbPriv.label(channel)
-        binding.termWindowTitle.text = if (linux) "alpine · nobodyvpn" else "android · " + who
-        append(System.lineSeparator() + "NobodyVPN 终端 · " + title + " · " + who + System.lineSeparator())
+        renderActive()
         if (linux) {
             append(welcomeText())
         } else {
             append("输入命令后点击执行，交互式程序请先安装 Linux 环境" + System.lineSeparator())
             append("输 help 看中文帮助，下方会给出补全候选" + System.lineSeparator())
+            append("右上角「终端」菜单里有会话管理，可同时开多个会话" + System.lineSeparator())
+        }
+    }
+
+    private fun renderActive() {
+        val tab = NbTermSessions.active()
+        if (tab == null) {
+            binding.termWindowTitle.text = "no session"
+            binding.termOutput.text = ""
+            return
+        }
+        channel = tab.channel
+        linux = tab.linux
+        binding.termPrompt.text = if (tab.linux) "#" else "$"
+        binding.termWindowTitle.text = tab.title + " · " + tab.id + (if (tab.running) "" else " · 已结束")
+        updateChannelButton()
+        binding.termOutput.text = transcriptText()
+        if (!NbPrefs.termAutoScroll) return
+        binding.termScroll.post {
+            runCatching { binding.termScroll.fullScroll(ScrollView.FOCUS_DOWN) }
         }
     }
 
     private fun append(text: String) {
-        synchronized(transcript) {
-            transcript.append(text)
-            if (transcript.length > 160000) {
-                transcript.delete(0, transcript.length - 120000)
-            }
-        }
+        NbTermSessions.append(text)
         scheduleFlush()
     }
+
+    private fun transcriptText(): String = NbTermSessions.text(NbTermSessions.activeId)
 
     private fun scheduleFlush() {
         if (flushQueued) return
@@ -306,7 +308,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         NbUi.post {
             flushQueued = false
             if (isFinishing || isDestroyed) return@post
-            binding.termOutput.text = synchronized(transcript) { transcript.toString() }
+            binding.termOutput.text = transcriptText()
             if (!NbPrefs.termAutoScroll) return@post
             binding.termScroll.post {
                 runCatching { binding.termScroll.fullScroll(ScrollView.FOCUS_DOWN) }
@@ -596,15 +598,161 @@ class BrowserTerminalActivity : ThemedActivity() {
             return
         }
         channel = target
+        linux = false
+        NbTermSessions.close(NbTermSessions.activeId)
         updateChannelButton()
         append(System.lineSeparator() + "[切换身份：" + NbPriv.label(target) + "]" + System.lineSeparator())
         startSession()
     }
 
+    private fun showSessions() {
+        val actions = arrayListOf<NbSheet.Action>()
+        val tabs = NbTermSessions.list()
+        for (tab in tabs) {
+            val current = tab.id == NbTermSessions.activeId
+            actions.add(
+                NbSheet.Action(
+                    (if (current) "当前 · " else "") + tab.title + " #" + tab.id,
+                    if (tab.linux) R.drawable.ic_baseline_android_24 else R.drawable.ic_baseline_code_24,
+                    section = "已有会话",
+                    emphasized = current,
+                    detail = (if (tab.running) "运行中" else "已结束 · 退出码 " + tab.exitCode) +
+                        " · 输出 " + tab.buffer.length + " 字",
+                ) {
+                    if (NbTermSessions.select(tab.id)) {
+                        renderActive()
+                        renderHints(binding.termInput.text.toString())
+                    }
+                },
+            )
+        }
+        if (tabs.isEmpty()) {
+            actions.add(NbSheet.Action("还没有会话", R.drawable.ic_baseline_info_24, section = "已有会话", detail = "下面选一个环境新建") {
+                startSession()
+            })
+        }
+        actions.add(NbSheet.Action("新建本机会话", R.drawable.ic_baseline_apps_24, section = "新建会话", detail = "普通应用身份，无需提权") {
+            openTab(NbPriv.APP, false)
+        })
+        if (NbPriv.channelReady(this, NbPriv.SHIZUKU)) {
+            actions.add(NbSheet.Action("新建 Shizuku 会话", R.drawable.ic_baseline_security_24, section = "新建会话", detail = "shell 身份，可读多数系统信息") {
+                openTab(NbPriv.SHIZUKU, false)
+            })
+        }
+        if (NbPriv.channelReady(this, NbPriv.ROOT)) {
+            actions.add(NbSheet.Action("新建 Root 会话", R.drawable.ic_baseline_lock_24, section = "新建会话", detail = "root 身份，权限最高") {
+                openTab(NbPriv.ROOT, false)
+            })
+        }
+        if (NbPriv.channelReady(this, NbPriv.DHIZUKU)) {
+            actions.add(NbSheet.Action("Dhizuku 会话不可用", R.drawable.ic_baseline_info_24, section = "新建会话", detail = "Dhizuku 只提供设备管理 API，不能创建子进程") {
+                NbUi.toast(this, "Dhizuku 只能做设备管理调用，开不了终端进程")
+            })
+        }
+        if (NbLinux.installed(this)) {
+            actions.add(NbSheet.Action("新建 Linux 会话", R.drawable.ic_baseline_android_24, section = "新建会话", detail = "Alpine " + NbLinux.version(this)) {
+                openTab(NbPriv.APP, true)
+            })
+        } else {
+            actions.add(NbSheet.Action("安装 Linux 环境", R.drawable.ic_baseline_download_24, section = "新建会话", detail = "装好后可开 Linux 会话") {
+                installEnvironment()
+            })
+        }
+        actions.add(NbSheet.Action("重命名当前会话", R.drawable.ic_baseline_info_24, section = "管理") {
+            renameActive()
+        })
+        actions.add(NbSheet.Action("关闭当前会话", R.drawable.ic_navigation_close, section = "管理", danger = true, detail = "会话里的进程会被结束") {
+            val id = NbTermSessions.activeId
+            if (id == 0) {
+                NbUi.toast(this, "当前没有会话")
+            } else {
+                NbTermSessions.close(id)
+                renderActive()
+                NbUi.toast(this, "已关闭该会话")
+            }
+        })
+        actions.add(NbSheet.Action("关闭全部会话", R.drawable.ic_nobody_delete, section = "管理", danger = true) {
+            NbTermSessions.closeAll()
+            renderActive()
+            NbUi.toast(this, "已关闭全部会话")
+        })
+        actions.add(NbSheet.Action("复制当前会话输出", R.drawable.ic_nobody_copy, section = "输出") {
+            val text = transcriptText()
+            if (text.isBlank()) NbUi.toast(this, "当前会话还没有输出") else BrowserClip.copy(this, text, "终端输出")
+        })
+        actions.add(NbSheet.Action("保存当前会话输出", R.drawable.ic_baseline_save_24, section = "输出") {
+            val text = transcriptText()
+            if (text.isBlank()) {
+                NbUi.toast(this, "当前会话还没有输出")
+            } else {
+                pendingSave = text
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                saveOutput.launch("nobody-terminal-" + stamp + ".txt")
+            }
+        })
+        NbSheet.showMenu(
+            this,
+            "会话管理",
+            "共 " + tabs.size + " 个 · 运行中 " + NbTermSessions.running() + " 个",
+            actions,
+        )
+    }
+
+    private fun openTab(target: Int, linuxEnv: Boolean) {
+        if (linuxEnv && !NbLinux.installed(this)) {
+            NbUi.toast(this, "还没安装 Linux 环境，先装再开")
+            installEnvironment()
+            return
+        }
+        if (target != NbPriv.APP && !NbPriv.channelReady(this, target)) {
+            NbUi.toast(this, NbPriv.label(target) + " 当前不可用，先在提权页完成授权")
+            return
+        }
+        val app = if (linuxEnv) NbPriv.APP else target
+        val title = if (linuxEnv) "alpine" else "android · " + NbPriv.label(app)
+        val error = NbTermSessions.open(this, app, linuxEnv, title)
+        if (error.isNotEmpty()) {
+            NbUi.toast(this, error)
+            append(error + System.lineSeparator())
+            return
+        }
+        renderActive()
+        if (linuxEnv) {
+            append(welcomeText())
+        } else {
+            append("新会话已就绪，可与其他会话来回切换" + System.lineSeparator())
+        }
+        renderHints(binding.termInput.text.toString())
+    }
+
+    private fun renameActive() {
+        val tab = NbTermSessions.active()
+        if (tab == null) {
+            NbUi.toast(this, "当前没有会话")
+            return
+        }
+        val input = android.widget.EditText(this)
+        input.setText(tab.title)
+        input.setSelection(input.text.length)
+        io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(input) { }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("重命名会话")
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("保存") { _, _ ->
+                NbTermSessions.rename(tab.id, input.text.toString())
+                renderActive()
+            }
+            .show()
+    }
+
     private fun showMoreMenu() {
         val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("会话管理", R.drawable.ic_baseline_apps_24, detail = "共 " + NbTermSessions.count() + " 个 · 可同时开多个") {
+            showSessions()
+        })
         actions.add(NbSheet.Action("清屏") {
-            synchronized(transcript) { transcript.setLength(0) }
+            NbTermSessions.clear(NbTermSessions.activeId)
             binding.termOutput.text = ""
         })
         actions.add(NbSheet.Action("中文帮助") { submit("help") })
@@ -612,7 +760,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         actions.add(NbSheet.Action("环境诊断与修复") { showDiagnose() })
         actions.add(NbSheet.Action("查看安装日志", detail = "安装与解包每一步") { dumpInstallLog() })
         actions.add(NbSheet.Action("保存输出到文件") {
-            val text = synchronized(transcript) { transcript.toString() }
+            val text = transcriptText()
             if (text.isBlank()) {
                 NbUi.toast(this, "还没有输出")
             } else {
@@ -622,7 +770,7 @@ class BrowserTerminalActivity : ThemedActivity() {
             }
         })
         actions.add(NbSheet.Action("复制全部输出") {
-            val text = synchronized(transcript) { transcript.toString() }
+            val text = transcriptText()
             val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
             NbUi.toast(this, "已复制")
@@ -677,8 +825,8 @@ class BrowserTerminalActivity : ThemedActivity() {
                         val ok = NbLinux.remove(this@BrowserTerminalActivity)
                         NbUi.post {
                             NbUi.toast(this@BrowserTerminalActivity, if (ok) "已卸载" else "卸载失败")
-                            session?.stop()
-                            session = null
+                            NbTermSessions.closeAll()
+                            renderActive()
                             refreshState()
                         }
                     }
@@ -856,7 +1004,7 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun clearScreen() {
-        synchronized(transcript) { transcript.setLength(0) }
+        NbTermSessions.clear(NbTermSessions.activeId)
         binding.termOutput.text = ""
     }
 

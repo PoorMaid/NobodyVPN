@@ -70,6 +70,22 @@ object NbShellHelp {
         Entry("sshd", "启动 SSH 服务", "sshd", "sshd"),
     )
 
+    private val SUBS = mapOf(
+        "am" to listOf("start", "force-stop", "broadcast", "startservice", "kill", "instrument"),
+        "pm" to listOf("list", "packages", "path", "enable", "disable-user", "disable", "clear", "install", "uninstall", "dump"),
+        "cmd" to listOf("wifi", "activity", "package", "appops", "device_policy", "input", "settings", "statusbar", "netstats"),
+        "settings" to listOf("get", "put", "delete", "list"),
+        "dumpsys" to listOf("activity", "package", "meminfo", "battery", "wifi", "window", "display", "input", "media.session"),
+        "svc" to listOf("power", "wifi", "data", "bluetooth", "nfc"),
+        "logcat" to listOf("-d", "-t", "-s", "-c", "-v", "-b"),
+        "apk" to listOf("add", "del", "update", "search", "info", "upgrade", "policy"),
+        "ip" to listOf("addr", "route", "link", "rule", "neigh"),
+        "dpm" to listOf("set-active-admin", "set-device-owner", "remove-active-admin", "set-user-restriction", "list-owners"),
+        "devicePolicy" to listOf("lockNow", "reboot", "wipeData", "setStatusBarDisabled", "setScreenCaptureDisabled"),
+        "appControl" to listOf("setApplicationHidden", "setApplicationEnabled", "uninstall", "installExisting"),
+        "userRestriction" to listOf("addUserRestriction", "clearUserRestriction", "getUserRestrictions"),
+    )
+
     private val PACKAGES = listOf(
         "python3", "py3-pip", "openjdk17-jre-headless", "openjdk17", "openssh-client",
         "openssh-server", "git", "nodejs", "build-base", "vim", "nano", "htop",
@@ -157,14 +173,39 @@ object NbShellHelp {
     fun suggest(prefix: String, env: Int = ENV_LINUX, limit: Int = 8): List<String> {
         val key = prefix.trim()
         if (key.isEmpty()) return emptyList()
+        if (env == ENV_LINUX && (key.startsWith("apk add ") || key.startsWith("apk del "))) {
+            val word = key.substringAfterLast(' ')
+            val base = key.substringBeforeLast(' ')
+            val out = ArrayList<String>()
+            for (item in PACKAGES) {
+                if (item.startsWith(word) && item != word) {
+                    out.add(base + " " + item)
+                    if (out.size >= limit) break
+                }
+            }
+            return out
+        }
+        if (key.contains(' ')) {
+            val first = key.substringBefore(' ')
+            val last = key.substringAfterLast(' ')
+            val base = key.substringBeforeLast(last)
+            val pool = SUBS[first] ?: emptyList<String>()
+            val out = ArrayList<String>()
+            for (item in pool) {
+                if (item.startsWith(last) && item != last) {
+                    out.add(base + item)
+                    if (out.size >= limit) break
+                }
+            }
+            if (out.isNotEmpty()) return out
+        }
         val head = key.substringBefore(' ').substringBeforeLast('/').substringAfterLast('/')
         if (head.isEmpty()) return emptyList()
-        val afterAdd = env == ENV_LINUX && (key.startsWith("apk add ") || key.startsWith("apk del "))
-        val pool = if (afterAdd) PACKAGES else entries(env).map { it.name }
+        val pool = entries(env).map { it.name }
         val out = ArrayList<String>()
         for (item in pool) {
             if (item.startsWith(head) && item != head) {
-                out.add(if (afterAdd) key.substringBeforeLast(' ') + " " + item else item)
+                out.add(item)
                 if (out.size >= limit) break
             }
         }
