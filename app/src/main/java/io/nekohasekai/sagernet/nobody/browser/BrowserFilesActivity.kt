@@ -37,6 +37,10 @@ class BrowserFilesActivity : ThemedActivity() {
     private var entries: List<BrowserFs.Entry> = emptyList()
     private val selected = LinkedHashSet<String>()
     private var autoAsked = false
+    private var childSizes: Map<String, Long> = emptyMap()
+    private var dirTotal = 0L
+    private var statsToken = 0
+    private var statsJob: kotlinx.coroutines.Job? = null
     private var search: io.nekohasekai.sagernet.nobody.core.NbTextGuard? = null
 
     private val pickTree = registerForActivityResult(
@@ -406,11 +410,40 @@ class BrowserFilesActivity : ThemedActivity() {
                 val now = current
                 if (now == null || now.absolutePath != dir.absolutePath) return@post
                 entries = sorted
-                adapter.submit(sorted, selected, selecting)
+                adapter.submit(sorted, selected, selecting, childSizes, dirTotal)
                 binding.fsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
                 binding.fsEmpty.text = if (keyword.isNotBlank()) "没有匹配项目" else "此目录为空"
                 if (scrollTop) binding.fsList.scrollToPosition(0)
                 renderActions()
+                startStats(dir)
+            }
+        }
+    }
+
+    private fun startStats(dir: File) {
+        if (query.isNotBlank() || deepSearch) {
+            childSizes = emptyMap()
+            dirTotal = 0L
+            return
+        }
+        statsToken++
+        val token = statsToken
+        statsJob?.cancel()
+        statsJob = NbTask.io {
+            val sizes = io.nekohasekai.sagernet.nobody.core.NbStorage.childrenSizes(dir) { child ->
+                !showHidden && child.name.startsWith(".")
+            }
+            val total = io.nekohasekai.sagernet.nobody.core.NbStorage.total(sizes)
+            NbUi.postAlive(this@BrowserFilesActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                if (token != statsToken) return@postAlive
+                childSizes = sizes
+                dirTotal = total
+                adapter.submit(entries, selected, selecting, childSizes, dirTotal)
+                if (total > 0L) {
+                    binding.fsMeta.text = BrowserFs.sizeText(total) + " · " +
+                        BrowserFs.sizeText(io.nekohasekai.sagernet.nobody.core.NbStorage.free(dir)) + " 可用"
+                }
             }
         }
     }
@@ -799,6 +832,20 @@ class BrowserFilesActivity : ThemedActivity() {
                 },
             ) {},
         )
+        if (dir != null) {
+            actions.add(NbSheet.Action("在此检索", R.drawable.ic_baseline_manage_search_24) {
+                startActivity(
+                    Intent(this, BrowserSearchActivity::class.java)
+                        .putExtra(BrowserSearchActivity.EXTRA_ROOT, dir.absolutePath),
+                )
+            })
+        }
+        actions.add(NbSheet.Action("存储管理", R.drawable.ic_baseline_rule_folder_24) {
+            startActivity(
+                Intent(this, BrowserStorageActivity::class.java)
+                    .putExtra(BrowserStorageActivity.EXTRA_ROOT, current?.absolutePath.orEmpty()),
+            )
+        })
         actions.add(NbSheet.Action("文件访问权限", R.drawable.ic_action_lock) { requestPermission() })
         actions.add(NbSheet.Action("收藏的目录", R.drawable.ic_nobody_star) { showFavourites() })
         actions.add(NbSheet.Action("访问历史", R.drawable.ic_baseline_refresh_24) { showHistory() })
@@ -1166,10 +1213,21 @@ class BrowserFilesActivity : ThemedActivity() {
         private var chosen: Set<String> = emptySet()
         private var selecting = false
 
-        fun submit(list: List<BrowserFs.Entry>, selected: Set<String>, selecting: Boolean) {
+        private var sizes: Map<String, Long> = emptyMap()
+        private var total = 0L
+
+        fun submit(
+            list: List<BrowserFs.Entry>,
+            selected: Set<String>,
+            selecting: Boolean,
+            sizeMap: Map<String, Long> = emptyMap(),
+            sizeTotal: Long = 0L,
+        ) {
             items = list
             chosen = selected
             this.selecting = selecting
+            sizes = sizeMap
+            total = sizeTotal
             notifyDataSetChanged()
         }
 
@@ -1191,6 +1249,7 @@ class BrowserFilesActivity : ThemedActivity() {
                 holder.icon.visibility = View.GONE
                 holder.check.visibility = View.GONE
                 holder.more.visibility = View.GONE
+                holder.ratio.visibility = View.GONE
                 holder.itemView.setOnClickListener(null)
                 holder.itemView.setOnLongClickListener(null)
                 holder.itemView.isClickable = false
@@ -1207,6 +1266,9 @@ class BrowserFilesActivity : ThemedActivity() {
             if (entry.kind == BrowserFs.Kind.IMAGE && !entry.folder) {
                 holder.icon.scaleType = ImageView.ScaleType.CENTER_CROP
                 BrowserThumbs.load(holder.icon, entry.file, dp(96), R.drawable.ic_nobody_file_image)
+            } else if (entry.kind == BrowserFs.Kind.APK && !entry.folder && info == null) {
+                holder.icon.scaleType = ImageView.ScaleType.FIT_CENTER
+                BrowserThumbs.loadApk(holder.icon, entry.file, dp(96), R.drawable.ic_nobody_file_apk)
             } else {
                 holder.icon.scaleType = ImageView.ScaleType.FIT_CENTER
                 holder.icon.setImageResource(
@@ -1228,7 +1290,26 @@ class BrowserFilesActivity : ThemedActivity() {
                 val whenText = BrowserFs.timeText(entry.time)
                 if (whenText.isNotBlank()) parts.add(whenText)
             }
+            val share = if (total > 0L && !entry.section && info == null && current != null) {
+                val own = sizes[entry.name] ?: entry.size
+                if (own > 0L) own else 0L
+            } else {
+                0L
+            }
+            if (share > 0L) {
+                parts.add("占 " + io.nekohasekai.sagernet.nobody.core.NbStorage.label(share, total))
+            }
             holder.meta.text = parts.joinToString(" · ")
+            if (share > 0L) {
+                holder.ratio.visibility = View.VISIBLE
+                holder.ratio.setRatio(
+                    io.nekohasekai.sagernet.nobody.core.NbStorage.percent(share, total),
+                    BrowserFs.ratioColor(entry.kind),
+                    if (NbPalette.isDark(holder.itemView.context)) 0x33FFFFFF else 0x22000000,
+                )
+            } else {
+                holder.ratio.visibility = View.GONE
+            }
             val picked = chosen.contains(entry.key)
             holder.check.visibility = if (selecting) View.VISIBLE else View.GONE
             holder.check.setImageResource(R.drawable.nobody_ic_check)
@@ -1252,6 +1333,7 @@ class BrowserFilesActivity : ThemedActivity() {
             val meta: TextView = view.findViewById(R.id.file_meta)
             val check: ImageView = view.findViewById(R.id.file_check)
             val more: View = view.findViewById(R.id.file_more)
+            val ratio: io.nekohasekai.sagernet.nobody.NbStoreBar = view.findViewById(R.id.file_ratio)
         }
     }
 

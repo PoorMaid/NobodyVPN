@@ -58,6 +58,18 @@ object BrowserFs {
         }
     }
 
+    fun ratioColor(kind: Kind): Int = when (kind) {
+        Kind.FOLDER -> 0xFF5C6BC0.toInt()
+        Kind.HTML -> 0xFF29B6F6.toInt()
+        Kind.IMAGE -> 0xFF26A69A.toInt()
+        Kind.VIDEO -> 0xFFEF6C00.toInt()
+        Kind.AUDIO -> 0xFF7E57C2.toInt()
+        Kind.TEXT -> 0xFF42A5F5.toInt()
+        Kind.APK -> 0xFF66BB6A.toInt()
+        Kind.ARCHIVE -> 0xFFAB47BC.toInt()
+        Kind.OTHER -> 0xFF78909C.toInt()
+    }
+
     fun iconOf(kind: Kind): Int = when (kind) {
         Kind.FOLDER -> R.drawable.ic_baseline_folder_24
         Kind.HTML -> R.drawable.ic_baseline_code_24

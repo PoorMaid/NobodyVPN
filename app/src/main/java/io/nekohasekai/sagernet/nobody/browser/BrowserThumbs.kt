@@ -41,6 +41,49 @@ object BrowserThumbs {
         }
     }
 
+    fun loadApk(view: ImageView, file: File, sizePx: Int, fallback: Int) {
+        val key = "apk:" + file.absolutePath + "@" + file.length() + "@" + sizePx
+        view.tag = key
+        val hit = cache.get(key)
+        if (hit != null) {
+            view.setImageBitmap(hit)
+            return
+        }
+        view.setImageResource(fallback)
+        NbTask.io {
+            val bitmap = apkIcon(file, sizePx) ?: return@io
+            cache.put(key, bitmap)
+            NbUi.post {
+                if (view.tag == key) view.setImageBitmap(bitmap)
+            }
+        }
+    }
+
+    private fun apkIcon(file: File, sizePx: Int): Bitmap? {
+        return runCatching {
+            val manager = io.nekohasekai.sagernet.SagerNet.application.packageManager
+            val info = manager.getPackageArchiveInfo(file.absolutePath, 0)
+            val app = info?.applicationInfo
+            if (app == null) {
+                null
+            } else {
+                app.sourceDir = file.absolutePath
+                app.publicSourceDir = file.absolutePath
+                val drawable = runCatching { app.loadIcon(manager) }.getOrNull()
+                if (drawable == null) null else toBitmap(drawable, sizePx)
+            }
+        }.getOrNull()
+    }
+
+    private fun toBitmap(drawable: android.graphics.drawable.Drawable, sizePx: Int): Bitmap {
+        val size = sizePx.coerceIn(24, 256)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        return bitmap
+    }
+
     fun loadUri(view: ImageView, key: String, sizePx: Int, fallback: Int, opener: () -> Bitmap?) {
         view.tag = key
         val hit = cache.get(key)

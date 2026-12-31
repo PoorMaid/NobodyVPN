@@ -3875,6 +3875,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("文件管理", "浏览本机文件，可编辑文本、预览图片与视频，支持授权目录", R.drawable.ic_baseline_folder_24, "本机") {
             startActivity(Intent(this, BrowserFilesActivity::class.java))
         })
+        items.add(NbSheet.BoardItem("存储管理", "按类型统计占用、找出大文件、清理空文件夹、一键进入同类检索", R.drawable.ic_baseline_rule_folder_24, "本机") {
+            startActivity(Intent(this, BrowserStorageActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("全机检索", "按类型或任意后缀在整机、外接存储或指定目录中查找文件", R.drawable.ic_baseline_manage_search_24, "本机") {
+            startActivity(Intent(this, BrowserSearchActivity::class.java))
+        })
         items.add(NbSheet.BoardItem("应用管理", "查看已装应用，停用、卸载、清除数据、导出安装包", R.drawable.ic_baseline_apps_24, "本机") {
             startActivity(Intent(this, BrowserAppsActivity::class.java))
         })
