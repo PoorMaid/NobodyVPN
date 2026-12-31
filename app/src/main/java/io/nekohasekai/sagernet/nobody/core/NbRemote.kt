@@ -107,17 +107,104 @@ object NbRemote {
     fun find(context: Context, id: String): Config? = configs(context).firstOrNull { it.id == id }
 
     fun save(context: Context, config: Config) {
-        val list = configs(context).filter { it.id != config.id } + config
+        writeServers(context, configs(context).filter { it.id != config.id } + config)
+    }
+
+    fun remove(context: Context, id: String) {
+        writeServers(context, configs(context).filter { it.id != id })
+    }
+
+    fun clear(context: Context) {
+        prefs(context).edit().remove(KEY_SERVERS).remove(KEY_FAVS).apply()
+    }
+
+    private fun writeServers(context: Context, list: List<Config>) {
         val array = JSONArray()
         for (item in list) array.put(encode(item))
         prefs(context).edit().putString(KEY_SERVERS, array.toString()).apply()
     }
 
-    fun remove(context: Context, id: String) {
-        val list = configs(context).filter { it.id != id }
-        val array = JSONArray()
-        for (item in list) array.put(encode(item))
-        prefs(context).edit().putString(KEY_SERVERS, array.toString()).apply()
+    private fun serverKey(config: Config): String =
+        config.kind + "|" + config.host.lowercase() + "|" + config.port + "|" +
+            config.share.lowercase() + "|" + normalize(config.path)
+
+    fun exportState(context: Context): JSONObject {
+        val root = JSONObject()
+        val servers = JSONArray()
+        for (item in configs(context)) servers.put(encode(item))
+        root.put("servers", servers)
+        val favs = JSONArray()
+        for (item in favs(context)) {
+            favs.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("config", item.configId)
+                    .put("label", item.label)
+                    .put("path", item.path),
+            )
+        }
+        root.put("favs", favs)
+        return root
+    }
+
+    fun importState(context: Context, node: JSONObject, overwrite: Boolean): Int {
+        var added = 0
+        node.optJSONArray("servers")?.let { array ->
+            val incoming = ArrayList<Config>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val config = decode(item)
+                if (config.host.isBlank()) continue
+                incoming.add(config)
+            }
+            if (overwrite) {
+                writeServers(context, incoming)
+                added = incoming.size
+            } else {
+                val base = ArrayList(configs(context))
+                val known = base.map { serverKey(it) }.toHashSet()
+                for (item in incoming) {
+                    val key = serverKey(item)
+                    if (known.contains(key)) continue
+                    base.add(item)
+                    known.add(key)
+                    added++
+                }
+                if (added > 0) writeServers(context, base)
+            }
+        }
+        node.optJSONArray("favs")?.let { array ->
+            val incoming = ArrayList<Fav>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val configId = item.optString("config", "")
+                if (configId.isEmpty()) continue
+                incoming.add(
+                    Fav(
+                        item.optString("id", "f" + index),
+                        configId,
+                        item.optString("label", ""),
+                        normalize(item.optString("path", "/")),
+                    ),
+                )
+            }
+            if (overwrite) {
+                writeFavs(context, incoming)
+            } else {
+                val base = ArrayList(favs(context))
+                val known = base.map { it.configId + "|" + it.path }.toHashSet()
+                var addedFavs = 0
+                for (item in incoming) {
+                    val key = item.configId + "|" + item.path
+                    if (known.contains(key)) continue
+                    base.add(item)
+                    known.add(key)
+                    addedFavs++
+                }
+                if (addedFavs > 0) writeFavs(context, base)
+            }
+        }
+        return added
     }
 
     fun favs(context: Context): List<Fav> {

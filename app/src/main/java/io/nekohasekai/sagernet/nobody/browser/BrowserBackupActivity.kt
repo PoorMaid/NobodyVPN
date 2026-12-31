@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.nobody.core.NbToolsBackup
 import java.io.File
 import io.nekohasekai.sagernet.nobody.core.NbErr
 
@@ -97,6 +98,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
         section("本地备份", "导出的 zip 可保存到任意目录，也可直接分享给其他设备")
         row("导出为 zip 文件", "共 " + kindSet().size + " 项内容", "") { exportLocal() }
         row("从 zip 文件导入", "支持增量合并与完全覆盖", "") { importLocal() }
+        row("检查备份包内容", "查看备份时间、包含项目与体积", "") { inspectLocal() }
         switchRow("导入时覆盖本机数据", "关闭时只补充本机缺少的内容", BrowserStore.syncOverwrite) {
             BrowserStore.syncOverwrite = it
         }
@@ -106,6 +108,10 @@ class BrowserBackupActivity : BrowserPageActivity() {
         row("已选内容", "点击逐项开关", kinds.size.toString() + " / " + BrowserBackup.allKinds.size + " 项") {
             pickKinds()
         }
+        row("本机工具台", NbToolsBackup.summarize(this), "随备份同步") { pickKinds() }
+
+        section("数据维护", "清理只影响本机，建议先导出一份备份")
+        row("清理本机工具台配置", "远程存储 / 商店源 / 内存白名单", "") { clearTools() }
 
         section("自动备份")
         switchRow("定时自动备份", "开启后每 6 小时在联网状态下自动上传一次", BrowserStore.autoSync) {
@@ -335,12 +341,45 @@ class BrowserBackupActivity : BrowserPageActivity() {
         }
     }
 
+    private fun clearTools() {
+        NbSheet.showConfirm(
+            this,
+            "清理本机工具台配置",
+            "将清除远程存储服务器与收藏、应用商店自定义源与访问令牌、内存白名单。清理后无法撤销。",
+            "确认清理",
+            "取消",
+            true,
+        ) {
+            NbTask.io {
+                runCatching { NbToolsBackup.clear(this) }
+                NbUi.post {
+                    toast("已清理本机工具台配置")
+                    render()
+                }
+            }
+        }
+    }
+
     private fun exportLocal() {
         val kinds = kindSet()
         if (kinds.isEmpty()) {
             toast("请至少选择一项备份内容")
             return
         }
+        if (BrowserBackup.DATA_TOOLS in kinds && NbToolsBackup.hasSecrets(this)) {
+            NbSheet.showConfirm(
+                this,
+                "导出内容包含密码",
+                "本机工具台的远程存储服务器密码会以明文写入备份包，请妥善保管该文件，避免外传。",
+                "继续导出",
+                "取消",
+            ) { reallyExport() }
+            return
+        }
+        reallyExport()
+    }
+
+    private fun reallyExport() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/zip"
@@ -348,6 +387,49 @@ class BrowserBackupActivity : BrowserPageActivity() {
         }
         runCatching { startActivityForResult(intent, REQ_EXPORT) }
             .onFailure { toast("无法打开保存对话框") }
+    }
+
+    private fun inspectLocal() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        runCatching { startActivityForResult(intent, REQ_INSPECT) }
+            .onFailure { toast("无法打开文件选择器") }
+    }
+
+    private fun inspectFrom(uri: Uri) {
+        toast("正在读取")
+        NbTask.io {
+            val temp = File(cacheDir, "inspect-" + System.currentTimeMillis() + ".zip")
+            val result = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+                BrowserBackup.inspect(temp)
+            }
+            temp.delete()
+            NbUi.post {
+                val meta = result.getOrNull()
+                if (meta == null) {
+                    toast("无法识别该备份包")
+                    return@post
+                }
+                val lines = ArrayList<String>()
+                lines.add("备份时间：" + BrowserCloud.timeText(meta.at))
+                lines.add("文件条目：" + meta.entries + " 个")
+                lines.add("内容体积：" + io.nekohasekai.sagernet.nobody.NbFmt.size(meta.bytes) + "（不含缓存目录）")
+                lines.add("格式版本：" + meta.version)
+                lines.add("")
+                if (meta.kinds.isEmpty()) {
+                    lines.add("未记录包含项目")
+                } else {
+                    lines.add("包含项目")
+                    for (kind in meta.kinds) lines.add("· " + BrowserBackup.label(kind))
+                }
+                NbSheet.showDetail(this, "备份包内容", "只读取目录信息，不会改动本机数据", lines, null, null)
+            }
+        }
     }
 
     private fun importLocal() {
@@ -368,6 +450,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
             REQ_EXPORT -> exportTo(uri)
             REQ_IMPORT -> importFrom(uri)
             REQ_CLOUD_SAVE -> saveRemote(uri)
+            REQ_INSPECT -> inspectFrom(uri)
         }
     }
 
@@ -482,6 +565,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
         private const val REQ_EXPORT = 0x4E81
         private const val REQ_IMPORT = 0x4E82
         private const val REQ_CLOUD_SAVE = 0x4E83
+        private const val REQ_INSPECT = 0x4E84
 
         fun open(activity: android.app.Activity) {
             activity.startActivity(Intent(activity, BrowserBackupActivity::class.java))

@@ -109,6 +109,10 @@ object NbAppStore {
         return true
     }
 
+    fun clear(context: Context) {
+        prefs(context).edit().remove(KEY_SOURCES).remove(KEY_TOKEN).remove(KEY_PKG).apply()
+    }
+
     fun resetSources(context: Context) {
         prefs(context).edit().remove(KEY_SOURCES).apply()
     }
@@ -306,6 +310,61 @@ object NbAppStore {
                 item.repoLabel.lowercase().contains(text) ||
                 item.asset.lowercase().contains(text)
         }
+    }
+
+    fun exportState(context: Context): JSONObject {
+        val root = JSONObject()
+        val custom = JSONArray()
+        for (item in customSources(context)) {
+            custom.put(JSONObject().put("repo", item.repo).put("label", item.label))
+        }
+        root.put("custom", custom)
+        root.put("token", token(context))
+        val packages = runCatching {
+            JSONObject(prefs(context).getString(KEY_PKG, "").orEmpty())
+        }.getOrNull() ?: JSONObject()
+        root.put("packages", packages)
+        return root
+    }
+
+    fun importState(context: Context, node: JSONObject, overwrite: Boolean): Int {
+        var added = 0
+        node.optJSONArray("custom")?.let { array ->
+            val incoming = ArrayList<Source>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val repo = normalize(item.optString("repo", "")) ?: continue
+                incoming.add(Source(repo, item.optString("label", repo)))
+            }
+            val base = if (overwrite) ArrayList<Source>() else ArrayList(customSources(context))
+            val known = base.map { it.repo.lowercase() }.toHashSet()
+            for (item in incoming) {
+                if (known.contains(item.repo.lowercase())) continue
+                base.add(item)
+                known.add(item.repo.lowercase())
+                added++
+            }
+            if (overwrite || added > 0) save(context, base)
+        }
+        val tokenText = node.optString("token", "")
+        if (tokenText.isNotEmpty() && (overwrite || token(context).isEmpty())) setToken(context, tokenText)
+        node.optJSONObject("packages")?.let { packages ->
+            if (packages.length() > 0) {
+                val merged = if (overwrite) {
+                    JSONObject()
+                } else {
+                    runCatching { JSONObject(prefs(context).getString(KEY_PKG, "").orEmpty()) }.getOrNull() ?: JSONObject()
+                }
+                val keys = packages.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = packages.optString(key, "")
+                    if (value.isNotEmpty()) merged.put(key, value)
+                }
+                prefs(context).edit().putString(KEY_PKG, merged.toString()).apply()
+            }
+        }
+        return added
     }
 
     fun rememberPackage(context: Context, repo: String, pkg: String) {

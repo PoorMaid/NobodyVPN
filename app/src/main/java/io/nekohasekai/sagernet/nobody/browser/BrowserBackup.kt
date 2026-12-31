@@ -24,11 +24,12 @@ object BrowserBackup {
     const val DATA_SITES = "sites"
     const val DATA_THEMES = "themes"
     const val DATA_VPN = "vpn"
+    const val DATA_TOOLS = "tools"
 
     val allKinds = listOf(
         DATA_HISTORY, DATA_BOOKMARKS, DATA_QUICK, DATA_SETTINGS,
         DATA_SCRIPTS, DATA_COOKIES, DATA_CACHE, DATA_DEVICE, DATA_AI,
-        DATA_SITES, DATA_VPN, DATA_THEMES,
+        DATA_SITES, DATA_VPN, DATA_THEMES, DATA_TOOLS,
     )
 
     fun label(kind: String): String = when (kind) {
@@ -44,6 +45,7 @@ object BrowserBackup {
         DATA_THEMES -> "浏览器主页与头像"
         DATA_SITES -> "站点设置（缩放 / 桌面模式 / 脚本）"
         DATA_VPN -> "连接配置（订阅源 / 收藏 / 路由）"
+        DATA_TOOLS -> "本机工具台（远程存储 / 商店源 / 内存白名单）"
         else -> kind
     }
 
@@ -110,8 +112,12 @@ object BrowserBackup {
         var count = 0
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             fun put(name: String, text: String) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(text.toByteArray())
+                val data = text.toByteArray()
+                val entry = ZipEntry(name)
+                entry.size = data.size.toLong()
+                entry.crc = java.util.zip.CRC32().apply { update(data) }.value
+                zip.putNextEntry(entry)
+                zip.write(data)
                 zip.closeEntry()
                 count++
             }
@@ -148,6 +154,7 @@ object BrowserBackup {
             }
             if (DATA_SITES in kinds) put("sites.json", gson.toJson(SiteOptions.exportMap(context)))
             if (DATA_VPN in kinds) put("vpn.json", io.nekohasekai.sagernet.nobody.core.NbBackup.exportJson())
+            if (DATA_TOOLS in kinds) put("tools.json", io.nekohasekai.sagernet.nobody.core.NbToolsBackup.exportJson(context))
             zip.putNextEntry(ZipEntry("meta.json"))
             zip.write(gson.toJson(mapOf(
                 "version" to 1,
@@ -176,6 +183,60 @@ object BrowserBackup {
         }
     }
 
+    data class Meta(
+        val at: Long,
+        val kinds: List<String>,
+        val entries: Int,
+        val bytes: Long,
+        val version: Int,
+    )
+
+    fun inspect(source: File): Meta? {
+        var at = 0L
+        var version = 0
+        var kinds: List<String> = emptyList()
+        var entries = 0
+        var bytes = 0L
+        ZipInputStream(source.inputStream().buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    entries++
+                    if (entry.size > 0) bytes += entry.size
+                    if (entry.name == "meta.json") {
+                        val buffer = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(4 * 1024)
+                        var read = 0
+                        while (read < 64 * 1024) {
+                            val got = zip.read(chunk)
+                            if (got <= 0) break
+                            buffer.write(chunk, 0, got)
+                            read += got
+                        }
+                        val node = runCatching { JSONObject(buffer.toString("UTF-8")) }.getOrNull()
+                        if (node != null) {
+                            at = node.optLong("at", 0L)
+                            version = node.optInt("version", 0)
+                            val array = node.optJSONArray("kinds")
+                            if (array != null) {
+                                val list = ArrayList<String>()
+                                for (index in 0 until array.length()) {
+                                    val name = array.optString(index, "")
+                                    if (name.isNotEmpty()) list.add(name)
+                                }
+                                kinds = list
+                            }
+                        }
+                    }
+                }
+                runCatching { zip.closeEntry() }
+                entry = zip.nextEntry
+            }
+        }
+        if (entries == 0) return null
+        return Meta(at, kinds, entries, bytes, version)
+    }
+
     data class ImportResult(
         val history: Int = 0,
         val bookmarks: Int = 0,
@@ -187,6 +248,8 @@ object BrowserBackup {
         val sites: Int = 0,
         val vpn: Boolean = false,
         val themes: Boolean = false,
+        val tools: Int = 0,
+        val toolsSecrets: Boolean = false,
     )
 
     fun import(context: Context, source: File, kinds: Set<String>, overwrite: Boolean): ImportResult {
@@ -413,7 +476,32 @@ object BrowserBackup {
                 io.nekohasekai.sagernet.nobody.core.NbBackup.importJson(entries["vpn.json"]!!).ok
             }.getOrDefault(false)
         }
-        return ImportResult(history, bookmarks, cookies, scripts, cache, settings, aiImported, sites, vpnOk, themes)
+        var tools = 0
+        var toolsSecrets = false
+        if (DATA_TOOLS in kinds && entries["tools.json"] != null) {
+            val result = runCatching {
+                io.nekohasekai.sagernet.nobody.core.NbToolsBackup.importJson(context, entries["tools.json"]!!, overwrite)
+            }.getOrNull()
+            if (result != null && result.ok) {
+                tools = result.remote + result.store + result.guard
+                toolsSecrets = result.secrets
+            }
+        }
+        entries.clear()
+        return ImportResult(
+            history = history,
+            bookmarks = bookmarks,
+            cookies = cookies,
+            scripts = scripts,
+            cache = cache,
+            settings = settings,
+            ai = aiImported,
+            sites = sites,
+            vpn = vpnOk,
+            themes = themes,
+            tools = tools,
+            toolsSecrets = toolsSecrets,
+        )
     }
 
     private fun importCookies(gson: Gson, raw: String): Int {
@@ -518,6 +606,7 @@ object BrowserBackup {
         if (result.sites > 0) parts.add("站点设置 ${result.sites} 项")
         if (result.vpn) parts.add("连接配置已还原")
         if (result.themes) parts.add("主题与头像已还原")
+        if (result.tools > 0) parts.add("本机工具台 " + result.tools + " 项")
         return if (parts.isEmpty()) "没有可导入的数据" else parts.joinToString("、")
     }
 }

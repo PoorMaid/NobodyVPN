@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.core.NbPools
+
 import io.nekohasekai.sagernet.ktx.app
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -121,7 +123,7 @@ object BrowserScriptLib {
     private fun fetchAny(): Triple<String, String, List<Pair<String, String>>>? {
         val list = candidates().distinct().take(10)
         if (list.isEmpty()) return null
-        val pool = Executors.newFixedThreadPool(list.size.coerceAtMost(6))
+        val pool = NbPools.fixed("nb-script-src", list.size.coerceAtMost(6))
         val completion = ExecutorCompletionService<Pair<String, String>?>(pool)
         val tried = java.util.Collections.synchronizedList(ArrayList<Pair<String, String>>())
         for (source in list) {
@@ -172,7 +174,7 @@ object BrowserScriptLib {
     }
 
     fun testAll(): List<Triple<String, String, String>> {
-        val pool = Executors.newFixedThreadPool(6)
+        val pool = NbPools.fixed("nb-script-test", 6)
         val completion = ExecutorCompletionService<Triple<String, String, String>>(pool)
         for (mirror in mirrors) {
             completion.submit(Callable {

@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.core.NbPools
+
 import android.content.Context
 import android.os.Environment
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -698,7 +700,7 @@ object NbDownloader {
         slot.pieces = pieces
         slot.doneRef.set(partsBytes(target, pieces))
         notifyChange(true)
-        val pool = Executors.newFixedThreadPool(pieces)
+        val pool = NbPools.fixed("nb-dl-part", pieces)
         try {
             val partSize = total / pieces
             val futures = ArrayList<java.util.concurrent.Future<*>>()

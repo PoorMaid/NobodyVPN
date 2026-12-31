@@ -12,7 +12,7 @@ import io.nekohasekai.sagernet.nobody.core.NbErr
 
 object NbUi {
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main = io.nekohasekai.sagernet.nobody.core.NbMain.handler()
 
     private val tasks = java.util.concurrent.ConcurrentHashMap<Any, Runnable>()
 

@@ -57,6 +57,10 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/browser/BrowserFileScan',
     'io/nekohasekai/sagernet/nobody/browser/BrowserStorageActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserSearchActivity',
+    'io/nekohasekai/sagernet/nobody/core/NbToolsBackup',
+    'io/nekohasekai/sagernet/nobody/core/NbPools',
+    'io/nekohasekai/sagernet/nobody/core/NbMain',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserBackup',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 

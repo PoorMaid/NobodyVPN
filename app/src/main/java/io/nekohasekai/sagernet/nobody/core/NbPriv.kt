@@ -23,7 +23,7 @@ object NbPriv {
     private const val CLS_SHIZUKU = "rikka.shizuku.Shizuku"
     private const val CLS_DHIZUKU = "com.rosan.dhizuku.api.Dhizuku"
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = NbMain.handler()
 
     private val ENV = arrayOf(
         "PATH=/sbin:/system/sbin:/system/bin:/system/xbin:/vendor/bin:/data/adb/magisk:/data/adb/ksu/bin:/data/adb/ap/bin",

@@ -250,7 +250,7 @@ object BrowserTranslate {
 
     fun cached(to: String, text: String): String? = cache.get(cacheKey(to, text))
 
-    private val translatePool = java.util.concurrent.Executors.newFixedThreadPool(4)
+    private val translatePool = io.nekohasekai.sagernet.nobody.core.NbPools.fixed("nb-translate", 4)
 
     fun translateAll(
         texts: List<String>,
