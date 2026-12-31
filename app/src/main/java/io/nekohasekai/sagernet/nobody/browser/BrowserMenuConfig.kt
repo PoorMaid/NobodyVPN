@@ -27,7 +27,6 @@ object BrowserMenuConfig {
         Entry("bookmarks", "书签", R.drawable.ic_nobody_star),
         Entry("history", "历史", R.drawable.ic_action_description),
         Entry("downloads", "下载", R.drawable.ic_baseline_download_24),
-        Entry("capture", "整页截图", R.drawable.ic_baseline_layers_24),
         Entry("archive", "保存离线页面", R.drawable.ic_action_description),
         Entry("copy_link", "复制链接", R.drawable.ic_baseline_link_24),
         Entry("download_page", "下载页面", R.drawable.ic_baseline_download_24),
@@ -96,7 +95,7 @@ object BrowserMenuConfig {
         "settings" to "设置",
     )
 
-    private const val MAIN_VERSION = 4
+    private const val MAIN_VERSION = 5
 
     private val LEGACY_MAIN = listOf(
         "add_bookmark", "bookmarks", "history", "downloads", "site", "tabs", "new_tab",
@@ -116,7 +115,8 @@ object BrowserMenuConfig {
     fun migrate() {
         if (BrowserStore.menuMainVersion >= MAIN_VERSION) return
         val saved = parse(BrowserStore.menuMain)
-        if (saved.isEmpty() || saved.toSet() == LEGACY_MAIN.toSet() ||
+        val stale = saved.isNotEmpty() && saved.contains("capture") && !saved.contains("bookmarks")
+        if (saved.isEmpty() || stale || saved.toSet() == LEGACY_MAIN.toSet() ||
             saved.toSet() == LEGACY_MAIN_V2.toSet() || saved.toSet() == LEGACY_MAIN_V3.toSet()
         ) {
             BrowserStore.menuMain = ""

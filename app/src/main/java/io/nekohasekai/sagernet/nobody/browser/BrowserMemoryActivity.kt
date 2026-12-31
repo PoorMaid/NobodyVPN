@@ -165,12 +165,16 @@ class BrowserMemoryActivity : ThemedActivity() {
                     }
                 }
             }
+            val share = if (data.ram.total > 0L) proc.size * 100.0 / data.ram.total else 0.0
+            val shareText = String.format(Locale.US, "%.1f", share)
+            val rowSub = (if (proc.pkg.isBlank()) "pid " + proc.pid else proc.pkg + " · pid " + proc.pid) +
+                (if (proc.protected) " · 受保护" else "")
             list.add(
                 Row(
                     kind = PROC,
                     title = proc.label,
-                    sub = if (proc.pkg.isBlank()) "pid " + proc.pid else proc.pkg + " · pid " + proc.pid,
-                    state = NbMemStats.sizeText(proc.size),
+                    sub = rowSub,
+                    state = NbMemStats.sizeText(proc.size) + " · " + shareText + "%",
                     size = proc.size,
                     protected = proc.protected,
                     pkg = proc.pkg,
@@ -406,7 +410,8 @@ class BrowserMemoryActivity : ThemedActivity() {
                 NbSheet.showConfirm(
                     this,
                     "强制结束 " + row.title,
-                    "kill -9 会立即终止该进程，系统组件被终止可能引起界面重启或功能短暂异常，确认继续？",
+                    (if (row.protected) "该进程在白名单保护范围内，" else if (row.isSystem) "该进程属于关键系统组件，" else "") +
+                        "kill -9 会立即终止它，可能引起界面重启、通知丢失或功能短暂异常，确认继续？",
                     "强制结束",
                     "取消",
                     true,

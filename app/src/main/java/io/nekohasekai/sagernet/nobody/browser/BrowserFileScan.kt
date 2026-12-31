@@ -78,6 +78,8 @@ object BrowserFileScan {
         var truncated = false
         val keyword = query.keyword.trim().lowercase()
         val exclude = query.exclude.trim().lowercase()
+        val rule = io.nekohasekai.sagernet.nobody.core.NbQuery.parse(query.keyword)
+        val rule2 = io.nekohasekai.sagernet.nobody.core.NbQuery.parse(query.exclude)
         val kinds = query.kinds
         val exts = query.exts
         for (root in query.roots) {
@@ -120,8 +122,8 @@ object BrowserFileScan {
                     } else if (kinds.isNotEmpty() && !kinds.contains(kind)) {
                         continue
                     }
-                    if (keyword.isNotEmpty() && !matchName(lower, keyword)) continue
-                    if (exclude.isNotEmpty() && matchName(lower, exclude)) continue
+                    if (keyword.isNotEmpty() && !rule.hit(lower)) continue
+                    if (exclude.isNotEmpty() && rule2.hit(lower)) continue
                     val size = runCatching { child.length() }.getOrDefault(0L)
                     if (query.minSize > 0L && size < query.minSize) continue
                     hits.add(
@@ -151,13 +153,8 @@ object BrowserFileScan {
         return Result(sorted, scanned, truncated)
     }
 
-    fun matchName(name: String, pattern: String): Boolean {
-        val rule = pattern.trim().lowercase()
-        if (rule.isEmpty()) return true
-        if (!rule.contains('*') && !rule.contains('?')) return name.contains(rule)
-        val padded = if (rule.startsWith("*") && rule.endsWith("*")) rule else "*" + rule + "*"
-        return wildcard(name, padded)
-    }
+    fun matchName(name: String, pattern: String): Boolean =
+        io.nekohasekai.sagernet.nobody.core.NbQuery.parse(pattern).hit(name)
 
     private fun wildcard(text: String, rule: String): Boolean {
         var ti = 0

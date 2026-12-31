@@ -35,6 +35,12 @@ object NbDpm {
             val value = cls.getMethod("getDpm").invoke(null)
             if (value is DevicePolicyManager) found = value
         }
+        if (found == null && app != null) {
+            runCatching {
+                val value = cls.getMethod("getDpm", Context::class.java).invoke(null, app)
+                if (value is DevicePolicyManager) found = value
+            }
+        }
         if (found == null) {
             runCatching {
                 val instance = cls.getMethod("getInstance").invoke(null)

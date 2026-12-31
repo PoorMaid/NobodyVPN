@@ -168,7 +168,7 @@
         android:layout_marginEnd="14dp"
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_nobody_field"
-        android:hint="搜当前文件夹，勾选更多里的「深度搜索」可搜子目录"
+        android:hint="搜当前文件夹，支持 * ? 通配，前缀 - 排除；深度搜索可搜子目录"
         android:imeOptions="actionSearch"
         android:importantForAutofill="no"
         android:inputType="text"

@@ -215,7 +215,8 @@ object NbMemStats {
         }
         val known = HashSet<Int>(out.size)
         for (item in out) known.add(item.pid)
-        val extra = if (channel == NbPriv.APP) emptyList() else procScan(context)
+        val execChannel = NbPriv.firstProcessChannel(context)
+        val extra = if (execChannel == NbPriv.APP) emptyList() else procScan(context)
         for (item in extra) {
             if (known.contains(item.pid)) continue
             known.add(item.pid)
@@ -226,7 +227,11 @@ object NbMemStats {
                 .thenByDescending { it.size }
                 .thenBy { it.label },
         )
-        val merged = if (extra.isEmpty()) note else note + " · /proc 补全 " + extra.size + " 个系统进程"
+        val merged = when {
+            extra.isNotEmpty() -> note + " · /proc 补全 " + extra.size + " 个系统进程"
+            execChannel == NbPriv.APP -> note + " · 系统进程清单需要 Root 或 Shizuku 通道才能完整列出"
+            else -> note
+        }
         return Snapshot(ram, out, readable && sizes.isNotEmpty(), channel, merged)
     }
 

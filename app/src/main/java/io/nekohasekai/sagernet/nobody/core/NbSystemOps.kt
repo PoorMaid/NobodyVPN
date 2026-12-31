@@ -293,7 +293,7 @@ object NbSystemOps {
     )
 
     fun state(context: Context): State {
-        val proxyReady = NbDpm.proxy(context) != null
+        val proxyReady = NbDpm.proxy(context) != null && NbDpm.granted(context)
         val priv = NbPriv.status(context)
         val ownerText = runCatching {
             NbPriv.execAny(context, "dumpsys device_policy", 12).output
@@ -338,10 +338,18 @@ object NbSystemOps {
         }.getOrDefault(false)
         val dhizuku = installed || priv.dhizukuInstalled || packages.contains("com.rosan.dhizuku")
         val channel = NbPriv.label(NbPriv.best(context))
+        val dhizukuOwner = ownerPackage.contains("dhizuku", true) ||
+            priv.dhizukuRoute.contains("Dhizuku", true) ||
+            (priv.dhizukuReady && priv.dhizukuGranted)
+        if (dhizukuOwner && priv.dhizukuGranted) {
+            owner = "已由 Dhizuku 接管"
+            ownerPackage = "com.rosan.dhizuku"
+        }
         val note = when {
             proxyReady -> "Dhizuku 已接管设备所有者并授权本应用，下方策略项可直接下发"
-            priv.dhizukuGranted -> "Dhizuku 已授权本应用，但它还没接管设备所有者，请在 Dhizuku 里完成接管后刷新"
-            ownerPackage == "com.rosan.dhizuku" -> "设备所有者已由 Dhizuku 接管，请在 Dhizuku 内给本应用授权"
+            dhizukuOwner && priv.dhizukuGranted -> "设备所有者已由 Dhizuku 接管，本应用已获授权，策略项可直接下发"
+            dhizukuOwner -> "设备所有者已由 Dhizuku 接管，请在 Dhizuku 内授权本应用后刷新"
+            priv.dhizukuGranted && !dhizukuOwner -> "本应用已获 Dhizuku 授权，但设备所有者还不是 Dhizuku，请先在 Dhizuku 内完成接管"
             selfOwner -> "本应用就是设备所有者，策略项可直接下发"
             ownerPackage.isNotEmpty() -> "设备所有者是 " + ownerPackage + "，Dhizuku 策略需先转移所有权"
             dhizuku -> "Dhizuku 已安装但还没接管设备所有者，请按 Dhizuku 内的引导开启"

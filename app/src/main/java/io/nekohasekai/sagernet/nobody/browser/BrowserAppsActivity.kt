@@ -142,11 +142,21 @@ class BrowserAppsActivity : ThemedActivity() {
         binding.appsEmpty.visibility = View.VISIBLE
         binding.appsEmpty.text = "正在读取已安装应用…"
         binding.appsMeta.text = "正在读取…"
-        val usage = if (lastUsage) todayUsage() else emptyMap()
+        val wantUsage = lastUsage
+        NbTask.io {
+            val usage = if (wantUsage) todayUsage() else emptyMap()
+            NbUi.post {
+                if (gen != scanGen || isFinishing || isDestroyed) return@post
+                startScan(usage, gen)
+            }
+        }
+    }
+
+    private fun startScan(usage: Map<String, Long>, gen: Int) {
         NbAppsScan.scanLite(
             this,
             usage,
-            60,
+            24,
             { chunk, done, total ->
                 if (gen != scanGen || isFinishing || isDestroyed) return@scanLite
                 scanTotal = total
@@ -162,10 +172,15 @@ class BrowserAppsActivity : ThemedActivity() {
                 loading = false
                 applyFilter()
                 startDetail(usage, gen)
-                val limit = NbAppsScan.limit(this)
-                if (limit.limited && !limitShown) {
-                    limitShown = true
-                    notifyLimit(limit)
+                NbTask.io {
+                    val limit = NbAppsScan.limit(this)
+                    NbUi.postAlive(this@BrowserAppsActivity) {
+                        if (gen != scanGen || isFinishing || isDestroyed) return@postAlive
+                        if (limit.limited && !limitShown) {
+                            limitShown = true
+                            notifyLimit(limit)
+                        }
+                    }
                 }
             },
         )
@@ -184,7 +199,7 @@ class BrowserAppsActivity : ThemedActivity() {
                     if (at >= 0) apps[at] = item
                 }
                 detailSettled += chunk.size
-                if (detailSettled >= 42) {
+                if (detailSettled >= 24) {
                     detailSettled = 0
                     applyFilter()
                 }

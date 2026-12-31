@@ -56,7 +56,7 @@
         android:layout_marginTop="2dp"
         android:layout_marginEnd="16dp"
         android:background="@drawable/bg_nobody_field"
-        android:hint="文件名关键词，支持 * 与 ? 通配"
+        android:hint="关键词，支持 * ? 通配；前缀 - 为排除，空格分隔多条件"
         android:imeOptions="actionSearch"
         android:inputType="text"
         android:maxLines="1"

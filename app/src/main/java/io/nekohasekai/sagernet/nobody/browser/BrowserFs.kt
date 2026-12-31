@@ -106,13 +106,13 @@ object BrowserFs {
     }
 
     fun list(dir: File, showHidden: Boolean, query: String): List<Entry> {
-        val keyword = query.trim().lowercase()
+        val rule = io.nekohasekai.sagernet.nobody.core.NbQuery.parse(query)
         var entries = directEntries(dir)
         if (entries == null) entries = privilegedEntries(dir)
         val out = ArrayList<Entry>(entries.size)
         for (item in entries) {
             if (!showHidden && item.name.startsWith(".")) continue
-            if (keyword.isNotEmpty() && !item.name.lowercase().contains(keyword)) continue
+            if (!rule.hit(item.name)) continue
             out.add(item)
         }
         out.sortWith(compareByDescending<Entry> { it.folder }.thenBy { it.name.lowercase() })
@@ -181,8 +181,8 @@ object BrowserFs {
     }
 
     fun searchDeep(dir: File, query: String, limit: Int = 400): List<Entry> {
-        val keyword = query.trim().lowercase()
-        if (keyword.isEmpty()) return emptyList()
+        val rule = io.nekohasekai.sagernet.nobody.core.NbQuery.parse(query)
+        if (rule.isEmpty) return emptyList()
         val out = ArrayList<Entry>()
         val stack = ArrayDeque<File>()
         stack.addLast(dir)
@@ -194,7 +194,7 @@ object BrowserFs {
             for (file in children) {
                 if (file.name.startsWith(".")) continue
                 val folder = file.isDirectory
-                if (file.name.lowercase().contains(keyword)) {
+                if (rule.hit(file.name)) {
                     out.add(
                         Entry(
                             file = file,

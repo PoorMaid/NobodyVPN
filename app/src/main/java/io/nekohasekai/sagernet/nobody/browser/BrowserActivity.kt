@@ -2426,7 +2426,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private val MENU_IDS = listOf(
         "workbench", "autofill", "password", "backup", "account", "bottombar", "home_custom",
         "scripts", "about", "new_tab", "recent", "tabs", "a11y", "refresh", "home",
-        "add_bookmark", "bookmarks", "history", "downloads", "capture", "archive", "copy_link",
+        "add_bookmark", "bookmarks", "history", "downloads", "archive", "copy_link",
         "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
         "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
@@ -2894,12 +2894,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             settings.displayZoomControls = false
             settings.setSupportZoom(enable)
         }
+        if (binding.startPage.visibility == View.VISIBLE) return
         val url = binding.web.url.orEmpty()
-        if (binding.startPage.visibility != View.VISIBLE && url.isNotBlank() && !url.startsWith("about:")) {
-            binding.web.loadUrl(if (enable) desktopUrl(url) else url)
-        } else if (binding.startPage.visibility != View.VISIBLE) {
-            binding.web.reload()
-        }
+        val next = if (enable) desktopUrl(url) else url
+        if (next.isNotBlank() && !next.startsWith("about:")) binding.web.loadUrl(next) else binding.web.reload()
     }
 
     private fun desktopUrl(url: String): String {
@@ -3956,7 +3954,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 "页面增强",
                 badge = if (desktopEnabled()) "已启用" else null,
                 active = desktopEnabled(),
-            ) { toggleDesktop() },
+            ) {
+                toggleDesktop()
+                showToolPanel()
+            },
         )
         items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.baseline_wrap_text_24, "页面增强") { showFontSize() })
         items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放当前页面", R.drawable.ic_nobody_zoom_24, "页面增强") { showZoomDialog() })
