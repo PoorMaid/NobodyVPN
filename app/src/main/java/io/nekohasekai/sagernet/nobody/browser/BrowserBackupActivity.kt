@@ -418,7 +418,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
                 val lines = ArrayList<String>()
                 lines.add("备份时间：" + BrowserCloud.timeText(meta.at))
                 lines.add("文件条目：" + meta.entries + " 个")
-                lines.add("内容体积：" + io.nekohasekai.sagernet.nobody.NbFmt.size(meta.bytes) + "（不含缓存目录）")
+                lines.add("内容体积：" + BrowserFs.sizeText(meta.bytes) + "（不含缓存目录）")
                 lines.add("格式版本：" + meta.version)
                 lines.add("")
                 if (meta.kinds.isEmpty()) {

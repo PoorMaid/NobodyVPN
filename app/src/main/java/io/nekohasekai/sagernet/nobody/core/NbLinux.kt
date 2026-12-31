@@ -134,7 +134,7 @@ object NbLinux {
                     builder.append(toParts.drop(common).joinToString("/"))
                     val relative = if (builder.isEmpty()) "." else builder.toString()
                     val done = runCatching {
-                        Os.unlink(path)
+                        File(path).delete()
                         Os.symlink(relative, path)
                         true
                     }.getOrDefault(false)

@@ -199,7 +199,7 @@ object NbAppsScan {
             PackageManager.GET_RECEIVERS or
             PackageManager.GET_PROVIDERS
         val info = runCatching { pm.getPackageInfo(pkg, flags) }.getOrNull() ?: return null
-        val app = info.applicationInfo
+        val app = info.applicationInfo ?: return null
         val label = runCatching { app.loadLabel(pm).toString() }.getOrDefault(pkg)
         var apkSize = runCatching { File(app.sourceDir.orEmpty()).length() }.getOrDefault(0L)
         for (split in runCatching { app.splitSourceDirs }.getOrNull().orEmpty()) {
@@ -207,11 +207,9 @@ object NbAppsScan {
         }
         val comps = (info.activities?.size ?: 0) + (info.services?.size ?: 0) +
             (info.receivers?.size ?: 0) + (info.providers?.size ?: 0)
-        val abi = if (Build.VERSION.SDK_INT >= 21) {
-            app.primaryCpuAbi.orEmpty()
-        } else {
-            ""
-        }
+        val abi = runCatching {
+            NbReflect.invoke(app, "primaryCpuAbi") as? String
+        }.getOrNull().orEmpty()
         return Detail(
             pkg = pkg,
             label = label,

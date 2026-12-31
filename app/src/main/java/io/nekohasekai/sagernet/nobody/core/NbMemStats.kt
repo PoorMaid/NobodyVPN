@@ -5,7 +5,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
-import io.nekohasekai.sagernet.nobody.NbMem
 import java.io.File
 import java.util.Locale
 

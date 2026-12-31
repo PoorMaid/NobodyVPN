@@ -91,7 +91,7 @@ object NbAppStore {
 
     fun addSource(context: Context, input: String, label: String): Pair<Boolean, String> {
         val repo = normalize(input) ?: return false to "请填写 owner/repo 形式的仓库地址"
-        val list = customSources(context)
+        val list = ArrayList(customSources(context))
         if (list.any { it.repo.equals(repo, true) } || builtin.any { it.repo.equals(repo, true) }) {
             return false to "该仓库已在列表里"
         }
@@ -101,7 +101,7 @@ object NbAppStore {
     }
 
     fun removeSource(context: Context, repo: String): Boolean {
-        val list = customSources(context)
+        val list = ArrayList(customSources(context))
         val before = list.size
         list.removeAll { it.repo.equals(repo, true) }
         if (list.size == before) return false
