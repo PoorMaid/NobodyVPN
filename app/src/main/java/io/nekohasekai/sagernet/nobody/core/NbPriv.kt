@@ -341,6 +341,43 @@ object NbPriv {
         return APP
     }
 
+    fun channelNote(channel: Int): String = when (channel) {
+        ROOT -> "root 身份，可读写系统目录"
+        SHIZUKU -> "shell 身份，可管理应用与系统设置"
+        DHIZUKU -> "设备所有者 API 权限，不能创建子进程"
+        else -> "应用沙箱身份，无需授权"
+    }
+
+    private val probeCache = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+
+    fun probeProcess(context: Context, channel: Int): Boolean {
+        if (channel == APP) return true
+        probeCache[channel]?.let { return it }
+        if (!channelReady(context, channel)) {
+            probeCache[channel] = false
+            return false
+        }
+        val result = exec(context, "echo probe-ok", channel, 6, "/")
+        val ok = result.ok && result.output.contains("probe-ok")
+        probeCache[channel] = ok
+        return ok
+    }
+
+    fun clearProbe() = probeCache.clear()
+
+    fun firstProcessChannel(context: Context): Int {
+        val order = intArrayOf(ROOT, SHIZUKU, DHIZUKU)
+        for (channel in order) if (probeProcess(context, channel)) return channel
+        return APP
+    }
+
+    fun fallbackNote(context: Context, channel: Int): String = when (channel) {
+        ROOT -> "Root 不可用，改用" + label(firstProcessChannel(context))
+        SHIZUKU -> "Shizuku 不可用，改用" + label(firstProcessChannel(context))
+        DHIZUKU -> "Dhizuku 只给系统 API 权限，无法启动子进程，改用" + label(firstProcessChannel(context))
+        else -> ""
+    }
+
     fun refreshShizuku(context: Context) {
         runCatching {
             val provider = cls("rikka.shizuku.ShizukuProvider") ?: return@runCatching

@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbLinux
+import io.nekohasekai.sagernet.nobody.core.NbShellHelp
 import io.nekohasekai.sagernet.nobody.core.NbLinuxTools
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.NbPriv
@@ -51,14 +52,38 @@ class BrowserTerminalActivity : ThemedActivity() {
     private fun styleWindow() {
         val night = NbPalette.isNight(this)
         val canvas = if (night) 0xFF0B0E12.toInt() else 0xFFF2F4F7.toInt()
-        val paper = if (night) 0xFF11161C.toInt() else 0xFFFFFFFF.toInt()
-        val ink = if (night) 0xFFD8E2EC.toInt() else 0xFF1B1F24.toInt()
-        binding.termScroll.background = GradientDrawable().apply {
-            cornerRadius = dp(14).toFloat()
+        val paper = if (night) 0xFF10151B.toInt() else 0xFF1B2027.toInt()
+        val ink = if (night) 0xFFD8E2EC.toInt() else 0xFFE7EDF3.toInt()
+        val accent = NbPalette.accent(this)
+        binding.termScroll.background = null
+        binding.termWindow.background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
             setColor(paper)
-            setStroke(dp(1), if (night) 0xFF1E2630.toInt() else 0xFFE2E6EC.toInt())
+            setStroke(dp(1), if (night) 0xFF1F2732.toInt() else 0xFF2A3340.toInt())
         }
+        binding.termWindowBar.background = GradientDrawable().apply {
+            cornerRadii = floatArrayOf(dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(), 0f, 0f, 0f, 0f)
+            setColor(if (night) 0xFF161D25.toInt() else 0xFF232B35.toInt())
+        }
+        val dots = arrayOf(binding.termDotOne, binding.termDotTwo, binding.termDotThree)
+        val colors = intArrayOf(0xFFFF5F57.toInt(), 0xFFFEBC2E.toInt(), 0xFF28C840.toInt())
+        for (index in dots.indices) {
+            dots[index].background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colors[index])
+            }
+        }
+        binding.termWindowTitle.setTextColor(if (night) 0xFF8E9BAA.toInt() else 0xFF9AA6B4.toInt())
         binding.termOutput.setTextColor(ink)
+        binding.termPrompt.background = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(accent)
+        }
+        binding.termInputBar.background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(if (night) 0xFF151B22.toInt() else 0xFFFFFFFF.toInt())
+            setStroke(dp(1), if (night) 0xFF222A34.toInt() else 0xFFE3E7ED.toInt())
+        }
         binding.termInstall.background = GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
             setColor(if (night) 0xFF141A21.toInt() else 0xFFFBFCFE.toInt())
@@ -66,20 +91,18 @@ class BrowserTerminalActivity : ThemedActivity() {
         }
         binding.btnTermInstall.background = GradientDrawable().apply {
             cornerRadius = dp(10).toFloat()
-            setColor(NbPalette.accent(this@BrowserTerminalActivity))
+            setColor(accent)
         }
         binding.btnTermSend.background = GradientDrawable().apply {
             cornerRadius = dp(10).toFloat()
-            setColor(NbPalette.accent(this@BrowserTerminalActivity))
+            setColor(accent)
         }
-        binding.termPrompt.setTextColor(ink)
-        binding.termInput.background = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            setColor(if (night) 0xFF151B22.toInt() else 0xFFF4F6F9.toInt())
-            setStroke(dp(1), if (night) 0xFF222A34.toInt() else 0xFFE3E7ED.toInt())
+        binding.btnTermChannel.background = GradientDrawable().apply {
+            cornerRadius = dp(15).toFloat()
+            setColor(NbPalette.accentSoft(this@BrowserTerminalActivity))
         }
-        binding.termInput.setPadding(dp(10), dp(8), dp(10), dp(8))
-        binding.termInput.setTextColor(ink)
+        binding.btnTermChannel.setTextColor(accent)
+        binding.termInput.setTextColor(if (night) ink else 0xFF1B1F24.toInt())
         binding.root.setBackgroundColor(canvas)
     }
 
@@ -99,6 +122,43 @@ class BrowserTerminalActivity : ThemedActivity() {
         binding.btnTermMore.setOnClickListener { showMoreMenu() }
         binding.btnTermInstall.setOnClickListener { installEnvironment() }
         binding.termInstall.setOnClickListener { installEnvironment() }
+        binding.btnTermDiag.setOnClickListener { showDiagnose() }
+        binding.termInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                renderHints(s?.toString().orEmpty())
+            }
+        })
+    }
+
+    private fun renderHints(text: String) {
+        val host = binding.termHint
+        host.removeAllViews()
+        val head = text.substringBefore(' ')
+        val options = if (text.contains(' ')) NbShellHelp.suggest(text) else NbShellHelp.suggest(text)
+        if (options.isEmpty()) {
+            binding.termHintScroll.visibility = View.GONE
+            return
+        }
+        binding.termHintScroll.visibility = View.VISIBLE
+        for (item in options) {
+            val view = chip(if (item.contains(' ')) item.substringAfterLast(' ') else item) {
+                binding.termInput.setText(item)
+                binding.termInput.setSelection(item.length)
+            }
+            view.textSize = 11f
+            host.addView(view)
+        }
+        if (head.isNotEmpty() && NbShellHelp.brief(head).isNotEmpty()) {
+            val brief = NbShellHelp.brief(head)
+            val label = TextView(this)
+            label.text = brief
+            label.textSize = 11f
+            label.setTextColor(NbPalette.textSecondary(this))
+            label.setPadding(dp(6), dp(7), dp(6), dp(7))
+            host.addView(label)
+        }
     }
 
     override fun onResume() {
@@ -162,17 +222,28 @@ class BrowserTerminalActivity : ThemedActivity() {
         })
         if (error.isNotEmpty()) {
             append(error + System.lineSeparator())
+            append("[已触发自动自检，下面是对照信息]" + System.lineSeparator())
+            NbTask.io {
+                val detail = NbLinux.diagnose(this)
+                NbUi.post {
+                    if (isFinishing || isDestroyed) return@post
+                    append(detail + System.lineSeparator())
+                    append("点右上角「诊断」可一键重建依赖并重连" + System.lineSeparator())
+                }
+            }
             return
         }
         session = current
         binding.termPrompt.text = if (linux) "#" else "$"
         val title = if (linux) "Alpine Linux" else "Android Shell"
         val who = if (linux) "本机" else NbPriv.label(channel)
+        binding.termWindowTitle.text = if (linux) "alpine · nobodyvpn" else "android · " + who
         append(System.lineSeparator() + "NobodyVPN 终端 · " + title + " · " + who + System.lineSeparator())
         if (linux) {
             append(welcomeText())
         } else {
             append("输入命令后点击执行，交互式程序请先安装 Linux 环境" + System.lineSeparator())
+            append("输 help 看中文帮助，下方会给出补全候选" + System.lineSeparator())
         }
     }
 
@@ -195,12 +266,15 @@ class BrowserTerminalActivity : ThemedActivity() {
     private fun submit(preset: String? = null) {
         val line = preset ?: binding.termInput.text?.toString().orEmpty()
         if (line.isBlank()) return
+        if (preset == null) binding.termInput.setText("")
+        val trimmed = line.trim()
+        if (handleLocal(trimmed)) return
         val current = session
         if (current == null) {
-            NbUi.toast(this, "会话未启动，请切换身份后重试")
+            NbUi.toast(this, "会话未启动，正在重连")
+            startSession()
             return
         }
-        if (preset == null) binding.termInput.setText("")
         history.remove(line)
         history.add(line)
         if (history.size > 50) history.removeAt(0)
@@ -208,6 +282,85 @@ class BrowserTerminalActivity : ThemedActivity() {
         NbPrefs.termHistory = history
         append((if (linux) "# " else "$ ") + line + System.lineSeparator())
         current.send(line)
+    }
+
+    private fun handleLocal(command: String): Boolean {
+        val head = command.substringBefore(' ').lowercase()
+        when (head) {
+            "help", "?", "man", "帮助" -> {
+                append(NbShellHelp.render(command.substringAfter(' ', "").trim().ifEmpty { null }) + System.lineSeparator())
+                return true
+            }
+            "clear", "cls", "清屏" -> {
+                clearScreen()
+                return true
+            }
+            "diag", "诊断" -> {
+                showDiagnose()
+                return true
+            }
+            "tools", "工具" -> {
+                showToolCenter()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun showDiagnose() {
+        append(System.lineSeparator() + "[正在自检终端环境]" + System.lineSeparator())
+        NbTask.io {
+            val text = NbLinux.diagnose(this)
+            val ready = NbLinux.libsReady(this)
+            val tail = if (ready) {
+                "依赖库已就位；若仍提示找不到库，点「修复依赖」重建副本"
+            } else {
+                "依赖库缺失，点「修复依赖」从安装包重新解包"
+            }
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                append(text + System.lineSeparator() + tail + System.lineSeparator())
+                NbSheet.showConfirm(
+                    this,
+                    "终端依赖自检",
+                    (if (ready) "当前依赖完整。" else "依赖不完整。") + "是否立即重建依赖副本并重连会话？",
+                    "修复并重连",
+                    "先不改",
+                    false,
+                ) {
+                    NbTask.io {
+                        NbLinux.repairLibs(this@BrowserTerminalActivity)
+                        NbUi.post {
+                            if (!isFinishing && !isDestroyed) {
+                                NbPriv.clearProbe()
+                                startSession()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showToolCenter() {
+        if (!linux) {
+            NbUi.toast(this, "先安装 Linux 环境再装工具")
+            installEnvironment()
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for (group in NbLinuxTools.groups()) {
+            for (tool in NbLinuxTools.of(group)) {
+                actions.add(NbSheet.Action(
+                    tool.name,
+                    detail = group + " · " + tool.summary + (if (tool.size.isNotEmpty()) " · " + tool.size else ""),
+                ) {
+                    quickTool(tool.id)
+                })
+            }
+        }
+        actions.add(NbSheet.Action("完整环境与工具面板") { BrowserLinuxActivity.start(this) })
+        NbSheet.showMenu(this, "一键装工具", "按分组装好即用，装完可直接输命令", actions, searchable = true)
     }
 
     private fun showChannelMenu() {
@@ -268,6 +421,33 @@ class BrowserTerminalActivity : ThemedActivity() {
             NbUi.toast(this, NbPriv.label(target) + " 当前不可用，先完成授权或启动服务")
             return
         }
+        if (target != NbPriv.APP) {
+            append(System.lineSeparator() + "[切换身份：" + NbPriv.label(target) + "]" + System.lineSeparator())
+            append("[校验中…]" + System.lineSeparator())
+            NbTask.io {
+                val usable = NbPriv.probeProcess(this, target)
+                NbUi.post {
+                    if (isFinishing || isDestroyed) return@post
+                    if (usable) {
+                        channel = target
+                        updateChannelButton()
+                        startSession()
+                    } else {
+                        val note = if (target == NbPriv.DHIZUKU) {
+                            "Dhizuku 只提供设备管理 API 权限，不能创建子进程，改用" + NbPriv.label(NbPriv.firstProcessChannel(this))
+                        } else {
+                            NbPriv.label(target) + " 无法启动子进程，改用" + NbPriv.label(NbPriv.firstProcessChannel(this))
+                        }
+                        append("[未切换] " + note + System.lineSeparator())
+                        NbUi.toast(this, note)
+                        channel = NbPriv.firstProcessChannel(this)
+                        updateChannelButton()
+                        startSession()
+                    }
+                }
+            }
+            return
+        }
         channel = target
         updateChannelButton()
         append(System.lineSeparator() + "[切换身份：" + NbPriv.label(target) + "]" + System.lineSeparator())
@@ -280,6 +460,9 @@ class BrowserTerminalActivity : ThemedActivity() {
             synchronized(transcript) { transcript.setLength(0) }
             binding.termOutput.text = ""
         })
+        actions.add(NbSheet.Action("中文帮助") { submit("help") })
+        actions.add(NbSheet.Action("一键装工具") { showToolCenter() })
+        actions.add(NbSheet.Action("环境诊断与修复") { showDiagnose() })
         actions.add(NbSheet.Action("复制全部输出") {
             val text = synchronized(transcript) { transcript.toString() }
             val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -399,10 +582,12 @@ class BrowserTerminalActivity : ThemedActivity() {
         val builder = StringBuilder()
         builder.append(System.lineSeparator())
         builder.append("NobodyVPN Linux · Alpine ").append(version.ifBlank { "3.20" }).append(System.lineSeparator())
-        builder.append("装软件   apk add 包名      例：apk add python3").append(System.lineSeparator())
-        builder.append("刷索引   apk update").append(System.lineSeparator())
-        builder.append("查版本   cat /etc/alpine-release").append(System.lineSeparator())
-        builder.append("一键装工具：点右上角图层图标，或用下面这排快捷按钮").append(System.lineSeparator())
+        builder.append("中文帮助   help           看全部命令").append(System.lineSeparator())
+        builder.append("单条说明   help apk       看某条命令怎么用").append(System.lineSeparator())
+        builder.append("装软件     apk add 包名   例：apk add python3").append(System.lineSeparator())
+        builder.append("刷索引     apk update").append(System.lineSeparator())
+        builder.append("一键工具   点下方快捷条或右上角图层图标").append(System.lineSeparator())
+        builder.append("环境自检   输 diag 或点右上角「诊断」").append(System.lineSeparator())
         builder.append(System.lineSeparator())
         return builder.toString()
     }
@@ -412,15 +597,17 @@ class BrowserTerminalActivity : ThemedActivity() {
         host.removeAllViews()
         val list = ArrayList<Pair<String, () -> Unit>>()
         if (linux) {
-            list.add("apk update" to { runCommand("apk update") })
+            list.add("帮助" to { submit("help") })
+            list.add("工具中心" to { showToolCenter() })
+            list.add("装 Java" to { quickTool("java") })
             list.add("装 Python" to { quickTool("python") })
             list.add("装 SSH" to { quickTool("ssh") })
-            list.add("装 Git" to { quickTool("git") })
             list.add("磁盘" to { runCommand("df -h") })
             list.add("内存" to { runCommand("free -m") })
-            list.add("进程" to { runCommand("top -b -n 1 | head -16") })
+            list.add("诊断" to { showDiagnose() })
             list.add("清屏" to { clearScreen() })
         } else {
+            list.add("帮助" to { submit("help") })
             list.add("设备信息" to { runCommand("id; uname -a") })
             list.add("安装 Linux 环境" to { installEnvironment() })
             list.add("清屏" to { clearScreen() })

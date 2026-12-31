@@ -31,6 +31,34 @@ object NbShell {
     fun runFile(path: String, timeoutSeconds: Long = 20, root: Boolean = false): Result =
         run("sh " + quote(path), timeoutSeconds, File(path).parentFile, root)
 
+    data class ScriptRun(val code: Int, val output: String, val channel: Int, val note: String) {
+        val ok: Boolean get() = code == 0
+    }
+
+    fun runFileIn(context: android.content.Context, path: String, channel: Int, timeoutSeconds: Int = 90): ScriptRun {
+        val request = if (channel == APP) {
+            "sh " + quote(path)
+        } else {
+            "cd " + quote(File(path).parentFile?.absolutePath ?: "/") + " && sh " + quote(path)
+        }
+        val workDir = if (channel == APP) (File(path).parentFile?.absolutePath ?: "/") else "/"
+        if (channel != APP && !NbPriv.probeProcess(context, channel)) {
+            val fallback = NbPriv.firstProcessChannel(context)
+            val note = if (channel == NbPriv.DHIZUKU) {
+                "Dhizuku 只给系统 API 权限，无法启动脚本进程，已改用" + NbPriv.label(fallback)
+            } else {
+                NbPriv.label(channel) + " 不可用，已改用" + NbPriv.label(fallback)
+            }
+            val result = NbPriv.exec(context, request, fallback, timeoutSeconds, workDir)
+            return ScriptRun(result.code, finish(result), fallback, note)
+        }
+        val result = NbPriv.exec(context, request, channel, timeoutSeconds, workDir)
+        return ScriptRun(result.code, finish(result), channel, "")
+    }
+
+    private fun finish(result: NbPriv.Result): String =
+        if (result.code == 124) result.output + System.lineSeparator() + "[超时终止]" else result.output
+
     fun quote(value: String): String = NbPriv.quote(value)
 
     fun listDir(path: String): List<Pair<String, Boolean>> {

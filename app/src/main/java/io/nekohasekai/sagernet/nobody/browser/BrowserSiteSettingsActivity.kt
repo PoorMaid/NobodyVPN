@@ -258,6 +258,8 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
         SitePerms.CLIPBOARD -> getString(R.string.nobody_browser_perm_clipboard)
         SitePerms.VR -> getString(R.string.nobody_browser_perm_vr)
         SitePerms.AR -> getString(R.string.nobody_browser_perm_ar)
+        SitePerms.LINK_APP -> "打开外部应用"
+        SitePerms.POPUP -> "弹出窗口"
         else -> getString(R.string.nobody_browser_perm_usage)
     }
 

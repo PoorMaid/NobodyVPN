@@ -19,6 +19,8 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/browser/BrowserCrashActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserLinuxActivity',
     'io/nekohasekai/sagernet/nobody/core/NbLinuxTools',
+    'io/nekohasekai/sagernet/nobody/core/NbShellHelp',
+    'io/nekohasekai/sagernet/nobody/core/NbPermAsk',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 
@@ -30,6 +32,11 @@ REQUIRED_LIBS = [
     'lib/arm64-v8a/libandroid-shmem.so',
 ]
 
+
+REQUIRED_ASSETS = [
+    'assets/linuxlib/arm64/libtalloc.so.2',
+    'assets/linuxlib/arm64/libandroid-shmem.so',
+]
 
 def fail(msg):
     print('GATE FAIL ' + msg)
@@ -67,6 +74,13 @@ def main():
         if z.getinfo(lib).file_size <= 0:
             fail('so 为空 ' + lib)
     print('OK native libs ' + str(len(REQUIRED_LIBS)))
+
+    for asset in REQUIRED_ASSETS:
+        if asset not in names:
+            fail('缺依赖库 ' + asset)
+        if z.getinfo(asset).file_size <= 0:
+            fail('依赖库为空 ' + asset)
+    print('OK linux deps ' + str(len(REQUIRED_ASSETS)))
 
     if 'META-INF/CERT.RSA' not in names and 'META-INF/CERT.SF' not in names:
         fail('APK 未签名')

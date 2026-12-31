@@ -59,6 +59,7 @@ import io.nekohasekai.sagernet.nobody.NbGestureHost
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbPermAsk
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
@@ -1075,20 +1076,13 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
             override fun onPermissionRequest(request: PermissionRequest) {
                 val host = runCatching { Uri.parse(request.origin.toString()).host ?: "" }.getOrElse { "" }
-                if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
-                    when (SitePerms.getFor(this@BrowserActivity, SitePerms.CAMERA, host)) {
-                        SitePerms.DENY -> {
-                            request.deny()
-                            return
-                        }
-                    }
-                }
-                if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                    when (SitePerms.getFor(this@BrowserActivity, SitePerms.MIC, host)) {
-                        SitePerms.DENY -> {
-                            request.deny()
-                            return
-                        }
+                val cares = ArrayList<String>()
+                if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) cares.add(SitePerms.CAMERA)
+                if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) cares.add(SitePerms.MIC)
+                for (key in cares) {
+                    if (SitePerms.getFor(this@BrowserActivity, key, host) == SitePerms.DENY) {
+                        request.deny()
+                        return
                     }
                 }
                 val needed = ArrayList<String>()
@@ -1098,18 +1092,49 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
                     needed.add(Manifest.permission.RECORD_AUDIO)
                 }
-                val missing = needed.filter {
-                    ContextCompat.checkSelfPermission(this@BrowserActivity, it) != PackageManager.PERMISSION_GRANTED
-                }
-                if (missing.isEmpty()) {
-                    request.grant(request.resources)
-                } else {
+                fun grantNow() {
+                    val missing = needed.filter {
+                        ContextCompat.checkSelfPermission(this@BrowserActivity, it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isEmpty()) {
+                        runCatching { request.grant(request.resources) }
+                        return
+                    }
                     perm.askAll(missing) { ok ->
                         if (ok && !isFinishing) {
                             runCatching { request.grant(request.resources) }
                         } else {
                             runCatching { request.deny() }
                             NbUi.toast(this@BrowserActivity, getString(R.string.nobody_browser_permission_denied))
+                        }
+                    }
+                }
+                val pendingAsk = cares.filter { SitePerms.getFor(this@BrowserActivity, it, host) == SitePerms.ASK }
+                if (pendingAsk.isEmpty()) {
+                    grantNow()
+                    return
+                }
+                val names = pendingAsk.map { SitePerms.nameOf(it) }.distinct().joinToString("、")
+                NbPermAsk.ask(
+                    this@BrowserActivity,
+                    "网页请求使用" + names,
+                    (host.ifBlank { "当前页面" }) + " 想调用" + names + "，选择如何处理：",
+                    "该网站",
+                ) { choice ->
+                    when (choice) {
+                        NbPermAsk.ONCE -> grantNow()
+                        NbPermAsk.SITE -> {
+                            if (host.isNotBlank()) pendingAsk.forEach { SitePerms.setFor(this@BrowserActivity, it, host, SitePerms.ALLOW) }
+                            grantNow()
+                        }
+                        NbPermAsk.ALWAYS -> {
+                            pendingAsk.forEach { SitePerms.set(this@BrowserActivity, it, SitePerms.ALLOW) }
+                            grantNow()
+                        }
+                        else -> {
+                            if (host.isNotBlank()) pendingAsk.forEach { SitePerms.setFor(this@BrowserActivity, it, host, SitePerms.DENY) }
+                            runCatching { request.deny() }
+                            NbUi.toast(this@BrowserActivity, "已拒绝" + names + "权限")
                         }
                     }
                 }
@@ -1209,36 +1234,74 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             return true
         }
         val siteHost = lastHost
+        if (siteHost.isNotBlank()) {
+            when (SitePerms.getFor(this, SitePerms.LINK_APP, siteHost)) {
+                SitePerms.DENY -> {
+                    NbUi.toast(this, "本站已设为不打开外部应用")
+                    return true
+                }
+                SitePerms.ALLOW -> {
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, url))
+                        true
+                    } catch (t: Throwable) {
+                        NbUi.toast(this, getString(R.string.nobody_browser_no_app))
+                        true
+                    }
+                }
+            }
+        }
         val direct = siteHost.isNotBlank() && SiteOptions.openApp(this, siteHost)
-        if (!direct) {
-            val target = BrowserApps.labelOf(this, url.scheme?.let { schemeHint(it) }.orEmpty())
-            val appName = runCatching {
-                val info = packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, url), 0)
-                info?.loadLabel(packageManager)?.toString().orEmpty()
-            }.getOrDefault("")
-            val label = appName.ifBlank { target.ifBlank { "外部应用" } }
-            MaterialAlertDialogBuilder(this)
-                .setTitle("要离开浏览器")
-                .setMessage("这个链接要用「" + label + "」打开。\n\n" + url.toString())
-                .setNegativeButton("留在浏览器", null)
-                .setNeutralButton("总是允许本站", { _, _ ->
-                    if (siteHost.isNotBlank()) SiteOptions.setOpenApp(this, siteHost, true)
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
-                })
-                .setPositiveButton("打开") { _, _ ->
+        if (direct) {
+            return try {
+                startActivity(Intent(Intent.ACTION_VIEW, url))
+                true
+            } catch (t: Throwable) {
+                NbUi.toast(this, getString(R.string.nobody_browser_no_app))
+                true
+            }
+        }
+        val appName = runCatching {
+            val info = packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, url), 0)
+            info?.loadLabel(packageManager)?.toString().orEmpty()
+        }.getOrDefault("")
+        val label = appName.ifBlank {
+            BrowserApps.labelOf(this, url.scheme?.let { schemeHint(it) }.orEmpty()).ifBlank { "外部应用" }
+        }
+        NbPermAsk.ask(
+            this,
+            "「" + label + "」请求打开",
+            "链接：" + url.toString(),
+            "该网站",
+        ) { choice ->
+            when (choice) {
+                NbPermAsk.ONCE -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                    .onFailure { NbUi.toast(this, getString(R.string.nobody_browser_no_app)) }
+                NbPermAsk.SITE -> {
+                    if (siteHost.isNotBlank()) {
+                        SiteOptions.setOpenApp(this, siteHost, true)
+                        SitePerms.setFor(this, SitePerms.LINK_APP, siteHost, SitePerms.ALLOW)
+                    }
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
                         .onFailure { NbUi.toast(this, getString(R.string.nobody_browser_no_app)) }
                 }
-                .show()
-            return true
+                NbPermAsk.ALWAYS -> {
+                    SitePerms.set(this, SitePerms.LINK_APP, SitePerms.ALLOW)
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                        .onFailure { NbUi.toast(this, getString(R.string.nobody_browser_no_app)) }
+                }
+                NbPermAsk.NEVER -> {
+                    if (siteHost.isNotBlank()) {
+                        SitePerms.setFor(this, SitePerms.LINK_APP, siteHost, SitePerms.DENY)
+                        SiteOptions.setOpenApp(this, siteHost, false)
+                    } else {
+                        SitePerms.set(this, SitePerms.LINK_APP, SitePerms.DENY)
+                    }
+                    NbUi.toast(this, "已设为不打开外部应用")
+                }
+            }
         }
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, url))
-            true
-        } catch (t: Throwable) {
-            NbUi.toast(this, getString(R.string.nobody_browser_no_app))
-            true
-        }
+        return true
     }
 
     private fun openFolder(path: String) {

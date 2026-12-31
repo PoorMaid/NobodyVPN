@@ -56,22 +56,89 @@ object NbLinux {
 
     fun libDir(context: Context): File = File(base(context), "lib")
 
-    fun ensureLibs(context: Context) {
-        runCatching {
-            val dir = libDir(context)
-            if (!dir.exists()) dir.mkdirs()
-            val srcDir = File(context.applicationInfo.nativeLibraryDir)
-            copyLib(srcDir, "libtalloc.so", dir, "libtalloc.so.2")
-            copyLib(srcDir, "libandroid-shmem.so", dir, "libandroid-shmem.so")
+    private const val LIB_TALLOC = "libtalloc.so.2"
+    private const val LIB_SHMEM = "libandroid-shmem.so"
+
+    fun ensureLibs(context: Context): String {
+        val dir = libDir(context)
+        val report = StringBuilder()
+        runCatching { if (!dir.exists()) dir.mkdirs() }
+        val srcDir = File(context.applicationInfo.nativeLibraryDir)
+        for (name in arrayOf(LIB_TALLOC, LIB_SHMEM)) {
+            val dst = File(dir, name)
+            if (dst.exists() && dst.length() > 0L) {
+                dst.setReadable(true, false)
+                report.append(name).append(":已就绪 ")
+                continue
+            }
+            val fromAssets = copyFromAssets(context, "linuxlib/arm64/" + name, dst)
+            if (fromAssets) {
+                report.append(name).append(":解包 ")
+                continue
+            }
+            val alias = if (name == LIB_TALLOC) "libtalloc.so" else name
+            val copied = copyLib(srcDir, alias, dst)
+            if (copied) {
+                report.append(name).append(":解包 ")
+            } else {
+                report.append(name).append(":缺失 ")
+            }
         }
+        val talloc = File(dir, LIB_TALLOC)
+        val tallocAlias = File(dir, "libtalloc.so")
+        if (talloc.length() > 0L && tallocAlias.length() != talloc.length()) {
+            runCatching {
+                talloc.inputStream().use { input -> tallocAlias.outputStream().use { output -> input.copyTo(output) } }
+                tallocAlias.setReadable(true, false)
+            }
+        }
+        return report.toString().trim()
     }
 
-    private fun copyLib(srcDir: File, srcName: String, dstDir: File, dstName: String) {
+    private fun copyFromAssets(context: Context, path: String, dst: File): Boolean = runCatching {
+        val stream = context.assets.open(path)
+        stream.use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
+        dst.setReadable(true, false)
+        dst.length() > 0L
+    }.getOrDefault(false)
+
+    private fun copyLib(srcDir: File, srcName: String, dst: File): Boolean = runCatching {
         val src = File(srcDir, srcName)
-        if (!src.exists()) return
-        val dst = File(dstDir, dstName)
-        if (dst.exists() && dst.length() == src.length()) return
+        if (!src.exists() || src.length() <= 0L) return false
         src.inputStream().use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
+        dst.setReadable(true, false)
+        true
+    }.getOrDefault(false)
+
+    fun libsReady(context: Context): Boolean {
+        val dir = libDir(context)
+        return File(dir, LIB_TALLOC).length() > 0L && File(dir, LIB_SHMEM).length() > 0L
+    }
+
+    fun repairLibs(context: Context): String {
+        runCatching {
+            val dir = libDir(context)
+            File(dir, LIB_TALLOC).delete()
+            File(dir, LIB_SHMEM).delete()
+        }
+        return ensureLibs(context)
+    }
+
+    fun diagnose(context: Context): String {
+        ensureLibs(context)
+        val dir = libDir(context)
+        val bin = context.applicationInfo.nativeLibraryDir
+        val lines = ArrayList<String>()
+        lines.add("proot " + (if (proot(context).exists()) "在" else "缺") + " · loader " + (if (loader(context).exists()) "在" else "缺"))
+        lines.add("依赖库 " + (dir.list()?.sorted()?.joinToString(" ") ?: "无"))
+        lines.add("库路径 " + dir.absolutePath)
+        val probe = runCatching {
+            val p = ProcessBuilder("/system/bin/sh", "-c", "ls -l " + NbPriv.quote(dir.absolutePath)).redirectErrorStream(true).start()
+            p.inputStream.bufferedReader().use { it.readText() }.trim()
+        }.getOrDefault("")
+        if (probe.isNotEmpty()) lines.add(probe)
+        lines.add("原生目录 " + bin)
+        return lines.joinToString("\n")
     }
 
     fun abiSupported(): Boolean = archTag().isNotEmpty()
@@ -159,12 +226,18 @@ object NbLinux {
         )
     }
 
-    fun startEnv(context: Context): Array<String> = arrayOf(
-        "PROOT_LOADER=" + loader(context).absolutePath,
-        "PROOT_TMP_DIR=" + File(base(context), "tmp").absolutePath,
-        "PROOT_NO_SECCOMP=1",
-        "LD_LIBRARY_PATH=" + libDir(context).absolutePath + ":" + context.applicationInfo.nativeLibraryDir,
-    )
+    fun startEnv(context: Context): Array<String> {
+        ensureLibs(context)
+        val dir = libDir(context)
+        val preload = File(dir, LIB_TALLOC).absolutePath + ":" + File(dir, LIB_SHMEM).absolutePath
+        return arrayOf(
+            "PROOT_LOADER=" + loader(context).absolutePath,
+            "PROOT_TMP_DIR=" + File(base(context), "tmp").absolutePath,
+            "PROOT_NO_SECCOMP=1",
+            "LD_LIBRARY_PATH=" + dir.absolutePath + ":" + context.applicationInfo.nativeLibraryDir,
+            "LD_PRELOAD=" + preload,
+        )
+    }
 
     fun install(context: Context, onProgress: (Progress) -> Unit): String =
         withLock { installLocked(context, onProgress) }
@@ -180,6 +253,8 @@ object NbLinux {
         if (!spaceEnough(context)) return "可用空间不足，至少需要 320MB"
         if (!proot(context).exists()) return "缺少 proot 组件，请重新安装应用"
         if (!loader(context).exists()) return "缺少 proot 加载器，请重新安装应用"
+        ensureLibs(context)
+        if (!libsReady(context)) return "缺少 proot 依赖库，请点「诊断」重建依赖后再装"
 
         val tar = archive(context)
         if (!tar.exists() || tar.length() < 1024L * 512L) {

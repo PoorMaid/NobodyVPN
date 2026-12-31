@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbPerm
+import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbShell
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -660,19 +661,66 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     private fun runScript(file: File, root: Boolean) {
+        chooseScriptChannel(file, if (root) io.nekohasekai.sagernet.nobody.core.NbPriv.ROOT else io.nekohasekai.sagernet.nobody.core.NbPriv.APP)
+    }
+
+    private fun chooseScriptChannel(file: File, preset: Int) {
+        NbTask.io {
+            NbPriv.warmUp(this)
+            val status = NbPriv.status(this)
+            val usable = LinkedHashMap<Int, Boolean>()
+            for (channel in intArrayOf(NbPriv.APP, NbPriv.SHIZUKU, NbPriv.DHIZUKU, NbPriv.ROOT)) {
+                usable[channel] = if (channel == NbPriv.APP) true else NbPriv.probeProcess(this, channel)
+            }
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                val actions = arrayListOf<NbSheet.Action>()
+                for (channel in intArrayOf(NbPriv.APP, NbPriv.SHIZUKU, NbPriv.DHIZUKU, NbPriv.ROOT)) {
+                    val on = usable[channel] == true
+                    val detail = when (channel) {
+                        NbPriv.APP -> "应用沙箱身份，无需授权"
+                        NbPriv.SHIZUKU -> if (on) "shell 身份，可改系统文件" else "不可用：" + when {
+                            !status.shizukuInstalled -> "未安装 Shizuku"
+                            !status.shizukuAlive -> "服务未运行"
+                            !status.shizukuGranted -> "未授权"
+                            else -> "无法创建子进程"
+                        }
+                        NbPriv.DHIZUKU -> if (on) "设备管理 API 可spawn" else "不可用：Dhizuku 只给系统 API 权限，不能创建子进程"
+                        else -> if (on) "root 身份，权限最高" else "不可用：本机没有 root"
+                    }
+                    actions.add(NbSheet.Action(
+                        NbPriv.label(channel),
+                        detail = detail,
+                        emphasized = channel == preset && on,
+                    ) {
+                        if (!on) {
+                            NbUi.toast(this, NbPriv.label(channel) + " 当前不可用")
+                        } else {
+                            confirmRunScript(file, channel)
+                        }
+                    })
+                }
+                NbSheet.showMenu(this, "选择执行环境", file.name, actions)
+            }
+        }
+    }
+
+    private fun confirmRunScript(file: File, channel: Int) {
         NbSheet.showConfirm(
             this,
-            if (root) "以 root 执行脚本" else "执行脚本",
-            file.absolutePath + "\n\n将使用系统 shell 运行该脚本，请确认脚本来源可信。",
+            "执行脚本 · " + NbPriv.label(channel),
+            file.absolutePath + "\n\n将通过「" + NbPriv.label(channel) + "」运行该脚本，请确认脚本来源可信。",
             "执行",
             danger = true,
         ) {
             NbTask.io {
-                val result = NbShell.runFile(file.absolutePath, 90, root)
+                val result = NbShell.runFileIn(this, file.absolutePath, channel, 90)
                 NbUi.post {
+                    if (isFinishing || isDestroyed) return@post
                     val lines = arrayListOf<String>()
                     lines.add("退出码：" + result.code)
-                    lines.add("解释器：" + if (root) "root shell" else "应用 shell")
+                    lines.add("执行环境：" + NbPriv.label(result.channel))
+                    if (result.note.isNotEmpty()) lines.add("说明：" + result.note)
                     lines.add("输出：")
                     val body = result.output.trim()
                     if (body.isEmpty()) lines.add("（没有输出）") else lines.add(body.take(4000))

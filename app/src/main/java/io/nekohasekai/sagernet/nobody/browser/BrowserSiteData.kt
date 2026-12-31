@@ -20,6 +20,8 @@ object SitePerms {
     const val VR = "vr"
     const val AR = "ar"
     const val USAGE = "usage"
+    const val LINK_APP = "link_app"
+    const val POPUP = "popup"
 
     const val ASK = "ask"
     const val ALLOW = "allow"
@@ -27,7 +29,7 @@ object SitePerms {
 
     val keys = listOf(
         LOCATION, CAMERA, MIC, NOTIFY, EMBED, MOTION, NFC, USB,
-        SERIAL, FILE_EDIT, CLIPBOARD, VR, AR, USAGE,
+        SERIAL, FILE_EDIT, CLIPBOARD, VR, AR, USAGE, LINK_APP, POPUP,
     )
 
     private fun prefs(context: Context) =
@@ -55,6 +57,26 @@ object SitePerms {
         ALLOW -> "允许"
         DENY -> "不允许"
         else -> "先询问"
+    }
+
+    fun nameOf(key: String): String = when (key) {
+        LOCATION -> "定位"
+        CAMERA -> "相机"
+        MIC -> "麦克风"
+        NOTIFY -> "通知"
+        EMBED -> "内嵌框架"
+        MOTION -> "动作传感器"
+        NFC -> "NFC"
+        USB -> "USB 设备"
+        SERIAL -> "串口"
+        FILE_EDIT -> "文件编辑"
+        CLIPBOARD -> "剪贴板"
+        VR -> "VR 设备"
+        AR -> "AR 设备"
+        USAGE -> "使用统计"
+        LINK_APP -> "打开外部应用"
+        POPUP -> "弹出窗口"
+        else -> key
     }
 }
 
