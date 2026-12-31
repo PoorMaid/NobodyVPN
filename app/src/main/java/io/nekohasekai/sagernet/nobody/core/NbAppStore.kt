@@ -1,0 +1,325 @@
+package io.nekohasekai.sagernet.nobody.core
+
+import android.content.Context
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+object NbAppStore {
+
+    private const val PREF = "nb_app_store"
+    private const val KEY_SOURCES = "sources"
+    private const val KEY_TOKEN = "token"
+    private const val API = "https://api.github.com"
+    private const val PER_PAGE = 4
+
+    data class Source(val repo: String, val label: String)
+
+    data class Item(
+        val repo: String,
+        val repoLabel: String,
+        val name: String,
+        val tag: String,
+        val asset: String,
+        val size: Long,
+        val url: String,
+        val publishedAt: Long,
+        val prerelease: Boolean,
+        val abi: String,
+        val notes: String,
+    )
+
+    data class Result(val ok: Boolean, val items: List<Item>, val message: String)
+
+    private val builtin = listOf(
+        Source("termux/termux-app", "Termux 终端"),
+        Source("RikkaApps/Shizuku", "Shizuku 提权服务"),
+        Source("MuntashirAkon/AppManager", "App Manager 应用管理"),
+        Source("Kunzisoft/KeePassDX", "KeePassDX 密码库"),
+        Source("markusfisch/BinaryEye", "Binary Eye 扫码"),
+    )
+
+    fun token(context: Context): String = prefs(context).getString(KEY_TOKEN, "").orEmpty()
+
+    fun setToken(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_TOKEN, value.trim()).apply()
+    }
+
+    fun sources(context: Context): List<Source> {
+        val stored = ArrayList<Source>()
+        val raw = prefs(context).getString(KEY_SOURCES, "").orEmpty()
+        if (raw.isNotEmpty()) {
+            runCatching {
+                val array = JSONArray(raw)
+                for (index in 0 until array.length()) {
+                    val node = array.optJSONObject(index) ?: continue
+                    val repo = normalize(node.optString("repo", "")) ?: continue
+                    val label = node.optString("label", "").ifBlank { repo }
+                    stored.add(Source(repo, label))
+                }
+            }
+        }
+        val merged = ArrayList<Source>()
+        val seen = HashSet<String>()
+        for (item in builtin + stored) {
+            val key = item.repo.lowercase()
+            if (!seen.add(key)) continue
+            merged.add(item)
+        }
+        return merged
+    }
+
+    fun customSources(context: Context): List<Source> {
+        val stored = ArrayList<Source>()
+        val raw = prefs(context).getString(KEY_SOURCES, "").orEmpty()
+        if (raw.isNotEmpty()) {
+            runCatching {
+                val array = JSONArray(raw)
+                for (index in 0 until array.length()) {
+                    val node = array.optJSONObject(index) ?: continue
+                    val repo = normalize(node.optString("repo", "")) ?: continue
+                    stored.add(Source(repo, node.optString("label", "").ifBlank { repo }))
+                }
+            }
+        }
+        return stored
+    }
+
+    fun addSource(context: Context, input: String, label: String): Pair<Boolean, String> {
+        val repo = normalize(input) ?: return false to "请填写 owner/repo 形式的仓库地址"
+        val list = customSources(context)
+        if (list.any { it.repo.equals(repo, true) } || builtin.any { it.repo.equals(repo, true) }) {
+            return false to "该仓库已在列表里"
+        }
+        list.add(Source(repo, label.trim().ifBlank { repo }))
+        save(context, list)
+        return true to repo
+    }
+
+    fun removeSource(context: Context, repo: String): Boolean {
+        val list = customSources(context)
+        val before = list.size
+        list.removeAll { it.repo.equals(repo, true) }
+        if (list.size == before) return false
+        save(context, list)
+        return true
+    }
+
+    fun resetSources(context: Context) {
+        prefs(context).edit().remove(KEY_SOURCES).apply()
+    }
+
+    private fun save(context: Context, list: List<Source>) {
+        val array = JSONArray()
+        for (item in list) {
+            array.put(JSONObject().put("repo", item.repo).put("label", item.label))
+        }
+        prefs(context).edit().putString(KEY_SOURCES, array.toString()).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    fun normalize(input: String): String? {
+        var text = input.trim()
+        if (text.isEmpty()) return null
+        text = text.removePrefix("https://").removePrefix("http://")
+        text = text.removePrefix("www.github.com/").removePrefix("github.com/")
+        text = text.removeSuffix(".git")
+        if (text.startsWith("api.github.com/repos/")) text = text.removePrefix("api.github.com/repos/")
+        text = text.trim('/')
+        val parts = text.split('/').filter { it.isNotEmpty() }
+        if (parts.size < 2) return null
+        val owner = parts[0]
+        val repo = parts[1]
+        if (!owner.matches(Regex("[A-Za-z0-9._-]+")) || !repo.matches(Regex("[A-Za-z0-9._-]+"))) return null
+        return owner + "/" + repo
+    }
+
+    fun fetch(source: Source, token: String): Result {
+        val direct = fetchDirect(source, token)
+        if (direct.ok) return direct
+        val mirror = fetchMirror(source)
+        if (mirror.ok) return mirror
+        return direct
+    }
+
+    private fun fetchMirror(source: Source): Result {
+        val request = Request.Builder()
+            .url("https://ungh.cc/repos/" + source.repo + "/releases")
+            .header("User-Agent", "NobodyVPN-Store")
+            .build()
+        return runCatching {
+            NbHttp.api.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return Result(false, emptyList(), "备用接口返回 " + response.code)
+                }
+                parseMirror(source, response.body?.string().orEmpty())
+            }
+        }.getOrElse { Result(false, emptyList(), "备用接口不可用：" + (it.message ?: "未知错误")) }
+    }
+
+    private fun parseMirror(source: Source, body: String): Result {
+        val root = runCatching { JSONObject(body) }.getOrElse {
+            return Result(false, emptyList(), "备用接口返回内容异常")
+        }
+        val releases = root.optJSONArray("releases") ?: return Result(false, emptyList(), "备用接口没有版本列表")
+        for (index in 0 until releases.length()) {
+            val release = releases.optJSONObject(index) ?: continue
+            if (release.optBoolean("draft")) continue
+            val tag = release.optString("tag", "")
+            val title = release.optString("name", "").ifBlank { tag }
+            val published = time(release.optString("publishedAt", release.optString("published_at", "")))
+            val notes = release.optString("markdown", "").trim()
+            val assets = release.optJSONArray("assets") ?: continue
+            val items = ArrayList<Item>()
+            for (a in 0 until assets.length()) {
+                val asset = assets.optJSONObject(a) ?: continue
+                val url = asset.optString("downloadUrl", asset.optString("url", ""))
+                if (!url.lowercase().contains(".apk")) continue
+                val name = url.substringAfterLast('/')
+                items.add(
+                    Item(
+                        repo = source.repo,
+                        repoLabel = source.label,
+                        name = title,
+                        tag = tag,
+                        asset = name,
+                        size = asset.optLong("size", 0L),
+                        url = url,
+                        publishedAt = published,
+                        prerelease = release.optBoolean("prerelease"),
+                        abi = abiOf(name),
+                        notes = notes,
+                    ),
+                )
+            }
+            if (items.isNotEmpty()) return Result(true, items, "")
+        }
+        return Result(false, emptyList(), "该仓库暂无安装包发布")
+    }
+
+    private fun fetchDirect(source: Source, token: String): Result {
+        val request = Request.Builder()
+            .url(API + "/repos/" + source.repo + "/releases?per_page=" + PER_PAGE)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "NobodyVPN-Store")
+            .apply { if (token.isNotEmpty()) header("Authorization", "Bearer " + token) }
+            .build()
+        val client = NbHttp.api
+        val outcome = runCatching {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return Result(false, emptyList(), hint(response.code, body))
+                }
+                parse(source, body)
+            }
+        }.getOrElse {
+            return Result(false, emptyList(), "网络错误：" + (it.message ?: it.javaClass.simpleName))
+        }
+        return outcome
+    }
+
+    private fun hint(code: Int, body: String): String = when (code) {
+        403, 429 -> "接口限流，请在下方填写 GitHub 访问令牌后重试"
+        404 -> "仓库不存在或没有公开发布版本"
+        else -> "接口返回 " + code + (if (body.isBlank()) "" else "：" + body.take(60))
+    }
+
+    private fun parse(source: Source, body: String): Result {
+        val array = runCatching { JSONArray(body) }.getOrElse {
+            return Result(false, emptyList(), "返回内容不是版本列表")
+        }
+        val items = ArrayList<Item>()
+        var note = ""
+        for (index in 0 until array.length()) {
+            val release = array.optJSONObject(index) ?: continue
+            if (release.optBoolean("draft")) continue
+            val assets = release.optJSONArray("assets") ?: continue
+            val tag = release.optString("tag_name", "")
+            val title = release.optString("name", "").ifBlank { tag }
+            val published = time(release.optString("published_at", ""))
+            val notes = release.optString("body", "").trim()
+            val prerelease = release.optBoolean("prerelease")
+            var added = 0
+            for (a in 0 until assets.length()) {
+                val asset = assets.optJSONObject(a) ?: continue
+                val name = asset.optString("name", "")
+                if (!name.endsWith(".apk", true)) continue
+                val url = asset.optString("browser_download_url", "")
+                if (url.isEmpty()) continue
+                items.add(
+                    Item(
+                        repo = source.repo,
+                        repoLabel = source.label,
+                        name = title,
+                        tag = tag,
+                        asset = name,
+                        size = asset.optLong("size", 0L),
+                        url = url,
+                        publishedAt = published,
+                        prerelease = prerelease,
+                        abi = abiOf(name),
+                        notes = notes,
+                    ),
+                )
+                added++
+            }
+            if (added == 0 && note.isEmpty()) note = "最新版本没有安装包资产"
+            if (added > 0) break
+        }
+        val message = if (items.isEmpty()) note.ifBlank { "该仓库暂无安装包发布" } else ""
+        return Result(items.isNotEmpty(), items, message)
+    }
+
+    private fun time(text: String): Long {
+        if (text.isEmpty()) return 0L
+        return runCatching {
+            val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            format.timeZone = TimeZone.getTimeZone("UTC")
+            format.parse(text)?.time ?: 0L
+        }.getOrDefault(0L)
+    }
+
+    fun abiOf(name: String): String {
+        val lower = name.lowercase()
+        return when {
+            lower.contains("arm64") || lower.contains("aarch64") -> "arm64-v8a"
+            lower.contains("armeabi") || lower.contains("armv7") || lower.contains("arm32") -> "armeabi-v7a"
+            lower.contains("x86_64") -> "x86_64"
+            lower.contains("x86") -> "x86"
+            else -> "通用"
+        }
+    }
+
+    fun search(items: List<Item>, query: String): List<Item> {
+        val text = query.trim().lowercase()
+        if (text.isEmpty()) return items
+        return items.filter { item ->
+            item.name.lowercase().contains(text) ||
+                item.repo.lowercase().contains(text) ||
+                item.repoLabel.lowercase().contains(text) ||
+                item.asset.lowercase().contains(text)
+        }
+    }
+
+    fun versionOf(context: Context, repo: String): String {
+        val pkg = guessPackage(repo) ?: return ""
+        return runCatching {
+            context.packageManager.getPackageInfo(pkg, 0).versionName.orEmpty()
+        }.getOrDefault("")
+    }
+
+    private fun guessPackage(repo: String): String? = when (repo.lowercase()) {
+        "termux/termux-app" -> "com.termux"
+        "rikkaapps/shizuku" -> "moe.shizuku.privileged.api"
+        "muntashirakon/appmanager" -> "io.github.muntashirakon.appmanager"
+        "kunzisoft/keepassdx" -> "com.kunzisoft.keepass.libre"
+        "markusfisch/binaryeye" -> "de.markusfisch.android.binaryeye"
+        else -> null
+    }
+}

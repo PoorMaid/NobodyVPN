@@ -1,0 +1,320 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserStoreBinding
+import io.nekohasekai.sagernet.nobody.NbInsets
+import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
+import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbAppStore
+import io.nekohasekai.sagernet.nobody.core.NbFmt
+import io.nekohasekai.sagernet.nobody.core.NbHttp
+import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.nobody.core.NbTextGuard
+import io.nekohasekai.sagernet.ui.ThemedActivity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+class BrowserStoreActivity : ThemedActivity() {
+
+    private lateinit var binding: ActivityNobodyBrowserStoreBinding
+    private val all = ArrayList<NbAppStore.Item>()
+    private val shown = ArrayList<NbAppStore.Item>()
+    private val states = HashMap<String, String>()
+    private var adapter: StoreAdapter? = null
+    private var job: Job? = null
+    private var token = 0
+    private var query = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NbPalette.apply(this)
+        binding = ActivityNobodyBrowserStoreBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        NbInsets.apply(binding.root, top = true, bottom = true)
+        binding.btnStBack.setOnClickListener { finish() }
+        binding.btnStRefresh.setOnClickListener { load(true) }
+        binding.btnStMore.setOnClickListener { showMore() }
+        binding.stTitle.text = "应用商店"
+        adapter = StoreAdapter()
+        binding.stList.layoutManager = LinearLayoutManager(this)
+        binding.stList.adapter = adapter
+        NbTextGuard.attach(binding.stSearch) { text ->
+            query = text
+            applyFilter()
+        }
+        load(false)
+    }
+
+    private fun load(notify: Boolean) {
+        token++
+        val current = token
+        job?.cancel()
+        binding.stStatus.text = "正在读取各仓库的最新发布…"
+        job = NbTask.io {
+            val sources = NbAppStore.sources(this@BrowserStoreActivity)
+            val key = NbAppStore.token(this@BrowserStoreActivity)
+            val collected = ArrayList<NbAppStore.Item>()
+            val errors = ArrayList<String>()
+            coroutineScope {
+                val tasks = sources.map { source ->
+                    async { NbAppStore.fetch(source, key) }
+                }
+                for (task in tasks) {
+                    val result = task.await()
+                    if (result.ok) {
+                        collected.addAll(result.items)
+                    } else if (errors.size < 4) {
+                        errors.add(result.message)
+                    }
+                }
+            }
+            if (current != token) return@io
+            NbUi.post {
+                if (current != token) return@post
+                all.clear()
+                all.addAll(collected)
+                states.clear()
+                applyFilter()
+                binding.stStatus.text = if (collected.isEmpty()) {
+                    "没有取到可下载的安装包" + (if (errors.isEmpty()) "" else " · " + errors.joinToString(" / "))
+                } else {
+                    "共 " + collected.size + " 个安装包 · " + sources.size + " 个仓库" +
+                        (if (errors.isEmpty()) "" else " · " + errors.size + " 个仓库读取失败")
+                }
+                if (notify) NbUi.toast(this@BrowserStoreActivity, "已刷新发布列表")
+            }
+        }
+    }
+
+    private fun applyFilter() {
+        shown.clear()
+        shown.addAll(NbAppStore.search(all, query))
+        adapter?.notifyDataSetChanged()
+        if (shown.isEmpty() && all.isNotEmpty()) {
+            binding.stStatus.text = "没有匹配「" + query + "」的安装包"
+        }
+    }
+
+    private fun showMore() {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("添加 GitHub 仓库", R.drawable.ic_baseline_link_24, detail = "支持 owner/repo 或完整链接") {
+            addSource()
+        })
+        actions.add(NbSheet.Action("管理自定义仓库", R.drawable.ic_baseline_view_list_24, detail = "查看并移除已添加的仓库") {
+            manageSources()
+        })
+        actions.add(NbSheet.Action("填写 GitHub 访问令牌", R.drawable.ic_baseline_lock_24, detail = "只提高接口限额，不填也能用") {
+            editToken()
+        })
+        actions.add(NbSheet.Action("刷新发布列表", R.drawable.ic_baseline_refresh_24) { load(true) })
+        actions.add(NbSheet.Action("应用管理", R.drawable.ic_baseline_apps_24) {
+            startActivity(android.content.Intent(this, BrowserAppsActivity::class.java))
+        })
+        NbSheet.showMenu(this, "应用商店", "按仓库聚合最新发布，下载后交给系统安装器", actions)
+    }
+
+    private fun addSource() {
+        NbSheet.showInput(this, "添加 GitHub 仓库", "仓库需要有公开发布并附带 apk 资产", "", "owner/repo", false, false, "添加") { text ->
+            val outcome = NbAppStore.addSource(this, text, "")
+            if (outcome.first) {
+                NbUi.toast(this, "已添加 " + outcome.second)
+                load(false)
+            } else {
+                NbUi.toast(this, outcome.second)
+            }
+        }
+    }
+
+    private fun manageSources() {
+        val list = NbAppStore.customSources(this)
+        if (list.isEmpty()) {
+            NbUi.toast(this, "还没有自定义仓库，内置仓库不能移除")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for (source in list) {
+            actions.add(NbSheet.Action(source.label, R.drawable.ic_action_delete, danger = true, detail = source.repo) {
+                if (NbAppStore.removeSource(this, source.repo)) {
+                    NbUi.toast(this, "已移除 " + source.repo)
+                    load(false)
+                } else {
+                    NbUi.toast(this, "移除失败")
+                }
+            })
+        }
+        NbSheet.showMenu(this, "自定义仓库", "点一项即可移除，内置仓库不受影响", actions)
+    }
+
+    private fun editToken() {
+        NbSheet.showInput(
+            this,
+            "GitHub 访问令牌",
+            "令牌只保存在本机，用于把接口限额从每小时 60 次提高到 5000 次",
+            NbAppStore.token(this),
+            "留空表示不使用令牌",
+            true,
+            false,
+            "保存",
+        ) { text ->
+            NbAppStore.setToken(this, text)
+            NbUi.toast(this, if (text.trim().isEmpty()) "已清除令牌" else "令牌已保存")
+            load(false)
+        }
+    }
+
+    private fun showItem(item: NbAppStore.Item) {
+        val actions = ArrayList<NbSheet.Action>()
+        val installed = NbAppStore.versionOf(this, item.repo)
+        actions.add(NbSheet.Action("下载并安装", R.drawable.ic_baseline_download_24, detail = NbFmt.size(item.size) + " · " + item.abi) {
+            download(item)
+        })
+        actions.add(NbSheet.Action("复制下载链接", R.drawable.ic_baseline_link_24) {
+            BrowserClip.copy(this, item.url, item.asset)
+            NbUi.toast(this, "下载链接已复制")
+        })
+        actions.add(NbSheet.Action("打开发布页", R.drawable.ic_nobody_open_in_new_24, detail = "在内置浏览器中查看该版本") {
+            val page = item.url.replace("/releases/download/", "/releases/tag/").substringBeforeLast('/')
+            startActivity(
+                android.content.Intent(this, BrowserActivity::class.java)
+                    .putExtra(BrowserActivity.EXTRA_URL, page),
+            )
+        })
+        if (item.notes.isNotBlank()) {
+            actions.add(NbSheet.Action("查看更新说明", R.drawable.ic_action_description, detail = item.notes.take(40)) {
+                NbSheet.showDetail(
+                    this,
+                    item.name + " " + item.tag,
+                    "更新说明",
+                    item.notes.take(4000).lines(),
+                    null,
+                    null,
+                )
+            })
+        }
+        val head = item.repoLabel + " · " + item.tag + (if (installed.isNotEmpty()) " · 已装 " + installed else "")
+        NbSheet.showMenu(this, item.name, head, actions)
+    }
+
+    private fun download(item: NbAppStore.Item) {
+        val key = item.url
+        if (states[key]?.startsWith("下载") == true) {
+            NbUi.toast(this, "这个安装包正在下载")
+            return
+        }
+        states[key] = "下载 0%"
+        refreshRow(key)
+        NbTask.io {
+            val dir = File(this@BrowserStoreActivity.cacheDir, "store")
+            dir.mkdirs()
+            val target = File(dir, item.asset)
+            val request = Request.Builder().url(item.url).header("User-Agent", "NobodyVPN-Store").build()
+            val failure = runCatching {
+                NbHttp.download.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use "服务器返回 " + response.code
+                    val body = response.body ?: return@use "没有响应内容"
+                    val total = body.contentLength()
+                    body.byteStream().use { input ->
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(1 shl 16)
+                            var written = 0L
+                            var last = -1
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                written += read
+                                if (total > 0) {
+                                    val percent = (written * 100 / total).toInt()
+                                    if (percent != last) {
+                                        last = percent
+                                        states[key] = "下载 " + percent + "%"
+                                        NbUi.post { refreshRow(key) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ""
+                }
+            }.getOrElse { it.message ?: it.javaClass.simpleName }
+            NbUi.post {
+                if (failure.isEmpty()) {
+                    states[key] = "已下载 · 点开安装"
+                    refreshRow(key)
+                    if (target.length() < 1024L) {
+                        NbUi.toast(this@BrowserStoreActivity, "下载内容过小，可能不是安装包")
+                        states[key] = "文件异常"
+                        refreshRow(key)
+                    } else {
+                        BrowserOpener.chooseOpener(this@BrowserStoreActivity, target, "安装 " + item.name)
+                    }
+                } else {
+                    states[key] = "下载失败 · " + failure
+                    refreshRow(key)
+                    NbUi.toast(this@BrowserStoreActivity, "下载失败：" + failure.take(60))
+                }
+            }
+        }
+    }
+
+    private fun refreshRow(key: String) {
+        val index = shown.indexOfFirst { it.url == key }
+        if (index >= 0) adapter?.notifyItemChanged(index)
+    }
+
+    private fun stateOf(item: NbAppStore.Item): String {
+        val custom = states[item.url]
+        if (custom != null) return custom
+        val installed = NbAppStore.versionOf(this, item.repo)
+        val head = NbFmt.size(item.size) + " · " + item.abi + " · " + timeText(item.publishedAt)
+        return if (installed.isNotEmpty()) head + " · 已装 " + installed else head
+    }
+
+    private fun timeText(at: Long): String {
+        if (at <= 0L) return "时间未知"
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(at))
+    }
+
+    private inner class StoreAdapter : RecyclerView.Adapter<StoreAdapter.Holder>() {
+
+        inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
+            val letter: TextView = view.findViewById(R.id.st_item_letter)
+            val title: TextView = view.findViewById(R.id.st_item_title)
+            val desc: TextView = view.findViewById(R.id.st_item_desc)
+            val state: TextView = view.findViewById(R.id.st_item_state)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+            Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_nobody_store_app, parent, false))
+
+        override fun getItemCount(): Int = shown.size
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val item = shown[position]
+            holder.letter.text = item.repoLabel.take(1).uppercase()
+            holder.title.text = item.name
+            holder.desc.text = item.repo + " · " + item.asset
+            holder.state.text = stateOf(item)
+            holder.itemView.setOnClickListener { showItem(item) }
+            holder.itemView.setOnLongClickListener {
+                BrowserClip.copy(this@BrowserStoreActivity, item.url, item.asset)
+                NbUi.toast(this@BrowserStoreActivity, "下载链接已复制")
+                true
+            }
+        }
+    }
+}
