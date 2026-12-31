@@ -36,13 +36,13 @@ object NbShell {
     }
 
     fun runFileIn(context: android.content.Context, path: String, channel: Int, timeoutSeconds: Int = 90): ScriptRun {
-        val request = if (channel == APP) {
+        val request = if (channel == NbPriv.APP) {
             "sh " + quote(path)
         } else {
             "cd " + quote(File(path).parentFile?.absolutePath ?: "/") + " && sh " + quote(path)
         }
-        val workDir = if (channel == APP) (File(path).parentFile?.absolutePath ?: "/") else "/"
-        if (channel != APP && !NbPriv.probeProcess(context, channel)) {
+        val workDir = if (channel == NbPriv.APP) (File(path).parentFile?.absolutePath ?: "/") else "/"
+        if (channel != NbPriv.APP && !NbPriv.probeProcess(context, channel)) {
             val fallback = NbPriv.firstProcessChannel(context)
             val note = if (channel == NbPriv.DHIZUKU) {
                 "Dhizuku 只给系统 API 权限，无法启动脚本进程，已改用" + NbPriv.label(fallback)

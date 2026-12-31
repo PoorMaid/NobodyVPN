@@ -45,7 +45,7 @@ object NbShellHelp {
         Entry("vi", "编辑文件", "vi 文件", "vi /root/a.sh"),
         Entry("nano", "简单编辑器", "nano 文件", "nano /root/a.sh"),
         Entry("sh", "执行脚本", "sh 脚本.sh", "sh run.sh"),
-        Entry("export", "设置环境变量", "export 名=值", "export PATH=$PATH:/root/bin"),
+        Entry("export", "设置环境变量", "export 名=值", "export PATH=\$PATH:/root/bin"),
         Entry("echo", "打印文本", "echo 文本", "echo hello"),
         Entry("whoami", "当前用户", "whoami", "whoami"),
         Entry("uname", "系统信息", "uname -a", "uname -a"),
