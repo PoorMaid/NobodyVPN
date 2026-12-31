@@ -45,6 +45,16 @@
             android:textSize="11sp" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/manage_app_check"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_marginEnd="2dp"
+        android:gravity="center"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <ImageButton
         android:id="@+id/manage_app_more"
         android:layout_width="38dp"

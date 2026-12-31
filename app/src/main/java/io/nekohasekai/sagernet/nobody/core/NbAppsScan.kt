@@ -22,6 +22,11 @@ object NbAppsScan {
         val enabled: Boolean,
         val today: Long = 0L,
         val icon: Drawable? = null,
+        val uid: Int = 0,
+        val updated: Long = 0L,
+        val permCount: Int = 0,
+        val plugin: Boolean = false,
+        val virtual: Boolean = false,
     )
 
     data class Limit(val limited: Boolean, val reason: String, val hint: String)
@@ -55,10 +60,14 @@ object NbAppsScan {
         val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
         var version = ""
         var installed = 0L
+        var updated = 0L
+        var permCount = 0
         runCatching {
-            val detail = pm.getPackageInfo(pkg, 0)
+            val detail = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
             version = detail.versionName.orEmpty()
             installed = detail.firstInstallTime
+            updated = detail.lastUpdateTime
+            permCount = detail.requestedPermissions?.size ?: 0
         }
         val apk = info.sourceDir.orEmpty()
         var size = runCatching { File(apk).length() }.getOrDefault(0L)
@@ -80,6 +89,10 @@ object NbAppsScan {
             enabled = info.enabled,
             today = usage[pkg] ?: 0L,
             icon = icon,
+            uid = info.uid,
+            updated = updated,
+            permCount = permCount,
+            plugin = !launchable,
         )
     }
 
@@ -156,5 +169,191 @@ object NbAppsScan {
             }
             NbUi.post { onDone(total) }
         }
+    }
+
+    data class Detail(
+        val pkg: String,
+        val label: String,
+        val uid: Int,
+        val version: String,
+        val installed: Long,
+        val updated: Long,
+        val apkSize: Long,
+        val cacheSize: Long,
+        val permCount: Int,
+        val compCount: Int,
+        val componentDetail: Boolean,
+        val signature: String,
+        val enabled: Boolean,
+        val system: Boolean,
+        val targetSdk: Int,
+        val minSdk: Int,
+        val abi: String,
+    )
+
+    fun detail(context: Context, pkg: String): Detail? {
+        val pm = context.packageManager
+        val flags = PackageManager.GET_PERMISSIONS or
+            PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_SERVICES or
+            PackageManager.GET_RECEIVERS or
+            PackageManager.GET_PROVIDERS
+        val info = runCatching { pm.getPackageInfo(pkg, flags) }.getOrNull() ?: return null
+        val app = info.applicationInfo
+        val label = runCatching { app.loadLabel(pm).toString() }.getOrDefault(pkg)
+        var apkSize = runCatching { File(app.sourceDir.orEmpty()).length() }.getOrDefault(0L)
+        for (split in runCatching { app.splitSourceDirs }.getOrNull().orEmpty()) {
+            apkSize += runCatching { File(split).length() }.getOrDefault(0L)
+        }
+        val comps = (info.activities?.size ?: 0) + (info.services?.size ?: 0) +
+            (info.receivers?.size ?: 0) + (info.providers?.size ?: 0)
+        val abi = if (Build.VERSION.SDK_INT >= 21) {
+            app.primaryCpuAbi.orEmpty()
+        } else {
+            ""
+        }
+        return Detail(
+            pkg = pkg,
+            label = label,
+            uid = app.uid,
+            version = info.versionName.orEmpty(),
+            installed = info.firstInstallTime,
+            updated = info.lastUpdateTime,
+            apkSize = apkSize,
+            cacheSize = cacheOf(context, pkg),
+            permCount = info.requestedPermissions?.size ?: 0,
+            compCount = comps,
+            componentDetail = comps > 0,
+            signature = signatureOf(context, pkg),
+            enabled = app.enabled,
+            system = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+            targetSdk = app.targetSdkVersion,
+            minSdk = if (Build.VERSION.SDK_INT >= 24) app.minSdkVersion else 0,
+            abi = abi,
+        )
+    }
+
+    fun signatureOf(context: Context, pkg: String): String {
+        if (Build.VERSION.SDK_INT < 28) return ""
+        return runCatching {
+            val info = context.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+            val sign = info.signingInfo ?: return@runCatching ""
+            val cert = if (sign.hasMultipleSigners()) {
+                sign.apkContentsSigners?.firstOrNull()
+            } else {
+                sign.signingCertificateHistory?.firstOrNull()
+            } ?: return@runCatching ""
+            val bytes = cert.toByteArray()
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            val builder = StringBuilder()
+            for (i in 0 until 8) {
+                builder.append(String.format(java.util.Locale.US, "%02x", digest[i]))
+            }
+            builder.toString()
+        }.getOrDefault("")
+    }
+
+    fun cacheOf(context: Context, pkg: String): Long {
+        val script = "du -sk /data/data/" + pkg + "/cache /data/user/0/" + pkg + "/cache 2>/dev/null"
+        val result = runCatching { NbPriv.execAny(context, script, 20) }.getOrNull()
+        var total = 0L
+        var hit = false
+        if (result != null && result.output.isNotBlank()) {
+            for (line in result.output.lines()) {
+                val first = line.trim().split(' ').firstOrNull().orEmpty()
+                val value = first.toLongOrNull() ?: continue
+                hit = true
+                total += value
+            }
+            if (hit) return total
+        }
+        val dir = File("/data/data/" + pkg + "/cache")
+        if (dir.canRead()) {
+            return runCatching { NbStorage.folderSize(dir) }.getOrDefault(-1L)
+        }
+        val alt = File("/data/user/0/" + pkg + "/cache")
+        if (alt.canRead()) {
+            return runCatching { NbStorage.folderSize(alt) }.getOrDefault(-1L)
+        }
+        return -1L
+    }
+
+    fun clearCache(context: Context, pkg: String): NbPriv.Result {
+        if (NbPriv.firstReady(context) == NbPriv.APP) {
+            return NbPriv.Result(false, -1, "清理其他应用的缓存需要 Root、Shizuku 或 Dhizuku 通道", NbPriv.APP)
+        }
+        val result = NbPriv.execAny(context, "pm clear --cache-only " + pkg, 40)
+        if (result.ok) return result
+        val fallback = NbPriv.execAny(
+            context,
+            "rm -rf /data/data/" + pkg + "/cache/* /data/user/0/" + pkg + "/cache/* 2>/dev/null",
+            40,
+        )
+        if (fallback.ok) return NbPriv.Result(true, 0, "已清理 " + pkg + " 的缓存目录", fallback.channel)
+        return result
+    }
+
+    data class OrphanScan(val ok: Boolean, val list: List<String>, val note: String)
+
+    fun scanOrphans(context: Context): OrphanScan {
+        if (NbPriv.firstReady(context) == NbPriv.APP) {
+            return OrphanScan(false, emptyList(), "需要 Root、Shizuku 或 Dhizuku 通道")
+        }
+        val result = runCatching { NbPriv.execAny(context, "ls /data/data 2>&1", 30) }.getOrNull()
+            ?: return OrphanScan(false, emptyList(), "执行失败，没有可用通道")
+        val text = result.output.trim()
+        if (text.contains("Permission denied", true) || text.contains("denied", true)) {
+            return OrphanScan(false, emptyList(), "Shizuku 与 Dhizuku 的身份读不到 /data/data，这一项需要 Root 通道")
+        }
+        if (text.isBlank()) {
+            return OrphanScan(true, emptyList(), "没有残留目录")
+        }
+        val installed = installedViaShell(context)
+        val out = ArrayList<String>()
+        for (line in result.output.lines()) {
+            val name = line.trim()
+            if (name.isEmpty() || !name.contains('.')) continue
+            if (name.startsWith(".")) continue
+            if (installed.contains(name)) continue
+            out.add(name)
+        }
+        out.sort()
+        return OrphanScan(true, out, if (out.isEmpty()) "没有残留目录" else "共 " + out.size + " 个残留目录")
+    }
+
+    fun installedViaShell(context: Context): Set<String> {
+        val out = HashSet<String>()
+        val result = runCatching { NbPriv.execAny(context, "pm list packages", 25) }.getOrNull()
+        if (result != null && result.output.isNotBlank()) {
+            for (line in result.output.lines()) {
+                val text = line.trim()
+                if (!text.startsWith("package:")) continue
+                val name = text.substring(8).trim()
+                if (name.isNotEmpty()) out.add(name)
+            }
+        }
+        if (out.isNotEmpty()) return out
+        val all = infos(context)
+        for (info in all) {
+            val name = info.packageName ?: continue
+            out.add(name)
+        }
+        return out
+    }
+
+    fun removeOrphan(context: Context, pkg: String): NbPriv.Result {
+        if (!pkg.contains('.')) return NbPriv.Result(false, -1, "包名非法", NbPriv.APP)
+        if (NbPriv.firstReady(context) == NbPriv.APP) {
+            return NbPriv.Result(false, -1, "删除残留数据需要 Root、Shizuku 或 Dhizuku 通道", NbPriv.APP)
+        }
+        val path = runCatching { NbPriv.execAny(context, "pm path " + pkg, 20) }.getOrNull()
+        if (path != null && path.output.contains("package:")) {
+            return NbPriv.Result(false, -1, "系统里仍装着 " + pkg + "，拒绝删除，避免误删正在使用应用的数据", NbPriv.APP)
+        }
+        return NbPriv.execAny(
+            context,
+            "rm -rf /data/data/" + pkg + " /data/user/0/" + pkg + " 2>/dev/null",
+            40,
+        )
     }
 }

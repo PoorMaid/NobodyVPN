@@ -34,6 +34,7 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/browser/NbDownloader',
     'io/nekohasekai/sagernet/nobody/core/NbStorage',
     'io/nekohasekai/sagernet/nobody/core/NbTarGz',
+    'io/nekohasekai/sagernet/nobody/core/NbAppBatch',
     'io/nekohasekai/sagernet/nobody/core/NbAppPerms',
     'io/nekohasekai/sagernet/nobody/browser/BrowserAppPermActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserPermGrantActivity',
