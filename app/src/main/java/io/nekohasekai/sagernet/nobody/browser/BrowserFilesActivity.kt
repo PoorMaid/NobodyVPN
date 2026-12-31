@@ -1051,7 +1051,10 @@ class BrowserFilesActivity : ThemedActivity() {
     private fun showMore() {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("存储管理", R.drawable.ic_baseline_rule_folder_24, section = "子功能", emphasized = true, detail = "按类型统计占用、大文件与空文件夹清理") {
-            startActivity(Intent(this, BrowserStorageActivity::class.java))
+            startActivity(
+                Intent(this, BrowserStorageActivity::class.java)
+                    .putExtra(BrowserStorageActivity.EXTRA_ROOT, current?.absolutePath.orEmpty()),
+            )
         })
         actions.add(NbSheet.Action("全部位置", R.drawable.ic_baseline_home_24) { goPositions() })
         val dir = current
@@ -1139,12 +1142,6 @@ class BrowserFilesActivity : ThemedActivity() {
                 )
             })
         }
-        actions.add(NbSheet.Action("存储管理", R.drawable.ic_baseline_rule_folder_24) {
-            startActivity(
-                Intent(this, BrowserStorageActivity::class.java)
-                    .putExtra(BrowserStorageActivity.EXTRA_ROOT, current?.absolutePath.orEmpty()),
-            )
-        })
         actions.add(NbSheet.Action("文件访问权限", R.drawable.ic_action_lock) { requestPermission() })
         actions.add(NbSheet.Action("收藏的目录", R.drawable.ic_nobody_star) { showFavourites() })
         actions.add(NbSheet.Action("访问历史", R.drawable.ic_baseline_refresh_24) { showHistory() })

@@ -85,7 +85,7 @@ class BrowserAppsActivity : ThemedActivity() {
             applyFilter()
         }
         permMode = intent?.getBooleanExtra(EXTRA_PERM_MODE, false) == true
-        if (permMode) binding.appsTitle.text = "选择应用"
+        if (permMode) binding.appsTitle.text = "选择应用 · 权限"
         adapter = AppAdapter(
             { item -> onRowClick(item) },
             { item -> onRowLongClick(item) },
@@ -271,8 +271,8 @@ class BrowserAppsActivity : ThemedActivity() {
         }
         if (selecting) {
             binding.appsTitle.text = "已选 " + selected.size + " 个"
-        } else if (!permMode) {
-            binding.appsTitle.text = "应用管理"
+        } else {
+            binding.appsTitle.text = if (permMode) "选择应用 · 权限" else "应用管理"
         }
     }
 
@@ -574,7 +574,12 @@ class BrowserAppsActivity : ThemedActivity() {
         actions.add(NbSheet.Action("应用商店", R.drawable.ic_baseline_download_24, section = "子功能", emphasized = true, detail = "内置 GitHub 源，下载后按提权通道智能安装") {
             startActivity(Intent(this, BrowserStoreActivity::class.java))
         })
-        actions.add(NbSheet.Action("权限管理", R.drawable.ic_baseline_lock_24, section = "子功能", detail = "提权通道与应用权限总览") {
+        actions.add(NbSheet.Action("权限管理", R.drawable.ic_baseline_lock_24, section = "子功能", detail = "逐个应用管理运行时权限、应用操作与组件启停") {
+            permMode = true
+            binding.appsTitle.text = "选择应用 · 权限"
+            NbUi.toast(this, "点任意应用进入它的权限管理")
+        })
+        actions.add(NbSheet.Action("提权通道状态", R.drawable.ic_baseline_security_24, section = "子功能", detail = "Root、Shizuku、Dhizuku 的状态与稳定性策略") {
             startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
         })
         actions.add(NbSheet.Action("一键授予本软件权限", R.drawable.ic_baseline_security_24, section = "子功能") {
