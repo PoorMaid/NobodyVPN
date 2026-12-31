@@ -42,6 +42,9 @@ dependencies {
 
     implementation(fileTree("libs"))
 
+    implementation("com.github.mwiede:jsch:0.2.20")
+    implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
+
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("dev.rikka.shizuku:shared:13.1.5")

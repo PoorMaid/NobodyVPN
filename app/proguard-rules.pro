@@ -55,3 +55,25 @@
 -dontwarn com.rosan.dhizuku.**
 -dontwarn moe.shizuku.**
 -dontwarn rikka.shizuku.**
+
+-keep class eu.agno3.jcifs.** { *; }
+-keep class jcifs.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-keep class org.bouncycastle.crypto.** { *; }
+-keep class org.bouncycastle.crypto.engines.** { *; }
+-keep class org.bouncycastle.crypto.modes.** { *; }
+-keep class org.bouncycastle.crypto.paddings.** { *; }
+-keep class org.bouncycastle.crypto.digests.** { *; }
+-keep class org.bouncycastle.crypto.macs.** { *; }
+-keep class org.bouncycastle.crypto.params.** { *; }
+-keep class org.bouncycastle.crypto.generators.** { *; }
+-keep class org.bouncycastle.util.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn javax.servlet.**
+-dontwarn javax.annotation.**
+-dontwarn org.slf4j.**
+-dontwarn jcifs.**
+-dontwarn eu.agno3.jcifs.**
+-keep class com.jcraft.jsch.** { *; }
+-dontwarn com.jcraft.jsch.**
