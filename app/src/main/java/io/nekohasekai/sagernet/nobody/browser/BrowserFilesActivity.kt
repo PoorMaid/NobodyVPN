@@ -304,6 +304,72 @@ class BrowserFilesActivity : ThemedActivity() {
             ),
         )
 
+        rows.add(sectionOf("远程存储"))
+        val remotes = io.nekohasekai.sagernet.nobody.core.NbRemote.configs(this)
+        if (remotes.isEmpty()) {
+            rows.add(infoOf("尚未添加远程存储", "支持 FTP、SFTP、WebDAV、SMB，添加后可在此浏览并与本机互传"))
+        } else {
+            for (config in remotes) {
+                rows.add(
+                    BrowserFs.Entry(
+                        file = File("/"),
+                        name = config.label + "（" + config.kindLabel() + "）",
+                        folder = true,
+                        size = 0L,
+                        time = 0L,
+                        kind = BrowserFs.Kind.FOLDER,
+                        docUri = REMOTE_DIR + config.id,
+                    ),
+                )
+            }
+        }
+        rows.add(
+            BrowserFs.Entry(
+                file = File("/"),
+                name = "添加或管理远程存储",
+                folder = true,
+                size = 0L,
+                time = 0L,
+                kind = BrowserFs.Kind.FOLDER,
+                docUri = REMOTE_ADD,
+            ),
+        )
+
+        rows.add(sectionOf("功能"))
+        rows.add(
+            BrowserFs.Entry(
+                file = File("/"),
+                name = "双链文件 · 左右",
+                folder = true,
+                size = 0L,
+                time = 0L,
+                kind = BrowserFs.Kind.FOLDER,
+                docUri = DUAL_LEFT,
+            ),
+        )
+        rows.add(
+            BrowserFs.Entry(
+                file = File("/"),
+                name = "双链文件 · 上下",
+                folder = true,
+                size = 0L,
+                time = 0L,
+                kind = BrowserFs.Kind.FOLDER,
+                docUri = DUAL_UP,
+            ),
+        )
+        rows.add(
+            BrowserFs.Entry(
+                file = File("/"),
+                name = "全机搜索",
+                folder = true,
+                size = 0L,
+                time = 0L,
+                kind = BrowserFs.Kind.FOLDER,
+                docUri = SEARCH_ALL,
+            ),
+        )
+
         rows.add(sectionOf("本机位置"))
         for ((label, dir) in BrowserFs.roots(this)) {
             rows.add(
@@ -481,6 +547,32 @@ class BrowserFilesActivity : ThemedActivity() {
                 openAuthorised(doc)
                 return
             }
+            if (doc.startsWith(REMOTE_DIR)) {
+                startActivity(
+                    Intent(this, BrowserRemoteActivity::class.java)
+                        .putExtra(BrowserRemoteActivity.EXTRA_ID, doc.removePrefix(REMOTE_DIR)),
+                )
+                return
+            }
+            if (doc == REMOTE_ADD) {
+                startActivity(Intent(this, BrowserRemoteActivity::class.java))
+                return
+            }
+            if (doc == DUAL_LEFT || doc == DUAL_UP) {
+                startActivity(
+                    Intent(this, BrowserDualActivity::class.java)
+                        .putExtra(BrowserDualActivity.EXTRA_AXIS, if (doc == DUAL_UP) 1 else 0)
+                        .putExtra(BrowserDualActivity.EXTRA_TOP, current?.absolutePath.orEmpty()),
+                )
+                return
+            }
+            if (doc == SEARCH_ALL) {
+                startActivity(
+                    Intent(this, BrowserSearchActivity::class.java)
+                        .putExtra(BrowserSearchActivity.EXTRA_ROOT, current?.absolutePath.orEmpty()),
+                )
+                return
+            }
         }
         if (current == null) {
             if (!entry.folder) return
@@ -554,6 +646,19 @@ class BrowserFilesActivity : ThemedActivity() {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("全选本目录", R.drawable.nobody_ic_check, section = "选择") { selectAllVisible() })
         actions.add(NbSheet.Action("反选", R.drawable.ic_baseline_swap_horiz_24, section = "选择") { invertVisible() })
+        actions.add(NbSheet.Action("发送到远程存储", R.drawable.ic_file_cloud_queue, section = "搬运", detail = "上传到远程服务器当前目录") {
+            val remotes = io.nekohasekai.sagernet.nobody.core.NbRemote.configs(this)
+            if (remotes.isEmpty()) {
+                NbUi.toast(this, "尚未添加远程存储，请先在全部位置里添加")
+            } else {
+                val paths = ArrayList(files.map { it.absolutePath })
+                startActivity(
+                    Intent(this, BrowserRemoteActivity::class.java)
+                        .putStringArrayListExtra(BrowserRemoteActivity.EXTRA_UPLOAD, paths),
+                )
+                exitSelect()
+            }
+        })
         actions.add(NbSheet.Action("剪切", R.drawable.ic_nobody_copy, section = "搬运", detail = "进入目标目录后粘贴即可移动") {
             putClip(files, true)
             exitSelect()
@@ -945,6 +1050,9 @@ class BrowserFilesActivity : ThemedActivity() {
 
     private fun showMore() {
         val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("存储管理", R.drawable.ic_baseline_rule_folder_24, section = "子功能", emphasized = true, detail = "按类型统计占用、大文件与空文件夹清理") {
+            startActivity(Intent(this, BrowserStorageActivity::class.java))
+        })
         actions.add(NbSheet.Action("全部位置", R.drawable.ic_baseline_home_24) { goPositions() })
         val dir = current
         if (dir != null) {
@@ -964,6 +1072,23 @@ class BrowserFilesActivity : ThemedActivity() {
             actions.add(NbSheet.Action("复制到授权目录", R.drawable.ic_baseline_folder_24) { copyToAuthorised(trees) })
         }
         actions.add(NbSheet.Action("添加目录授权", R.drawable.ic_nobody_add_24) { pickDirectory() })
+        actions.add(NbSheet.Action("视图模式 · 单栏", R.drawable.ic_baseline_view_list_24, section = "视图", detail = "当前为单栏浏览") {
+            NbUi.toast(this, "当前已是单栏，可在全部位置切换到双链文件")
+        })
+        actions.add(NbSheet.Action("视图模式 · 左右双栏", R.drawable.ic_baseline_swap_horiz_24, section = "视图") {
+            startActivity(
+                Intent(this, BrowserDualActivity::class.java)
+                    .putExtra(BrowserDualActivity.EXTRA_AXIS, 0)
+                    .putExtra(BrowserDualActivity.EXTRA_TOP, current?.absolutePath.orEmpty()),
+            )
+        })
+        actions.add(NbSheet.Action("视图模式 · 上下双栏", R.drawable.ic_baseline_compare_arrows_24, section = "视图") {
+            startActivity(
+                Intent(this, BrowserDualActivity::class.java)
+                    .putExtra(BrowserDualActivity.EXTRA_AXIS, 1)
+                    .putExtra(BrowserDualActivity.EXTRA_TOP, current?.absolutePath.orEmpty()),
+            )
+        })
         actions.add(NbSheet.Action("排序：" + sortLabel(), R.drawable.ic_baseline_view_list_24) { showSort() })
         actions.add(
             NbSheet.Action(
@@ -1529,6 +1654,11 @@ class BrowserFilesActivity : ThemedActivity() {
         private const val SAF_FAVOURITE = "saffav:"
         private const val ADD_TREE = "safadd:"
         private const val INFO = "safinfo:"
+        private const val REMOTE_DIR = "remote:"
+        private const val REMOTE_ADD = "remoteadd:"
+        private const val DUAL_LEFT = "dual0:"
+        private const val DUAL_UP = "dual1:"
+        private const val SEARCH_ALL = "searchall:"
 
         fun usageText(ms: Long): String = when {
             ms < 60_000L -> (ms / 1000L).toString() + " 秒"

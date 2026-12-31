@@ -556,6 +556,15 @@ class BrowserAppsActivity : ThemedActivity() {
 
     private fun showMore() {
         val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("应用商店", R.drawable.ic_baseline_download_24, section = "子功能", emphasized = true, detail = "内置 GitHub 源，下载后按提权通道智能安装") {
+            startActivity(Intent(this, BrowserStoreActivity::class.java))
+        })
+        actions.add(NbSheet.Action("权限管理", R.drawable.ic_baseline_lock_24, section = "子功能", detail = "提权通道与应用权限总览") {
+            startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
+        })
+        actions.add(NbSheet.Action("一键授予本软件权限", R.drawable.security_24, section = "子功能") {
+            startActivity(Intent(this, BrowserPermGrantActivity::class.java).putExtra(BrowserPermGrantActivity.EXTRA_PKG, packageName))
+        })
         actions.add(NbSheet.Action("筛选：全部", R.drawable.ic_baseline_apps_24, section = "分类筛选", checked = filter == FILTER_ALL) {
             filter = FILTER_ALL
             applyFilter()

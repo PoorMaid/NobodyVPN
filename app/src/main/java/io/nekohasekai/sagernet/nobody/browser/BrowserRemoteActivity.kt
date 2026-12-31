@@ -124,6 +124,11 @@ class BrowserRemoteActivity : ThemedActivity() {
             config = picked
             remember(picked.id)
             refresh()
+            val queued = intent?.getStringArrayListExtra(EXTRA_UPLOAD).orEmpty()
+            val files = queued.map { File(it) }.filter { it.isFile }
+            if (files.isNotEmpty()) {
+                uploadLocal(files)
+            }
         }
     }
 
@@ -610,6 +615,37 @@ class BrowserRemoteActivity : ThemedActivity() {
         NbSheet.showMenu(this, entry.name, "已下载 " + NbFmt.size(file.length()), actions)
     }
 
+    private fun uploadLocal(files: List<File>) {
+        if (files.isEmpty()) return
+        val folder = path
+        busy = true
+        loadState("正在上传 " + files.size + " 个文件")
+        NbTask.io {
+            var ok = 0
+            var failed = 0
+            for (file in files) {
+                val done = runCatching {
+                    clientOf().upload(file, NbRemote.join(folder, file.name)) { sent, total ->
+                        val percent = if (total > 0L) ((sent * 100) / total).toInt() else -1
+                        NbUi.postAlive(this@BrowserRemoteActivity) {
+                            if (percent >= 0) loadState("正在上传 " + file.name + " " + percent + "%", percent)
+                        }
+                    }
+                    true
+                }.getOrDefault(false)
+                if (done) ok++ else failed++
+            }
+            NbUi.postAlive(this@BrowserRemoteActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                busy = false
+                binding.remoteProgress.visibility = View.GONE
+                refresh()
+                val tail = if (failed > 0) "，失败 " + failed + " 个" else ""
+                NbUi.toast(this@BrowserRemoteActivity, "已上传 " + ok + " 个文件" + tail)
+            }
+        }
+    }
+
     private fun uploadAll(uris: List<Uri>) {
         if (busy) {
             NbUi.toast(this, "正在处理，请稍候")
@@ -979,6 +1015,7 @@ class BrowserRemoteActivity : ThemedActivity() {
 
     companion object {
         const val EXTRA_ID = "nobody_remote_connect"
+        const val EXTRA_UPLOAD = "nobody_remote_upload"
     }
 }
 

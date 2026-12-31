@@ -45,7 +45,8 @@ class BrowserDualActivity : ThemedActivity() {
         io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnDlBack.setOnClickListener { finish() }
         binding.btnDlClose.setOnClickListener { finish() }
-        axis = getSharedPreferences("nb_dual", MODE_PRIVATE).getInt("axis", 0)
+        val asked = intent?.getIntExtra(EXTRA_AXIS, -1) ?: -1
+        axis = if (asked >= 0) asked else getSharedPreferences("nb_dual", MODE_PRIVATE).getInt("axis", 0)
         applyAxis()
         binding.btnDlAxis.setOnClickListener { toggleAxis() }
         binding.btnDlSwap.setOnClickListener { swapPanes() }
@@ -660,6 +661,7 @@ class BrowserDualActivity : ThemedActivity() {
     companion object {
         const val EXTRA_TOP = "nobody_dual_top"
         const val EXTRA_BOTTOM = "nobody_dual_bottom"
+        const val EXTRA_AXIS = "nobody_dual_axis"
         private const val FALLBACK_TOP = "/storage/emulated/0"
         private const val FALLBACK_BOTTOM = "/storage/emulated/0/Download"
     }
