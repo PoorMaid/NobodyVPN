@@ -19,6 +19,11 @@ abstract class ThemedActivity : AppCompatActivity {
     constructor() : super()
     constructor(contentLayoutId: Int) : super(contentLayoutId)
 
+    override fun onResume() {
+        super.onResume()
+        io.nekohasekai.sagernet.nobody.NbBar.polishAll(this)
+    }
+
     var themeResId = 0
     var uiMode = 0
     open val isDialog = false
@@ -53,6 +58,8 @@ abstract class ThemedActivity : AppCompatActivity {
                 }
             }
         }
+
+        io.nekohasekai.sagernet.nobody.NbBar.polishAll(this)
 
         uiMode = resources.configuration.uiMode
 

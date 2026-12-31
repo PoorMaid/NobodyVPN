@@ -57,6 +57,25 @@ object NbBar {
 
     const val KEEP = "nobody-tint-keep"
 
+    fun polishAll(activity: Activity) {
+        val decor = activity.window?.decorView ?: return
+        decor.post {
+            runCatching {
+                val color = NbPalette.textPrimary(activity)
+                val root = decor as? ViewGroup ?: return@post
+                tintButtons(root, color)
+            }
+        }
+    }
+
+    private fun tintButtons(group: ViewGroup, color: Int) {
+        for (index in 0 until group.childCount) {
+            val child = group.getChildAt(index)
+            if (child is ImageButton) runCatching { apply(child, color) }
+            if (child is ViewGroup) tintButtons(child, color)
+        }
+    }
+
     fun keep(view: View?) {
         view?.tag = KEEP
     }
