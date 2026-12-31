@@ -79,7 +79,7 @@ object NbSheet {
             val behavior = BottomSheetBehavior.from(sheet)
             behavior.isHideable = true
             behavior.skipCollapsed = true
-            behavior.isDraggable = false
+            behavior.isDraggable = true
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         } catch (e: Throwable) {
         }
@@ -92,6 +92,7 @@ object NbSheet {
             drag.onTouch(event, MODE_HANDLE)
         }
         val scroll = sheet.findViewById<View>(R.id.board_scroll)
+            ?: sheet.findViewById<View>(R.id.sheet_scroll)
             ?: sheet.findViewById<View>(R.id.detail_rows)
         val header = sheet.findViewById<View>(R.id.board_root)
             ?: sheet.findViewById<View>(R.id.sheet_root)

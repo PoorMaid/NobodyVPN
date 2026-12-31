@@ -84,7 +84,7 @@
         android:textColorHint="?attr/colorOnSurfaceVariant"
         android:textSize="13.5sp" />
 
-    <ScrollView
+    <androidx.core.widget.NestedScrollView
         android:id="@+id/board_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -101,6 +101,6 @@
             android:paddingTop="10dp"
             android:paddingEnd="14dp"
             android:paddingBottom="18dp" />
-    </ScrollView>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>
