@@ -14,8 +14,9 @@ object NbAppStore {
     private const val KEY_SOURCES = "sources"
     private const val KEY_TOKEN = "token"
     private const val KEY_PKG = "pkgmap"
+    private const val KEY_MEMO = "memo"
     private const val API = "https://api.github.com"
-    private const val PER_PAGE = 4
+    private const val PER_PAGE = 30
     private const val UA_WEB = "Mozilla/5.0 (Linux; Android 13) NobodyVPN-Store"
 
     data class Source(val repo: String, val label: String)
@@ -214,6 +215,78 @@ object NbAppStore {
 
     fun clearMemo() {
         memo.clear()
+    }
+
+    fun restore(context: Context) {
+        if (memo.isNotEmpty()) return
+        val raw = prefs(context).getString(KEY_MEMO, "").orEmpty()
+        if (raw.isEmpty()) return
+        runCatching {
+            val root = JSONObject(raw)
+            val at = root.optLong("at", 0L)
+            if (at <= 0L || System.currentTimeMillis() - at > 6 * 60 * 60 * 1000L) return
+            val map = root.optJSONObject("items") ?: return
+            val keys = map.keys()
+            while (keys.hasNext()) {
+                val repo = keys.next()
+                val array = map.optJSONArray(repo) ?: continue
+                val items = ArrayList<Item>()
+                for (i in 0 until array.length()) {
+                    val node = array.optJSONObject(i) ?: continue
+                    items.add(
+                        Item(
+                            repo = repo,
+                            repoLabel = node.optString("repoLabel", repo),
+                            owner = node.optString("owner", repo.substringBefore('/')),
+                            icon = node.optString("icon", iconOf(repo)),
+                            pkg = node.optString("pkg", ""),
+                            name = node.optString("name", ""),
+                            tag = node.optString("tag", ""),
+                            asset = node.optString("asset", ""),
+                            size = node.optLong("size", 0L),
+                            url = node.optString("url", ""),
+                            publishedAt = node.optLong("publishedAt", 0L),
+                            prerelease = node.optBoolean("prerelease", false),
+                            abi = node.optString("abi", ""),
+                            notes = node.optString("notes", ""),
+                        ),
+                    )
+                }
+                if (items.isNotEmpty()) memo[repo] = at to Result(true, items, "")
+            }
+        }
+    }
+
+    fun persist(context: Context) {
+        if (memo.isEmpty()) return
+        runCatching {
+            val map = JSONObject()
+            for ((repo, pair) in memo) {
+                if (!pair.second.ok) continue
+                val array = JSONArray()
+                for (item in pair.second.items.take(40)) {
+                    array.put(
+                        JSONObject()
+                            .put("repoLabel", item.repoLabel)
+                            .put("owner", item.owner)
+                            .put("icon", item.icon)
+                            .put("pkg", item.pkg)
+                            .put("name", item.name)
+                            .put("tag", item.tag)
+                            .put("asset", item.asset)
+                            .put("size", item.size)
+                            .put("url", item.url)
+                            .put("publishedAt", item.publishedAt)
+                            .put("prerelease", item.prerelease)
+                            .put("abi", item.abi)
+                            .put("notes", item.notes)
+                    )
+                }
+                map.put(repo, array)
+            }
+            val root = JSONObject().put("at", System.currentTimeMillis()).put("items", map)
+            prefs(context).edit().putString(KEY_MEMO, root.toString()).apply()
+        }
     }
 
     fun ownerOf(repo: String): String = repo.substringBefore('/')

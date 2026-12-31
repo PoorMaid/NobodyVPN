@@ -58,17 +58,34 @@ object BrowserStoreIcon {
 
     @SuppressLint("SetTextI18n")
     private fun fetch(target: File, url: String): Bitmap? {
+        for (candidate in candidates(url)) {
+            val body = runCatching { download(candidate) }.getOrNull() ?: continue
+            val bitmap = BitmapFactory.decodeByteArray(body, 0, body.size) ?: continue
+            runCatching {
+                target.parentFile?.mkdirs()
+                target.writeBytes(body)
+            }
+            return bitmap
+        }
+        return null
+    }
+
+    private fun download(url: String): ByteArray? {
         val request = Request.Builder().url(url).header("User-Agent", "NobodyVPN-Store").build()
-        val body = NbHttp.api.newCall(request).execute().use { response ->
+        return NbHttp.api.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
-            response.body?.bytes() ?: return null
+            response.body?.bytes()
         }
-        val bitmap = BitmapFactory.decodeByteArray(body, 0, body.size) ?: return null
-        runCatching {
-            target.parentFile?.mkdirs()
-            target.writeBytes(body)
+    }
+
+    private fun candidates(url: String): List<String> {
+        val list = ArrayList<String>()
+        if (url.contains("github.com") && !url.contains("ghproxy") && !url.contains("gh-proxy")) {
+            list.add("https://ghproxy.net/" + url)
+            list.add("https://gh-proxy.com/" + url)
         }
-        return bitmap
+        list.add(url)
+        return list
     }
 
     private fun diskFile(url: String): File {

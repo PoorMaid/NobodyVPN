@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbAppsScan
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbSystemOps
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -23,6 +24,9 @@ class BrowserSystemActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserSystemBinding
     private val holders = LinkedHashMap<String, ItemNobodySystemSwitchBinding>()
+    private val select = NbSelect.State { onSelectChanged() }
+    private var selectBar: NbSelect.Bar? = null
+    private val selectable = LinkedHashMap<String, NbSystemOps.Item>()
     private var busyKey: String? = null
     private var version = 0
 
@@ -38,6 +42,8 @@ class BrowserSystemActivity : ThemedActivity() {
         binding.btnSysRefresh.setOnClickListener { refresh(true) }
         binding.btnSysMore.setOnClickListener { showMore() }
         binding.sysTitle.text = "系统管理"
+        selectBar = NbSelect.Bar(this)
+        selectBar?.hide()
         io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.sysSearch) { text ->
             query = text
             currentGroup = ""
@@ -158,7 +164,9 @@ class BrowserSystemActivity : ThemedActivity() {
 
     private fun addItemRow(item: NbSystemOps.Item, prefix: String = "") {
         val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
-        holder.sysRowTitle.text = prefix + item.label
+        val base = prefix + item.label
+        holder.sysRowTitle.text = base
+        holder.sysRowTitle.tag = base
         holder.sysRowDesc.text = item.desc
         holder.root.tag = item
         if (!item.hasState) {
@@ -182,8 +190,107 @@ class BrowserSystemActivity : ThemedActivity() {
                 apply(bound, checked, holder)
             }
         }
+        selectable[item.key] = item
+        holder.root.setOnClickListener {
+            if (select.active) select.toggle(item.key)
+        }
+        holder.root.setOnLongClickListener {
+            if (select.has(item.key)) select.toggle(item.key) else select.enter(item.key)
+            true
+        }
         binding.sysContainer.addView(holder.root)
         holders[item.key] = holder
+    }
+
+    private fun onSelectChanged() {
+        paintSelection()
+        val bar = selectBar ?: return
+        if (!select.active) {
+            bar.hide()
+            return
+        }
+        val picked = selectable.filterKeys { select.has(it) }.values.toList()
+        val actions = ArrayList<NbSelect.Act>()
+        actions.add(NbSelect.Act("开启选中") { batchApply(picked, true) })
+        actions.add(NbSelect.Act("关闭选中", danger = true) { batchApply(picked, false) })
+        actions.add(
+            NbSelect.Act("复制名称") {
+                BrowserClip.copy(this, picked.joinToString("\n") { it.label }, "系统项")
+            },
+        )
+        bar.render(
+            picked.size,
+            selectable.size,
+            actions,
+            onAll = { select.selectAll(selectable.keys.toList()) },
+            onInvert = { select.invert(selectable.keys.toList()) },
+            onCancel = { select.clear() },
+        )
+    }
+
+    private fun paintSelection() {
+        for ((key, holder) in holders) {
+            val base = holder.sysRowTitle.tag as? String ?: continue
+            holder.sysRowTitle.text = (if (select.has(key)) "✓ " else "") + base
+            holder.sysRowSwitch.isEnabled = !select.active
+        }
+    }
+
+    private fun batchApply(list: List<NbSystemOps.Item>, enable: Boolean) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择系统项，长按任意一行进入多选")
+            return
+        }
+        if (busyKey != null) {
+            NbUi.toast(this, "上一项还在执行，请稍候")
+            return
+        }
+        val verb = if (enable) "开启" else "关闭"
+        NbSheet.showConfirm(
+            this,
+            verb + "系统项",
+            "将依次" + verb + " " + list.size + " 项系统设置，执行后会逐项回读校验。",
+            verb,
+            "取消",
+            !enable,
+        ) {
+            busyKey = "batch"
+            NbTask.io {
+                var ok = 0
+                var failed = 0
+                var mismatch = 0
+                var lastNote = ""
+                for (item in list) {
+                    val result = runCatching {
+                        NbSystemOps.set(this@BrowserSystemActivity, item, enable)
+                    }.getOrNull()
+                    val real = runCatching {
+                        NbSystemOps.read(this@BrowserSystemActivity, item)
+                    }.getOrNull()
+                    when {
+                        result == null -> failed++
+                        !result.ok -> {
+                            failed++
+                            lastNote = result.output.trim()
+                        }
+                        real == null -> ok++
+                        real == enable -> ok++
+                        else -> mismatch++
+                    }
+                }
+                NbUi.postAlive(this@BrowserSystemActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    busyKey = null
+                    select.clear()
+                    refresh(false)
+                    val parts = ArrayList<String>()
+                    parts.add(verb + "完成 " + ok + " 项")
+                    if (mismatch > 0) parts.add("回读不一致 " + mismatch + " 项")
+                    if (failed > 0) parts.add("失败 " + failed + " 项")
+                    NbUi.toast(this@BrowserSystemActivity, parts.joinToString("，") + if (lastNote.isEmpty()) "" else "：" + lastNote.take(60))
+                }
+            }
+        }
     }
 
     private fun addActionRow(key: String, title: String, desc: String) {
@@ -270,6 +377,7 @@ class BrowserSystemActivity : ThemedActivity() {
     private fun hit(keyword: String, text: String): Boolean = text.lowercase().contains(keyword)
 
     private fun leaveGroup() {
+        if (select.active) select.clear()
         currentGroup = ""
         query = ""
         binding.sysSearch.setText("")

@@ -85,13 +85,14 @@ object BrowserTranslateCore {
             return null
         }
         if (mode == MODE_MICROSOFT) {
-            return chain(texts, to, ::microsoft, ::bing, ::myMemory)
+            return chain(texts, to, ::microsoft, ::bing, ::youdao, ::myMemory)
         }
         if (mode == MODE_GOOGLE) {
-            return chain(texts, to, ::google, ::myMemory, ::bing)
+            return chain(texts, to, ::google, ::myMemory, ::youdao, ::bing)
         }
         val fast = ArrayList<() -> List<String>?>()
         if (BrowserTranslate.aiReady()) fast.add { BrowserTranslate.aiBatchOrNull(texts, to) }
+        if (to == "zh-Hans" || to == "zh-Hant") fast.add { youdao(texts, to) }
         fast.add { microsoft(texts, to) }
         fast.add { bing(texts, to) }
         val raced = race(texts, to, fast)
@@ -273,6 +274,63 @@ object BrowserTranslateCore {
         lastChannel = "必应"
         time("必应", started)
         return out
+    }
+
+    private fun youdao(texts: List<String>, to: String): List<String>? {
+        if (to != "zh-Hans" && to != "zh-Hant") {
+            note("有道", "只用于译成中文，其他目标语言走微软或谷歌")
+            return null
+        }
+        val started = System.currentTimeMillis()
+        val out = arrayOfNulls<String>(texts.size)
+        val latch = java.util.concurrent.CountDownLatch(texts.size)
+        for (i in texts.indices) {
+            racePool.execute {
+                try {
+                    val url = "https://fanyi.youdao.com/translate?&doctype=json&type=AUTO&i=" +
+                        URLEncoder.encode(texts[i], "UTF-8")
+                    val body = runCatching {
+                        client().newCall(
+                            Request.Builder().url(url).header("User-Agent", UA_DESKTOP).build(),
+                        ).execute().use { response ->
+                            if (response.isSuccessful) response.body?.string() else null
+                        }
+                    }.getOrNull()
+                    val json = body?.let { JSONObject(it) }
+                    if (json == null || json.optInt("errorCode", -1) != 0) {
+                        out[i] = texts[i]
+                        return@execute
+                    }
+                    val first = json.optJSONArray("translateResult")?.optJSONArray(0)
+                    val builder = StringBuilder()
+                    if (first != null) {
+                        for (k in 0 until first.length()) {
+                            builder.append(first.optJSONObject(k)?.optString("tgt").orEmpty())
+                        }
+                    }
+                    val value = builder.toString().trim()
+                    out[i] = value.ifBlank { texts[i] }
+                } finally {
+                    latch.countDown()
+                }
+            }
+        }
+        runCatching { latch.await(35, java.util.concurrent.TimeUnit.SECONDS) }
+        if (out.any { it == null }) {
+            note("有道", "部分段落超时没有返回")
+            return null
+        }
+        var changed = 0
+        for (i in texts.indices) {
+            if (out[i] != null && out[i] != texts[i]) changed++
+        }
+        if (changed == 0) {
+            note("有道", "返回内容与原文一致，可能被限流")
+            return null
+        }
+        lastChannel = "有道"
+        time("有道", started)
+        return ArrayList(out.map { it ?: "" })
     }
 
     private fun myMemory(texts: List<String>, to: String): List<String>? {

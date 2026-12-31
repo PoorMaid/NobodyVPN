@@ -87,6 +87,7 @@ class BrowserStoreActivity : ThemedActivity() {
         if (notify) NbAppStore.clearMemo()
         binding.stStatus.text = "正在读取各仓库的最新发布…"
         job = NbTask.io {
+            NbAppStore.restore(this@BrowserStoreActivity)
             val sources = NbAppStore.sources(this@BrowserStoreActivity)
             val key = NbAppStore.token(this@BrowserStoreActivity)
             val collected = ArrayList<NbAppStore.Item>()
@@ -107,6 +108,7 @@ class BrowserStoreActivity : ThemedActivity() {
                     }
                 }
             }
+            NbAppStore.persist(this@BrowserStoreActivity)
             if (current != token) return@io
             NbUi.post {
                 if (current != token) return@post

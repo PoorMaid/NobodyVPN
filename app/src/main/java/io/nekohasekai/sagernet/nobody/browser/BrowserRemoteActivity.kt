@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbFmt
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbRemote
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -34,6 +35,9 @@ class BrowserRemoteActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserRemoteBinding
     private val adapter = RemoteAdapter()
+    private val select = NbSelect.State { onSelectChanged() }
+    private var selectBar: NbSelect.Bar? = null
+    private var rows: List<NbRemote.Entry> = emptyList()
 
     @Volatile
     private var client: NbRemote.Client? = null
@@ -113,6 +117,8 @@ class BrowserRemoteActivity : ThemedActivity() {
         })
         binding.remoteList.layoutManager = LinearLayoutManager(this)
         binding.remoteList.adapter = adapter
+        selectBar = NbSelect.Bar(this)
+        selectBar?.hide()
         val preset = intent?.getStringExtra(EXTRA_ID).orEmpty()
         val all = NbRemote.configs(this)
         val picked = all.firstOrNull { it.id == preset }
@@ -207,6 +213,7 @@ class BrowserRemoteActivity : ThemedActivity() {
             NbUi.postAlive(this) {
                 busy = false
                 idleState()
+                rows = list ?: emptyList()
                 if (list == null) {
                     adapter.submitList(emptyList())
                     emptyState("连接失败：" + note + "\n点右上角菜单可修改配置或重试")
@@ -227,6 +234,8 @@ class BrowserRemoteActivity : ThemedActivity() {
     private fun enter(entry: NbRemote.Entry) {
         if (!entry.folder) return
         path = entry.path
+        if (select.active) select.clear()
+        rows = emptyList()
         adapter.submitList(emptyList())
         refresh()
     }
@@ -862,6 +871,129 @@ class BrowserRemoteActivity : ThemedActivity() {
         }
     }
 
+    private fun onSelectChanged() {
+        adapter.notifyDataSetChanged()
+        val bar = selectBar ?: return
+        if (!select.active) {
+            bar.hide()
+            return
+        }
+        val picked = rows.filter { select.has(it.path) }
+        val actions = ArrayList<NbSelect.Act>()
+        actions.add(
+            NbSelect.Act("下载选中") { batchDownload(picked) },
+        )
+        actions.add(
+            NbSelect.Act("复制路径") {
+                BrowserClip.copy(this, picked.joinToString("\n") { it.path }, "远程路径")
+                NbUi.toast(this, "已复制 " + picked.size + " 条远程路径")
+            },
+        )
+        actions.add(
+            NbSelect.Act("删除选中", danger = true) { batchRemove(picked) },
+        )
+        bar.render(
+            picked.size,
+            rows.size,
+            actions,
+            onAll = { select.selectAll(rows.map { it.path }) },
+            onInvert = { select.invert(rows.map { it.path }) },
+            onCancel = { select.clear() },
+        )
+    }
+
+    private fun batchDownload(picked: List<NbRemote.Entry>) {
+        val files = picked.filter { !it.folder }
+        if (files.isEmpty()) {
+            NbUi.toast(this, "请选择至少一个文件")
+            return
+        }
+        if (busy) {
+            NbUi.toast(this, "正在处理，请稍候")
+            return
+        }
+        busy = true
+        NbTask.io {
+            var ok = 0
+            var failed = 0
+            var note = ""
+            for (entry in files) {
+                val target = File(cacheDir, "remote/" + safeName(entry.name))
+                target.parentFile?.mkdirs()
+                try {
+                    clientOf().download(entry.path, target) { done, total ->
+                        val percent = if (total > 0) ((done * 100) / total).toInt() else -1
+                        NbUi.postAlive(this) {
+                            if (busy) loadState("正在下载 " + entry.name + " " + NbFmt.size(done), percent)
+                        }
+                    }
+                    ok++
+                } catch (e: Throwable) {
+                    failed++
+                    note = e.message ?: e.javaClass.simpleName
+                }
+            }
+            NbUi.postAlive(this) {
+                busy = false
+                idleState()
+                select.clear()
+                val tail = when {
+                    failed == 0 -> "已下载 " + ok + " 个文件到应用缓存目录"
+                    else -> "完成 " + ok + " 个，失败 " + failed + " 个" + if (note.isEmpty()) "" else "：" + note
+                }
+                NbUi.toast(this, tail)
+            }
+        }
+    }
+
+    private fun batchRemove(picked: List<NbRemote.Entry>) {
+        if (picked.isEmpty()) {
+            NbUi.toast(this, "请先选择远程条目")
+            return
+        }
+        if (busy) {
+            NbUi.toast(this, "正在处理，请稍候")
+            return
+        }
+        NbSheet.showConfirm(
+            this,
+            "删除远程条目",
+            "将删除服务器上的 " + picked.size + " 个条目，删除后无法恢复。",
+            confirm = "删除",
+            danger = true,
+            onConfirm = {
+                busy = true
+                loadState("正在删除")
+                NbTask.io {
+                    var ok = 0
+                    var failed = 0
+                    var note = ""
+                    for (entry in picked) {
+                        try {
+                            clientOf().delete(entry.path, entry.folder)
+                            ok++
+                        } catch (e: Throwable) {
+                            failed++
+                            note = e.message ?: e.javaClass.simpleName
+                        }
+                    }
+                    NbUi.postAlive(this@BrowserRemoteActivity) {
+                        busy = false
+                        idleState()
+                        select.clear()
+                        val tail = if (failed == 0) {
+                            "已删除 " + ok + " 个条目"
+                        } else {
+                            "删除 " + ok + " 个，失败 " + failed + " 个" + if (note.isEmpty()) "" else "：" + note
+                        }
+                        NbUi.toast(this@BrowserRemoteActivity, tail)
+                        refresh()
+                    }
+                }
+            },
+        )
+    }
+
     private fun remove(entry: NbRemote.Entry) {
         NbSheet.showConfirm(
             this,
@@ -981,7 +1113,8 @@ class BrowserRemoteActivity : ThemedActivity() {
         inner class Holder(private val item: ItemNobodyRemoteBinding) : RecyclerView.ViewHolder(item.root) {
 
             fun bind(entry: NbRemote.Entry) {
-                item.remoteName.text = entry.name
+                val chosen = select.has(entry.path)
+                item.remoteName.text = (if (chosen) "✓ " else "") + entry.name
                 item.remoteIcon.setImageResource(iconOf(entry))
                 if (entry.folder) {
                     item.remoteMeta.text = "文件夹"
@@ -990,13 +1123,21 @@ class BrowserRemoteActivity : ThemedActivity() {
                     item.remoteMeta.text = NbFmt.size(entry.size) + " · " + time
                 }
                 item.root.setOnClickListener {
-                    if (entry.folder) enter(entry) else entryMenu(entry)
+                    if (select.active) {
+                        select.toggle(entry.path)
+                    } else if (entry.folder) {
+                        enter(entry)
+                    } else {
+                        entryMenu(entry)
+                    }
                 }
                 item.root.setOnLongClickListener {
-                    entryMenu(entry)
+                    if (select.active) select.toggle(entry.path) else select.enter(entry.path)
                     true
                 }
-                item.remoteMore.setOnClickListener { entryMenu(entry) }
+                item.remoteMore.setOnClickListener {
+                    if (select.active) select.toggle(entry.path) else entryMenu(entry)
+                }
             }
 
             private fun iconOf(entry: NbRemote.Entry): Int {

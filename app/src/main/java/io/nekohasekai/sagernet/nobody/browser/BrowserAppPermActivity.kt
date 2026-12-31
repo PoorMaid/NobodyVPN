@@ -118,6 +118,7 @@ class BrowserAppPermActivity : ThemedActivity() {
     private fun switchTab(next: Int) {
         if (tab == next) return
         tab = next
+        if (select.active) select.clear()
         renderTabs()
         compose()
     }
@@ -596,8 +597,16 @@ class BrowserAppPermActivity : ThemedActivity() {
         switched = comp.enabled,
     )
 
+    private fun keyOf(cell: Cell): String = when (cell.kind) {
+        KIND_PERM -> "p" + cell.index
+        KIND_OP -> "o" + cell.index
+        else -> "c" + cell.index
+    }
+
+    private fun pickedCells(): List<Cell> = cells.filter { !it.header && select.has(keyOf(it)) }
+
     private fun pickedComponents(): List<NbAppPerms.Comp> =
-        comps.filterIndexed { index, _ -> select.has(index.toString()) }
+        pickedCells().filter { it.kind == KIND_COMP }.mapNotNull { comps.getOrNull(it.index) }
 
     private fun onSelectChanged() {
         adapter.notifyDataSetChanged()
@@ -606,22 +615,42 @@ class BrowserAppPermActivity : ThemedActivity() {
             bar.hide()
             return
         }
-        val picked = pickedComponents()
+        val picked = pickedCells()
         val actions = arrayListOf<NbSelect.Act>()
-        actions.add(NbSelect.Act("禁用选中", danger = true) { batchComponent(picked, false) })
-        actions.add(NbSelect.Act("启用选中") { batchComponent(picked, true) })
-        actions.add(NbSelect.Act("复制类名") {
-            BrowserClip.copy(this, picked.joinToString("\n") { it.name }, "组件类名")
-        })
+        when (tab) {
+            TAB_PERM -> {
+                actions.add(NbSelect.Act("授予选中") { batchPerm(picked, true) })
+                actions.add(NbSelect.Act("撤销选中", danger = true) { batchPerm(picked, false) })
+                actions.add(NbSelect.Act("复制权限名") {
+                    BrowserClip.copy(this, picked.joinToString("\n") { it.sub }, "权限名")
+                })
+            }
+            TAB_OP -> {
+                actions.add(NbSelect.Act("允许选中") { batchOp(picked, "allow") })
+                actions.add(NbSelect.Act("拒绝选中", danger = true) { batchOp(picked, "deny") })
+                actions.add(NbSelect.Act("复制操作名") {
+                    BrowserClip.copy(this, picked.joinToString("\n") { it.sub }, "操作名")
+                })
+            }
+            else -> {
+                actions.add(NbSelect.Act("禁用选中", danger = true) { batchComponent(pickedComponents(), false) })
+                actions.add(NbSelect.Act("启用选中") { batchComponent(pickedComponents(), true) })
+                actions.add(NbSelect.Act("复制类名") {
+                    BrowserClip.copy(this, pickedComponents().joinToString("\n") { it.name }, "组件类名")
+                })
+            }
+        }
         bar.render(
             picked.size,
-            comps.size,
+            cells.count { !it.header },
             actions,
-            onAll = { select.selectAll(compKeys()) },
-            onInvert = { select.invert(compKeys()) },
+            onAll = { select.selectAll(visibleKeys()) },
+            onInvert = { select.invert(visibleKeys()) },
             onCancel = { select.clear() },
         )
     }
+
+    private fun visibleKeys(): List<String> = cells.filter { !it.header }.map { keyOf(it) }
 
     private fun compKeys(): List<String> {
         val kinds = listOf("页面", "服务", "广播接收器", "内容提供器")
@@ -680,6 +709,89 @@ class BrowserAppPermActivity : ThemedActivity() {
         }
     }
 
+    private fun batchPerm(list: List<Cell>, grant: Boolean) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择权限项，长按任意一行进入多选")
+            return
+        }
+        if (!NbAppPerms.writable(this)) {
+            NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道才能修改权限")
+            return
+        }
+        val real = list.mapNotNull { perms.getOrNull(it.index) }.filter { !it.special }
+        if (real.isEmpty()) {
+            NbUi.toast(this, "选中的都是系统保留权限，需要到系统设置里逐项授予")
+            return
+        }
+        val verb = if (grant) "授予" else "撤销"
+        NbSheet.showConfirm(
+            this,
+            verb + "权限",
+            "将" + verb + " " + real.size + " 项权限，权限变更会立即对应用生效。",
+            verb,
+            "取消",
+            !grant,
+        ) {
+            NbTask.launchHeavy {
+                var ok = 0
+                var failed = 0
+                for (perm in real) {
+                    val outcome = runCatching {
+                        NbAppPerms.setPerm(this@BrowserAppPermActivity, pkg, perm.name, grant)
+                    }.getOrNull()
+                    if (outcome != null && outcome.ok) ok++ else failed++
+                }
+                NbUi.postAlive(this@BrowserAppPermActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    select.clear()
+                    reload()
+                    val tail = if (failed > 0) "，失败 " + failed + " 项" else ""
+                    NbUi.toast(this@BrowserAppPermActivity, verb + "完成 " + ok + " 项" + tail)
+                }
+            }
+        }
+    }
+
+    private fun batchOp(list: List<Cell>, mode: String) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择应用操作，长按任意一行进入多选")
+            return
+        }
+        if (!NbAppPerms.writable(this)) {
+            NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道才能修改应用操作")
+            return
+        }
+        val real = list.mapNotNull { ops.getOrNull(it.index) }
+        if (real.isEmpty()) return
+        val verb = if (mode == "allow") "允许" else "拒绝"
+        NbSheet.showConfirm(
+            this,
+            verb + "应用操作",
+            "将" + verb + " " + real.size + " 项应用操作，可能影响应用的部分功能表现。",
+            verb,
+            "取消",
+            mode == "deny",
+        ) {
+            NbTask.launchHeavy {
+                var ok = 0
+                var failed = 0
+                for (op in real) {
+                    val outcome = runCatching {
+                        NbAppPerms.setOp(this@BrowserAppPermActivity, pkg, op.id, mode)
+                    }.getOrNull()
+                    if (outcome != null && outcome.ok) ok++ else failed++
+                }
+                NbUi.postAlive(this@BrowserAppPermActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    select.clear()
+                    reload()
+                    val tail = if (failed > 0) "，失败 " + failed + " 项" else ""
+                    NbUi.toast(this@BrowserAppPermActivity, verb + "完成 " + ok + " 项" + tail)
+                }
+            }
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private data class Cell(
@@ -728,21 +840,15 @@ class BrowserAppPermActivity : ThemedActivity() {
             holder.state?.text = cell.state
             holder.state?.setTextColor(tone)
             holder.flag?.setBackgroundColor(tone)
-            if (cell.kind == KIND_COMP) {
-                val chosen = select.has(cell.index.toString())
-                holder.title?.text = (if (chosen) "✓ " else "") + cell.title
-            }
+            val key = keyOf(cell)
+            val chosen = select.has(key)
+            holder.title?.text = (if (chosen) "✓ " else "") + cell.title
             holder.itemView.setOnClickListener {
-                if (select.active && cell.kind == KIND_COMP) select.toggle(cell.index.toString()) else onCell(cell)
+                if (select.active) select.toggle(key) else onCell(cell)
             }
             holder.itemView.setOnLongClickListener {
-                if (cell.kind == KIND_COMP) {
-                    if (select.active) select.toggle(cell.index.toString()) else select.enter(cell.index.toString())
-                    true
-                } else {
-                    BrowserClip.copy(this@BrowserAppPermActivity, cell.sub, "条目")
-                    true
-                }
+                if (select.active) select.toggle(key) else select.enter(key)
+                true
             }
         }
 

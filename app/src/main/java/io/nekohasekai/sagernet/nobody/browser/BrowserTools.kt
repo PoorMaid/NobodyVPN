@@ -69,7 +69,7 @@ object BrowserTranslate {
 
     private val client: OkHttpClient get() = NbHttp.text
 
-    private const val BLOCK = 16
+    private const val BLOCK = 8
 
     @Volatile private var cachedToken: String? = null
 
@@ -227,6 +227,7 @@ object BrowserTranslate {
     fun cached(to: String, text: String): String? = cache.get(cacheKey(to, text))
 
     private val translatePool = io.nekohasekai.sagernet.nobody.core.NbPools.fixed("nb-translate", 4)
+    private val translateSub = io.nekohasekai.sagernet.nobody.core.NbPools.fixed("nb-translate-sub", 4)
 
     fun translateAll(
         texts: List<String>,
@@ -304,29 +305,49 @@ object BrowserTranslate {
             return out
         }
         if (System.currentTimeMillis() >= deadline) return out
-        var part = BrowserTranslateCore.batch(todoText, to)
-        if (part == null && todoText.size >= 8 && System.currentTimeMillis() < deadline) {
-            val half = todoText.size / 2
-            val left = BrowserTranslateCore.batch(todoText.subList(0, half), to)
-            val right = BrowserTranslateCore.batch(todoText.subList(half, todoText.size), to)
-            if (left != null || right != null) {
-                val merged = arrayOfNulls<String>(todoText.size)
-                left?.forEachIndexed { i, value -> if (i < merged.size) merged[i] = value }
-                right?.forEachIndexed { i, value -> if (half + i < merged.size) merged[half + i] = value }
-                if (merged.any { it != null }) {
-                    part = ArrayList(merged.mapIndexed { i, value -> value ?: todoText[i] })
+        val windows = ArrayList<IntArray>()
+        var cursor = 0
+        while (cursor < todoText.size) {
+            val end = minOf(cursor + 4, todoText.size)
+            windows.add(IntArray(end - cursor) { cursor + it })
+            cursor = end
+        }
+        val values = arrayOfNulls<String>(todoText.size)
+        val gate = java.util.concurrent.CountDownLatch(windows.size)
+        for (indexes in windows) {
+            translateSub.execute {
+                try {
+                    val chunk = indexes.map { todoText[it] }
+                    val piece = BrowserTranslateCore.batch(chunk, to)
+                    if (piece != null) {
+                        answered.set(true)
+                        for (k in indexes.indices) {
+                            values[indexes[k]] = piece.getOrElse(k) { chunk[k] }
+                            report(finished, onProgress, total)
+                        }
+                        return@execute
+                    }
+                    for (k in indexes.indices) {
+                        val single = BrowserTranslateCore.batch(listOf(chunk[k]), to)
+                        val value = single?.firstOrNull() ?: continue
+                        values[indexes[k]] = value
+                        answered.set(true)
+                        report(finished, onProgress, total)
+                    }
+                } catch (error: Throwable) {
+                } finally {
+                    gate.countDown()
                 }
             }
         }
-        if (part == null) return out
-        answered.set(true)
+        runCatching { gate.await(70, TimeUnit.SECONDS) }
+        if (values.all { it == null }) return out
         for (k in todo.indices) {
-            val value = part.getOrElse(k) { todoText[k] }
+            val value = values[k] ?: continue
             out[todo[k]] = value
             if (value.isNotBlank() && value != todoText[k]) {
                 cache.put(cacheKey(to, todoText[k]), value)
             }
-            report(finished, onProgress, total)
         }
         return out
     }
