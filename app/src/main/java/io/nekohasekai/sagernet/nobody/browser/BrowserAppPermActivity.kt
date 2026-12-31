@@ -513,6 +513,10 @@ class BrowserAppPermActivity : ThemedActivity() {
                         compOnlyDisabled = on
                         compose()
                     },
+                    onClick = {
+                        compOnlyDisabled = !compOnlyDisabled
+                        compose()
+                    },
                 ),
             )
             actions.add(NbSheet.Action("批量禁用组件", R.drawable.ic_action_delete, section = "组件批量", danger = true, detail = "长按组件行进入多选") {
