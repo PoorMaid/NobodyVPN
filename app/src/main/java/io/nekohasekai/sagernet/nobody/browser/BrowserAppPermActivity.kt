@@ -17,6 +17,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbAppPerms
 import io.nekohasekai.sagernet.nobody.core.NbErr
+import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import kotlinx.coroutines.Job
@@ -30,6 +31,11 @@ class BrowserAppPermActivity : ThemedActivity() {
     private var label = ""
     private var tab = TAB_PERM
     private var keyword = ""
+    private var compKind = ""
+    private var compSort = 0
+    private var compOnlyDisabled = false
+    private var selectBar: NbSelect.Bar? = null
+    private val select = NbSelect.State { onSelectChanged() }
     private var perms: List<NbAppPerms.Perm> = emptyList()
     private var ops: List<NbAppPerms.Op> = emptyList()
     private var comps: List<NbAppPerms.Comp> = emptyList()
@@ -51,6 +57,7 @@ class BrowserAppPermActivity : ThemedActivity() {
             return
         }
         adapter = CellAdapter()
+        selectBar = NbSelect.Bar(this)
         binding.apList.layoutManager = LinearLayoutManager(this)
         binding.apList.adapter = adapter
         binding.btnApBack.setOnClickListener { finish() }
@@ -68,6 +75,7 @@ class BrowserAppPermActivity : ThemedActivity() {
 
     override fun onDestroy() {
         job?.cancel()
+        selectBar?.hide()
         super.onDestroy()
     }
 
@@ -198,19 +206,26 @@ class BrowserAppPermActivity : ThemedActivity() {
                 }
             }
             else -> {
-                for ((index, comp) in comps.withIndex()) {
-                    if (!match(comp.short, comp.name)) continue
-                    list.add(
-                        Cell(
-                            kind = KIND_COMP,
-                            title = comp.short.ifBlank { comp.name },
-                            sub = comp.kind + " · " + comp.name,
-                            state = if (comp.enabled) "正常" else "已禁用",
-                            tone = if (comp.enabled) TONE_ON else TONE_OFF,
-                            index = index,
-                            switched = comp.enabled,
-                        ),
-                    )
+                val kinds = listOf("页面", "服务", "广播接收器", "内容提供器")
+                val base = comps.withIndex().filter { row ->
+                    match(row.value.short, row.value.name) &&
+                        (compKind.isEmpty() || row.value.kind == compKind) &&
+                        (!compOnlyDisabled || !row.value.enabled)
+                }
+                val sorted = when (compSort) {
+                    1 -> base.sortedWith(compareBy({ it.value.enabled }, { it.value.short.lowercase() }))
+                    2 -> base.sortedWith(compareBy({ kinds.indexOf(it.value.kind) }, { it.value.short.lowercase() }))
+                    else -> base.sortedBy { it.value.short.lowercase() }
+                }
+                if (compKind.isEmpty()) {
+                    for (kind in kinds) {
+                        val group = sorted.filter { it.value.kind == kind }
+                        if (group.isEmpty()) continue
+                        list.add(Cell(KIND_HEADER, kind, "", "", TONE_NEUTRAL, -1, false, true, group.size))
+                        for ((index, comp) in group) list.add(compCell(index, comp))
+                    }
+                } else {
+                    for ((index, comp) in sorted) list.add(compCell(index, comp))
                 }
             }
         }
@@ -464,6 +479,50 @@ class BrowserAppPermActivity : ThemedActivity() {
         actions.add(NbSheet.Action("系统应用详情页", R.drawable.ic_baseline_info_24) { openSystemDetail() })
         actions.add(NbSheet.Action("复制包名", R.drawable.ic_nobody_copy) { BrowserClip.copy(this, pkg, "包名") })
         actions.add(NbSheet.Action("组件管理", R.drawable.ic_baseline_layers_24) { switchTab(TAB_COMP) })
+        if (tab == TAB_COMP) {
+            actions.add(NbSheet.Action("组件类型：全部", R.drawable.ic_baseline_apps_24, section = "组件筛选", checked = compKind.isEmpty(), detail = comps.size.toString() + " 项") {
+                compKind = ""
+                compose()
+            })
+            for (kind in listOf("页面", "服务", "广播接收器", "内容提供器")) {
+                val count = comps.count { it.kind == kind }
+                actions.add(NbSheet.Action("组件类型：" + kind, R.drawable.ic_baseline_layers_24, section = "组件筛选", checked = compKind == kind, detail = count.toString() + " 项") {
+                    compKind = kind
+                    compose()
+                })
+            }
+            actions.add(NbSheet.Action("排序：名称", R.drawable.ic_baseline_view_list_24, section = "组件排序", checked = compSort == 0) {
+                compSort = 0
+                compose()
+            })
+            actions.add(NbSheet.Action("排序：启用状态", R.drawable.ic_baseline_swap_horiz_24, section = "组件排序", checked = compSort == 1) {
+                compSort = 1
+                compose()
+            })
+            actions.add(NbSheet.Action("排序：组件类型", R.drawable.ic_baseline_compare_arrows_24, section = "组件排序", checked = compSort == 2) {
+                compSort = 2
+                compose()
+            })
+            actions.add(
+                NbSheet.Action(
+                    "仅显示已禁用组件",
+                    R.drawable.ic_baseline_lock_24,
+                    section = "组件筛选",
+                    checked = compOnlyDisabled,
+                    onToggle = { on ->
+                        compOnlyDisabled = on
+                        compose()
+                    },
+                ),
+            )
+            actions.add(NbSheet.Action("批量禁用组件", R.drawable.ic_action_delete, section = "组件批量", danger = true, detail = "长按组件行进入多选") {
+                if (!NbAppPerms.writable(this)) {
+                    NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道")
+                } else {
+                    select.enter(null)
+                }
+            })
+        }
         actions.add(NbSheet.Action("提权通道详情", R.drawable.ic_baseline_security_24) {
             runCatching { startActivity(Intent(this, BrowserPrivilegeActivity::class.java)) }
                 .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
@@ -523,6 +582,100 @@ class BrowserAppPermActivity : ThemedActivity() {
         else -> mode
     }
 
+    private fun compCell(index: Int, comp: NbAppPerms.Comp): Cell = Cell(
+        kind = KIND_COMP,
+        title = comp.short.ifBlank { comp.name },
+        sub = comp.kind + " · " + comp.name,
+        state = if (comp.enabled) "正常" else "已禁用",
+        tone = if (comp.enabled) TONE_ON else TONE_OFF,
+        index = index,
+        switched = comp.enabled,
+    )
+
+    private fun pickedComponents(): List<NbAppPerms.Comp> =
+        comps.filterIndexed { index, _ -> select.has(index.toString()) }
+
+    private fun onSelectChanged() {
+        adapter.notifyDataSetChanged()
+        val bar = selectBar ?: return
+        if (!select.active) {
+            bar.hide()
+            return
+        }
+        val picked = pickedComponents()
+        val actions = arrayListOf<NbSelect.Act>()
+        actions.add(NbSelect.Act("禁用选中", danger = true) { batchComponent(picked, false) })
+        actions.add(NbSelect.Act("启用选中") { batchComponent(picked, true) })
+        actions.add(NbSelect.Act("复制类名") {
+            BrowserClip.copy(this, picked.joinToString("\n") { it.name }, "组件类名")
+        })
+        bar.render(
+            picked.size,
+            comps.size,
+            actions,
+            onAll = { select.selectAll(compKeys()) },
+            onInvert = { select.invert(compKeys()) },
+            onCancel = { select.clear() },
+        )
+    }
+
+    private fun compKeys(): List<String> {
+        val kinds = listOf("页面", "服务", "广播接收器", "内容提供器")
+        return comps.withIndex()
+            .filter { row ->
+                match(row.value.short, row.value.name) &&
+                    (compKind.isEmpty() || row.value.kind == compKind) &&
+                    (!compOnlyDisabled || !row.value.enabled)
+            }
+            .sortedWith(
+                when (compSort) {
+                    1 -> compareBy({ it.value.enabled }, { it.value.short.lowercase() })
+                    2 -> compareBy({ kinds.indexOf(it.value.kind) }, { it.value.short.lowercase() })
+                    else -> compareBy { it.value.short.lowercase() }
+                },
+            )
+            .map { it.index.toString() }
+    }
+
+    private fun batchComponent(list: List<NbAppPerms.Comp>, enable: Boolean) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择组件，长按任意一行进入多选")
+            return
+        }
+        if (!NbAppPerms.writable(this)) {
+            NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道")
+            return
+        }
+        val verb = if (enable) "启用" else "禁用"
+        val guarded = list.count { !it.enabled && enable } + list.count { it.enabled && !enable }
+        NbSheet.showConfirm(
+            this,
+            verb + "组件",
+            "将" + verb + " " + list.size + " 个组件（实际变更 " + guarded + " 个），禁用后可能影响应用部分功能。",
+            verb,
+            "取消",
+            !enable,
+        ) {
+            NbTask.launchHeavy {
+                var ok = 0
+                var failed = 0
+                for (comp in list) {
+                    val outcome = runCatching {
+                        NbAppPerms.setComponent(this@BrowserAppPermActivity, pkg, comp, enable)
+                    }.getOrNull()
+                    if (outcome != null && outcome.ok) ok++ else failed++
+                }
+                NbUi.postAlive(this@BrowserAppPermActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    select.clear()
+                    reload()
+                    val tail = if (failed > 0) "，失败 " + failed + " 个" else ""
+                    NbUi.toast(this@BrowserAppPermActivity, verb + "完成 " + ok + " 个" + tail)
+                }
+            }
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private data class Cell(
@@ -534,6 +687,7 @@ class BrowserAppPermActivity : ThemedActivity() {
         val index: Int,
         val switched: Boolean,
         val header: Boolean = false,
+        val count: Int = 0,
     )
 
     private inner class CellAdapter : RecyclerView.Adapter<CellAdapter.Holder>() {
@@ -557,8 +711,7 @@ class BrowserAppPermActivity : ThemedActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val cell = items[position]
             if (cell.header) {
-                val count = items.count { it.kind == KIND_OP && NbAppPerms.groupOf(ops.getOrNull(it.index)?.id ?: "") == cell.title }
-                holder.bindHeader(cell.title, count)
+                holder.bindHeader(cell.title, cell.count)
                 return
             }
             val tone = when (cell.tone) {
@@ -571,10 +724,21 @@ class BrowserAppPermActivity : ThemedActivity() {
             holder.state?.text = cell.state
             holder.state?.setTextColor(tone)
             holder.flag?.setBackgroundColor(tone)
-            holder.itemView.setOnClickListener { onCell(cell) }
+            if (cell.kind == KIND_COMP) {
+                val chosen = select.has(cell.index.toString())
+                holder.title?.text = (if (chosen) "✓ " else "") + cell.title
+            }
+            holder.itemView.setOnClickListener {
+                if (select.active && cell.kind == KIND_COMP) select.toggle(cell.index.toString()) else onCell(cell)
+            }
             holder.itemView.setOnLongClickListener {
-                BrowserClip.copy(this@BrowserAppPermActivity, cell.sub, "条目")
-                true
+                if (cell.kind == KIND_COMP) {
+                    if (select.active) select.toggle(cell.index.toString()) else select.enter(cell.index.toString())
+                    true
+                } else {
+                    BrowserClip.copy(this@BrowserAppPermActivity, cell.sub, "条目")
+                    true
+                }
             }
         }
 
