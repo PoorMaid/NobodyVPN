@@ -40,6 +40,7 @@ class BrowserFilesActivity : ThemedActivity() {
     private var childSizes: Map<String, Long> = emptyMap()
     private var dirTotal = 0L
     private var statsToken = 0
+    private var statsPath = ""
     private var statsJob: kotlinx.coroutines.Job? = null
     private var search: io.nekohasekai.sagernet.nobody.core.NbTextGuard? = null
 
@@ -409,6 +410,10 @@ class BrowserFilesActivity : ThemedActivity() {
                 if (isFinishing) return@post
                 val now = current
                 if (now == null || now.absolutePath != dir.absolutePath) return@post
+                if (dir.absolutePath != statsPath) {
+                    childSizes = emptyMap()
+                    dirTotal = 0L
+                }
                 entries = sorted
                 adapter.submit(sorted, selected, selecting, childSizes, dirTotal)
                 binding.fsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
@@ -439,6 +444,7 @@ class BrowserFilesActivity : ThemedActivity() {
                 if (token != statsToken) return@postAlive
                 childSizes = sizes
                 dirTotal = total
+                statsPath = dir.absolutePath
                 adapter.submit(entries, selected, selecting, childSizes, dirTotal)
                 if (total > 0L) {
                     binding.fsMeta.text = BrowserFs.sizeText(total) + " · " +

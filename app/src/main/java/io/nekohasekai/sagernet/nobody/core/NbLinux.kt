@@ -97,16 +97,39 @@ object NbLinux {
         if (!File(root, "etc/alpine-release").exists()) return false
         if (!File(root, "bin/busybox").exists()) return false
         if (!File(root, "usr/bin/env").exists()) return false
-        return count(root) > 400
+        if (!File(root, "bin/sh").exists()) return false
+        return true
     }
 
-    private fun count(root: File, depth: Int = 0): Int {
-        if (depth > 6) return 0
-        val list = runCatching { root.listFiles() }.getOrNull() ?: return 0
-        var total = list.size
-        for (item in list) {
-            if (total > 500) return total
-            if (item.isDirectory) total += count(item, depth + 1)
+    fun diagnose(root: File): String {
+        val need = listOf(
+            "bin/busybox",
+            "bin/sh",
+            "etc/alpine-release",
+            "usr/bin/env",
+            "lib/ld-musl-aarch64.so.1",
+        )
+        val missing = need.filter { !File(root, it).exists() }
+        val tops = runCatching {
+            root.listFiles()?.map { it.name }?.sorted()?.joinToString(" ")
+        }.getOrDefault("")
+        val head = if (missing.isEmpty()) "关键文件齐全，但环境仍未就绪" else "缺少 " + missing.joinToString("、")
+        return head + " · 顶层 [" + tops.take(240) + "]"
+    }
+
+    fun count(root: File): Int {
+        val stack = ArrayDeque<File>()
+        stack.addLast(root)
+        var total = 0
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 6000) {
+            val dir = stack.removeLast()
+            visited++
+            val list = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            total += list.size
+            for (item in list) {
+                if (runCatching { item.isDirectory }.getOrDefault(false)) stack.addLast(item)
+            }
         }
         return total
     }
@@ -201,7 +224,7 @@ object NbLinux {
             runCatching { root.deleteRecursively() }
         }
         if (!root.mkdirs()) return "无法创建根文件系统目录"
-        val unpack = unpack(context, tar, root)
+        val unpack = unpack(context, tar, root, onProgress)
         if (unpack.isNotEmpty()) return unpack
 
         onProgress(Progress(86, "正在写入运行配置"))
@@ -222,7 +245,7 @@ object NbLinux {
             )
         }
         runCatching { File(root, "root").mkdirs() }
-        if (!complete(root)) return "解包结果不完整，请重试"
+        if (!complete(root)) return "解包结果不完整：" + diagnose(root)
         onProgress(Progress(92, "正在自检环境"))
         val check = execIn(context, "cat /etc/alpine-release", 60)
         if (!check.ok || check.output.isBlank()) {
@@ -276,8 +299,20 @@ object NbLinux {
         }.getOrElse { it.message ?: it.javaClass.simpleName }
     }
 
-    private fun unpack(context: Context, tar: File, root: File): String {
+    private fun unpack(context: Context, tar: File, root: File, onProgress: (Progress) -> Unit = {}): String {
         if (!tar.exists() || tar.length() < 1024L) return "根文件系统包不完整，请点「一键修复环境」重新下载"
+        appendLog(context, "内置解包开始：包 " + tar.length() + " 字节，目标 " + root.absolutePath)
+        val sample = runCatching { NbTarGz.inspect(tar) }.getOrDefault("")
+        if (sample.isNotEmpty()) appendLog(context, "包内条目样例：" + sample)
+        val builtin = NbTarGz.extract(tar, root, { false }) { done, bytes, name ->
+            onProgress(Progress((58 + done / 32).coerceAtMost(84), "正在解包 " + done + " 项"))
+            if (done % 128 == 0) {
+                appendLog(context, "解包进度：已处理 " + done + " 项 · 写入 " + NbFmt.size(bytes) + " · " + name)
+            }
+        }
+        appendLog(context, "内置解包结果：" + builtin.summary() + (if (builtin.ok) "" else " · " + builtin.message))
+        if (complete(root)) return ""
+        appendLog(context, "内置解包后仍不完整：" + diagnose(root))
         val cd = "cd " + NbPriv.quote(root.absolutePath) + " && "
         val archive = NbPriv.quote(tar.absolutePath)
         val attempts = arrayOf(
@@ -289,27 +324,29 @@ object NbLinux {
             arrayOf("/system/bin/sh", "-c", cd + "busybox tar -xzf " + archive + " -o"),
         )
         val notes = ArrayList<String>()
-        appendLog(context, "解包开始：包 " + tar.length() + " 字节，目标 " + root.absolutePath)
+        notes.add("内置解包 " + builtin.summary() + (if (builtin.ok) "" else " 停在：" + builtin.message))
+        appendLog(context, "改用系统 tar 兜底")
         for ((index, argv) in attempts.withIndex()) {
+            runCatching { root.deleteRecursively() }
+            root.mkdirs()
             val result = runApp(context, argv, emptyArray(), 300)
             appendLog(
                 context,
-                "解包尝试 " + (index + 1) + " [" + argv.joinToString(" ") + "] 退出码 " + result.code +
-                    " 输出 " + result.output.trim().take(300),
+                "兜底尝试 " + (index + 1) + " [" + argv.joinToString(" ") + "] 退出码 " + result.code +
+                    " 输出 " + result.output.trim().take(300) + " · 解出 " + count(root) + " 项",
             )
-            if (complete(root)) return ""
+            if (complete(root)) {
+                appendLog(context, "兜底尝试 " + (index + 1) + " 成功")
+                return ""
+            }
             if (notes.size < 3) {
                 val text = result.output.trim().lineSequence().take(2).joinToString(" ").take(120)
                 notes.add("尝试" + (index + 1) + " 退出码 " + result.code + (if (text.isEmpty()) " 无输出" else "：" + text))
             }
         }
-        val files = runCatching { root.walkTopDown().take(400).count() }.getOrDefault(0)
-        val head = runCatching {
-            root.listFiles()?.take(8)?.joinToString(" ") { it.name }.orEmpty()
-        }.getOrDefault("")
-        appendLog(context, "解包失败：已解出约 " + files + " 个文件，目录内容 [" + head + "]")
-        val tail = if (head.isEmpty()) "目录还是空的，可能是本机 tar 不可用或空间不足" else "目录里只有 " + head
-        return "解包失败：" + notes.joinToString(" / ") + " · 已解出约 " + files + " 个文件 · " + tail
+        val files = count(root)
+        appendLog(context, "解包失败：共 " + files + " 项 · " + diagnose(root))
+        return "解包失败：" + notes.joinToString(" / ") + " · 共 " + files + " 项 · " + diagnose(root)
     }
 
     fun runApp(

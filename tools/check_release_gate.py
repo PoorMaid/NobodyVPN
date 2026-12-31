@@ -33,6 +33,7 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/browser/BrowserSave',
     'io/nekohasekai/sagernet/nobody/browser/NbDownloader',
     'io/nekohasekai/sagernet/nobody/core/NbStorage',
+    'io/nekohasekai/sagernet/nobody/core/NbTarGz',
     'io/nekohasekai/sagernet/nobody/NbStoreBar',
     'io/nekohasekai/sagernet/nobody/browser/BrowserFileScan',
     'io/nekohasekai/sagernet/nobody/browser/BrowserStorageActivity',
