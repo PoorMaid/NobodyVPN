@@ -153,9 +153,53 @@ object NbSystemOps {
     fun read(context: Context, item: Item): Boolean? {
         val result = NbPriv.execAny(context, item.read, 10)
         if (!result.ok) return null
-        val text = result.output.trim().lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
-        if (text.isEmpty()) return null
-        val lower = text.lowercase()
+        return parse(result.output)
+    }
+
+    fun readAll(context: Context): Map<String, Boolean?> {
+        val list = items()
+        val command = StringBuilder()
+        for (item in list) {
+            if (command.isNotEmpty()) command.append("; ")
+            command.append("echo '@@").append(item.key).append("'")
+            command.append("; ").append(item.read).append(" 2>&1")
+        }
+        val result = NbPriv.execAny(context, command.toString(), 20)
+        val map = LinkedHashMap<String, Boolean?>()
+        if (!result.ok) {
+            for (item in list) map[item.key] = null
+            return map
+        }
+        var current = ""
+        val buffer = StringBuilder()
+        fun flush() {
+            if (current.isEmpty()) return
+            map[current] = parse(buffer.toString())
+            buffer.setLength(0)
+        }
+        for (line in result.output.lineSequence()) {
+            val text = line.trim()
+            if (text.startsWith("@@")) {
+                flush()
+                current = text.removePrefix("@@").trim()
+                continue
+            }
+            if (current.isEmpty()) continue
+            if (text.isNotEmpty()) {
+                if (buffer.isNotEmpty()) buffer.append('\n')
+                buffer.append(text)
+            }
+        }
+        flush()
+        for (item in list) if (!map.containsKey(item.key)) map[item.key] = null
+        return map
+    }
+
+    private fun parse(text: String): Boolean? {
+        val value = text.trim()
+        if (value.isEmpty()) return null
+        val last = value.lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+        val lower = last.lowercase()
         return when {
             lower == "1" || lower == "true" || lower == "yes" || lower == "on" -> true
             lower == "0" || lower == "false" || lower == "no" || lower == "off" -> false

@@ -113,6 +113,7 @@ class BrowserSystemActivity : ThemedActivity() {
         val token = version
         val items = NbSystemOps.items()
         NbTask.io {
+            val values = NbSystemOps.readAll(this@BrowserSystemActivity)
             val state = NbSystemOps.state(this@BrowserSystemActivity)
             if (token != version) return@io
             NbUi.post {
@@ -121,15 +122,10 @@ class BrowserSystemActivity : ThemedActivity() {
                 binding.sysStateOwner.text = "设备所有者：" + state.owner +
                     (if (state.ownerPackage.isNotEmpty()) "（" + state.ownerPackage + "）" else "")
                 binding.sysStateNote.text = state.note
-            }
-            for (item in items) {
-                val on = NbSystemOps.read(this@BrowserSystemActivity, item)
-                if (token != version) return@io
-                NbUi.post {
-                    if (token != version) return@post
-                    val holder = holders[item.key] ?: return@post
-                    if (item.minSdk > 0 && Build.VERSION.SDK_INT < item.minSdk) return@post
-                    render(holder, on)
+                for (item in items) {
+                    val holder = holders[item.key] ?: continue
+                    if (item.minSdk > 0 && Build.VERSION.SDK_INT < item.minSdk) continue
+                    render(holder, values[item.key])
                 }
             }
             NbUi.post {
