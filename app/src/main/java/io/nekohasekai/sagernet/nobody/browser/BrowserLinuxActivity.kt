@@ -213,34 +213,126 @@ class BrowserLinuxActivity : ThemedActivity() {
         } else {
             "点一下卡片开始安装，装完状态自动更新；长按卡片可以重装或卸载"
         }
-        var row: LinearLayout? = null
-        for ((index, tool) in NbLinuxTools.ALL.withIndex()) {
-            if (index % 2 == 0) {
-                row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(0, 0, 0, dp(10))
+        for (group in NbLinuxTools.groups()) {
+            val list = NbLinuxTools.of(group)
+            if (list.isEmpty()) continue
+            val done = list.count { states[it.id] == true }
+            host.addView(groupHeader(group, list.size, done, sizeSum(list)))
+            var row: LinearLayout? = null
+            var column = 0
+            for (tool in list) {
+                if (column == 0) {
+                    row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                    }
+                    host.addView(
+                        row,
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ),
+                    )
                 }
-                host.addView(
-                    row,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ),
-                )
+                row?.addView(toolCard(tool, ready && states[tool.id] == true, ready))
+                if (column == 0) {
+                    row?.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(10), 1)
+                    })
+                }
+                column++
+                if (column == 2) {
+                    column = 0
+                    host.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(1, dp(10))
+                    })
+                }
             }
-            val installed = ready && states[tool.id] == true
-            row?.addView(toolCard(tool, installed, ready))
-            if (index % 2 == 0) {
+            if (column == 1) {
                 row?.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(10), 1)
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+                host.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(1, dp(10))
                 })
             }
         }
-        if (NbLinuxTools.ALL.size % 2 != 0) {
-            row?.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+    }
+
+    private fun groupHeader(group: String, total: Int, done: Int, size: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+        }
+        row.addView(TextView(this).apply {
+            text = group + " · " + done + "/" + total + " 已装" + (if (size.isNotEmpty()) " · " + size else "")
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(NbPalette.textSecondary(this@BrowserLinuxActivity))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (done < total) {
+            row.addView(TextView(this).apply {
+                text = "装本组"
+                textSize = 11f
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                setTextColor(NbPalette.accent(this@BrowserLinuxActivity))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(NbPalette.accentSoft(this@BrowserLinuxActivity))
+                }
+                setOnClickListener { installGroup(group) }
             })
         }
+        return row
+    }
+
+    private fun installGroup(group: String) {
+        if (!NbLinux.installed(this)) {
+            NbUi.toast(this, "先安装 Linux 环境")
+            return
+        }
+        if (!busy.compareAndSet(false, true)) {
+            NbUi.toast(this, "正在处理中，稍等一下")
+            return
+        }
+        val pending = NbLinuxTools.of(group).filter { states[it.id] != true }
+        if (pending.isEmpty()) {
+            busy.set(false)
+            NbUi.toast(this, "这一组已经装好了")
+            return
+        }
+        showLog("\n" + DOLLAR + " 批量安装 " + group + " · " + pending.size + " 项")
+        NbTask.launchHeavy {
+            var failed = 0
+            for (tool in pending) {
+                appendLog(DOLLAR + " apk add --no-cache " + tool.packages)
+                val ok = NbLinuxTools.install(this@BrowserLinuxActivity, tool) { line -> appendLog(line) }
+                if (!ok) failed++
+            }
+            NbUi.post {
+                busy.set(false)
+                if (isFinishing || isDestroyed) return@post
+                NbLinux.invalidateSize()
+                NbUi.toast(
+                    this@BrowserLinuxActivity,
+                    if (failed == 0) group + " 全部就绪" else group + " 有 " + failed + " 项没装上，看下方输出",
+                )
+                refresh(false)
+            }
+        }
+    }
+
+    private fun sizeSum(list: List<NbLinuxTools.Tool>): String {
+        var total = 0L
+        for (tool in list) {
+            val raw = tool.size.replace("≈", "").trim()
+            if (raw.isEmpty()) continue
+            val number = raw.takeWhile { it.isDigit() }.toLongOrNull() ?: continue
+            total += if (raw.endsWith("MB")) number else if (raw.endsWith("KB")) number / 1024L else number
+        }
+        if (total <= 0L) return ""
+        return if (total >= 1024L) "≈" + (total / 1024L) + "GB" else "≈" + total + "MB"
     }
 
     private fun toolCard(tool: NbLinuxTools.Tool, installed: Boolean, ready: Boolean): View {
@@ -276,7 +368,7 @@ class BrowserLinuxActivity : ThemedActivity() {
         })
         box.addView(head)
         box.addView(TextView(this).apply {
-            text = tool.summary
+            text = tool.summary + (if (tool.size.isNotEmpty()) " · " + tool.size else "")
             textSize = 11f
             setTextColor(NbPalette.textSecondary(this@BrowserLinuxActivity))
             setPadding(0, dp(6), 0, 0)
@@ -329,6 +421,36 @@ class BrowserLinuxActivity : ThemedActivity() {
     }
 
     private fun installTool(tool: NbLinuxTools.Tool) {
+        if (!busy.compareAndSet(false, true)) return
+        val need = needBytes(tool)
+        val free = NbLinux.freeSpace(this)
+        if (need > 0L && free in 1L..(need * 2)) {
+            busy.set(false)
+            NbSheet.showConfirm(
+                this,
+                "空间可能不够",
+                tool.name + " 大约要 " + tool.size + "，当前剩余 " + sizeText(free) + "。空间太紧会让解包失败，建议先清出空间再装。",
+                "仍然继续",
+                "先清理空间",
+                true,
+            ) { installToolForce(tool) }
+            return
+        }
+        installToolForce(tool)
+    }
+
+    private fun needBytes(tool: NbLinuxTools.Tool): Long {
+        val raw = tool.size.replace("≈", "").trim()
+        if (raw.isEmpty()) return 0L
+        val number = raw.takeWhile { it.isDigit() }.toLongOrNull() ?: return 0L
+        return when {
+            raw.endsWith("MB") -> number * 1024L * 1024L
+            raw.endsWith("KB") -> number * 1024L
+            else -> number
+        }
+    }
+
+    private fun installToolForce(tool: NbLinuxTools.Tool) {
         if (!busy.compareAndSet(false, true)) return
         showLog("\n" + DOLLAR + " apk add --no-cache " + tool.packages)
         NbTask.launchHeavy {

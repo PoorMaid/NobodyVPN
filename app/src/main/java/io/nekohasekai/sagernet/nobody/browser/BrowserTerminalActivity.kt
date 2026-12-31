@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.nobody.core.NbLinuxTools
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.nobody.core.NbTermInput
 import io.nekohasekai.sagernet.nobody.core.NbTermSession
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
@@ -31,6 +32,9 @@ class BrowserTerminalActivity : ThemedActivity() {
     private val history = ArrayList<String>()
     private var historyIndex = -1
     private val transcript = StringBuilder()
+    private var fontSp = 13
+    @Volatile
+    private var flushQueued = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,10 +45,24 @@ class BrowserTerminalActivity : ThemedActivity() {
         styleWindow()
         bindActions()
         history.addAll(NbPrefs.termHistory)
+        fontSp = NbPrefs.termFont
+        applyFont()
         refreshState()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                finish()
+                val running = session?.running() == true
+                if (!running) {
+                    finish()
+                    return
+                }
+                NbSheet.showConfirm(
+                    this@BrowserTerminalActivity,
+                    "关闭终端",
+                    "当前会话还在运行，关闭会结束它以及里面正在执行的命令",
+                    "关闭会话",
+                    "继续使用",
+                    false,
+                ) { finish() }
             }
         })
     }
@@ -135,8 +153,8 @@ class BrowserTerminalActivity : ThemedActivity() {
     private fun renderHints(text: String) {
         val host = binding.termHint
         host.removeAllViews()
-        val head = text.substringBefore(' ')
-        val options = if (text.contains(' ')) NbShellHelp.suggest(text) else NbShellHelp.suggest(text)
+        val head = text.substringBefore(' ').trim()
+        val options = NbShellHelp.suggest(text)
         if (options.isEmpty()) {
             binding.termHintScroll.visibility = View.GONE
             return
@@ -150,8 +168,8 @@ class BrowserTerminalActivity : ThemedActivity() {
             view.textSize = 11f
             host.addView(view)
         }
-        if (head.isNotEmpty() && NbShellHelp.brief(head).isNotEmpty()) {
-            val brief = NbShellHelp.brief(head)
+        val brief = if (head.isEmpty()) "" else NbShellHelp.brief(head)
+        if (brief.isNotEmpty()) {
             val label = TextView(this)
             label.text = brief
             label.textSize = 11f
@@ -250,17 +268,109 @@ class BrowserTerminalActivity : ThemedActivity() {
     private fun append(text: String) {
         synchronized(transcript) {
             transcript.append(text)
-            if (transcript.length > 200000) {
-                transcript.delete(0, transcript.length - 150000)
+            if (transcript.length > 160000) {
+                transcript.delete(0, transcript.length - 120000)
             }
         }
+        scheduleFlush()
+    }
+
+    private fun scheduleFlush() {
+        if (flushQueued) return
+        flushQueued = true
         NbUi.post {
+            flushQueued = false
             if (isFinishing || isDestroyed) return@post
             binding.termOutput.text = synchronized(transcript) { transcript.toString() }
+            if (!NbPrefs.termAutoScroll) return@post
             binding.termScroll.post {
                 runCatching { binding.termScroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
         }
+    }
+
+    private fun applyFont() {
+        binding.termOutput.textSize = fontSp.toFloat()
+        binding.termInput.textSize = (fontSp + 1).toFloat()
+        renderKeys()
+    }
+
+    private fun changeFont(step: Int) {
+        fontSp = (fontSp + step).coerceIn(9, 22)
+        NbPrefs.termFont = fontSp
+        applyFont()
+        NbUi.toast(this, "字号 " + fontSp + "sp")
+    }
+
+    private fun renderKeys() {
+        val host = binding.termKeys
+        host.removeAllViews()
+        if (!NbPrefs.termKeys) {
+            binding.termKeyScroll.visibility = View.GONE
+            return
+        }
+        binding.termKeyScroll.visibility = View.VISIBLE
+        host.addView(keyChip("粘贴") { pasteInto() })
+        for (key in NbTermInput.KEYS) {
+            host.addView(keyChip(key.label) { sendKey(key.payload) })
+        }
+        host.addView(keyChip("A-") { changeFont(-1) })
+        host.addView(keyChip("A+") { changeFont(1) })
+    }
+
+    private fun keyChip(label: String, action: () -> Unit): TextView {
+        val view = TextView(this)
+        view.text = label
+        view.textSize = 11f
+        view.gravity = Gravity.CENTER
+        view.setPadding(dp(10), dp(5), dp(10), dp(5))
+        view.setTextColor(NbPalette.textSecondary(this))
+        view.background = GradientDrawable().apply {
+            cornerRadius = dp(9).toFloat()
+            setColor(NbPalette.accentSoft(this@BrowserTerminalActivity))
+        }
+        val params = android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        params.rightMargin = dp(6)
+        view.layoutParams = params
+        view.setOnClickListener { action() }
+        return view
+    }
+
+    private fun sendKey(payload: String) {
+        val current = session
+        if (current == null || !current.running()) {
+            NbUi.toast(this, "会话未运行，正在重连")
+            startSession()
+            return
+        }
+        current.sendRaw(payload)
+        if (payload == NbTermInput.CTRL_L) clearScreen()
+    }
+
+    private fun pasteInto() {
+        val manager = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = manager.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) {
+            runCatching { clip.getItemAt(0).coerceToText(this).toString() }.getOrDefault("")
+        } else {
+            ""
+        }
+        if (text.isBlank()) {
+            NbUi.toast(this, "剪贴板是空的")
+            return
+        }
+        val input = binding.termInput
+        val single = text.replace("\r\n", " ").replace('\n', ' ').trim()
+        val body = input.text?.toString().orEmpty()
+        val start = input.selectionStart.coerceIn(0, body.length)
+        val end = input.selectionEnd.coerceIn(start, body.length)
+        val next = body.substring(0, start) + single + body.substring(end)
+        input.setText(next)
+        input.setSelection(start + single.length)
+        if (text.contains('\n')) NbUi.toast(this, "多行内容已合并为一行，确认后再执行")
     }
 
     private fun submit(preset: String? = null) {
@@ -469,6 +579,21 @@ class BrowserTerminalActivity : ThemedActivity() {
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
             NbUi.toast(this, "已复制")
         })
+        actions.add(NbSheet.Action("粘贴到输入框") { pasteInto() })
+        actions.add(NbSheet.Action("字号放大", detail = "当前 " + fontSp + "sp") { changeFont(1) })
+        actions.add(NbSheet.Action("字号缩小", detail = "当前 " + fontSp + "sp") { changeFont(-1) })
+        actions.add(NbSheet.Action(
+            if (NbPrefs.termKeys) "隐藏快捷键条" else "显示快捷键条",
+            detail = "CTRL / 方向键 / TAB / ESC / 粘贴",
+        ) {
+            NbPrefs.termKeys = !NbPrefs.termKeys
+            renderKeys()
+        })
+        actions.add(NbSheet.Action(
+            if (NbPrefs.termAutoScroll) "关闭输出自动滚动" else "开启输出自动滚动",
+        ) {
+            NbPrefs.termAutoScroll = !NbPrefs.termAutoScroll
+        })
         actions.add(NbSheet.Action("上一条命令") { pickHistory(-1) })
         actions.add(NbSheet.Action("下一条命令") { pickHistory(1) })
         actions.add(NbSheet.Action("命令历史") {
@@ -587,6 +712,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         builder.append("装软件     apk add 包名   例：apk add python3").append(System.lineSeparator())
         builder.append("刷索引     apk update").append(System.lineSeparator())
         builder.append("一键工具   点下方快捷条或右上角图层图标").append(System.lineSeparator())
+        builder.append("快捷键条   CTRL-C / TAB / 方向键 / 粘贴，见输入框上方").append(System.lineSeparator())
         builder.append("环境自检   输 diag 或点右上角「诊断」").append(System.lineSeparator())
         builder.append(System.lineSeparator())
         return builder.toString()
@@ -615,6 +741,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         for ((label, action) in list) {
             host.addView(chip(label, action))
         }
+        renderKeys()
     }
 
     private fun chip(label: String, action: () -> Unit): TextView {

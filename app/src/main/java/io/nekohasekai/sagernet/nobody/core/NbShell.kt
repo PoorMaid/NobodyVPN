@@ -4,6 +4,11 @@ import java.io.File
 
 object NbShell {
 
+    const val LINUX = -7
+
+    fun linuxVisible(path: String): Boolean =
+        path.startsWith("/sdcard/") || path.startsWith("/storage/") || path.startsWith("/data/media/")
+
     data class Result(
         val code: Int,
         val output: String,
@@ -36,6 +41,17 @@ object NbShell {
     }
 
     fun runFileIn(context: android.content.Context, path: String, channel: Int, timeoutSeconds: Int = 90): ScriptRun {
+        if (channel == LINUX) {
+            if (!NbLinux.installed(context)) {
+                return ScriptRun(-1, "", LINUX, "Alpine Linux 环境还没安装，先在终端里装好环境")
+            }
+            if (!linuxVisible(path)) {
+                return ScriptRun(-1, "", LINUX, "Linux 环境只能看到 /sdcard 与 /storage，请先把脚本复制到共享目录再执行")
+            }
+            val parent = File(path).parentFile?.absolutePath ?: "/"
+            val result = NbLinux.execIn(context, "cd " + quote(parent) + " && sh " + quote(path), timeoutSeconds)
+            return ScriptRun(result.code, finish(result), LINUX, "")
+        }
         val request = if (channel == NbPriv.APP) {
             "sh " + quote(path)
         } else {

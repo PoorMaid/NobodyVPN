@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserFilesBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbLinux
 import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbShell
@@ -668,13 +669,32 @@ class BrowserFilesActivity : ThemedActivity() {
         NbTask.io {
             NbPriv.warmUp(this)
             val status = NbPriv.status(this)
+            val linuxReady = NbLinux.installed(this)
+            val linuxVisible = NbShell.linuxVisible(file.absolutePath)
+            val linux = linuxReady && linuxVisible
             val usable = LinkedHashMap<Int, Boolean>()
+            usable[NbShell.LINUX] = linux
             for (channel in intArrayOf(NbPriv.APP, NbPriv.SHIZUKU, NbPriv.DHIZUKU, NbPriv.ROOT)) {
                 usable[channel] = if (channel == NbPriv.APP) true else NbPriv.probeProcess(this, channel)
             }
             NbUi.post {
                 if (isFinishing || isDestroyed) return@post
                 val actions = arrayListOf<NbSheet.Action>()
+                actions.add(NbSheet.Action(
+                    "Alpine Linux",
+                    detail = when {
+                        !linuxReady -> "不可用：终端里还没安装 Linux 环境"
+                        !linuxVisible -> "不可用：文件不在 /sdcard 或 /storage，Linux 里看不到它"
+                        else -> "独立 Linux 环境，可跑 bash、python、node 脚本"
+                    },
+                    emphasized = preset == NbShell.LINUX && linux,
+                ) {
+                    if (!linux) {
+                        NbUi.toast(this, if (!linuxReady) "先安装 Linux 环境" else "把脚本复制到共享目录再用 Linux 执行")
+                    } else {
+                        confirmRunScript(file, NbShell.LINUX)
+                    }
+                })
                 for (channel in intArrayOf(NbPriv.APP, NbPriv.SHIZUKU, NbPriv.DHIZUKU, NbPriv.ROOT)) {
                     val on = usable[channel] == true
                     val detail = when (channel) {

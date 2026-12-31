@@ -64,6 +64,7 @@ object NbPriv {
     }
 
     fun label(channel: Int): String = when (channel) {
+        NbShell.LINUX -> "Alpine Linux"
         ROOT -> "Root"
         SHIZUKU -> "Shizuku"
         DHIZUKU -> "Dhizuku"

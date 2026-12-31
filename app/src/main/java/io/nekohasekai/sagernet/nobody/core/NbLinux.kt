@@ -6,20 +6,26 @@ import java.io.File
 
 object NbLinux {
 
-    private const val ALPINE = "3.20.3"
-    private const val BRANCH = "v3.20"
-
-    private val APK_SOURCES = arrayOf(
-        "https://mirrors.aliyun.com/alpine/" + BRANCH + "/main",
-        "https://mirrors.aliyun.com/alpine/" + BRANCH + "/community",
-        "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/main",
-        "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/community"
-    )
-
     private val lock = java.util.concurrent.locks.ReentrantLock()
 
     fun <T> withLock(block: () -> T): T {
         lock.lock()
+        return try {
+            block()
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    fun busy(): Boolean = lock.isLocked
+
+    fun <T> withLockOrWarn(timeoutMillis: Long, onBusy: () -> Unit, block: () -> T?): T? {
+        val acquired = runCatching { lock.tryLock(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            .getOrDefault(false)
+        if (!acquired) {
+            onBusy()
+            return null
+        }
         return try {
             block()
         } finally {
@@ -32,15 +38,7 @@ object NbLinux {
         return if (abis.any { it.equals("arm64-v8a", true) }) "aarch64" else ""
     }
 
-    private fun mirrors(): Array<String> {
-        val tag = archTag()
-        val name = "alpine-minirootfs-" + ALPINE + "-" + tag + ".tar.gz"
-        return arrayOf(
-            "https://mirrors.aliyun.com/alpine/" + BRANCH + "/releases/" + tag + "/" + name,
-            "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/releases/" + tag + "/" + name,
-            "https://mirrors.nju.edu.cn/alpine/" + BRANCH + "/releases/" + tag + "/" + name
-        )
-    }
+    private fun mirrors(): Array<String> = NbLinuxRepo.mirrors(archTag())
 
     data class Progress(val percent: Int, val message: String)
 
@@ -54,92 +52,15 @@ object NbLinux {
 
     fun loader(context: Context): File = File(context.applicationInfo.nativeLibraryDir, "libproot_loader.so")
 
-    fun libDir(context: Context): File = File(base(context), "lib")
+    fun libDir(context: Context): File = NbLinuxLibs.dir(context)
 
-    private const val LIB_TALLOC = "libtalloc.so.2"
-    private const val LIB_SHMEM = "libandroid-shmem.so"
+    fun ensureLibs(context: Context): String = NbLinuxLibs.ensure(context)
 
-    fun ensureLibs(context: Context): String {
-        val dir = libDir(context)
-        val report = StringBuilder()
-        runCatching { if (!dir.exists()) dir.mkdirs() }
-        val srcDir = File(context.applicationInfo.nativeLibraryDir)
-        for (name in arrayOf(LIB_TALLOC, LIB_SHMEM)) {
-            val dst = File(dir, name)
-            if (dst.exists() && dst.length() > 0L) {
-                dst.setReadable(true, false)
-                report.append(name).append(":已就绪 ")
-                continue
-            }
-            val fromAssets = copyFromAssets(context, "linuxlib/arm64/" + name, dst)
-            if (fromAssets) {
-                report.append(name).append(":解包 ")
-                continue
-            }
-            val alias = if (name == LIB_TALLOC) "libtalloc.so" else name
-            val copied = copyLib(srcDir, alias, dst)
-            if (copied) {
-                report.append(name).append(":解包 ")
-            } else {
-                report.append(name).append(":缺失 ")
-            }
-        }
-        val talloc = File(dir, LIB_TALLOC)
-        val tallocAlias = File(dir, "libtalloc.so")
-        if (talloc.length() > 0L && tallocAlias.length() != talloc.length()) {
-            runCatching {
-                talloc.inputStream().use { input -> tallocAlias.outputStream().use { output -> input.copyTo(output) } }
-                tallocAlias.setReadable(true, false)
-            }
-        }
-        return report.toString().trim()
-    }
+    fun libsReady(context: Context): Boolean = NbLinuxLibs.ready(context)
 
-    private fun copyFromAssets(context: Context, path: String, dst: File): Boolean = runCatching {
-        val stream = context.assets.open(path)
-        stream.use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
-        dst.setReadable(true, false)
-        dst.length() > 0L
-    }.getOrDefault(false)
+    fun repairLibs(context: Context): String = NbLinuxLibs.repair(context)
 
-    private fun copyLib(srcDir: File, srcName: String, dst: File): Boolean = runCatching {
-        val src = File(srcDir, srcName)
-        if (!src.exists() || src.length() <= 0L) return false
-        src.inputStream().use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
-        dst.setReadable(true, false)
-        true
-    }.getOrDefault(false)
-
-    fun libsReady(context: Context): Boolean {
-        val dir = libDir(context)
-        return File(dir, LIB_TALLOC).length() > 0L && File(dir, LIB_SHMEM).length() > 0L
-    }
-
-    fun repairLibs(context: Context): String {
-        runCatching {
-            val dir = libDir(context)
-            File(dir, LIB_TALLOC).delete()
-            File(dir, LIB_SHMEM).delete()
-        }
-        return ensureLibs(context)
-    }
-
-    fun diagnose(context: Context): String {
-        ensureLibs(context)
-        val dir = libDir(context)
-        val bin = context.applicationInfo.nativeLibraryDir
-        val lines = ArrayList<String>()
-        lines.add("proot " + (if (proot(context).exists()) "在" else "缺") + " · loader " + (if (loader(context).exists()) "在" else "缺"))
-        lines.add("依赖库 " + (dir.list()?.sorted()?.joinToString(" ") ?: "无"))
-        lines.add("库路径 " + dir.absolutePath)
-        val probe = runCatching {
-            val p = ProcessBuilder("/system/bin/sh", "-c", "ls -l " + NbPriv.quote(dir.absolutePath)).redirectErrorStream(true).start()
-            p.inputStream.bufferedReader().use { it.readText() }.trim()
-        }.getOrDefault("")
-        if (probe.isNotEmpty()) lines.add(probe)
-        lines.add("原生目录 " + bin)
-        return lines.joinToString("\n")
-    }
+    fun diagnose(context: Context): String = NbLinuxLibs.diagnose(context)
 
     fun abiSupported(): Boolean = archTag().isNotEmpty()
 
@@ -228,14 +149,12 @@ object NbLinux {
 
     fun startEnv(context: Context): Array<String> {
         ensureLibs(context)
-        val dir = libDir(context)
-        val preload = File(dir, LIB_TALLOC).absolutePath + ":" + File(dir, LIB_SHMEM).absolutePath
         return arrayOf(
             "PROOT_LOADER=" + loader(context).absolutePath,
             "PROOT_TMP_DIR=" + File(base(context), "tmp").absolutePath,
             "PROOT_NO_SECCOMP=1",
-            "LD_LIBRARY_PATH=" + dir.absolutePath + ":" + context.applicationInfo.nativeLibraryDir,
-            "LD_PRELOAD=" + preload,
+            "LD_LIBRARY_PATH=" + NbLinuxLibs.ldPath(context),
+            "LD_PRELOAD=" + NbLinuxLibs.preload(context),
         )
     }
 
@@ -287,7 +206,7 @@ object NbLinux {
             File(root, "etc/resolv.conf").writeText("nameserver 223.5.5.5\nnameserver 8.8.8.8\n")
         }
         runCatching {
-            File(root, "etc/apk/repositories").writeText(APK_SOURCES.joinToString("\n") + "\n")
+            File(root, "etc/apk/repositories").writeText(NbLinuxRepo.PKG.joinToString("\n") + "\n")
         }
         runCatching {
             val profile = File(root, "root/.profile")
@@ -370,8 +289,17 @@ object NbLinux {
         return NbPriv.Result(result.ok, result.code, result.output, NbPriv.APP)
     }
 
-    fun execIn(context: Context, command: String, timeoutSeconds: Int = 600): NbPriv.Result =
-        withLock { execInLocked(context, command, timeoutSeconds) }
+    fun execIn(context: Context, command: String, timeoutSeconds: Int = 600): NbPriv.Result {
+        val acquired = runCatching { lock.tryLock(6, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
+        if (!acquired) {
+            return NbPriv.Result(false, -1, "Linux 环境正在执行其他任务，请等它结束后再试", NbPriv.APP)
+        }
+        return try {
+            execInLocked(context, command, timeoutSeconds)
+        } finally {
+            lock.unlock()
+        }
+    }
 
     private fun execInLocked(context: Context, command: String, timeoutSeconds: Int): NbPriv.Result {
         if (!installed(context)) {
@@ -383,47 +311,13 @@ object NbLinux {
         return runApp(context, argv, startEnv(context), timeoutSeconds)
     }
 
-    fun repairSources(context: Context) {
-        runCatching {
-            val repo = File(rootfs(context), "etc/apk/repositories")
-            if (!repo.exists()) return@runCatching
-            val text = repo.readText()
-            if (text.contains("https://")) repo.writeText(text.replace("https://", "http://"))
-        }
-    }
+    fun repairSources(context: Context) = NbLinuxRepo.downgradeToHttp(context)
 
-    fun useMirror(context: Context) {
-        runCatching {
-            val repo = File(rootfs(context), "etc/apk/repositories")
-            repo.parentFile?.mkdirs()
-            repo.writeText(
-                "https://mirrors.aliyun.com/alpine/" + BRANCH + "/main\n" +
-                    "https://mirrors.aliyun.com/alpine/" + BRANCH + "/community\n"
-            )
-        }
-    }
+    fun useMirror(context: Context) = NbLinuxRepo.useMirror(context)
 
-    fun useOfficial(context: Context) {
-        runCatching {
-            val repo = File(rootfs(context), "etc/apk/repositories")
-            repo.parentFile?.mkdirs()
-            repo.writeText(
-                "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/main\n" +
-                    "https://dl-cdn.alpinelinux.org/alpine/" + BRANCH + "/community\n"
-            )
-        }
-    }
+    fun useOfficial(context: Context) = NbLinuxRepo.useOfficial(context)
 
-    fun sourceLabel(context: Context): String {
-        val text = runCatching { File(rootfs(context), "etc/apk/repositories").readText() }.getOrDefault("")
-        return when {
-            text.isBlank() -> "未写入"
-            text.contains("aliyun") -> "国内镜像"
-            text.contains("nju") -> "国内镜像"
-            text.contains("dl-cdn") -> "官方源"
-            else -> "自定义"
-        }
-    }
+    fun sourceLabel(context: Context): String = NbLinuxRepo.label(context)
 
     fun remove(context: Context): Boolean = withLock {
         val base = base(context)

@@ -33,6 +33,10 @@ object NbPrefs {
     private const val KEY_SYNC_VIA_PROXY = "sync_via_proxy"
     private const val KEY_AUTO_SYNC = "auto_sync"
     private const val KEY_TERM_HISTORY = "term_history"
+    private const val KEY_TERM_FONT = "term_font_sp"
+    private const val KEY_TERM_KEYS = "term_keys_show"
+    private const val KEY_TERM_SCROLL = "term_auto_scroll"
+    private const val KEY_TERM_CHANNEL_BROWSER = "term_default_channel_browser"
 
     const val FILTER_ALL = 0
     const val FILTER_FAV = 1
@@ -168,4 +172,20 @@ object NbPrefs {
             capped.forEach { arr.put(it) }
             prefs.edit().putString(KEY_TERM_HISTORY, arr.toString()).apply()
         }
+
+    var termFont: Int
+        get() = prefs.getInt(KEY_TERM_FONT, 13)
+        set(value) = prefs.edit().putInt(KEY_TERM_FONT, value.coerceIn(9, 22)).apply()
+
+    var termKeys: Boolean
+        get() = prefs.getBoolean(KEY_TERM_KEYS, true)
+        set(value) = prefs.edit().putBoolean(KEY_TERM_KEYS, value).apply()
+
+    var termAutoScroll: Boolean
+        get() = prefs.getBoolean(KEY_TERM_SCROLL, true)
+        set(value) = prefs.edit().putBoolean(KEY_TERM_SCROLL, value).apply()
+
+    var termChannel: Int
+        get() = prefs.getInt(KEY_TERM_CHANNEL_BROWSER, 0)
+        set(value) = prefs.edit().putInt(KEY_TERM_CHANNEL_BROWSER, value).apply()
 }
