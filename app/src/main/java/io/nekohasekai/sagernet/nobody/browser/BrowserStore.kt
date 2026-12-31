@@ -964,6 +964,14 @@ object BrowserStore {
         get() = prefs.getBoolean("ai_allow_dom", false)
         set(value) = prefs.edit().putBoolean("ai_allow_dom", value).apply()
 
+    var translateEngine: String
+        get() = prefs.getString("translate_engine", "smart") ?: "smart"
+        set(value) = prefs.edit().putString("translate_engine", value).apply()
+
+    var translateLocalMode: String
+        get() = prefs.getString("translate_local_mode", "off") ?: "off"
+        set(value) = prefs.edit().putString("translate_local_mode", value).apply()
+
     var translateLive: Boolean
         get() = prefs.getBoolean("translate_live", false)
         set(value) = prefs.edit().putBoolean("translate_live", value).apply()

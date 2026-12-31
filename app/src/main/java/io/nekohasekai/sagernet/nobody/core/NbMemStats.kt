@@ -213,12 +213,21 @@ object NbMemStats {
             val pair = sizes[item.pid]
             out.add(item.copy(pss = pair?.first ?: 0L, rss = pair?.second ?: 0L))
         }
+        val known = HashSet<Int>(out.size)
+        for (item in out) known.add(item.pid)
+        val extra = if (channel == NbPriv.APP) emptyList() else procScan(context)
+        for (item in extra) {
+            if (known.contains(item.pid)) continue
+            known.add(item.pid)
+            out.add(item)
+        }
         out.sortWith(
-            compareByDescending<Proc> { it.foreground }
+            compareBy<Proc> { if (it.foreground) 0 else if (!it.system) 1 else 2 }
                 .thenByDescending { it.size }
                 .thenBy { it.label },
         )
-        return Snapshot(ram, out, readable && sizes.isNotEmpty(), channel, note)
+        val merged = if (extra.isEmpty()) note else note + " · /proc 补全 " + extra.size + " 个系统进程"
+        return Snapshot(ram, out, readable && sizes.isNotEmpty(), channel, merged)
     }
 
     private fun readSizes(context: Context, pids: List<Int>): Map<Int, Pair<Long, Long>> {
@@ -312,6 +321,65 @@ object NbMemStats {
         }
         prefs.edit().putStringSet(KEY_WHITE, set).apply()
         return added
+    }
+
+
+    private val SYS_NAMES = setOf(
+        "init", "kthreadd", "zygote", "zygote64", "system_server", "surfaceflinger",
+        "servicemanager", "vold", "logd", "ueventd", "healthd", "hwservicemanager",
+        "lmkd", "netd", "installd", "keystore", "media", "audioserver", "cameraserver",
+        "drmserver", "gatekeeperd", "mediaserver", "storaged", "thermalservice",
+        "traced", "tombstoned", "wificond", "bpfloader", "console", "adbd", "debuggerd",
+    )
+
+    private fun procScan(context: Context): List<Proc> {
+        val script = StringBuilder()
+        script.append("for d in /proc/[0-9]*; do p=\${d##*/}; ")
+        script.append("n=\$(tr '\\0' ' ' < \$d/cmdline 2>/dev/null | cut -c1-48); ")
+        script.append("r=\$(cat \$d/statm 2>/dev/null | cut -d' ' -f2); ")
+        script.append("echo \"P:\$p|\${r:-0}|\${n:-}\" 2>/dev/null; done")
+        val result = runCatching { NbPriv.execAny(context, script.toString(), 30) }.getOrNull() ?: return emptyList()
+        if (!result.ok && result.output.isBlank()) return emptyList()
+        val out = ArrayList<Proc>(128)
+        for (line in result.output.lineSequence()) {
+            val text = line.trim()
+            if (!text.startsWith("P:")) continue
+            val body = text.substring(2)
+            val parts = body.split('|')
+            if (parts.size < 2) continue
+            val pid = parts[0].toIntOrNull() ?: continue
+            if (pid <= 0) continue
+            val pages = parts[1].toLongOrNull() ?: 0L
+            val name = if (parts.size > 2) parts[2].trim() else ""
+            val label = name.ifBlank { "pid " + pid }
+            val head = label.substringBefore(' ')
+            val system = head.startsWith("/") || SYS_NAMES.contains(head) || head.startsWith("android.hardware.")
+            val pkg = if (system) "" else head.takeIf { it.contains('.') && !it.contains('/') }.orEmpty()
+            val guarded = isProtected(pkg, head, context.packageName, emptySet())
+            out.add(
+                Proc(
+                    pid = pid,
+                    pkg = pkg,
+                    label = label,
+                    pss = 0L,
+                    rss = pages * 4096L,
+                    system = system,
+                    foreground = false,
+                    service = false,
+                    protected = guarded,
+                ),
+            )
+        }
+        return out
+    }
+
+    fun killPid(context: Context, pid: Int): NbPriv.Result {
+        if (pid <= 0) return NbPriv.Result(false, -1, "进程号无效", NbPriv.APP)
+        val channel = NbPriv.firstProcessChannel(context)
+        if (channel == NbPriv.APP) {
+            return NbPriv.Result(false, -1, "强制结束进程需要 Root 或 Shizuku 通道", NbPriv.APP)
+        }
+        return NbPriv.exec(context, "kill -9 " + pid, channel, 12)
     }
 
     fun killBackground(context: Context, pkg: String): Boolean {

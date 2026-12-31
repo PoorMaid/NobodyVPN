@@ -21,6 +21,16 @@ class BrowserTranslateActivity : BrowserPageActivity() {
         section("语言", "源语言选自动时会按每段文字判断，同语言直接跳过，不多跑流量")
         row("翻译成", "轻触更换目标语言", BrowserTranslate.targetLabel(BrowserStore.translateTo)) { pickTarget() }
         row("源语言", "选自动就交给脚本判断；指定后更快更准", sourceLabel(BrowserStore.translateFrom)) { pickSource() }
+        row("翻译引擎", "智能会同时竞速微软与必应，谁先返回用谁；全部失败再换备用通道", BrowserTranslateCore.modeLabel(BrowserStore.translateEngine)) {
+            pickEngine()
+        }
+        row(
+            "本地离线翻译",
+            "离线词库，不联网也能翻常用词与短句，可下载扩展词表",
+            if (BrowserLocalTranslate.enabled()) "已开启 · " + BrowserLocalTranslate.count() + " 条" else "关闭",
+        ) {
+            startActivity(android.content.Intent(this, BrowserTranslateLocalActivity::class.java))
+        }
         row("术语表", "指定专有名词的固定译法，或保持原文不翻译", "已配置 " + BrowserGlossary.count() + " 条") {
             startActivity(android.content.Intent(this, BrowserGlossaryActivity::class.java))
         }
@@ -60,7 +70,9 @@ class BrowserTranslateActivity : BrowserPageActivity() {
                 onFinish = { ok, message ->
                     setStatus(message)
                     toast(message)
-                    if (!ok) setStatus(message + "\n可以换一个目标语言再试，或在设置里关掉代理后重试")
+                    if (!ok) {
+                        setStatus(message + "\n" + BrowserTranslateCore.notes().joinToString("\n"))
+                    }
                 },
             )
         }
@@ -100,7 +112,7 @@ class BrowserTranslateActivity : BrowserPageActivity() {
         pageBody.addView(label, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         status = label
 
-        hint("翻译走的是微软 Edge 与谷歌两条免费通道，先试 Edge，不通再自动换谷歌。失败会有明确提示，不会假装已经翻好。")
+        hint("翻译通道按引擎设置执行：智能＝微软与必应竞速，胜出者负责本轮；全部失败再换 MyMemory 与谷歌，最后回落本地词库。每段完成即刷新进度，不会整块跳数；失败会逐条列出每个通道的具体原因。")
     }
 
     private fun setStatus(text: String) {
@@ -109,6 +121,27 @@ class BrowserTranslateActivity : BrowserPageActivity() {
             if (!NbUi.alive(this)) return@postAlive
             view.text = text + "\n" + BrowserTranslator.stateLines()
         }
+    }
+
+    private fun pickEngine() {
+        val labels = BrowserTranslateCore.modes.map { it.second }.toTypedArray()
+        val codes = BrowserTranslateCore.modes.map { it.first }
+        val current = codes.indexOf(BrowserStore.translateEngine).coerceAtLeast(0)
+        NbUi.show(
+            this,
+            MaterialAlertDialogBuilder(this)
+                .setTitle("翻译引擎")
+                .setSingleChoiceItems(labels, current) { dialog, which ->
+                    val code = codes[which]
+                    if (code == BrowserTranslateCore.MODE_LOCAL && !BrowserLocalTranslate.enabled()) {
+                        BrowserStore.translateLocalMode = "prefer"
+                    }
+                    BrowserStore.translateEngine = code
+                    dialog.dismiss()
+                    recreate()
+                }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
     }
 
     private fun sourceLabel(code: String): String =

@@ -75,15 +75,27 @@ object BrowserTranslate {
 
     @Volatile private var tokenAt = 0L
 
-    private fun authToken(): String? {
-        val now = System.currentTimeMillis()
+    fun token(): String? {
         val cached = cachedToken
-        if (!cached.isNullOrBlank() && now - tokenAt < 8 * 60 * 1000L) return cached
+        if (cached.isNullOrBlank()) return null
+        if (System.currentTimeMillis() - tokenAt > 8 * 60 * 1000L) return null
+        return cached
+    }
+
+    fun putToken(value: String) {
+        cachedToken = value
+        tokenAt = System.currentTimeMillis()
+    }
+
+    fun markEngine(name: String) {
+        lastEngine = name
+    }
+
+    private fun authToken(): String? {
+        val cached = token()
+        if (!cached.isNullOrBlank()) return cached
         val fresh = fetchToken()
-        if (!fresh.isNullOrBlank()) {
-            cachedToken = fresh
-            tokenAt = now
-        }
+        if (!fresh.isNullOrBlank()) putToken(fresh)
         return fresh
     }
 
@@ -202,43 +214,7 @@ object BrowserTranslate {
 
     data class Probe(val name: String, val ok: Boolean, val detail: String)
 
-    fun selfTest(): List<Probe> {
-        val result = ArrayList<Probe>()
-        val sample = "Hello, this is a translation test."
-        if (aiReady()) {
-            val started = System.currentTimeMillis()
-            val out = aiBatchOrNull(listOf(sample), "zh-Hans")
-            val cost = System.currentTimeMillis() - started
-            result.add(
-                Probe(
-                    "AI 通道",
-                    out != null,
-                    if (out == null) "调用失败，请检查接口地址、密钥与模型名" else "可用，" + cost + " 毫秒，示例：" + out.first()
-                )
-            )
-        } else {
-            result.add(Probe("AI 通道", false, "未配置，前往 AI 助手设置填写接口地址、密钥与模型"))
-        }
-        val started2 = System.currentTimeMillis()
-        val ms = translateBatchOrNull(listOf(sample), "zh-Hans")
-        result.add(
-            Probe(
-                "微软通道",
-                ms != null,
-                if (ms == null) "当前网络无法访问微软翻译服务" else "可用，" + (System.currentTimeMillis() - started2) + " 毫秒"
-            )
-        )
-        val started3 = System.currentTimeMillis()
-        val go = googleBatch(listOf(sample), "zh-Hans")
-        result.add(
-            Probe(
-                "Google 通道",
-                go != null,
-                if (go == null) "当前网络无法访问谷歌翻译服务" else "可用，" + (System.currentTimeMillis() - started3) + " 毫秒"
-            )
-        )
-        return result
-    }
+    fun selfTest(): List<Probe> = BrowserTranslateCore.probe()
 
     private val cache = android.util.LruCache<String, String>(2048)
 
@@ -258,6 +234,7 @@ object BrowserTranslate {
         onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): List<String>? {
         if (texts.isEmpty()) return emptyList()
+        BrowserTranslateCore.clearNotes()
         val total = texts.size
         val result = arrayOfNulls<String>(total)
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -274,20 +251,23 @@ object BrowserTranslate {
         for (range in blocks) {
             translatePool.execute {
                 try {
-                    val part = translateBlock(texts, range, to, deadline, answered)
+                    val part = translateBlock(texts, range, to, deadline, answered, finished, total, onProgress)
                     for (k in range.indices) result[range[k]] = part[k]
                 } catch (error: Throwable) {
-                    for (k in range.indices) result[range[k]] = texts[range[k]]
+                    for (k in range.indices) {
+                        result[range[k]] = texts[range[k]]
+                        report(finished, onProgress, total)
+                    }
                 } finally {
-                    val now = finished.addAndGet(range.size)
-                    runCatching { onProgress?.invoke(now, total) }
                     latch.countDown()
                 }
             }
         }
         runCatching { latch.await(100, TimeUnit.SECONDS) }
         for (i in 0 until total) if (result[i] == null) result[i] = texts[i]
-        return if (answered.get()) ArrayList(result.map { it ?: "" }) else null
+        if (!answered.get()) return null
+        runCatching { onProgress?.invoke(total, total) }
+        return ArrayList(result.map { it ?: "" })
     }
 
     private fun translateBlock(
@@ -296,6 +276,9 @@ object BrowserTranslate {
         to: String,
         deadline: Long,
         answered: java.util.concurrent.atomic.AtomicBoolean,
+        finished: java.util.concurrent.atomic.AtomicInteger,
+        total: Int,
+        onProgress: ((Int, Int) -> Unit)?,
     ): Array<String> {
         val out = Array(range.size) { texts[range[it]] }
         val todo = ArrayList<Int>()
@@ -304,11 +287,13 @@ object BrowserTranslate {
             val text = texts[range[k]]
             if (text.length > 1800) {
                 out[k] = text.take(1800)
+                report(finished, onProgress, total)
                 continue
             }
             val hit = cache.get(cacheKey(to, text))
             if (hit != null) {
                 out[k] = hit
+                report(finished, onProgress, total)
                 continue
             }
             todo.add(k)
@@ -319,15 +304,11 @@ object BrowserTranslate {
             return out
         }
         if (System.currentTimeMillis() >= deadline) return out
-        var part = aiBatchOrNull(todoText, to) ?: translateBatchOrNull(todoText, to) ?: googleBatch(todoText, to)
+        var part = BrowserTranslateCore.batch(todoText, to)
         if (part == null && todoText.size >= 8 && System.currentTimeMillis() < deadline) {
             val half = todoText.size / 2
-            val left = aiBatchOrNull(todoText.subList(0, half), to)
-                ?: translateBatchOrNull(todoText.subList(0, half), to)
-                ?: googleBatch(todoText.subList(0, half), to)
-            val right = aiBatchOrNull(todoText.subList(half, todoText.size), to)
-                ?: translateBatchOrNull(todoText.subList(half, todoText.size), to)
-                ?: googleBatch(todoText.subList(half, todoText.size), to)
+            val left = BrowserTranslateCore.batch(todoText.subList(0, half), to)
+            val right = BrowserTranslateCore.batch(todoText.subList(half, todoText.size), to)
             if (left != null || right != null) {
                 val merged = arrayOfNulls<String>(todoText.size)
                 left?.forEachIndexed { i, value -> if (i < merged.size) merged[i] = value }
@@ -345,8 +326,18 @@ object BrowserTranslate {
             if (value.isNotBlank() && value != todoText[k]) {
                 cache.put(cacheKey(to, todoText[k]), value)
             }
+            report(finished, onProgress, total)
         }
         return out
+    }
+
+    private fun report(
+        finished: java.util.concurrent.atomic.AtomicInteger,
+        onProgress: ((Int, Int) -> Unit)?,
+        total: Int,
+    ) {
+        val now = finished.incrementAndGet()
+        runCatching { onProgress?.invoke(minOf(now, total), total) }
     }
 
     fun detect(text: String): String {
@@ -394,8 +385,20 @@ object BrowserTranslate {
 
     @Volatile private var lastEngine = ""
 
-    fun engineName(): String = lastEngine.ifBlank {
-        if (aiReady()) "自动（AI 优先，失败切微软与谷歌）" else "自动（微软优先，失败切谷歌）"
+    fun engineName(): String {
+        if (lastEngine.isNotBlank()) return lastEngine
+        val mode = BrowserStore.translateEngine
+        return when (mode) {
+            BrowserTranslateCore.MODE_LOCAL -> "本地离线"
+            BrowserTranslateCore.MODE_MICROSOFT -> "微软必应（失败自动换 MyMemory）"
+            BrowserTranslateCore.MODE_GOOGLE -> "谷歌（失败自动换 MyMemory）"
+            else -> if (aiReady()) "智能（AI／微软／必应竞速，全部失败换 MyMemory 与谷歌）" else "智能（微软／必应竞速，全部失败换 MyMemory 与谷歌）"
+        }
+    }
+
+    fun failureNote(): String {
+        val lines = BrowserTranslateCore.notes()
+        return "翻译通道全部失败：" + lines.joinToString("；") + "。可在引擎里切换到本地离线，或连上节点后重试"
     }
 
     fun engineKnown(): Boolean = lastEngine.isNotBlank()

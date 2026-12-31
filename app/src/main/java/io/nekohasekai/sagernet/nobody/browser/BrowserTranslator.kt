@@ -131,7 +131,8 @@ return hits;
 
     fun stateLines(): String {
         val progress = if (totalNodes > 0) " · 已翻 " + translated + "/" + totalNodes + " 段" else ""
-        return "阶段：" + phaseText() + progress + "\n通道：" + BrowserTranslate.engineName()
+        return "阶段：" + phaseText() + progress + "\n通道：" + BrowserTranslate.engineName() +
+            "\n响应：" + BrowserTranslateCore.costs()
     }
 
     fun start(
@@ -293,7 +294,7 @@ return hits;
                         busy = false
                         if (!view.isAttachedToWindow) return@post
                         if (result == null) {
-                            done(false, "翻译服务连接失败，微软与谷歌两条通道均无响应，请检查网络后重试")
+                            done(false, BrowserTranslate.failureNote())
                             return@post
                         }
                         val restored = ArrayList<String>()

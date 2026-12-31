@@ -129,6 +129,7 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
         colorSystem = NbPalette.textSecondary(this)
         colorUser = accent
+        trackColor = NbPalette.textSecondary(this)
         binding.mmLegend.text = legendText()
         binding.mmNote.text = data.note + " · 线程 " + NbMemStats.threadCount() + " 条 · " +
             NbMemStats.apiHint()
@@ -174,6 +175,7 @@ class BrowserMemoryActivity : ThemedActivity() {
                         else -> "后台应用"
                     },
                     isSystem = proc.system,
+                    pid = proc.pid,
                 ),
             )
         }
@@ -186,7 +188,10 @@ class BrowserMemoryActivity : ThemedActivity() {
         } else {
             " · 通道 " + NbPriv.label(channel)
         }
-        binding.mmState.text = "共 " + data.procs.size + " 个进程 · 保留 " + kept + " 个受保护进程" + killedHint
+        val sysCount = data.procs.count { it.system }
+        val userCount = data.procs.count { !it.system }
+        binding.mmState.text = "共 " + data.procs.size + " 个进程 · 应用 " + userCount + " · 系统 " + sysCount +
+            " · 保留 " + kept + " 个受保护进程" + killedHint
     }
 
     private fun legendText(): CharSequence {
@@ -391,6 +396,20 @@ class BrowserMemoryActivity : ThemedActivity() {
                 stopProc(row)
             },
         )
+        actions.add(
+            NbSheet.Action("强制结束（kill -9）", R.drawable.ic_action_delete, danger = true, detail = "立即杀掉进程，系统组件可能引起界面重启") {
+                NbSheet.showConfirm(
+                    this,
+                    "强制结束 " + row.title,
+                    "kill -9 会立即终止该进程，系统组件被终止可能引起界面重启或功能短暂异常，确认继续？",
+                    "强制结束",
+                    "取消",
+                    true,
+                ) {
+                    doStop(row, true)
+                }
+            },
+        )
         if (row.pkg.isNotBlank()) {
             actions.add(NbSheet.Action("打开应用", R.drawable.ic_nobody_open_in_new_24) {
                 val intent = runCatching { packageManager.getLaunchIntentForPackage(row.pkg) }.getOrNull()
@@ -438,37 +457,66 @@ class BrowserMemoryActivity : ThemedActivity() {
     }
 
     private fun stopProc(row: Row) {
-        if (row.pkg.isBlank()) {
-            NbUi.toast(this, "这个进程没有包名，无法结束")
-            return
-        }
-        if (row.protected) {
-            NbUi.toast(this, "这是受保护进程，清理它会导致系统功能异常")
-            return
-        }
         if (row.pkg == packageName) {
             NbUi.toast(this, "不能结束当前应用自身")
             return
         }
-        binding.mmState.text = "正在结束 " + row.pkg + "…"
+        if (row.pkg.isBlank() && row.pid <= 0) {
+            NbUi.toast(this, "这个进程没有可用的标识，无法结束")
+            return
+        }
+        if (row.protected || row.isSystem) {
+            val what = if (row.isSystem) "这是系统进程" else "这是受保护进程"
+            NbSheet.showConfirm(
+                this,
+                "结束 " + row.title,
+                what + "，结束后可能影响系统功能或当前使用体验，确认继续？",
+                "仍然结束",
+                "取消",
+                true,
+            ) {
+                doStop(row, false)
+            }
+            return
+        }
+        doStop(row, false)
+    }
+
+    private fun doStop(row: Row, force: Boolean) {
+        binding.mmState.text = "正在结束 " + row.title + "…"
         job = NbTask.launchHeavy {
-            val soft = NbMemStats.killBackground(this@BrowserMemoryActivity, row.pkg)
-            val hard = if (soft) null else NbMemStats.forceStop(this@BrowserMemoryActivity, row.pkg)
+            var ok = false
+            var fail = ""
+            if (force || row.pkg.isBlank()) {
+                val killed = NbMemStats.killPid(this@BrowserMemoryActivity, row.pid)
+                ok = killed.ok
+                if (!ok) fail = killed.output.trim()
+            } else {
+                val soft = NbMemStats.killBackground(this@BrowserMemoryActivity, row.pkg)
+                if (soft) {
+                    ok = true
+                } else {
+                    val hard = NbMemStats.forceStop(this@BrowserMemoryActivity, row.pkg)
+                    ok = hard.ok
+                    if (!ok) fail = hard.output.trim()
+                }
+            }
             val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
             NbUi.postAlive(this@BrowserMemoryActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
                 snapshot = after
                 render(after)
-                val ok = soft || hard?.ok == true
-                val message = when {
-                    ok -> "已结束 " + row.title
-                    hard != null -> "结束失败：" + NbAppPerms.explain(hard)
-                    else -> "结束失败，可能需要提权通道"
+                val message = if (ok) {
+                    "已结束 " + row.title
+                } else {
+                    "结束失败：" + fail.take(90).ifBlank { "需要 Root 或 Shizuku 通道" }
                 }
                 NbUi.toast(this@BrowserMemoryActivity, message)
             }
         }
     }
+
+    private var trackColor: Int = 0
 
     private data class Row(
         val kind: Int,
@@ -480,14 +528,17 @@ class BrowserMemoryActivity : ThemedActivity() {
         val pkg: String,
         val group: String,
         val isSystem: Boolean = false,
+        val pid: Int = 0,
     )
 
     private inner class ProcAdapter : RecyclerView.Adapter<ProcAdapter.Holder>() {
 
         private var data: List<Row> = emptyList()
+        private var total = 0L
 
         fun submit(list: List<Row>) {
             data = list
+            total = list.filter { it.kind == PROC }.sumOf { it.size }
             notifyDataSetChanged()
         }
 
@@ -509,13 +560,18 @@ class BrowserMemoryActivity : ThemedActivity() {
             holder.dot?.setBackgroundColor(if (row.kind == HEADER) colorSystem else if (row.isSystem) colorSystem else colorUser)
             holder.name?.text = row.title
             holder.pkg?.text = row.sub
+            val totalSize = total
+            val ratio = if (totalSize > 0L) (row.size.toFloat() / totalSize).coerceIn(0f, 1f) else 0f
+            val percent = String.format(Locale.US, "%.1f", ratio * 100) + "%"
+            holder.bar?.visibility = if (row.size > 0L) View.VISIBLE else View.GONE
+            holder.bar?.setRatio(ratio, if (row.isSystem) colorSystem else colorUser, trackColor)
             holder.mem?.text = if (row.size > 0L) {
-                (if (withPss) "PSS " else "RSS ") + NbMemStats.sizeText(row.size) +
-                    if (row.protected) " · 受保护" else ""
+                (if (withPss) "PSS " else "RSS ") + NbMemStats.sizeText(row.size) + " · " + percent +
+                    (if (row.protected) " · 受保护" else "")
             } else {
-                if (row.protected) "受保护" else "占用未知"
+                if (row.protected) "受保护 · 占用未知" else "占用未知"
             }
-            holder.stop?.visibility = if (row.protected || row.pkg.isBlank()) View.GONE else View.VISIBLE
+            holder.stop?.visibility = if (row.pkg.isBlank() && row.isSystem) View.GONE else View.VISIBLE
             holder.stop?.setOnClickListener { stopProc(row) }
             holder.icon?.let { view ->
                 val pkg = row.pkg
@@ -556,6 +612,7 @@ class BrowserMemoryActivity : ThemedActivity() {
             val name: TextView? = view.findViewById(R.id.proc_name)
             val pkg: TextView? = view.findViewById(R.id.proc_pkg)
             val mem: TextView? = view.findViewById(R.id.proc_mem)
+            val bar: io.nekohasekai.sagernet.nobody.NbStoreBar? = view.findViewById(R.id.proc_bar)
             val stop: TextView? = view.findViewById(R.id.proc_stop)
             val groupTitle: TextView? = view.findViewById(R.id.group_title)
             val groupNote: TextView? = view.findViewById(R.id.group_note)
