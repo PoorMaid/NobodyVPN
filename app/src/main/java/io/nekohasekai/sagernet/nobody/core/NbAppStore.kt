@@ -13,6 +13,7 @@ object NbAppStore {
     private const val PREF = "nb_app_store"
     private const val KEY_SOURCES = "sources"
     private const val KEY_TOKEN = "token"
+    private const val KEY_PKG = "pkgmap"
     private const val API = "https://api.github.com"
     private const val PER_PAGE = 4
 
@@ -307,8 +308,27 @@ object NbAppStore {
         }
     }
 
+    fun rememberPackage(context: Context, repo: String, pkg: String) {
+        if (repo.isBlank() || pkg.isBlank()) return
+        val raw = prefs(context).getString(KEY_PKG, "").orEmpty()
+        val node = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        if (node.optString(repo) == pkg) return
+        node.put(repo, pkg)
+        prefs(context).edit().putString(KEY_PKG, node.toString()).apply()
+    }
+
+    fun knownPackage(context: Context, repo: String): String {
+        val raw = prefs(context).getString(KEY_PKG, "").orEmpty()
+        if (raw.isNotEmpty()) {
+            val stored = runCatching { JSONObject(raw).optString(repo, "") }.getOrDefault("")
+            if (stored.isNotEmpty()) return stored
+        }
+        return guessPackage(repo).orEmpty()
+    }
+
     fun versionOf(context: Context, repo: String): String {
-        val pkg = guessPackage(repo) ?: return ""
+        val pkg = knownPackage(context, repo)
+        if (pkg.isEmpty()) return ""
         return runCatching {
             context.packageManager.getPackageInfo(pkg, 0).versionName.orEmpty()
         }.getOrDefault("")

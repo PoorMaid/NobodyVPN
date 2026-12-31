@@ -260,6 +260,22 @@ class BrowserStoreActivity : ThemedActivity() {
                         states[key] = "文件异常"
                         refreshRow(key)
                     } else {
+                        val info = runCatching {
+                            packageManager.getPackageArchiveInfo(target.absolutePath, 0)
+                        }.getOrNull()
+                        if (info != null) {
+                            NbAppStore.rememberPackage(this@BrowserStoreActivity, item.repo, info.packageName)
+                            val now = info.versionName.orEmpty()
+                            val installed = runCatching {
+                                packageManager.getPackageInfo(info.packageName, 0).versionName.orEmpty()
+                            }.getOrNull()
+                            states[key] = if (installed != null) {
+                                if (installed == now) "已装 " + installed + " · 同版本" else "已装 " + installed + " · 包内 " + now
+                            } else {
+                                "未安装 · " + now
+                            }
+                            refreshRow(key)
+                        }
                         BrowserOpener.chooseOpener(this@BrowserStoreActivity, target, "安装 " + item.name)
                     }
                 } else {
