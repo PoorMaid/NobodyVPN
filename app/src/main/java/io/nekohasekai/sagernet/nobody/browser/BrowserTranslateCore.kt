@@ -85,10 +85,10 @@ object BrowserTranslateCore {
             return null
         }
         if (mode == MODE_MICROSOFT) {
-            return chain(texts, to, microsoft, bing, myMemory)
+            return chain(texts, to, ::microsoft, ::bing, ::myMemory)
         }
         if (mode == MODE_GOOGLE) {
-            return chain(texts, to, google, myMemory, bing)
+            return chain(texts, to, ::google, ::myMemory, ::bing)
         }
         val fast = ArrayList<() -> List<String>?>()
         if (BrowserTranslate.aiReady()) fast.add { BrowserTranslate.aiBatchOrNull(texts, to) }
@@ -96,7 +96,7 @@ object BrowserTranslateCore {
         fast.add { bing(texts, to) }
         val raced = race(texts, to, fast)
         if (raced != null) return raced
-        val backup = chain(texts, to, myMemory, google)
+        val backup = chain(texts, to, ::myMemory, ::google)
         if (backup != null) return backup
         if (BrowserLocalTranslate.enabled() && BrowserLocalTranslate.mode() == "prefer") {
             val local = BrowserLocalTranslate.translate(texts, to)
