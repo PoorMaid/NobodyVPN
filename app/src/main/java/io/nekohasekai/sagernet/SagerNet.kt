@@ -73,10 +73,17 @@ class SagerNet : Application(),
 
         runCatching { io.nekohasekai.sagernet.nobody.NbLocale.applyNow() }
 
+        if (isMainProcess) {
+            runCatching { io.nekohasekai.sagernet.nobody.browser.NbDownloader.restore(this) }
+        }
+
         runCatching {
             registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
                 override fun onTrimMemory(level: Int) {
                     runCatching { io.nekohasekai.sagernet.nobody.core.NbMem.trim(level) }
+                    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                        runCatching { io.nekohasekai.sagernet.nobody.browser.NbDownloader.flush() }
+                    }
                 }
 
                 override fun onLowMemory() {

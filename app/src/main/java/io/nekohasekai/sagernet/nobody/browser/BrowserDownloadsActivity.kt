@@ -38,14 +38,13 @@ class BrowserDownloadsActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NbPalette.apply(this)
+        NbDownloader.restore(this)
         binding = ActivityNobodyBrowserDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnDlBack.setOnClickListener { finish() }
         binding.btnDlClose.setOnClickListener { finish() }
-        binding.btnDlSettings.setOnClickListener {
-            startActivity(Intent(this, BrowserSettingsActivity::class.java))
-        }
+        binding.btnDlSettings.setOnClickListener { showTopMenu() }
         binding.dlUsage.setOnClickListener {
             if (!io.nekohasekai.sagernet.nobody.core.NbPerm.storageGranted(this)) {
                 io.nekohasekai.sagernet.nobody.core.NbPerm.requestStorage(this)
@@ -142,34 +141,167 @@ class BrowserDownloadsActivity : ThemedActivity() {
 
     private fun showBuiltinMenu(task: NbDownloader.Task) {
         val actions = arrayListOf<NbSheet.Action>()
+        val file = File(task.path)
         if (task.status == NbDownloader.DONE) {
-            actions.add(NbSheet.Action("打开文件") { NbDownloader.open(this, task) })
+            actions.add(NbSheet.Action("打开文件", R.drawable.ic_baseline_folder_24) { NbDownloader.open(this, task) })
+            actions.add(NbSheet.Action("分享文件", R.drawable.ic_social_share) { shareFile(file) })
         }
         if (task.status == NbDownloader.RUNNING || task.status == NbDownloader.WAITING) {
-            actions.add(NbSheet.Action("取消下载") { NbDownloader.cancel(task.id); refresh() })
-        }
-        if (task.status == NbDownloader.FAILED || task.status == NbDownloader.CANCELED) {
-            actions.add(NbSheet.Action("重新下载") {
-                NbDownloader.retry(
-                    this,
-                    task.id,
-                    BrowserDefaults.FALLBACK_UA,
-                    BrowserStore.downloadThreads,
-                )
+            actions.add(NbSheet.Action("暂停下载", detail = "已下载的进度会保留，随时可以继续") {
+                NbDownloader.pause(task.id)
                 refresh()
             })
         }
-        actions.add(NbSheet.Action(getString(R.string.nobody_browser_copy_link)) {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("url", task.url))
-            NbUi.toast(this, getString(R.string.nobody_browser_link_copied))
+        if (task.status == NbDownloader.PAUSED || task.status == NbDownloader.FAILED) {
+            val hasData = task.doneBytes > 0L && file.exists()
+            actions.add(NbSheet.Action(
+                if (hasData) "继续下载" else "开始下载",
+                detail = if (hasData) "从已下载的 " + formatSize(task.doneBytes) + " 处接着传" else "从头开始下载",
+                emphasized = true,
+            ) {
+                NbDownloader.resume(this, task.id)
+                refresh()
+            })
+        }
+        if (task.status == NbDownloader.FAILED || task.status == NbDownloader.CANCELED) {
+            actions.add(NbSheet.Action("重新下载", detail = "丢弃已有进度，从零开始") {
+                NbDownloader.retry(this, task.id, BrowserDefaults.FALLBACK_UA, BrowserStore.downloadThreads)
+                refresh()
+            })
+        }
+        if (task.status != NbDownloader.DONE && task.status != NbDownloader.CANCELED) {
+            actions.add(NbSheet.Action("取消下载", danger = false) {
+                NbDownloader.cancel(task.id)
+                refresh()
+            })
+        }
+        actions.add(NbSheet.Action("复制下载链接", R.drawable.ic_baseline_link_24) {
+            copyToClipboard(task.url)
         })
-        actions.add(NbSheet.Action(getString(R.string.nobody_browser_delete), 0, danger = true) {
-            NbDownloader.remove(task.id)
+        actions.add(NbSheet.Action("分享下载链接", R.drawable.ic_social_share) {
+            shareLink(task.url, task.name)
+        })
+        actions.add(NbSheet.Action("用浏览器打开链接") {
+            openInBrowser(task.url)
+        })
+        actions.add(NbSheet.Action("复制文件路径") {
+            copyToClipboard(task.path)
+        })
+        actions.add(NbSheet.Action("打开所在文件夹", R.drawable.ic_baseline_folder_24) {
+            openFolder(file.parentFile)
+        })
+        actions.add(NbSheet.Action("任务详情", R.drawable.ic_baseline_info_24) {
+            showTaskDetail(task)
+        })
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_delete), 0, danger = true, detail = "同时删除本地文件") {
+            NbDownloader.removeFile(this, task.id)
             refresh()
         })
         val size = if (task.totalBytes > 0) formatSize(task.totalBytes) else formatSize(task.doneBytes)
         NbSheet.showMenu(this, task.name, size + " · " + BrowserIcons.host(task.url), actions)
+    }
+
+    private fun copyToClipboard(text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
+        NbUi.toast(this, getString(R.string.nobody_browser_link_copied))
+    }
+
+    private fun shareLink(url: String, name: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND)
+            intent.type = "text/plain"
+            intent.putExtra(Intent.EXTRA_SUBJECT, name)
+            intent.putExtra(Intent.EXTRA_TEXT, url)
+            startActivity(Intent.createChooser(intent, getString(R.string.nobody_browser_share)))
+        }.onFailure {
+            NbUi.toast(this, io.nekohasekai.sagernet.nobody.core.NbErr.text(it))
+        }
+    }
+
+    private fun shareFile(file: File) {
+        if (!file.exists()) {
+            NbUi.toast(this, "文件不存在或已被删除")
+            return
+        }
+        runCatching { BrowserFs.share(this, listOf(file)) }
+            .onFailure { NbUi.toast(this, io.nekohasekai.sagernet.nobody.core.NbErr.text(it)) }
+    }
+
+    private fun openInBrowser(url: String) {
+        runCatching {
+            startActivity(
+                Intent(this, BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL, url),
+            )
+        }.onFailure {
+            NbUi.toast(this, io.nekohasekai.sagernet.nobody.core.NbErr.text(it))
+        }
+    }
+
+    private fun openFolder(folder: File?) {
+        if (folder == null) {
+            NbUi.toast(this, "无法确定所在目录")
+            return
+        }
+        runCatching { NbFiles.openFolder(this, folder) }
+            .onFailure { NbUi.toast(this, io.nekohasekai.sagernet.nobody.core.NbErr.text(it)) }
+    }
+
+    private fun showTaskDetail(task: NbDownloader.Task) {
+        val builder = StringBuilder()
+        builder.appendLine("状态：" + statusLabel(task))
+        builder.appendLine("进度：" + formatSize(task.doneBytes) +
+            (if (task.totalBytes > 0) " / " + formatSize(task.totalBytes) else ""))
+        if (task.speed > 0L) builder.appendLine("速度：" + io.nekohasekai.sagernet.nobody.core.NbFmt.compactSize(task.speed) + "/s")
+        builder.appendLine("线程：" + (if (task.threads > 0) task.threads else BrowserStore.downloadThreads))
+        builder.appendLine("开始时间：" + dayFormat.format(Date(task.at)) + " " +
+            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(task.at)))
+        if (task.tries > 0) builder.appendLine("自动重试：" + task.tries + " 次")
+        if (task.error.isNotBlank()) builder.appendLine("最近错误：" + task.error)
+        builder.appendLine()
+        builder.appendLine("链接：")
+        builder.appendLine(task.url)
+        builder.appendLine()
+        builder.appendLine("保存路径：")
+        builder.appendLine(task.path)
+        val lines = builder.toString().trim().split("\n")
+        NbSheet.showDetail(this, "下载详情", task.name, lines, onCopy = { copyToClipboard(task.url) })
+    }
+
+    private fun statusLabel(task: NbDownloader.Task): String = when (task.status) {
+        NbDownloader.RUNNING -> "下载中"
+        NbDownloader.WAITING -> "排队中"
+        NbDownloader.DONE -> "已完成"
+        NbDownloader.FAILED -> "失败"
+        NbDownloader.PAUSED -> "已暂停"
+        else -> "已取消"
+    }
+
+    private fun showTopMenu() {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("下载设置") {
+            startActivity(Intent(this, BrowserSettingsActivity::class.java))
+        })
+        val running = NbDownloader.tasks().count { it.status == NbDownloader.RUNNING || it.status == NbDownloader.WAITING }
+        val paused = NbDownloader.tasks().count { it.status == NbDownloader.PAUSED }
+        if (running > 0) {
+            actions.add(NbSheet.Action("全部暂停", detail = "共 " + running + " 个任务") {
+                NbDownloader.pauseAll()
+                refresh()
+            })
+        }
+        if (paused > 0) {
+            actions.add(NbSheet.Action("全部继续", detail = "共 " + paused + " 个任务") {
+                NbDownloader.resumeAll(this)
+                refresh()
+            })
+        }
+        actions.add(NbSheet.Action("清理已完成与已取消", danger = false) {
+            NbDownloader.forgetFinished()
+            refresh()
+        })
+        actions.add(NbSheet.Action("刷新列表") { refresh() })
+        NbSheet.showMenu(this, "下载中心", "断点续传、并发与限速都在这里管", actions)
     }
 
     private fun openDownload(item: DownloadItem) {
@@ -198,17 +330,49 @@ class BrowserDownloadsActivity : ThemedActivity() {
     }
 
     private fun showMenu(item: DownloadItem) {
-        val actions = arrayListOf(
-            NbSheet.Action(getString(R.string.nobody_browser_share)) { shareDownload(item) },
-            NbSheet.Action(getString(R.string.nobody_browser_rename)) { renameDownload(item) },
-            NbSheet.Action(getString(R.string.nobody_browser_copy_link)) {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("url", item.uri))
-                NbUi.toast(this, getString(R.string.nobody_browser_link_copied))
-            },
-            NbSheet.Action(getString(R.string.nobody_browser_open_with), 0) { openDownload(item) },
-            NbSheet.Action(getString(R.string.nobody_browser_delete), 0, danger = true) { deleteDownload(item) },
-        )
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_share), R.drawable.ic_social_share) { shareDownload(item) })
+        if (item.uri.startsWith("http")) {
+            actions.add(NbSheet.Action("分享下载链接", R.drawable.ic_social_share) { shareLink(item.uri, item.name) })
+        }
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_copy_link), R.drawable.ic_baseline_link_24) {
+            copyToClipboard(item.uri)
+        })
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_rename)) { renameDownload(item) })
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_open_with), 0) { openDownload(item) })
+        if (item.localPath.startsWith("file://")) {
+            val local = File(Uri.decode(item.localPath.removePrefix("file://")))
+            if (local.exists()) {
+                actions.add(NbSheet.Action("复制文件路径") { copyToClipboard(local.absolutePath) })
+            }
+            actions.add(NbSheet.Action("打开所在文件夹", R.drawable.ic_baseline_folder_24) {
+                openFolder(local.parentFile)
+            })
+        }
+        actions.add(NbSheet.Action("文件详情", R.drawable.ic_baseline_info_24) {
+            val text = StringBuilder()
+            text.appendLine("大小：" + formatSize(item.size) + (if (item.doneBytes > 0 && item.doneBytes != item.size) "（已下 " + formatSize(item.doneBytes) + "）" else ""))
+            text.appendLine("来源：" + item.host.ifBlank { "未知" })
+            text.appendLine("时间：" + dayFormat.format(Date(item.time)))
+            text.appendLine("状态：" + when (item.status) {
+                DownloadManager.STATUS_RUNNING -> "下载中"
+                DownloadManager.STATUS_PAUSED -> "已暂停"
+                DownloadManager.STATUS_PENDING -> "排队中"
+                DownloadManager.STATUS_SUCCESSFUL -> "已完成"
+                else -> "失败"
+            })
+            text.appendLine()
+            text.appendLine("链接：")
+            text.appendLine(item.uri)
+            if (item.localPath.isNotBlank()) {
+                text.appendLine()
+                text.appendLine("本地文件：")
+                text.appendLine(item.localPath)
+            }
+            NbSheet.showDetail(this, "文件详情", item.name, text.toString().trim().split("\n"),
+                onCopy = { copyToClipboard(item.uri) })
+        })
+        actions.add(NbSheet.Action(getString(R.string.nobody_browser_delete), 0, danger = true) { deleteDownload(item) })
         NbSheet.showMenu(this, item.name, formatSize(item.size) + " · " + item.host, actions)
     }
 
@@ -390,6 +554,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 NbDownloader.WAITING -> "排队中"
                 NbDownloader.DONE -> "已完成 " + formatSize(if (row.totalBytes > 0) row.totalBytes else row.doneBytes)
                 NbDownloader.FAILED -> "失败" + if (row.error.isBlank()) "" else " · " + row.error
+                NbDownloader.PAUSED -> "已暂停 " + percent + " · 点按继续"
                 else -> "已取消"
             }
             val retry = if (row.tries > 0) " · 重试 " + row.tries else ""
@@ -401,7 +566,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
             holder.meta.text = base + amount + speed + retry
             holder.progress?.let { bar ->
                 when (row.status) {
-                    NbDownloader.RUNNING, NbDownloader.WAITING -> {
+                    NbDownloader.RUNNING, NbDownloader.WAITING, NbDownloader.PAUSED -> {
                         bar.visibility = View.VISIBLE
                         val value = if (row.totalBytes > 0) {
                             (row.doneBytes * 100L / row.totalBytes).coerceIn(0L, 100L).toInt()
@@ -421,9 +586,24 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 if (row.status == NbDownloader.RUNNING) R.drawable.ic_baseline_download_24
                 else R.drawable.ic_action_description
             )
+            io.nekohasekai.sagernet.nobody.NbBar.tintIcon(
+                holder.icon,
+                if (row.status == NbDownloader.PAUSED) {
+                    io.nekohasekai.sagernet.nobody.NbPalette.accent(this@BrowserDownloadsActivity)
+                } else {
+                    io.nekohasekai.sagernet.nobody.NbPalette.textSecondary(this@BrowserDownloadsActivity)
+                },
+            )
+            holder.more.let { io.nekohasekai.sagernet.nobody.NbBar.tintIcon(it, io.nekohasekai.sagernet.nobody.NbPalette.textSecondary(this@BrowserDownloadsActivity)) }
             holder.itemView.setOnClickListener {
-                if (row.status == NbDownloader.DONE) NbDownloader.open(this@BrowserDownloadsActivity, row)
-                else showBuiltinMenu(row)
+                when (row.status) {
+                    NbDownloader.DONE -> NbDownloader.open(this@BrowserDownloadsActivity, row)
+                    NbDownloader.PAUSED -> {
+                        NbDownloader.resume(this@BrowserDownloadsActivity, row.id)
+                        refresh()
+                    }
+                    else -> showBuiltinMenu(row)
+                }
             }
             holder.more.setOnClickListener { showBuiltinMenu(row) }
             holder.itemView.setOnLongClickListener {

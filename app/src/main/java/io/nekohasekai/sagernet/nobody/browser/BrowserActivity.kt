@@ -2883,7 +2883,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun savePage() {
-        val url = binding.web.url ?: return
         binding.web.evaluateJavascript(
             "(function(){return document.documentElement.outerHTML;})()"
         ) { raw ->
@@ -2892,29 +2891,71 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 NbUi.toast(this, getString(R.string.nobody_browser_save_failed))
                 return@evaluateJavascript
             }
-            val name = "nobody-" + System.currentTimeMillis() + ".html"
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val values = android.content.ContentValues()
-                    values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/html")
-                    values.put(
-                        android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS
-                    )
-                    val uri = contentResolver.insert(
-                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
-                    ) ?: throw IllegalStateException("no uri")
-                    contentResolver.openOutputStream(uri)?.use { it.write(html.toByteArray()) }
-                } else {
-                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    if (!dir.exists()) dir.mkdirs()
-                    java.io.File(dir, name).writeText(html)
-                }
-                NbUi.toast(this, getString(R.string.nobody_browser_save_done, name))
-            }.onFailure {
-                NbUi.toast(this, getString(R.string.nobody_browser_save_failed))
+            val host = BrowserIcons.host(runCatching { binding.web.url.orEmpty() }.getOrDefault(""))
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            val name = BrowserSave.unique(this, (if (host.isBlank()) "nobody" else host) + "-" + stamp + ".html")
+            runCatching { BrowserSave.text(this, name, "text/html", html) }
+                .onSuccess { NbUi.toast(this, getString(R.string.nobody_browser_save_done, name)) }
+                .onFailure { NbUi.toast(this, getString(R.string.nobody_browser_save_failed) + "：" + NbErr.text(it)) }
+        }
+    }
+
+    private fun downloadCurrentUrl() {
+        val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (url.isBlank() || url.startsWith("about:")) {
+            NbUi.toast(this, "当前页面没有可下载的地址")
+            return
+        }
+        if (url.startsWith("data:")) {
+            saveInlineUrl(url)
+            return
+        }
+        if (url.startsWith("blob:")) {
+            NbUi.toast(this, "该地址由页面临时生成，请改用「扫描页面媒体」或「整页截图」保存")
+            return
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            NbUi.toast(this, "只支持下载 http 与 https 链接")
+            return
+        }
+        NbUi.toast(this, "正在识别文件类型…")
+        NbTask.io {
+            val name = NbDownloader.namingFor(url, BrowserDefaults.FALLBACK_UA)
+            NbUi.postAlive(this@BrowserActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                NbDownloader.start(
+                    this@BrowserActivity,
+                    url,
+                    BrowserDefaults.FALLBACK_UA,
+                    name,
+                    BrowserStore.downloadThreads,
+                )
+                NbUi.toast(this@BrowserActivity, "已加入下载：" + name)
             }
+        }
+    }
+
+    private fun saveInlineUrl(url: String) {
+        runCatching {
+            val comma = url.indexOf(',')
+            if (comma < 0) throw IllegalStateException("地址格式不正确")
+            val header = url.substring(5, comma)
+            val mime = header.substringBefore(';').ifBlank { "application/octet-stream" }
+            val encoded = header.contains(";base64", true)
+            val payload = url.substring(comma + 1)
+            val data = if (encoded) {
+                android.util.Base64.decode(payload, android.util.Base64.DEFAULT)
+            } else {
+                java.net.URLDecoder.decode(payload, "UTF-8").toByteArray()
+            }
+            val host = BrowserIcons.host(runCatching { binding.web.url.orEmpty() }.getOrDefault(""))
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            val ext = NbDownloader.extForMime(mime)
+            val name = BrowserSave.unique(this, (if (host.isBlank()) "inline" else host) + "-" + stamp + ext)
+            val saved = BrowserSave.bytes(this, name, mime, data)
+            NbUi.toast(this, "已保存：" + saved)
+        }.onFailure {
+            NbUi.toast(this, "保存失败：" + NbErr.text(it))
         }
     }
 
@@ -3744,9 +3785,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun showToolPanel() {
         val items = arrayListOf<NbSheet.BoardItem>()
-        items.add(NbSheet.BoardItem("刷新页面", "重新加载当前页面内容", R.drawable.ic_baseline_refresh_24, "导航") {
-            if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
-        })
         items.add(NbSheet.BoardItem("返回上一页", "回到本标签的上一个页面", R.drawable.baseline_arrow_back_24, "导航") { goBack() })
         items.add(NbSheet.BoardItem("前进下一页", "回到本标签的下一个页面", R.drawable.baseline_arrow_forward_24, "导航") {
             if (binding.web.canGoForward()) binding.web.goForward()
@@ -3759,6 +3797,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             "导航",
             if (BrowserRecent.size() > 0) BrowserRecent.size().toString() else null,
         ) { showRecentClosed() })
+        items.add(NbSheet.BoardItem("刷新页面", "重新加载当前页面内容", R.drawable.ic_baseline_refresh_24, "导航") {
+            if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
+        })
+        items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_shutter_speed_24, "导航") { showAutoRefresh() })
 
         items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.baseline_translate_24, "页面增强") { translatePage() })
         items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面增强") {
@@ -3775,7 +3817,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.baseline_wrap_text_24, "页面增强") { showFontSize() })
         items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放当前页面", R.drawable.ic_nobody_zoom_24, "页面增强") { showZoomDialog() })
         items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_nobody_rotation_24, "页面增强") { showOrientation() })
-        items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_shutter_speed_24, "页面增强") { showAutoRefresh() })
         items.add(NbSheet.BoardItem("本页广告拦截", "查看并调整当前站点的拦截规则", R.drawable.ic_baseline_bug_report_24, "页面增强") {
             startActivity(Intent(this, BrowserAdBlockActivity::class.java))
         })
@@ -3826,7 +3867,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             val url = binding.web.url ?: return@BoardItem
             copyText(url)
         })
-        items.add(NbSheet.BoardItem("保存网页", "将当前页面保存到本地存储", R.drawable.ic_baseline_save_24, "提取与分享") { savePage() })
+        items.add(NbSheet.BoardItem("下载本页", "把当前链接当成文件下载，网页、安装包、脚本、无后缀都能下", R.drawable.ic_baseline_download_24, "提取与分享") { downloadCurrentUrl() })
+        items.add(NbSheet.BoardItem("保存网页源码", "把当前页面的 HTML 源码另存为文件", R.drawable.ic_baseline_save_24, "提取与分享") { savePage() })
         items.add(NbSheet.BoardItem("打印为 PDF", "生成当前页面的 PDF 文件", R.drawable.ic_baseline_save_24, "提取与分享") { printPage() })
         items.add(NbSheet.BoardItem("用其它应用打开", "将当前链接交由外部应用处理", R.drawable.ic_baseline_android_24, "提取与分享") { openInOtherApp() })
 

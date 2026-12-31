@@ -30,6 +30,8 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/core/NbMem',
     'io/nekohasekai/sagernet/nobody/core/NbErr',
     'io/nekohasekai/sagernet/nobody/NbBar',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserSave',
+    'io/nekohasekai/sagernet/nobody/browser/NbDownloader',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 

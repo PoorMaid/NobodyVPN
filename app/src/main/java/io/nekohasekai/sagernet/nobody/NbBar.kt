@@ -67,6 +67,21 @@ object NbBar {
         return runCatching { view.resources.getResourceEntryName(id) }.getOrDefault("")
     }
 
+    fun tintIcon(view: View?, color: Int) {
+        if (view == null) return
+        if (view.tag == KEEP) return
+        runCatching {
+            if (view is ImageButton) {
+                apply(view, color)
+                return
+            }
+            val image = view as? android.widget.ImageView ?: return
+            val drawable = image.drawable ?: return
+            if (!drawable.javaClass.simpleName.contains("Vector")) return
+            image.imageTintList = ColorStateList.valueOf(color)
+        }
+    }
+
     fun tintAll(root: View, color: Int) {
         runCatching {
             if (root is ImageButton) {

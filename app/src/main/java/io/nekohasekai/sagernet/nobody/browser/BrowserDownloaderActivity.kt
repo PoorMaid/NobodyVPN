@@ -39,6 +39,7 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
     }
 
     override fun onPageCreate() {
+        NbDownloader.restore(this)
         section("保存位置")
         row(
             "内建下载目录",
@@ -54,6 +55,16 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
             runCatching { startActivity(Intent(this, BrowserSettingsActivity::class.java)) }
         }
         hint("内建下载器采用多线程分片下载。任务完成后可直接预览图片、播放视频或安装应用。")
+        row("全部暂停", "保留每个任务已下载的进度", "执行") {
+            NbDownloader.pauseAll()
+            rendered = -1
+            render()
+        }
+        row("全部继续", "从各自断点接着下载", "执行") {
+            NbDownloader.resumeAll(this)
+            rendered = -1
+            render()
+        }
         button("清空已结束的任务") {
             NbDownloader.clearFinished()
             rendered = -1
@@ -181,9 +192,17 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
                 })
                 actions.addView(action("删除", NbPalette.danger(this)) { delete(file, task) })
             }
+            NbDownloader.PAUSED -> {
+                actions.addView(action("继续", NbPalette.accent(this)) {
+                    NbDownloader.resume(this, task.id)
+                    rendered = -1
+                    render()
+                })
+                actions.addView(action("删除", NbPalette.danger(this)) { delete(file, task) })
+            }
             else -> {
                 actions.addView(action("暂停", NbPalette.accent(this)) {
-                    NbDownloader.cancel(task.id)
+                    NbDownloader.pause(task.id)
                     rendered = -1
                     render()
                 })
@@ -239,13 +258,14 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
 
     private fun stateLine(task: NbDownloader.Task): String {
         val total = if (task.totalBytes > 0) NbFiles.sizeText(task.totalBytes) else "大小未知"
+        val percent = if (task.totalBytes > 0) (task.doneBytes * 100 / task.totalBytes) else 0
         return when (task.status) {
             NbDownloader.DONE -> NbFiles.typeLabel(task.name) + " · " + total + " · 已完成"
             NbDownloader.FAILED -> "下载失败 · " + task.error.ifBlank { "未知原因" }
-            NbDownloader.CANCELED -> "已暂停 · " + NbFiles.sizeText(task.doneBytes) + " / " + total
+            NbDownloader.CANCELED -> "已取消 · " + NbFiles.sizeText(task.doneBytes) + " / " + total
+            NbDownloader.PAUSED -> "已暂停 " + percent + "% · " + NbFiles.sizeText(task.doneBytes) + " / " + total + " · 点继续接着传"
             NbDownloader.WAITING -> "等待中 · " + total
             else -> {
-                val percent = if (task.totalBytes > 0) (task.doneBytes * 100 / task.totalBytes) else 0
                 NbFiles.sizeText(task.doneBytes) + " / " + total + " · " + percent + "%" +
                     if (task.speed > 0) " · " + NbFiles.sizeText(task.speed) + "/s" else ""
             }
@@ -285,8 +305,20 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
             })
         }
         if (task.status == NbDownloader.RUNNING || task.status == NbDownloader.WAITING) {
-            actions.add(NbSheet.Action("暂停任务") {
+            actions.add(NbSheet.Action("暂停任务", detail = "进度保留，可随时继续") {
+                NbDownloader.pause(task.id)
+                rendered = -1
+                render()
+            })
+            actions.add(NbSheet.Action("取消任务", detail = "放弃已下载的部分") {
                 NbDownloader.cancel(task.id)
+                rendered = -1
+                render()
+            })
+        }
+        if (task.status == NbDownloader.PAUSED) {
+            actions.add(NbSheet.Action("继续下载", detail = "从已下载的 " + NbFiles.sizeText(task.doneBytes) + " 处接着传", emphasized = true) {
+                NbDownloader.resume(this, task.id)
                 rendered = -1
                 render()
             })
@@ -298,6 +330,32 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
                 render()
             })
         }
+        actions.add(NbSheet.Action("复制下载链接", io.nekohasekai.sagernet.R.drawable.ic_baseline_link_24) {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("url", task.url))
+            toast("链接已复制")
+        })
+        actions.add(NbSheet.Action("分享下载链接", io.nekohasekai.sagernet.R.drawable.ic_social_share) {
+            runCatching {
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
+                intent.type = "text/plain"
+                intent.putExtra(android.content.Intent.EXTRA_SUBJECT, task.name)
+                intent.putExtra(android.content.Intent.EXTRA_TEXT, task.url)
+                startActivity(android.content.Intent.createChooser(intent, getString(io.nekohasekai.sagernet.R.string.nobody_browser_share)))
+            }.onFailure { toast(io.nekohasekai.sagernet.nobody.core.NbErr.text(it)) }
+        })
+        actions.add(NbSheet.Action("用浏览器打开链接") {
+            runCatching {
+                startActivity(
+                    android.content.Intent(this, BrowserActivity::class.java)
+                        .putExtra(BrowserActivity.EXTRA_URL, task.url),
+                )
+            }.onFailure { toast(io.nekohasekai.sagernet.nobody.core.NbErr.text(it)) }
+        })
+        actions.add(NbSheet.Action("打开所在文件夹", io.nekohasekai.sagernet.R.drawable.ic_baseline_folder_24) {
+            runCatching { NbFiles.openFolder(this, file.parentFile ?: file) }
+                .onFailure { toast(io.nekohasekai.sagernet.nobody.core.NbErr.text(it)) }
+        })
         actions.add(NbSheet.Action(getString(io.nekohasekai.sagernet.R.string.nobody_browser_delete), 0, danger = true) {
             delete(file, task)
         })
