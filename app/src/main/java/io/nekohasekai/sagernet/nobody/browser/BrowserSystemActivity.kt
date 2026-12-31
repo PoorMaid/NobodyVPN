@@ -32,10 +32,27 @@ class BrowserSystemActivity : ThemedActivity() {
         binding = ActivityNobodyBrowserSystemBinding.inflate(layoutInflater)
         setContentView(binding.root)
         NbInsets.apply(binding.root, top = true, bottom = true)
-        binding.btnSysBack.setOnClickListener { finish() }
+        binding.btnSysBack.setOnClickListener {
+            if (currentGroup.isNotEmpty() || query.isNotEmpty()) leaveGroup() else finish()
+        }
         binding.btnSysRefresh.setOnClickListener { refresh(true) }
         binding.btnSysMore.setOnClickListener { showMore() }
         binding.sysTitle.text = "系统管理"
+        io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.sysSearch) { text ->
+            query = text
+            currentGroup = ""
+            searchTick++
+            val token = searchTick
+            binding.sysSearch.postDelayed({
+                if (token != searchTick) return@postDelayed
+                buildRows()
+            }, 220)
+        }
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentGroup.isNotEmpty() || query.isNotEmpty()) leaveGroup() else finish()
+            }
+        })
         buildRows()
         refresh(false)
     }
@@ -46,101 +63,217 @@ class BrowserSystemActivity : ThemedActivity() {
         refresh(false)
     }
 
+    private var currentGroup = ""
+    private var query = ""
+    private var searchTick = 0
+
+    private data class GroupEntry(val name: String, val icon: Int, val desc: String)
+
+    private fun groupCatalog(): List<GroupEntry> {
+        val items = NbSystemOps.items()
+        val groups = listOf(
+            Triple(NbSystemOps.NET, R.drawable.ic_baseline_swap_horiz_24, "网络开关、代理与连接状态"),
+            Triple(NbSystemOps.SHOW, R.drawable.ic_baseline_visibility_24, "显示、动画、字体与输入"),
+            Triple(NbSystemOps.POWER, R.drawable.ic_baseline_refresh_24, "电源模式、待机与省电"),
+            Triple(NbSystemOps.SETTING, R.drawable.ic_action_settings, "系统级开关与运行参数"),
+            Triple(NbSystemOps.INSTALL, R.drawable.ic_baseline_download_24, "安装来源、调试与开发者选项"),
+            Triple(NbSystemOps.POLICY, R.drawable.ic_baseline_rule_folder_24, "设备所有者可下发的系统策略"),
+            Triple(NbSystemOps.ACTION, R.drawable.ic_baseline_apps_24, "重启、关机、恢复出厂等设备动作"),
+            Triple(NbSystemOps.SECURITY, R.drawable.ic_baseline_security_24, "密码、锁定与加密要求"),
+            Triple(NbSystemOps.APPGOV, R.drawable.ic_baseline_layers_24, "对单个应用下发限制与管理"),
+            Triple(NbSystemOps.DHIZUKU, R.drawable.ic_baseline_lock_24, "Dhizuku 设备所有者专属策略"),
+        )
+        val out = ArrayList<GroupEntry>()
+        for ((name, icon, desc) in groups) {
+            val count = when (name) {
+                NbSystemOps.ACTION -> NbSystemOps.actions().size
+                NbSystemOps.SECURITY -> NbSystemOps.guards().size
+                NbSystemOps.APPGOV -> NbSystemOps.governance().size
+                NbSystemOps.DHIZUKU -> NbSystemOps.dhizukuPolicies().size
+                else -> items.count { it.group == name }
+            }
+            if (count == 0) continue
+            out.add(GroupEntry(name, icon, desc + " · " + count + " 项"))
+        }
+        return out
+    }
+
     private fun buildRows() {
         binding.sysContainer.removeAllViews()
         holders.clear()
-        val items = NbSystemOps.items()
-        for (group in listOf(
-            NbSystemOps.NET,
-            NbSystemOps.SHOW,
-            NbSystemOps.POWER,
-            NbSystemOps.SETTING,
-            NbSystemOps.INSTALL,
-            NbSystemOps.POLICY,
-        )) {
-            val rows = items.filter { it.group == group }
-            if (rows.isEmpty()) continue
-            binding.sysContainer.addView(groupTitle(group))
-            for (item in rows) {
-                val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
-                holder.sysRowTitle.text = item.label
-                holder.sysRowDesc.text = item.desc
-                holder.root.tag = item
-                if (!item.hasState) {
-                    holder.sysRowSwitch.visibility = View.GONE
-                    holder.sysRowState.visibility = View.VISIBLE
-                    holder.sysRowState.text = if (item.group == NbSystemOps.POLICY) {
-                        "点击下发或解除 · " + NbSystemOps.channelOf(item)
-                    } else {
-                        "点击下发或解除 · " + NbSystemOps.channelOf(item)
-                    }
-                    holder.root.setOnClickListener { showPolicyAction(item) }
-                    binding.sysContainer.addView(holder.root)
-                    holders[item.key] = holder
-                    continue
-                }
-                val tooLow = item.minSdk > 0 && Build.VERSION.SDK_INT < item.minSdk
-                if (tooLow) {
-                    holder.sysRowSwitch.visibility = View.GONE
-                    holder.sysRowState.visibility = View.VISIBLE
-                    holder.sysRowState.text = "需要 Android " + item.minSdk + " 及以上"
-                } else {
-                    holder.sysRowSwitch.setOnCheckedChangeListener { _, checked ->
-                        val bound = holder.root.tag as? NbSystemOps.Item ?: return@setOnCheckedChangeListener
-                        if (!holder.sysRowSwitch.isPressed) return@setOnCheckedChangeListener
-                        apply(bound, checked, holder)
-                    }
-                }
-                binding.sysContainer.addView(holder.root)
-                holders[item.key] = holder
+        binding.sysHint.text = when {
+            query.isNotBlank() -> "搜索「" + query + "」的结果，点击即可操作"
+            currentGroup.isNotEmpty() -> currentGroup + " · 点左上返回可回到分类"
+            else -> "共 " + groupCatalog().size + " 个分类，进入子页面逐项管理，或用上方搜索直接定位功能"
+        }
+        if (query.isNotBlank()) {
+            fillMatches(query)
+            refresh(false)
+            return
+        }
+        if (currentGroup.isEmpty()) {
+            for (entry in groupCatalog()) addGroupRow(entry)
+            refresh(false)
+            return
+        }
+        fillGroup(currentGroup)
+        refresh(false)
+    }
+
+    private fun addGroupRow(entry: GroupEntry) {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = entry.name
+        holder.sysRowDesc.text = entry.desc
+        holder.sysRowSwitch.visibility = View.GONE
+        holder.sysRowState.visibility = View.VISIBLE
+        holder.sysRowState.text = "进入 ›"
+        holder.root.setOnClickListener {
+            currentGroup = entry.name
+            query = ""
+            binding.sysSearch.setText("")
+            buildRows()
+        }
+        binding.sysContainer.addView(holder.root)
+    }
+
+    private fun fillGroup(group: String) {
+        when (group) {
+            NbSystemOps.ACTION -> {
+                for (action in NbSystemOps.actions()) addActionRow(action.first, action.second, action.third)
+            }
+            NbSystemOps.SECURITY -> {
+                for (guard in NbSystemOps.guards()) addGuardRow(guard.first, guard.second)
+            }
+            NbSystemOps.APPGOV -> {
+                for (gov in NbSystemOps.governance()) addGovernRow(gov)
+            }
+            NbSystemOps.DHIZUKU -> {
+                for (policy in NbSystemOps.dhizukuPolicies()) addPolicyRow(policy.second)
+            }
+            else -> {
+                for (item in NbSystemOps.items().filter { it.group == group }) addItemRow(item)
             }
         }
+    }
 
-        binding.sysContainer.addView(groupTitle(NbSystemOps.ACTION))
+    private fun addItemRow(item: NbSystemOps.Item, prefix: String = "") {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = prefix + item.label
+        holder.sysRowDesc.text = item.desc
+        holder.root.tag = item
+        if (!item.hasState) {
+            holder.sysRowSwitch.visibility = View.GONE
+            holder.sysRowState.visibility = View.VISIBLE
+            holder.sysRowState.text = "点击下发或解除 · " + NbSystemOps.channelOf(item)
+            holder.root.setOnClickListener { showPolicyAction(item) }
+            binding.sysContainer.addView(holder.root)
+            holders[item.key] = holder
+            return
+        }
+        val tooLow = item.minSdk > 0 && Build.VERSION.SDK_INT < item.minSdk
+        if (tooLow) {
+            holder.sysRowSwitch.visibility = View.GONE
+            holder.sysRowState.visibility = View.VISIBLE
+            holder.sysRowState.text = "需要 Android " + item.minSdk + " 及以上"
+        } else {
+            holder.sysRowSwitch.setOnCheckedChangeListener { _, checked ->
+                val bound = holder.root.tag as? NbSystemOps.Item ?: return@setOnCheckedChangeListener
+                if (!holder.sysRowSwitch.isPressed) return@setOnCheckedChangeListener
+                apply(bound, checked, holder)
+            }
+        }
+        binding.sysContainer.addView(holder.root)
+        holders[item.key] = holder
+    }
+
+    private fun addActionRow(key: String, title: String, desc: String) {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = title
+        holder.sysRowDesc.text = desc
+        holder.sysRowSwitch.visibility = View.GONE
+        holder.root.setOnClickListener { runAction(key, title) }
+        binding.sysContainer.addView(holder.root)
+    }
+
+    private fun addGuardRow(key: String, text: String) {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = text.substringBefore('·').trim()
+        holder.sysRowDesc.text = text.substringAfter('·', "").trim()
+        holder.sysRowSwitch.visibility = View.GONE
+        holder.sysRowState.visibility = View.VISIBLE
+        holder.sysRowState.text = "设备所有者的密码与锁定要求"
+        holder.root.setOnClickListener { showGuard(key, text) }
+        binding.sysContainer.addView(holder.root)
+    }
+
+    private fun addGovernRow(gov: NbSystemOps.Gov) {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = gov.label
+        holder.sysRowDesc.text = gov.desc
+        holder.sysRowSwitch.visibility = View.GONE
+        holder.sysRowState.visibility = View.VISIBLE
+        holder.sysRowState.text = "点击选择目标应用后执行"
+        holder.root.setOnClickListener { showGovern(gov) }
+        binding.sysContainer.addView(holder.root)
+    }
+
+    private fun addPolicyRow(text: String) {
+        val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
+        holder.sysRowTitle.text = text.substringBefore('：')
+        holder.sysRowDesc.text = text.substringAfter('：')
+        holder.sysRowSwitch.visibility = View.GONE
+        holder.sysRowState.visibility = View.VISIBLE
+        holder.sysRowState.text = "需要 Dhizuku 成为设备所有者后下发"
+        holder.root.setOnClickListener { showPolicy(text) }
+        binding.sysContainer.addView(holder.root)
+    }
+
+    private fun fillMatches(keyword: String) {
+        val q = keyword.trim().lowercase()
+        if (q.isEmpty()) return
+        var found = 0
+        for (item in NbSystemOps.items()) {
+            if (!hit(q, item.label + " " + item.desc + " " + item.group)) continue
+            addItemRow(item, item.group + " · ")
+            found++
+        }
         for (action in NbSystemOps.actions()) {
-            val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
-            holder.sysRowTitle.text = action.second
-            holder.sysRowDesc.text = action.third
-            holder.sysRowSwitch.visibility = View.GONE
-            holder.root.setOnClickListener { runAction(action.first, action.second) }
-            binding.sysContainer.addView(holder.root)
+            if (!hit(q, action.second + " " + action.third)) continue
+            addActionRow(action.first, action.second, action.third)
+            found++
         }
-
-        binding.sysContainer.addView(groupTitle(NbSystemOps.SECURITY))
         for (guard in NbSystemOps.guards()) {
-            val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
-            holder.sysRowTitle.text = guard.second.substringBefore('·').trim()
-            holder.sysRowDesc.text = guard.second.substringAfter('·', "").trim()
-            holder.sysRowSwitch.visibility = View.GONE
-            holder.sysRowState.visibility = View.VISIBLE
-            holder.sysRowState.text = "设备所有者的密码与锁定要求"
-            holder.root.setOnClickListener { showGuard(guard.first, guard.second) }
-            binding.sysContainer.addView(holder.root)
+            if (!hit(q, guard.second)) continue
+            addGuardRow(guard.first, guard.second)
+            found++
         }
-
-        binding.sysContainer.addView(groupTitle(NbSystemOps.APPGOV))
         for (gov in NbSystemOps.governance()) {
-            val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
-            holder.sysRowTitle.text = gov.label
-            holder.sysRowDesc.text = gov.desc
-            holder.sysRowSwitch.visibility = View.GONE
-            holder.sysRowState.visibility = View.VISIBLE
-            holder.sysRowState.text = "点击选择目标应用后执行"
-            holder.root.setOnClickListener { showGovern(gov) }
-            binding.sysContainer.addView(holder.root)
+            if (!hit(q, gov.label + " " + gov.desc)) continue
+            addGovernRow(gov)
+            found++
         }
-
-        binding.sysContainer.addView(groupTitle(NbSystemOps.DHIZUKU))
         for (policy in NbSystemOps.dhizukuPolicies()) {
+            if (!hit(q, policy.second)) continue
+            addPolicyRow(policy.second)
+            found++
+        }
+        if (found == 0) {
             val holder = ItemNobodySystemSwitchBinding.inflate(layoutInflater, binding.sysContainer, false)
-            holder.sysRowTitle.text = policy.second.substringBefore('：')
-            holder.sysRowDesc.text = policy.second.substringAfter('：')
+            holder.sysRowTitle.text = "没有匹配的功能"
+            holder.sysRowDesc.text = "换个关键词试试，例如 通知、电池、安装、权限、重启"
             holder.sysRowSwitch.visibility = View.GONE
-            holder.sysRowState.visibility = View.VISIBLE
-            holder.sysRowState.text = "需要 Dhizuku 成为设备所有者后下发"
-            holder.root.setOnClickListener { showPolicy(policy.second) }
+            holder.sysRowState.visibility = View.GONE
             binding.sysContainer.addView(holder.root)
         }
+    }
+
+    private fun hit(keyword: String, text: String): Boolean = text.lowercase().contains(keyword)
+
+    private fun leaveGroup() {
+        currentGroup = ""
+        query = ""
+        binding.sysSearch.setText("")
+        buildRows()
     }
 
     private fun showPolicyAction(item: NbSystemOps.Item) {

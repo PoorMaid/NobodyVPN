@@ -406,7 +406,7 @@ class BrowserDualActivity : ThemedActivity() {
 
     private fun peerOf(pane: Pane): Pane = if (pane === top) bottom else top
 
-    fun onPaneSelect(pane: Pane) {
+    private fun onPaneSelect(pane: Pane) {
         val bar = selectBar ?: return
         if (!pane.select.active) {
             if (activePane === pane) {
@@ -511,6 +511,12 @@ class BrowserDualActivity : ThemedActivity() {
         private var job: Job? = null
         private var statsJob: Job? = null
         private val adapter = PaneAdapter()
+
+        val select = NbSelect.State { this@BrowserDualActivity.onPaneSelect(this) }
+
+        fun listed(): List<BrowserFs.Entry> = entries
+
+        fun target(): File? = dir
 
         init {
             listView.layoutManager = LinearLayoutManager(this@BrowserDualActivity)

@@ -184,7 +184,7 @@ object NbSelect {
                 strip.addView(view)
                 strip.addView(spacer(activity))
             }
-            scroll.addView(strip, HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            scroll.addView(strip, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             val scrollParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             scrollParams.topMargin = dp(activity, 8)
             card.addView(scroll, scrollParams)
