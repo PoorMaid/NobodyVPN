@@ -3905,6 +3905,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("应用商店", "按 GitHub 仓库聚合最新发布，直接下载安装包并交给系统安装器，支持自定义仓库与访问令牌", R.drawable.ic_baseline_apps_24, "本机") {
             startActivity(Intent(this, BrowserStoreActivity::class.java))
         })
+        items.add(NbSheet.BoardItem("远程存储", "FTP、FTPS、WebDAV、SFTP、SMB 服务器浏览，支持上传下载、重命名与远程编辑", R.drawable.ic_baseline_link_24, "本机") {
+            startActivity(Intent(this, BrowserRemoteActivity::class.java))
+        })
         items.add(NbSheet.BoardItem("终端", "命令行工具，可安装 Alpine Linux 环境，支持提权身份执行", R.drawable.ic_baseline_code_24, "本机") {
             startActivity(Intent(this, BrowserTerminalActivity::class.java))
         })
