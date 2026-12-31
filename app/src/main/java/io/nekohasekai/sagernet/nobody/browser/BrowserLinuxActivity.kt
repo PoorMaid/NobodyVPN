@@ -73,10 +73,43 @@ class BrowserLinuxActivity : ThemedActivity() {
         binding.linuxLog.setBackgroundResource(R.drawable.bg_nobody_row)
     }
 
+    private fun repairRootLinks() {
+        if (!NbLinux.installed(this) && !NbLinux.rootfs(this).isDirectory) {
+            NbUi.toast(this, "还没有解出过根文件系统，先安装 Linux 环境")
+            return
+        }
+        if (!busy.compareAndSet(false, true)) {
+            NbUi.toast(this, "正在执行其他任务，请稍候")
+            return
+        }
+        val root = NbLinux.rootfs(this)
+        val started = System.currentTimeMillis()
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val fixed = NbLinux.repairLinks(root)
+            val ok = NbLinux.complete(root)
+            val cost = System.currentTimeMillis() - started
+            NbUi.post {
+                busy.set(false)
+                val text = "改写链接 " + fixed + " 个 · 耗时 " + cost + "ms · 完整性校验 " + (if (ok) "通过" else "未通过")
+                NbLinux.appendLog(this@BrowserLinuxActivity, "手动修复根文件系统：" + text)
+                if (ok) {
+                    NbUi.toast(this@BrowserLinuxActivity, text)
+                } else {
+                    val detail = NbLinux.diagnose(root)
+                    NbUi.toast(this@BrowserLinuxActivity, "仍未通过：" + detail.take(90))
+                }
+                refresh(false)
+            }
+        }
+    }
+
     private fun showMore() {
         val actions = ArrayList<NbSheet.Action>()
         actions.add(NbSheet.Action("一键修复环境", detail = "重建依赖 → 切换镜像 → 刷新索引 → 连通自检") {
             repairAll()
+        })
+        actions.add(NbSheet.Action("修复根文件系统链接", detail = "把绝对符号链接改写为相对链接，不用重新下载就可以救回已解出的环境") {
+            repairRootLinks()
         })
         actions.add(NbSheet.Action("查看安装日志", detail = "安装与解包的每一步记录") {
             showInstallLog()
