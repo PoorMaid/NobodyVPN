@@ -271,12 +271,12 @@ object NbAppPerms {
     fun setComponent(context: Context, pkg: String, comp: Comp, enable: Boolean): NbPriv.Result {
         if (!writable(context)) return NbPriv.Result(false, -1, "需要 Root、Shizuku 或 Dhizuku 通道", NbPriv.APP)
         val target = pkg + "/" + comp.short
-        val command = if (enable) {
-            "pm enable " + target
-        } else {
-            "pm disable-user --user 0 " + target
+        if (enable) {
+            return NbPriv.execAny(context, "pm enable " + target, 30)
         }
-        return NbPriv.execAny(context, command, 30)
+        val soft = NbPriv.execAny(context, "pm disable-user --user 0 " + target, 30)
+        if (soft.ok) return soft
+        return NbPriv.execAny(context, "pm disable " + target, 30)
     }
 
     fun componentState(context: Context, pkg: String): Set<String> = disabledComponents(context, pkg)

@@ -149,6 +149,10 @@ class BrowserPermGrantActivity : ThemedActivity() {
                 if (op != null && !op.allowed) chosenOps.add(op.id)
             }
         }
+        if (items.isEmpty()) {
+            NbUi.toast(this, "还没有读取到权限与操作，请稍后重试")
+            return
+        }
         if (chosenPerms.isEmpty() && chosenOps.isEmpty()) {
             NbUi.toast(this, "所选项目都已经是生效状态")
             return
