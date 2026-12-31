@@ -394,7 +394,7 @@ object NbTarGz {
             if (target.exists()) target.delete()
             Os.link(source.absolutePath, target.absolutePath)
             true
-        }.getOrElse false
+        }.getOrElse { false }
     }
 
     private fun copyLinkTarget(root: File, link: String, target: File): Boolean {
@@ -430,7 +430,9 @@ object NbTarGz {
             if (space <= index) break
             val length = String(data, index, space - index, Charsets.US_ASCII).toIntOrNull() ?: break
             if (length <= 0 || index + length > data.size) break
-            val body = String(data, space + 1, index + length - space - 2, Charsets.UTF_8)
+            val bodyLength = (index + length - space - 2).coerceAtLeast(0)
+            if (bodyLength <= 0) break
+            val body = String(data, space + 1, bodyLength, Charsets.UTF_8)
             val eq = body.indexOf('=')
             if (eq > 0) map[body.substring(0, eq)] = body.substring(eq + 1)
             index += length
