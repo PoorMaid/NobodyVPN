@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserSettingsBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
 class BrowserSettingsActivity : ThemedActivity() {
@@ -66,6 +67,22 @@ class BrowserSettingsActivity : ThemedActivity() {
     }
 
     private lateinit var binding: ActivityNobodyBrowserSettingsBinding
+
+    private fun showTermFont() {
+        val options = intArrayOf(11, 12, 13, 14, 16, 18, 20)
+        val actions = ArrayList<NbSheet.Action>()
+        for (size in options) {
+            actions.add(NbSheet.Action(
+                size.toString() + "sp",
+                detail = if (size == NbPrefs.termFont) "当前使用" else "",
+                emphasized = size == NbPrefs.termFont,
+            ) {
+                NbPrefs.termFont = size
+                render()
+            })
+        }
+        NbSheet.showMenu(this, "终端字号", "太大或太小都会影响阅读", actions)
+    }
 
     private fun showFontSize() {
         val sizes = intArrayOf(80, 90, 100, 110, 120, 130, 150, 170, 200)
@@ -773,6 +790,20 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked -> confirmSsl(checked) }
         if (BrowserStore.ignoreSsl) {
             row("忽略 SSL 的具体类型", sslText()) { showSslTypes() }
+        }
+
+        section(PRO, "终端")
+        switchRow("快捷键条", "显示 CTRL、方向键、TAB、ESC 与粘贴按钮", NbPrefs.termKeys) { checked ->
+            NbPrefs.termKeys = checked
+        }
+        switchRow("输出自动滚动", "命令输出后自动跟到最新一行", NbPrefs.termAutoScroll) { checked ->
+            NbPrefs.termAutoScroll = checked
+        }
+        row("终端字号", "当前 " + NbPrefs.termFont + "sp，影响输出与输入框", NbPrefs.termFont.toString() + "sp") {
+            showTermFont()
+        }
+        row("Linux 环境与工具", "装 Python、SSH、Java，管理根文件系统", null) {
+            BrowserLinuxActivity.start(this)
         }
 
         section(SCRIPT, "脚本")

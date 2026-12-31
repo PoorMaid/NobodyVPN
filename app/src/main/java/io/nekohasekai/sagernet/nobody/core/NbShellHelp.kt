@@ -51,6 +51,23 @@ object NbShellHelp {
         Entry("uname", "系统信息", "uname -a", "uname -a"),
         Entry("clear", "清屏", "clear", "clear"),
         Entry("exit", "退出会话", "exit", "exit"),
+        Entry("bash", "换成 bash 交互", "bash", "bash"),
+        Entry("which", "查命令位置", "which 命令", "which python3"),
+        Entry("ln", "建快捷链接", "ln -s 目标 链接名", "ln -s /root/a.sh /usr/bin/a"),
+        Entry("kill", "结束进程", "kill -9 进程号", "kill -9 1234"),
+        Entry("htop", "图形化看进程", "htop", "htop"),
+        Entry("dig", "查域名解析", "dig 域名", "dig example.com"),
+        Entry("traceroute", "查路由跳点", "traceroute 域名", "traceroute example.com"),
+        Entry("nc", "端口连通测试", "nc -zv 主机 端口", "nc -zv 1.2.3.4 443"),
+        Entry("nmap", "扫描开放端口", "nmap 主机", "nmap 192.168.1.1"),
+        Entry("rsync", "增量同步文件", "rsync -av 源 目标", "rsync -av /root/a /sdcard/a"),
+        Entry("jq", "处理 JSON", "jq . 文件.json", "jq . config.json"),
+        Entry("sqlite3", "命令行数据库", "sqlite3 文件.db", "sqlite3 app.db"),
+        Entry("tree", "树形看目录", "tree 目录", "tree /root"),
+        Entry("file", "看文件类型", "file 文件", "file a.apk"),
+        Entry("ffmpeg", "音视频转码", "ffmpeg -i 输入 输出", "ffmpeg -i a.mp4 a.mp3"),
+        Entry("openssl", "加密与证书", "openssl sha256 文件", "openssl sha256 a.apk"),
+        Entry("sshd", "启动 SSH 服务", "sshd", "sshd"),
     )
 
     private val PACKAGES = listOf(
@@ -58,6 +75,7 @@ object NbShellHelp {
         "openssh-server", "git", "nodejs", "build-base", "vim", "nano", "htop",
         "tmux", "jq", "sqlite", "rsync", "nmap", "netcat-openbsd", "bind-tools",
         "ffmpeg", "openssl", "curl", "wget", "unzip", "zip", "xz", "bash",
+        "imagemagick", "procps", "iputils", "tree", "file", "traceroute",
     )
 
     fun find(word: String): Entry? = ENTRIES.firstOrNull { it.name == word }
