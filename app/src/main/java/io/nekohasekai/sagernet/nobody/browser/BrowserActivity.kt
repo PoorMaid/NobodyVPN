@@ -2595,13 +2595,13 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             NbSheet.Action("资源嗅探", R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserSniffActivity::class.java))
             },
-            NbSheet.Action("视频倍速（" + BrowserMedia.speedLabel(BrowserStore.videoSpeed) + "）", R.drawable.ic_baseline_layers_24) {
+            NbSheet.Action("视频倍速（" + BrowserMedia.speedLabel(BrowserStore.videoSpeed) + "）", R.drawable.ic_baseline_speed_24) {
                 showVideoSpeed()
             },
             NbSheet.Action("视频下载", R.drawable.ic_baseline_download_24) {
                 showVideoDownload()
             },
-            NbSheet.Action("小窗播放", R.drawable.ic_baseline_layers_24) {
+            NbSheet.Action("小窗播放", R.drawable.ic_baseline_fullscreen_24) {
                 enterPip()
             },
             NbSheet.Action(
@@ -3752,14 +3752,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         })
         items.add(NbSheet.BoardItem("页内查找", "在当前页面中定位文字", R.drawable.ic_baseline_manage_search_24, "导航") { showFind() })
         items.add(NbSheet.BoardItem(
-            "恢复关闭的标签",
+            "最近关闭",
             "重新打开最近关闭的标签页",
             R.drawable.ic_baseline_layers_24,
             "导航",
             if (BrowserRecent.size() > 0) BrowserRecent.size().toString() else null,
         ) { showRecentClosed() })
 
-        items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.ic_baseline_code_24, "页面增强") { translatePage() })
+        items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.baseline_translate_24, "页面增强") { translatePage() })
         items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面增强") {
             BrowserTranslator.restore(binding.web)
             NbUi.toast(this, "已撤销本页译文")
@@ -3770,11 +3770,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             R.drawable.ic_action_description,
             "页面增强",
         ) { toggleReader() })
-        items.add(NbSheet.BoardItem("电脑版网站", "更改浏览器标识，加载桌面版页面", R.drawable.ic_baseline_android_24, "页面增强") { toggleDesktop() })
-        items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.ic_baseline_code_24, "页面增强") { showFontSize() })
-        items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放当前页面", R.drawable.ic_baseline_manage_search_24, "页面增强") { showZoomDialog() })
-        items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_baseline_android_24, "页面增强") { showOrientation() })
-        items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_refresh_24, "页面增强") { showAutoRefresh() })
+        items.add(NbSheet.BoardItem("电脑版网站", "更改浏览器标识，加载桌面版页面", R.drawable.ic_nobody_desktop_24, "页面增强") { toggleDesktop() })
+        items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.baseline_wrap_text_24, "页面增强") { showFontSize() })
+        items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放当前页面", R.drawable.ic_nobody_zoom_24, "页面增强") { showZoomDialog() })
+        items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_nobody_rotation_24, "页面增强") { showOrientation() })
+        items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_shutter_speed_24, "页面增强") { showAutoRefresh() })
         items.add(NbSheet.BoardItem("本页广告拦截", "查看并调整当前站点的拦截规则", R.drawable.ic_baseline_bug_report_24, "页面增强") {
             startActivity(Intent(this, BrowserAdBlockActivity::class.java))
         })
@@ -3785,22 +3785,22 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem(
             "视频倍速",
             "调整当前页面视频的播放速度",
-            R.drawable.ic_baseline_layers_24,
+            R.drawable.ic_baseline_speed_24,
             "媒体",
             BrowserMedia.speedLabel(BrowserStore.videoSpeed),
         ) { showVideoSpeed() })
-        items.add(NbSheet.BoardItem("小窗播放", "将当前页面切换到画中画窗口", R.drawable.ic_baseline_layers_24, "媒体") { enterPip() })
+        items.add(NbSheet.BoardItem("小窗播放", "将当前页面切换到画中画窗口", R.drawable.ic_baseline_fullscreen_24, "媒体") { enterPip() })
         items.add(NbSheet.BoardItem(
             if (BrowserTts.speaking()) "朗读控制" else "朗读网页",
             if (BrowserTts.speaking()) BrowserTts.describe() else "用系统语音朗读当前页面正文，支持暂停与停止",
             R.drawable.ic_action_description,
             "媒体",
         ) { readPage() })
-        items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面中的视频", R.drawable.ic_baseline_download_24, "媒体") { showVideoDownload() })
-        items.add(NbSheet.BoardItem("扫描页面媒体", "读取页面里的视频、音频与媒体链接，逐条下载或复制", R.drawable.ic_baseline_layers_24, "媒体") { scanPageMedia() })
+        items.add(NbSheet.BoardItem("视频下载", "解析并保存当前页面中的视频", R.drawable.ic_nobody_file_video, "媒体") { showVideoDownload() })
+        items.add(NbSheet.BoardItem("扫描页面媒体", "读取页面里的视频、音频与媒体链接，逐条下载或复制", R.drawable.ic_image_photo, "媒体") { scanPageMedia() })
         items.add(NbSheet.BoardItem("清理遮挡浮层", "隐藏盖住正文的全屏广告层，只处理当前页面", R.drawable.ic_baseline_bug_report_24, "媒体") { tidyOverlay() })
 
-        items.add(NbSheet.BoardItem("整页截图", "将当前完整页面保存为长图", R.drawable.ic_baseline_layers_24, "提取与分享") { captureFullPage() })
+        items.add(NbSheet.BoardItem("整页截图", "将当前完整页面保存为长图", R.drawable.ic_nobody_file_image, "提取与分享") { captureFullPage() })
         items.add(NbSheet.BoardItem("存为稍后读", "保存当前页面供稍后阅读", R.drawable.ic_nobody_star, "提取与分享") {
             val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
             if (url.isBlank() || url.startsWith("about:")) {

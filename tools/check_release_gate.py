@@ -26,6 +26,7 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/core/NbTermInput',
     'io/nekohasekai/sagernet/nobody/core/NbElf',
     'io/nekohasekai/sagernet/nobody/browser/BrowserPermRule',
+    'io/nekohasekai/sagernet/nobody/core/NbAppsScan',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 

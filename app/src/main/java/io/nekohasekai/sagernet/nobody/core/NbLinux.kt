@@ -262,19 +262,32 @@ object NbLinux {
     }
 
     private fun unpack(context: Context, tar: File, root: File): String {
+        if (!tar.exists() || tar.length() < 1024L) return "根文件系统包不完整，请点「一键修复环境」重新下载"
+        val cd = "cd " + NbPriv.quote(root.absolutePath) + " && "
+        val archive = NbPriv.quote(tar.absolutePath)
         val attempts = arrayOf(
             arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "-o", "--no-same-owner"),
             arrayOf("/system/bin/tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "-o"),
             arrayOf("/system/bin/toybox", "tar", "-xzf", tar.absolutePath, "-C", root.absolutePath, "-o"),
-            arrayOf("/system/bin/sh", "-c", "cd " + NbPriv.quote(root.absolutePath) + " && tar -xzf " + NbPriv.quote(tar.absolutePath) + " -o")
+            arrayOf("/system/bin/sh", "-c", cd + "tar -xzf " + archive + " -o"),
+            arrayOf("/system/bin/sh", "-c", cd + "gzip -dc " + archive + " | tar -xf - -o"),
+            arrayOf("/system/bin/sh", "-c", cd + "busybox tar -xzf " + archive + " -o"),
         )
-        var last = ""
-        for (argv in attempts) {
+        val notes = ArrayList<String>()
+        for ((index, argv) in attempts.withIndex()) {
             val result = runApp(context, argv, emptyArray(), 300)
-            last = result.output
             if (complete(root)) return ""
+            if (notes.size < 3) {
+                val text = result.output.trim().lineSequence().take(2).joinToString(" ").take(120)
+                notes.add("尝试" + (index + 1) + " 退出码 " + result.code + (if (text.isEmpty()) " 无输出" else "：" + text))
+            }
         }
-        return "解包失败：" + last.trim().lineSequence().take(4).joinToString(" ").take(240)
+        val files = runCatching { root.walkTopDown().take(400).count() }.getOrDefault(0)
+        val head = runCatching {
+            root.listFiles()?.take(8)?.joinToString(" ") { it.name }.orEmpty()
+        }.getOrDefault("")
+        val tail = if (head.isEmpty()) "目录还是空的，可能是本机 tar 不可用或空间不足" else "目录里只有 " + head
+        return "解包失败：" + notes.joinToString(" / ") + " · 已解出约 " + files + " 个文件 · " + tail
     }
 
     fun runApp(

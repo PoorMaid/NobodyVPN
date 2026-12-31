@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.nobody.browser
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +23,7 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserAppsBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbAppsScan
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
@@ -31,20 +31,24 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+typealias AppItem = NbAppsScan.Entry
+
 class BrowserAppsActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserAppsBinding
     private lateinit var adapter: AppAdapter
 
-    private var apps: List<AppItem> = emptyList()
+    private val apps = ArrayList<AppItem>()
     private var shown: List<AppItem> = emptyList()
     private var filter = FILTER_ALL
     private var sort = SORT_NAME
     private var query = ""
     private var loading = true
     private var lastUsage = false
-
-    private val icons = java.util.concurrent.ConcurrentHashMap<String, Drawable>()
+    private var scanGen = 0
+    private var scanTotal = 0
+    private var scanDone = 0
+    private var limitShown = false
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,43 +107,56 @@ class BrowserAppsActivity : ThemedActivity() {
     private fun load(force: Boolean) {
         if (loading && !force) return
         loading = true
+        scanGen++
+        val gen = scanGen
+        scanTotal = 0
+        scanDone = 0
+        apps.clear()
+        shown = emptyList()
+        adapter.submit(shown)
         binding.appsEmpty.visibility = View.VISIBLE
         binding.appsEmpty.text = "正在读取已安装应用…"
-        NbTask.io {
-            val pm = packageManager
-            val usage = todayUsage()
-            val list = ArrayList<AppItem>()
-            val appFlags = if (Build.VERSION.SDK_INT >= 24) PackageManager.MATCH_DISABLED_COMPONENTS else 0
-            val flags = runCatching { pm.getInstalledApplications(appFlags) }.getOrNull().orEmpty()
-            for (info in flags) {
-                val pkg = info.packageName ?: continue
-                val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
-                val version = runCatching {
-                    pm.getPackageInfo(pkg, 0).versionName.orEmpty()
-                }.getOrDefault("")
-                val installed = runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L)
-                val apk = info.sourceDir.orEmpty()
-                var size = runCatching { File(apk).length() }.getOrDefault(0L)
-                val splits = runCatching { info.splitSourceDirs }.getOrNull().orEmpty()
-                for (split in splits) {
-                    size += runCatching { File(split).length() }.getOrDefault(0L)
-                }
-                val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                val launchable = runCatching { pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
-                val enabled = runCatching { info.enabled }.getOrDefault(true)
-                list.add(AppItem(pkg, label, version, size, system, installed, apk, launchable, enabled, usage[pkg] ?: 0L))
-                if (!icons.containsKey(pkg)) {
-                    val drawable = runCatching { pm.getApplicationIcon(info) }.getOrNull()
-                    if (drawable != null) icons[pkg] = drawable
-                }
-            }
-            NbUi.post {
-                if (isFinishing || isDestroyed) return@post
-                apps = list
+        binding.appsMeta.text = "正在读取…"
+        val usage = if (lastUsage) todayUsage() else emptyMap()
+        NbAppsScan.scan(
+            this,
+            usage,
+            24,
+            { chunk, done, total ->
+                if (gen != scanGen || isFinishing || isDestroyed) return@scan
+                scanTotal = total
+                scanDone = done
+                apps.addAll(chunk)
+                binding.appsEmpty.visibility = View.GONE
+                applyFilter()
+            },
+            { total ->
+                if (gen != scanGen || isFinishing || isDestroyed) return@scan
+                scanTotal = total
+                scanDone = total
                 loading = false
                 applyFilter()
-            }
-        }
+                val limit = NbAppsScan.limit(this)
+                if (limit.limited && !limitShown) {
+                    limitShown = true
+                    notifyLimit(limit)
+                }
+            },
+        )
+    }
+
+    private fun notifyLimit(limit: NbAppsScan.Limit) {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("打开应用详情", R.drawable.ic_baseline_info_24, emphasized = true, detail = "在系统页面里核对权限") {
+                openAppDetail(packageName)
+            },
+        )
+        actions.add(NbSheet.Action("重新读取", R.drawable.ic_baseline_refresh_24) {
+            limitShown = false
+            load(true)
+        })
+        NbSheet.showMenu(this, "读取应用列表受限", limit.reason + " · " + limit.hint, actions)
     }
 
     private fun applyFilter() {
@@ -167,8 +184,13 @@ class BrowserAppsActivity : ThemedActivity() {
         val userCount = apps.count { !it.system }
         val systemCount = apps.size - userCount
         val total = apps.sumOf { it.size }
+        val progressText = if (loading) {
+            if (scanTotal > 0) " · 读取中 " + scanDone + "/" + scanTotal else " · 读取中"
+        } else {
+            ""
+        }
         binding.appsMeta.text = "共 " + apps.size + " 个 · 用户 " + userCount + " · 系统 " + systemCount +
-            " · 安装包共 " + BrowserFs.sizeText(total) + (if (loading) " · 读取中" else "")
+            " · 安装包共 " + BrowserFs.sizeText(total) + progressText
         binding.appsEmpty.visibility = if (shown.isEmpty() && !loading) View.VISIBLE else View.GONE
         if (shown.isEmpty() && !loading) binding.appsEmpty.text = "没有匹配的应用"
     }
@@ -260,6 +282,11 @@ class BrowserAppsActivity : ThemedActivity() {
                 NbUi.toast(this, "已授权，列表会显示今日前台用量")
             }
         })
+        actions.add(NbSheet.Action(
+            "读取权限诊断",
+            R.drawable.ic_baseline_manage_search_24,
+            detail = "当前读到 " + apps.size + " 个应用",
+        ) { diagnoseRead() })
         actions.add(NbSheet.Action("导出应用清单", R.drawable.ic_baseline_save_24) { exportList() })
         actions.add(NbSheet.Action("刷新列表", R.drawable.ic_baseline_refresh_24) { load(true) })
         NbSheet.showMenu(this, "应用管理", apps.size.toString() + " 个已安装", actions)
@@ -432,6 +459,21 @@ class BrowserAppsActivity : ThemedActivity() {
             .show()
     }
 
+    private fun diagnoseRead() {
+        val limit = NbAppsScan.limit(this)
+        val lines = ArrayList<String>()
+        lines.add("读到 " + apps.size + " 个应用")
+        lines.add("系统版本 " + android.os.Build.VERSION.RELEASE + " · API " + android.os.Build.VERSION.SDK_INT)
+        lines.add("包可见性：" + (if (limit.limited) "受限 · " + limit.reason else "正常"))
+        lines.add("使用情况授权：" + (if (io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)) "已授权" else "未授权"))
+        lines.add("读取方式：分批读取，每批 24 个，边读边显示")
+        lines.add("")
+        lines.add(limit.hint.ifBlank { "如需更多应用，可在系统设置里给本应用开启应用列表相关权限" })
+        NbSheet.showDetail(this, "读取权限诊断", "应用列表读取链路", lines, onCopy = {
+            BrowserClip.copy(this, lines.joinToString("\n"), "诊断结果")
+        })
+    }
+
     private fun exportList() {
         if (apps.isEmpty()) {
             NbUi.toast(this, "列表还没读完")
@@ -464,19 +506,6 @@ class BrowserAppsActivity : ThemedActivity() {
         }
     }
 
-    data class AppItem(
-        val pkg: String,
-        val label: String,
-        val version: String,
-        val size: Long,
-        val system: Boolean,
-        val installed: Long,
-        val apk: String,
-        val launchable: Boolean,
-        val enabled: Boolean,
-        val today: Long = 0L,
-    )
-
     inner class AppAdapter(
         private val onClick: (AppItem) -> Unit,
         private val onMore: (AppItem) -> Unit,
@@ -506,7 +535,7 @@ class BrowserAppsActivity : ThemedActivity() {
             if (!item.enabled) parts.add("已停用")
             if (item.today > 0L) parts.add("今日 " + BrowserFilesActivity.usageText(item.today))
             holder.meta.text = parts.joinToString(" · ") + " · " + item.pkg
-            val drawable = icons[item.pkg]
+            val drawable = item.icon
             if (drawable != null) {
                 holder.icon.setImageDrawable(drawable)
             } else {

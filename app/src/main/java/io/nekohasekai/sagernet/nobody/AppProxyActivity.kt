@@ -23,6 +23,7 @@ import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.ActivityNobodyAppProxyBinding
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.nobody.core.NbAppsScan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +35,7 @@ class AppProxyActivity : ThemedActivity() {
     private lateinit var binding: ActivityNobodyAppProxyBinding
     private val adapter = AppAdapter()
     private var allApps: List<AppEntry> = emptyList()
+    private var appsGen = 0
     private val selected: MutableSet<String> = mutableSetOf()
     private var query: String = ""
     private var bindingUi = false
@@ -230,39 +232,43 @@ class AppProxyActivity : ThemedActivity() {
     }
 
     private fun loadApps() {
-        lifecycleScope.launch {
-            try {
-            val entries = withContext(Dispatchers.IO) {
-                val pm = packageManager
-                val apps = try {
-                    pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                } catch (e: Exception) {
-                    emptyList()
-                }
-                val self = packageName
-                val others = apps.asSequence()
-                    .filter { it.packageName != self }
-                    .map { info ->
-                        AppEntry(info.packageName, runCatching { info.loadLabel(pm).toString() }.getOrDefault(info.packageName))
-                    }
-                    .toList()
-                listOf(AppEntry(self, "本软件（内置浏览器）")) + others
-            }
-            allApps = entries
-            if (!dirty) {
-                val raw = DataStore.individual
-                selected.clear()
-                selected.addAll(raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() })
-            }
-            applyFilter()
-            if (entries.isEmpty()) {
-                NbUi.toastLong(this@AppProxyActivity, getString(R.string.nobody_refresh_empty))
-                requestAppListPermission()
-            }
-            } catch (e: Throwable) {
-                NbUi.toastLong(this@AppProxyActivity, e.readableMessage)
-            }
+        appsGen++
+        val gen = appsGen
+        if (!dirty) {
+            val raw = DataStore.individual
+            selected.clear()
+            selected.addAll(raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() })
         }
+        allApps = listOf(AppEntry(packageName, "本软件（内置浏览器）"))
+        applyFilter()
+        NbAppsScan.scanLabels(
+            this,
+            50,
+            packageName,
+            { chunk, done, total ->
+                if (gen != appsGen || isFinishing || isDestroyed) return@scanLabels
+                val merged = ArrayList(allApps)
+                merged.addAll(chunk.map { AppEntry(it.pkg, it.label) })
+                allApps = merged
+                applyFilter()
+                if (total > 0) {
+                    binding.modeLabel.text = getString(R.string.nobody_current_mode_prefix, "读取中 " + done + "/" + total)
+                }
+            },
+            { total ->
+                if (gen != appsGen || isFinishing || isDestroyed) return@scanLabels
+                updateModeLabel()
+                if (total == 0) {
+                    NbUi.toastLong(this, getString(R.string.nobody_refresh_empty))
+                    requestAppListPermission()
+                } else {
+                    val limit = NbAppsScan.limit(this)
+                    if (limit.limited) {
+                        NbUi.toastLong(this, limit.reason + "，" + limit.hint)
+                    }
+                }
+            },
+        )
     }
 
     private fun applyFilter() {
