@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
+import io.nekohasekai.sagernet.nobody.NbUi
 import java.io.File
 
 object NbAppsScan {
