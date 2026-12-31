@@ -872,7 +872,7 @@ object NbSheet {
         val label = TextView(activity)
         label.text = group
         label.textSize = 12f
-        label.setTextColor(if (item.active) tint else NbPalette.textPrimary(activity))
+        label.setTextColor(NbPalette.textPrimary(activity))
         label.setPadding((8 * density).toInt(), 0, 0, 0)
         label.letterSpacing = 0.04f
         row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
