@@ -562,7 +562,7 @@ class BrowserAppsActivity : ThemedActivity() {
         actions.add(NbSheet.Action("权限管理", R.drawable.ic_baseline_lock_24, section = "子功能", detail = "提权通道与应用权限总览") {
             startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
         })
-        actions.add(NbSheet.Action("一键授予本软件权限", R.drawable.security_24, section = "子功能") {
+        actions.add(NbSheet.Action("一键授予本软件权限", R.drawable.ic_baseline_security_24, section = "子功能") {
             startActivity(Intent(this, BrowserPermGrantActivity::class.java).putExtra(BrowserPermGrantActivity.EXTRA_PKG, packageName))
         })
         actions.add(NbSheet.Action("筛选：全部", R.drawable.ic_baseline_apps_24, section = "分类筛选", checked = filter == FILTER_ALL) {
