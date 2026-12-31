@@ -19,9 +19,22 @@ object NbUi {
 
     fun post(block: () -> Unit) {
         if (isMainThread()) {
-            block()
+            guard(block)
         } else {
-            main.post { runCatching { block() } }
+            main.post { guard(block) }
+        }
+    }
+
+    fun postAlive(activity: Activity?, block: () -> Unit) {
+        if (!alive(activity)) return
+        post { if (alive(activity)) block() }
+    }
+
+    fun guard(block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            io.nekohasekai.sagernet.nobody.core.NbLog.add("ui", t.javaClass.simpleName + ": " + (t.message ?: ""))
         }
     }
 

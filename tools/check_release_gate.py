@@ -24,6 +24,8 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/core/NbLinuxLibs',
     'io/nekohasekai/sagernet/nobody/core/NbLinuxRepo',
     'io/nekohasekai/sagernet/nobody/core/NbTermInput',
+    'io/nekohasekai/sagernet/nobody/core/NbElf',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserPermRule',
     'io/nekohasekai/sagernet/SagerNet',
 ]
 

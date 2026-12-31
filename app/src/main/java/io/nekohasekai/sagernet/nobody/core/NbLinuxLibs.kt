@@ -66,11 +66,36 @@ object NbLinuxLibs {
     fun diagnose(context: Context): String {
         ensure(context)
         val target = dir(context)
+        val native = nativeDir(context)
         val lines = ArrayList<String>()
-        lines.add(
-            "proot " + (if (File(nativeDir(context), "libproot.so").exists()) "在" else "缺") +
-                " · loader " + (if (File(nativeDir(context), "libproot_loader.so").exists()) "在" else "缺")
-        )
+        val proot = File(native, "libproot.so")
+        val loader = File(native, "libproot_loader.so")
+        lines.add("proot " + (if (proot.exists()) "在" else "缺") + " · loader " + (if (loader.exists()) "在" else "缺"))
+        val elf = NbElf.inspect(proot)
+        if (elf == null) {
+            lines.add("依赖解析 无法解析 proot，可能文件损坏或未随安装包解出")
+        } else {
+            lines.add("proot 架构 " + elf.archName + " · " + elf.size + " 字节")
+            val need = elf.needed
+            lines.add("proot 依赖 " + (if (need.isEmpty()) "无动态依赖" else need.joinToString(" ")))
+            val dirs = listOf(target, native)
+            val miss = need.filter { name -> dirs.none { File(it, name).length() > 0L } }
+            lines.add(if (miss.isEmpty()) "依赖状态 全部满足" else "依赖状态 缺 " + miss.joinToString(" "))
+            if (need.isNotEmpty()) {
+                val renamed = ArrayList<String>()
+                for (name in need) {
+                    if (dirs.any { File(it, name).length() > 0L }) continue
+                    val base = name.substringBefore(".so") + ".so"
+                    val found = dirs.any { File(it, base).length() > 0L }
+                    if (found) renamed.add(name + " 实际以 " + base + " 存在，需按 soname 命名")
+                }
+                if (renamed.isNotEmpty()) lines.add("命名提示 " + renamed.joinToString("；"))
+            }
+        }
+        val loaderElf = NbElf.inspect(loader)
+        if (loaderElf != null && !loaderElf.arm64) {
+            lines.add("loader 架构 " + loaderElf.archName + "，与 arm64 不匹配")
+        }
         lines.add("依赖库 " + (target.list()?.sorted()?.joinToString(" ") ?: "无"))
         lines.add("库路径 " + target.absolutePath)
         val listing = runCatching {
