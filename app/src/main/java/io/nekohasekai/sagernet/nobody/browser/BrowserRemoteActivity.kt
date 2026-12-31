@@ -312,6 +312,22 @@ class BrowserRemoteActivity : ThemedActivity() {
         actions.add(NbSheet.Action(label = "新建文件夹", onClick = { newFolder() }))
         actions.add(NbSheet.Action(label = "新建空白文件", onClick = { newFile() }))
         actions.add(NbSheet.Action(label = "复制当前路径", onClick = { copyPath() }))
+        actions.add(
+            NbSheet.Action(
+                label = "收藏当前路径",
+                detail = path,
+                section = "收藏",
+                onClick = { favCurrent() },
+            ),
+        )
+        actions.add(
+            NbSheet.Action(
+                label = "收藏夹",
+                detail = NbRemote.favs(this).size.toString() + " 项",
+                section = "收藏",
+                onClick = { showFavs() },
+            ),
+        )
         actions.add(NbSheet.Action(label = "切换或新建存储", section = "服务器", onClick = { pickConfig() }))
         actions.add(
             NbSheet.Action(
@@ -331,6 +347,64 @@ class BrowserRemoteActivity : ThemedActivity() {
         )
         actions.add(NbSheet.Action(label = "协议与使用说明", section = "帮助", onClick = { help() }))
         NbSheet.showMenu(this, "远程存储", config?.let { it.kindLabel() + " · " + it.endpoint() }, actions)
+    }
+
+    private fun favCurrent() {
+        val current = config ?: return
+        val label = current.label.ifBlank { current.host } + " · " + NbRemote.nameOf(path).ifBlank { "根目录" }
+        NbRemote.addFav(this, current.id, label, path)
+        NbUi.toast(this, "已收藏当前路径")
+    }
+
+    private fun showFavs() {
+        val list = NbRemote.favs(this)
+        if (list.isEmpty()) {
+            NbUi.toast(this, "还没有收藏路径，可在菜单里收藏当前目录")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        val alive = ArrayList<String>()
+        for (fav in list) {
+            val owner = NbRemote.find(this, fav.configId)
+            if (owner != null) alive.add(fav.id)
+            actions.add(
+                NbSheet.Action(
+                    label = fav.label,
+                    detail = (owner?.kindLabel() ?: "服务器已删除") + " · " + fav.path,
+                    onClick = {
+                        if (owner == null) {
+                            NbUi.toast(this, "该收藏对应的服务器已删除，请先新建存储")
+                        } else {
+                            config = owner
+                            remember(owner.id)
+                            path = fav.path
+                            resetClient()
+                            refresh()
+                        }
+                    },
+                ),
+            )
+        }
+        actions.add(
+            NbSheet.Action(
+                label = "清理失效收藏",
+                detail = (list.size - alive.size).toString() + " 项对应的服务器已删除",
+                section = "管理",
+                danger = true,
+                onClick = { clearBrokenFavs(list, alive) },
+            ),
+        )
+        NbSheet.showMenu(this, "收藏夹", "常用远程路径", actions)
+    }
+
+    private fun clearBrokenFavs(all: List<NbRemote.Fav>, alive: List<String>) {
+        val broken = all.filterNot { alive.contains(it.id) }
+        if (broken.isEmpty()) {
+            NbUi.toast(this, "没有失效的收藏")
+            return
+        }
+        val removed = NbRemote.removeFavs(this, broken.map { it.id })
+        NbUi.toast(this, "已清理 " + removed + " 项失效收藏")
     }
 
     private fun remoteCacheSize(): Long {

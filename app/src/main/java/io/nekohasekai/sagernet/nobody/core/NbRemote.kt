@@ -15,6 +15,7 @@ object NbRemote {
 
     private const val PREF = "nb_remote"
     private const val KEY_SERVERS = "servers"
+    private const val KEY_FAVS = "favs"
 
     data class Config(
         val id: String,
@@ -57,6 +58,8 @@ object NbRemote {
         fun rename(from: String, to: String)
         fun close()
     }
+
+    data class Fav(val id: String, val configId: String, val label: String, val path: String)
 
     class Error(message: String) : Exception(message)
 
@@ -115,6 +118,56 @@ object NbRemote {
         val array = JSONArray()
         for (item in list) array.put(encode(item))
         prefs(context).edit().putString(KEY_SERVERS, array.toString()).apply()
+    }
+
+    fun favs(context: Context): List<Fav> {
+        val raw = prefs(context).getString(KEY_FAVS, "").orEmpty()
+        if (raw.isEmpty()) return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<Fav>()
+        for (index in 0 until array.length()) {
+            val node = array.optJSONObject(index) ?: continue
+            val configId = node.optString("config", "")
+            if (configId.isEmpty()) continue
+            val path = normalize(node.optString("path", "/"))
+            out.add(Fav(node.optString("id", "f" + index), configId, node.optString("label", path), path))
+        }
+        return out
+    }
+
+    fun addFav(context: Context, configId: String, label: String, path: String): Fav {
+        val clean = normalize(path)
+        val kept = favs(context).filterNot { it.configId == configId && it.path == clean }
+        val fav = Fav("f" + System.currentTimeMillis().toString(36), configId, label.ifBlank { clean }, clean)
+        writeFavs(context, kept + fav)
+        return fav
+    }
+
+    fun removeFav(context: Context, id: String) {
+        writeFavs(context, favs(context).filterNot { it.id == id })
+    }
+
+    fun removeFavs(context: Context, ids: Collection<String>): Int {
+        if (ids.isEmpty()) return 0
+        val before = favs(context)
+        val kept = before.filterNot { ids.contains(it.id) }
+        if (kept.size == before.size) return 0
+        writeFavs(context, kept)
+        return before.size - kept.size
+    }
+
+    private fun writeFavs(context: Context, list: List<Fav>) {
+        val array = JSONArray()
+        for (item in list) {
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("config", item.configId)
+                    .put("label", item.label)
+                    .put("path", item.path),
+            )
+        }
+        prefs(context).edit().putString(KEY_FAVS, array.toString()).apply()
     }
 
     fun newId(): String = "r" + System.currentTimeMillis().toString(36)
