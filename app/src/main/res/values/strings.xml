@@ -1468,4 +1468,6 @@
     <string name="nobody_test_google_hint">Google 模式只验证能否访问境外站点，直连国内节点会显示失败</string>
     <string name="nobody_board_search_hint">搜索功能</string>
     <string name="nobody_board_empty">没有匹配的功能</string>
+    <string name="nobody_device_admin_label">Nobody 设备管理</string>
+    <string name="nobody_device_admin_desc">在 Dhizuku 或设备所有者模式下下发系统策略，普通使用时不会启用</string>
 </resources>

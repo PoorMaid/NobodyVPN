@@ -96,6 +96,109 @@ object NbAppsScan {
         )
     }
 
+    private val cache = android.util.LruCache<String, Entry>(120)
+
+    fun cached(pkg: String): Entry? = cache.get(pkg)
+
+    fun remember(entry: Entry) {
+        cache.put(entry.pkg, entry)
+    }
+
+    fun forget() {
+        cache.evictAll()
+    }
+
+    private fun lite(pm: PackageManager, info: ApplicationInfo, pkg: String, usage: Map<String, Long>): Entry {
+        val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
+        return Entry(
+            pkg = pkg,
+            label = label,
+            version = "",
+            size = 0L,
+            system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+            installed = 0L,
+            apk = info.sourceDir.orEmpty(),
+            launchable = false,
+            enabled = info.enabled,
+            today = usage[pkg] ?: 0L,
+            icon = null,
+            uid = info.uid,
+            updated = 0L,
+            permCount = 0,
+            plugin = false,
+        )
+    }
+
+    fun scanLite(
+        context: Context,
+        usage: Map<String, Long>,
+        batch: Int,
+        onBatch: (List<Entry>, Int, Int) -> Unit,
+        onDone: (Int) -> Unit,
+    ) {
+        val step = if (batch <= 0) 60 else batch
+        val app = context.applicationContext
+        NbTask.io {
+            val all = infos(app)
+            val pm = app.packageManager
+            val total = all.size
+            val buffer = ArrayList<Entry>(step)
+            var done = 0
+            for (info in all) {
+                val pkg = info.packageName ?: continue
+                done++
+                val hit = cache.get(pkg)
+                buffer.add(hit ?: lite(pm, info, pkg, usage))
+                if (buffer.size >= step) {
+                    val chunk = ArrayList(buffer)
+                    buffer.clear()
+                    val at = done
+                    NbUi.post { onBatch(chunk, at, total) }
+                }
+            }
+            if (buffer.isNotEmpty()) {
+                val chunk = ArrayList(buffer)
+                buffer.clear()
+                val at = done
+                NbUi.post { onBatch(chunk, at, total) }
+            }
+            NbUi.post { onDone(total) }
+        }
+    }
+
+    fun scanDetail(
+        context: Context,
+        usage: Map<String, Long>,
+        batch: Int,
+        onBatch: (List<Entry>) -> Unit,
+        onDone: () -> Unit,
+    ) {
+        val step = if (batch <= 0) 12 else batch
+        val app = context.applicationContext
+        NbTask.io {
+            val all = infos(app)
+            val buffer = ArrayList<Entry>(step)
+            for (info in all) {
+                val pkg = info.packageName ?: continue
+                if (cache.get(pkg) != null) continue
+                val item = runCatching { entry(app, info, usage) }.getOrNull() ?: continue
+                cache.put(pkg, item)
+                buffer.add(item)
+                if (buffer.size >= step) {
+                    val chunk = ArrayList(buffer)
+                    buffer.clear()
+                    NbUi.post { onBatch(chunk) }
+                }
+            }
+            if (buffer.isNotEmpty()) {
+                val chunk = ArrayList(buffer)
+                buffer.clear()
+                NbUi.post { onBatch(chunk) }
+            }
+            NbUi.post { onDone() }
+        }
+    }
+
     data class Label(val pkg: String, val label: String)
 
     fun scanLabels(

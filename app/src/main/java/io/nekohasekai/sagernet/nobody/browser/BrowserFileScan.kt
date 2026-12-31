@@ -17,6 +17,7 @@ object BrowserFileScan {
         val kinds: Set<BrowserFs.Kind> = emptySet(),
         val exts: Set<String> = emptySet(),
         val keyword: String = "",
+        val exclude: String = "",
         val minSize: Long = 0L,
         val limit: Int = 2000,
         val maxNodes: Long = 300_000L,
@@ -76,6 +77,7 @@ object BrowserFileScan {
         var scanned = 0L
         var truncated = false
         val keyword = query.keyword.trim().lowercase()
+        val exclude = query.exclude.trim().lowercase()
         val kinds = query.kinds
         val exts = query.exts
         for (root in query.roots) {
@@ -118,7 +120,8 @@ object BrowserFileScan {
                     } else if (kinds.isNotEmpty() && !kinds.contains(kind)) {
                         continue
                     }
-                    if (keyword.isNotEmpty() && !lower.contains(keyword)) continue
+                    if (keyword.isNotEmpty() && !matchName(lower, keyword)) continue
+                    if (exclude.isNotEmpty() && matchName(lower, exclude)) continue
                     val size = runCatching { child.length() }.getOrDefault(0L)
                     if (query.minSize > 0L && size < query.minSize) continue
                     hits.add(
@@ -146,6 +149,39 @@ object BrowserFileScan {
             compareByDescending<BrowserFs.Entry> { it.size }.thenBy { it.name.lowercase() },
         )
         return Result(sorted, scanned, truncated)
+    }
+
+    fun matchName(name: String, pattern: String): Boolean {
+        val rule = pattern.trim().lowercase()
+        if (rule.isEmpty()) return true
+        if (!rule.contains('*') && !rule.contains('?')) return name.contains(rule)
+        val padded = if (rule.startsWith("*") && rule.endsWith("*")) rule else "*" + rule + "*"
+        return wildcard(name, padded)
+    }
+
+    private fun wildcard(text: String, rule: String): Boolean {
+        var ti = 0
+        var ri = 0
+        var star = -1
+        var mark = 0
+        while (ti < text.length) {
+            if (ri < rule.length && (rule[ri] == text[ti] || rule[ri] == '?')) {
+                ti++
+                ri++
+            } else if (ri < rule.length && rule[ri] == '*') {
+                star = ri
+                mark = ti
+                ri++
+            } else if (star >= 0) {
+                ri = star + 1
+                mark++
+                ti = mark
+            } else {
+                return false
+            }
+        }
+        while (ri < rule.length && rule[ri] == '*') ri++
+        return ri == rule.length
     }
 
     fun classify(

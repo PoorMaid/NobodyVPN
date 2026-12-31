@@ -16,6 +16,7 @@ object NbAppStore {
     private const val KEY_PKG = "pkgmap"
     private const val API = "https://api.github.com"
     private const val PER_PAGE = 4
+    private const val UA_WEB = "Mozilla/5.0 (Linux; Android 13) NobodyVPN-Store"
 
     data class Source(val repo: String, val label: String)
 
@@ -182,8 +183,17 @@ object NbAppStore {
             return mirror
         }
         val direct = fetchDirect(source, token)
-        if (direct.ok) remember(source.repo, direct)
-        return if (direct.ok) direct else mirror
+        if (direct.ok) {
+            remember(source.repo, direct)
+            return direct
+        }
+        val web = fetchHtml(source)
+        if (web.ok) {
+            remember(source.repo, web)
+            return web
+        }
+        if (direct.items.isNotEmpty()) return direct
+        return if (mirror.message.isNotBlank()) direct else mirror
     }
 
     private val memo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Result>>()
@@ -267,6 +277,62 @@ object NbAppStore {
         }
         return Result(false, emptyList(), "该仓库暂无安装包发布")
     }
+
+
+    private fun fetchHtml(source: Source): Result {
+        val latest = Request.Builder()
+            .url("https://github.com/" + source.repo + "/releases/latest")
+            .header("User-Agent", UA_WEB)
+            .header("Accept", "text/html")
+            .build()
+        val tag = runCatching {
+            NbHttp.api.newCall(latest).execute().use { response ->
+                if (!response.isSuccessful) return Result(false, emptyList(), "网页通道返回 " + response.code)
+                response.request.url.toString().substringAfter("/releases/tag/", "").substringBefore('?')
+            }
+        }.getOrElse { return Result(false, emptyList(), "网页通道不可用：" + (it.message ?: "未知错误")) }
+        if (tag.isEmpty()) return Result(false, emptyList(), "网页通道没有解析到版本号")
+        val assets = Request.Builder()
+            .url("https://github.com/" + source.repo + "/releases/expanded_assets/" + tag)
+            .header("User-Agent", UA_WEB)
+            .header("Accept", "text/html")
+            .build()
+        return runCatching {
+            NbHttp.api.newCall(assets).execute().use { response ->
+                if (!response.isSuccessful) return Result(false, emptyList(), "资产列表返回 " + response.code)
+                val html = response.body?.string().orEmpty()
+                val items = ArrayList<Item>()
+                for (match in Regex("href=\"(/[^\"]*releases/download/[^\"]+)\"").findAll(html)) {
+                    val url = "https://github.com" + match.groupValues[1]
+                    if (!url.lowercase().endsWith(".apk")) continue
+                    val name = url.substringAfterLast('/')
+                    items.add(webItem(source, tag, name, url))
+                }
+                if (items.isEmpty()) {
+                    Result(false, emptyList(), "这一版没有可直接下载的安装包")
+                } else {
+                    Result(true, items, "")
+                }
+            }
+        }.getOrElse { Result(false, emptyList(), "资产列表不可用：" + (it.message ?: "未知错误")) }
+    }
+
+    private fun webItem(source: Source, tag: String, name: String, url: String): Item = Item(
+        repo = source.repo,
+        repoLabel = source.label,
+        owner = ownerOf(source.repo),
+        icon = iconOf(source.repo),
+        pkg = guessPackage(source.repo).orEmpty(),
+        name = tag,
+        tag = tag,
+        asset = name,
+        size = 0L,
+        url = url,
+        publishedAt = 0L,
+        prerelease = false,
+        abi = abiOf(name),
+        notes = "",
+    )
 
     private fun fetchDirect(source: Source, token: String): Result {
         val request = Request.Builder()

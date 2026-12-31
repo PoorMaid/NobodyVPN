@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.nobody.core
 
 import android.content.Context
+import android.content.pm.PackageManager
 
 object NbSystemOps {
 
@@ -11,6 +12,14 @@ object NbSystemOps {
 
     const val ACTION = "设备操作"
     const val DHIZUKU = "Dhizuku 设备所有者策略"
+    const val POLICY = "设备策略"
+    const val SETTING = "系统设置"
+    const val SECURITY = "安全与密码"
+    const val APPGOV = "应用治理"
+
+    const val CAP_SHELL = 1
+    const val CAP_DPM = 2
+    const val DPM_ONLY = CAP_DPM
 
     data class Item(
         val key: String,
@@ -21,7 +30,13 @@ object NbSystemOps {
         val off: String,
         val read: String,
         val minSdk: Int = 0,
-    )
+        val caps: Int = CAP_SHELL,
+        val dpm: String = "",
+        val restrict: String = "",
+    ) {
+        val hasState: Boolean
+            get() = read.isNotBlank()
+    }
 
     data class State(
         val owner: String,
@@ -98,6 +113,172 @@ object NbSystemOps {
             "settings put global development_settings_enabled 1", "settings put global development_settings_enabled 0",
             "settings get global development_settings_enabled",
         ),
+        Item(
+            "bluetooth", "蓝牙",
+            "开关蓝牙连接，关闭后已配对的外设会断开",
+            NET,
+            "svc bluetooth enable", "svc bluetooth disable", "settings get global bluetooth_on",
+        ),
+        Item(
+            "nfc", "NFC",
+            "开关近场通信，刷卡与碰一碰依赖此项",
+            NET,
+            "svc nfc enable", "svc nfc disable", "settings get global nfc_on",
+        ),
+        Item(
+            "wifiScan", "允许随时扫描热点",
+            "关闭后应用在后台不再扫描周边无线网络，更省电也更少暴露位置",
+            NET,
+            "settings put global wifi_scan_always_enabled 1", "settings put global wifi_scan_always_enabled 0",
+            "settings get global wifi_scan_always_enabled",
+        ),
+        Item(
+            "lowPower", "省电模式",
+            "限制后台活动并降低性能，电量紧张时更耐用",
+            POWER,
+            "settings put global low_power 1", "settings put global low_power 0",
+            "settings get global low_power",
+        ),
+        Item(
+            "adbWifi", "无线调试",
+            "打开后同一局域网内可用 adb 连接本机，公共网络下建议关闭",
+            INSTALL,
+            "settings put global adb_wifi_enabled 1", "settings put global adb_wifi_enabled 0",
+            "settings get global adb_wifi_enabled", minSdk = 30,
+        ),
+        Item(
+            "statusBar", "禁用状态栏",
+            "隐藏状态栏与下拉快捷开关，只有设备所有者通道可以下发",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setStatusBarDisabled",
+        ),
+        Item(
+            "keyguard", "禁用锁屏",
+            "跳过锁屏直接进入桌面，适合固定安装的看板设备",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setKeyguardDisabled",
+        ),
+        Item(
+            "screenCapture", "禁用截屏",
+            "系统级关闭截屏与录屏通道，应用无法再抓取屏幕内容",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setScreenCaptureDisabled",
+        ),
+        Item(
+            "camera", "禁用摄像头",
+            "整机范围内关闭相机，任何应用都无法调用",
+            POLICY, "", "", "", caps = DPM_ONLY, dpm = "setCameraDisabled",
+        ),
+        Item(
+            "policyFactory", "禁止恢复出厂",
+            "阻止在设置里恢复出厂，防止设备被远程重置后丢失管控",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_factory_reset",
+        ),
+        Item(
+            "policyInstall", "禁止安装应用",
+            "连同未知来源一并拦截，避免被装入不受控的应用",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_install_apps",
+        ),
+        Item(
+            "policyUninstall", "禁止卸载应用",
+            "保护管控端自身不被移除，卸载入口整体禁用",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_uninstall_apps",
+        ),
+        Item(
+            "policyUser", "禁止添加用户",
+            "关闭多用户与访客入口，防止通过新用户绕过策略",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_add_user",
+        ),
+        Item(
+            "policyDebug", "禁止调试功能",
+            "关闭开发者调试相关能力，减少被调试注入的风险",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_debugging_features",
+        ),
+        Item(
+            "policyVpn", "禁止配置 VPN",
+            "禁止新增或修改 VPN 配置，防止流量被转走",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_config_vpn",
+        ),
+        Item(
+            "policyBluetooth", "禁止配置蓝牙",
+            "禁止配对与蓝牙文件传输，仅保留系统既有连接",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_bluetooth",
+        ),
+        Item(
+            "policyBeam", "禁止近场传输",
+            "关闭 Android Beam 一类的碰传通道",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_outgoing_beam",
+        ),
+        Item(
+            "policySms", "禁止收发短信",
+            "整机范围内关闭短信能力，适合专用终端",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_sms",
+        ),
+        Item(
+            "policyUsb", "禁止 USB 数据传输",
+            "只保留充电，文件无法通过数据线拷出",
+            POLICY, "", "", "", caps = DPM_ONLY, restrict = "no_usb_file_transfer",
+        ),
+        Item(
+            "location", "位置服务",
+            "整机定位总开关，关闭后所有应用都拿不到定位结果",
+            SETTING,
+            "settings put secure location_mode 3", "settings put secure location_mode 0",
+            "settings get secure location_mode",
+        ),
+        Item(
+            "adb", "USB 调试",
+            "开关开发者调试通道，连接电脑做调试时用得到",
+            SETTING,
+            "settings put global adb_enabled 1", "settings put global adb_enabled 0",
+            "settings get global adb_enabled",
+        ),
+        Item(
+            "devel", "开发者选项",
+            "开关开发者选项入口本身，不影响已经开启的单项设置",
+            SETTING,
+            "settings put global development_settings_enabled 1", "settings put global development_settings_enabled 0",
+            "settings get global development_settings_enabled",
+        ),
+        Item(
+            "autorotate", "自动旋转",
+            "开关屏幕方向自动跟随重力感应",
+            SETTING,
+            "settings put system accelerometer_rotation 1", "settings put system accelerometer_rotation 0",
+            "settings get system accelerometer_rotation",
+        ),
+        Item(
+            "autotime", "自动时间",
+            "开关按网络校时，关闭后需要手动设置时间",
+            SETTING,
+            "settings put global auto_time 1", "settings put global auto_time 0",
+            "settings get global auto_time",
+        ),
+        Item(
+            "autotz", "自动时区",
+            "开关按时区自动切换，跨时区出行时会用到",
+            SETTING,
+            "settings put global auto_time_zone 1", "settings put global auto_time_zone 0",
+            "settings get global auto_time_zone",
+        ),
+        Item(
+            "zen", "勿扰模式",
+            "开启后通知静音，电话与闹钟是否放行取决于系统内的例外设置",
+            SETTING,
+            "settings put global zen_mode 1", "settings put global zen_mode 0",
+            "settings get global zen_mode",
+        ),
+        Item(
+            "dt2w", "双击亮屏",
+            "只在支持该硬件特性的机型上生效，其余机型下发后没有变化",
+            SETTING,
+            "settings put secure double_tap_to_wake 1", "settings put secure double_tap_to_wake 0",
+            "settings get secure double_tap_to_wake",
+        ),
+        Item(
+            "anim", "过渡动画",
+            "关闭动画可让界面切换更干脆，同时降低渲染负载",
+            SETTING,
+            "settings put global transition_animation_scale 1", "settings put global transition_animation_scale 0",
+            "settings get global transition_animation_scale",
+        ),
     )
 
     fun dhizukuPolicies(): List<Pair<String, String>> = listOf(
@@ -112,6 +293,8 @@ object NbSystemOps {
     )
 
     fun state(context: Context): State {
+        val proxyReady = NbDpm.proxy(context) != null
+        val priv = NbPriv.status(context)
         val ownerText = runCatching {
             NbPriv.execAny(context, "dumpsys device_policy", 12).output
         }.getOrDefault("")
@@ -136,15 +319,32 @@ object NbSystemOps {
                 if (ownerPackage.isNotEmpty()) break
             }
         }
+        val selfOwner = runCatching {
+            NbDpm.manager(context)?.isDeviceOwnerApp(context.packageName) == true
+        }.getOrDefault(false)
+        if (selfOwner && ownerPackage.isEmpty()) {
+            owner = "已设置"
+            ownerPackage = context.packageName
+        }
+        if (proxyReady) {
+            owner = "已由 Dhizuku 接管"
+            ownerPackage = "com.rosan.dhizuku"
+        }
         val packages = runCatching {
             NbPriv.execAny(context, "pm list packages com.rosan.dhizuku", 10).output
         }.getOrDefault("")
-        val dhizuku = packages.contains("com.rosan.dhizuku")
+        val installed = runCatching {
+            context.packageManager.getPackageInfo("com.rosan.dhizuku", 0) != null
+        }.getOrDefault(false)
+        val dhizuku = installed || priv.dhizukuInstalled || packages.contains("com.rosan.dhizuku")
         val channel = NbPriv.label(NbPriv.best(context))
         val note = when {
-            ownerPackage == "com.rosan.dhizuku" -> "设备所有者已由 Dhizuku 接管，策略项可下发"
+            proxyReady -> "Dhizuku 已接管设备所有者并授权本应用，下方策略项可直接下发"
+            priv.dhizukuGranted -> "Dhizuku 已授权本应用，但它还没接管设备所有者，请在 Dhizuku 里完成接管后刷新"
+            ownerPackage == "com.rosan.dhizuku" -> "设备所有者已由 Dhizuku 接管，请在 Dhizuku 内给本应用授权"
+            selfOwner -> "本应用就是设备所有者，策略项可直接下发"
             ownerPackage.isNotEmpty() -> "设备所有者是 " + ownerPackage + "，Dhizuku 策略需先转移所有权"
-            dhizuku -> "已安装 Dhizuku，尚未成为设备所有者"
+            dhizuku -> "Dhizuku 已安装但还没接管设备所有者，请按 Dhizuku 内的引导开启"
             else -> "未安装 Dhizuku，可用 Root 或 Shizuku 执行下方普通开关"
         }
         return State(owner, ownerPackage, dhizuku, channel, note)
@@ -159,7 +359,8 @@ object NbSystemOps {
     fun readAll(context: Context): Map<String, Boolean?> {
         val list = items()
         val command = StringBuilder()
-        for (item in list) {
+        val stateful = list.filter { it.hasState }
+        for (item in stateful) {
             if (command.isNotEmpty()) command.append("; ")
             command.append("echo '@@").append(item.key).append("'")
             command.append("; ").append(item.read).append(" 2>&1")
@@ -200,6 +401,7 @@ object NbSystemOps {
         if (value.isEmpty()) return null
         val last = value.lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
         val lower = last.lowercase()
+        last.toFloatOrNull()?.let { number -> return number >= 0.5f }
         return when {
             lower == "1" || lower == "true" || lower == "yes" || lower == "on" -> true
             lower == "0" || lower == "false" || lower == "no" || lower == "off" -> false
@@ -211,17 +413,120 @@ object NbSystemOps {
         }
     }
 
-    fun set(context: Context, item: Item, enable: Boolean): NbPriv.Result =
-        NbPriv.execAny(context, if (enable) item.on else item.off, 15)
+    fun set(context: Context, item: Item, enable: Boolean): NbPriv.Result {
+        if (item.caps and CAP_SHELL != 0 && item.on.isNotBlank()) {
+            val channel = NbPriv.firstProcessChannel(context)
+            if (channel != NbPriv.APP) {
+                return NbPriv.exec(context, if (enable) item.on else item.off, channel, 15)
+            }
+        }
+        if (item.caps and CAP_DPM != 0) {
+            if (!NbDpm.available(context)) {
+                return NbPriv.Result(false, -1, "需要 Dhizuku 成为设备所有者并授权本应用", NbPriv.DHIZUKU)
+            }
+            val outcome = when {
+                item.restrict.isNotBlank() -> NbDpm.restrict(context, item.restrict, enable)
+                item.dpm.isNotBlank() -> NbDpm.setBoolean(context, item.dpm, enable)
+                else -> NbDpm.Outcome(false, "该策略没有配置下发方式")
+            }
+            return NbPriv.Result(outcome.ok, if (outcome.ok) 0 else -1, outcome.message, NbPriv.DHIZUKU)
+        }
+        return NbPriv.Result(false, -1, "需要 Root、Shizuku 或 Dhizuku 设备所有者", NbPriv.APP)
+    }
 
-    fun action(context: Context, key: String): NbPriv.Result = when (key) {
-        "reboot" -> NbPriv.execAny(context, "reboot", 10)
-        "poweroff" -> NbPriv.execAny(context, "reboot -p", 10)
-        "lock" -> NbPriv.execAny(context, "input keyevent 223", 10)
-        "home" -> NbPriv.execAny(context, "input keyevent 3", 10)
-        "silence" -> NbPriv.execAny(context, "cmd media_session volume --stream 3 --set 0", 10)
-        "screenshot" -> NbPriv.execAny(context, "screencap -p /sdcard/nobody-shot.png", 15)
-        else -> NbPriv.Result(false, -1, "未知操作", NbPriv.APP)
+    fun action(context: Context, key: String): NbPriv.Result {
+        val command = when (key) {
+            "reboot" -> "reboot"
+            "poweroff" -> "reboot -p"
+            "lock" -> "input keyevent 223"
+            "home" -> "input keyevent 3"
+            "silence" -> "cmd media_session volume --stream 3 --set 0"
+            "screenshot" -> "screencap -p /sdcard/nobody-shot.png"
+            else -> ""
+        }
+        if (command.isNotEmpty()) {
+            val channel = NbPriv.firstProcessChannel(context)
+            if (channel != NbPriv.APP) return NbPriv.exec(context, command, channel, 15)
+        }
+        val method = when (key) {
+            "reboot" -> "reboot"
+            "lock" -> "lockNow"
+            else -> ""
+        }
+        if (method.isNotEmpty() && NbDpm.available(context)) {
+            val outcome = NbDpm.action(context, method)
+            return NbPriv.Result(outcome.ok, if (outcome.ok) 0 else -1, outcome.message, NbPriv.DHIZUKU)
+        }
+        return NbPriv.Result(false, -1, "需要 Root、Shizuku 或 Dhizuku 设备所有者", NbPriv.APP)
+    }
+
+    fun numericActions(): List<Triple<String, String, String>> = listOf(
+        Triple("screenTimeout", "屏幕超时", "输入秒数后立即生效，例如 30 表示 30 秒"),
+        Triple("brightness", "屏幕亮度", "输入 0 到 255 之间的数值"),
+        Triple("fontScale", "字体缩放", "输入百分比，例如 100 表示标准大小"),
+        Triple("animatorScale", "动画速度", "输入缩放倍数，例如 1 表示标准速度"),
+    )
+
+    fun numeric(context: Context, key: String, raw: String): NbPriv.Result {
+        val text = raw.trim()
+        if (text.isEmpty()) return NbPriv.Result(false, -1, "请输入数值", NbPriv.APP)
+        val number = text.toIntOrNull() ?: return NbPriv.Result(false, -1, "请输入整数", NbPriv.APP)
+        val command = when (key) {
+            "screenTimeout" -> "settings put system screen_off_timeout " + (number.coerceIn(5, 1800) * 1000)
+            "brightness" -> "settings put system screen_brightness " + number.coerceIn(0, 255)
+            "fontScale" -> "settings put system font_scale " + (number.coerceIn(70, 200) / 100f)
+            "animatorScale" -> "settings put global animator_duration_scale " + (number.coerceIn(0, 10) / 10f)
+            else -> return NbPriv.Result(false, -1, "未知数值项", NbPriv.APP)
+        }
+        val channel = NbPriv.firstProcessChannel(context)
+        if (channel == NbPriv.APP) return NbPriv.Result(false, -1, "需要 Root 或 Shizuku", NbPriv.APP)
+        return NbPriv.exec(context, command, channel, 10)
+    }
+
+    fun users(context: Context): String {
+        val result = NbPriv.execAny(context, "pm list users", 12)
+        val text = result.output.trim()
+        if (text.isEmpty()) return "读不到用户列表，需要 Root 或 Shizuku"
+        val lines = ArrayList<String>()
+        for (line in text.lineSequence()) {
+            val value = line.trim()
+            if (value.startsWith("UserInfo{")) {
+                val id = value.substringAfter("UserInfo{").substringBefore(':').trim()
+                val name = value.substringAfter(':').substringBefore(':').trim()
+                lines.add("用户 " + id + " · " + name)
+            }
+        }
+        return if (lines.isEmpty()) text else lines.joinToString("\n")
+    }
+
+    fun userAction(context: Context, key: String, raw: String): NbPriv.Result {
+        val channel = NbPriv.firstProcessChannel(context)
+        if (channel == NbPriv.APP) return NbPriv.Result(false, -1, "需要 Root 或 Shizuku", NbPriv.APP)
+        val argument = raw.trim()
+        val command = when (key) {
+            "createUser" -> {
+                if (argument.isEmpty()) return NbPriv.Result(false, -1, "请输入新用户名", NbPriv.APP)
+                "pm create-user " + NbPriv.quote(argument)
+            }
+            "removeUser" -> {
+                val id = argument.toIntOrNull() ?: return NbPriv.Result(false, -1, "请输入用户编号", NbPriv.APP)
+                "pm remove-user " + id
+            }
+            "switchUser" -> {
+                val id = argument.toIntOrNull() ?: return NbPriv.Result(false, -1, "请输入用户编号", NbPriv.APP)
+                "am switch-user " + id
+            }
+            else -> return NbPriv.Result(false, -1, "未知用户操作", NbPriv.APP)
+        }
+        return NbPriv.exec(context, command, channel, 15)
+    }
+
+    fun policyChannel(context: Context): String {
+        return if (NbDpm.available(context)) {
+            "设备所有者通道可用"
+        } else {
+            "需要 Dhizuku 成为设备所有者并授权本应用"
+        }
     }
 
     fun actions(): List<Triple<String, String, String>> = listOf(
@@ -235,4 +540,106 @@ object NbSystemOps {
     fun dhizukuEntry(context: Context): Boolean = runCatching {
         context.packageManager.getLaunchIntentForPackage("com.rosan.dhizuku") != null
     }.getOrDefault(false)
+    data class Gov(val key: String, val label: String, val desc: String, val danger: Boolean = false)
+
+    fun governance(): List<Gov> = listOf(
+        Gov("hidden", "隐藏应用", "从桌面与启动器移除入口，应用仍可能被其他应用唤起"),
+        Gov("hiddenOff", "取消隐藏", "把隐藏过的应用重新放回桌面与启动器"),
+        Gov("suspend", "挂起应用", "冻结应用，图标变灰且无法运行，恢复后数据仍在"),
+        Gov("suspendOff", "恢复挂起", "解除冻结并让应用重新可用"),
+        Gov("blockUninstall", "禁止卸载", "锁定应用，无法卸载或覆盖安装，适合管控端自身"),
+        Gov("blockUninstallOff", "允许卸载", "解除卸载锁定"),
+        Gov("clearData", "清除应用数据", "删除该应用的全部数据与登录状态", true),
+        Gov("uninstall", "静默卸载", "不弹系统确认框，直接卸载目标应用", true),
+        Gov("installExisting", "装回已卸载", "系统仍保留安装包时，把应用恢复为已安装状态"),
+        Gov("grantAll", "授予全部运行时权限", "批量授予该应用声明的运行时权限"),
+        Gov("revokeAll", "撤销全部运行时权限", "批量撤销该应用已获得的运行时权限", true),
+    )
+
+    fun govern(context: Context, pkg: String, key: String): NbPriv.Result {
+        val target = pkg.trim()
+        if (target.isEmpty()) return NbPriv.Result(false, -1, "请先选择应用", NbPriv.APP)
+        val enable = !key.endsWith("Off")
+        val base = if (enable) key else key.removeSuffix("Off")
+        val shell = NbPriv.firstProcessChannel(context)
+        fun shellRun(command: String, timeout: Int = 30): NbPriv.Result {
+            if (shell == NbPriv.APP) return NbPriv.Result(false, -1, "需要 Root 或 Shizuku，当前只有应用自身权限", NbPriv.APP)
+            return NbPriv.exec(context, command, shell, timeout)
+        }
+        fun dpmRun(method: String, args: List<Any?>): NbPriv.Result? {
+            if (!NbDpm.available(context)) return null
+            val outcome = NbDpm.invoke(context, method, args)
+            if (outcome.ok) return NbPriv.Result(true, 0, "已通过设备所有者通道执行", NbPriv.DHIZUKU)
+            return null
+        }
+        return when (base) {
+            "hidden" -> dpmRun("setApplicationHidden", listOf(target, enable))
+                ?: shellRun("pm " + (if (enable) "hide " else "unhide ") + target)
+            "suspend" -> dpmRun("setPackagesSuspended", listOf(arrayOf(target), enable))
+                ?: shellRun("pm " + (if (enable) "suspend --user 0 " else "unsuspend --user 0 ") + target)
+            "blockUninstall" -> dpmRun("setUninstallBlocked", listOf(target, enable))
+                ?: NbPriv.Result(false, -1, "卸载锁定只能由设备所有者 Dhizuku 下发", NbPriv.APP)
+            "clearData" -> shellRun("pm clear " + target)
+            "uninstall" -> shellRun("pm uninstall --user 0 " + target, 40)
+            "installExisting" -> shellRun("pm install-existing --user 0 " + target, 40)
+            "grantAll", "revokeAll" -> permissions(context, target, base == "grantAll")
+            else -> NbPriv.Result(false, -1, "未知治理项", NbPriv.APP)
+        }
+    }
+
+    private fun permissions(context: Context, pkg: String, grant: Boolean): NbPriv.Result {
+        val channel = NbPriv.firstProcessChannel(context)
+        if (channel == NbPriv.APP) return NbPriv.Result(false, -1, "需要 Root 或 Shizuku", NbPriv.APP)
+        val info = runCatching {
+            context.packageManager.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
+        }.getOrNull() ?: return NbPriv.Result(false, -1, "读不到该应用的权限清单", NbPriv.APP)
+        val declared = info.requestedPermissions.orEmpty()
+            .filter { it.startsWith("android.permission.") }
+            .distinct()
+        if (declared.isEmpty()) return NbPriv.Result(false, -1, "该应用没有声明可批量处理的权限", NbPriv.APP)
+        val command = declared.joinToString("; ") {
+            "pm " + (if (grant) "grant " else "revoke ") + pkg + " " + it
+        }
+        return NbPriv.exec(context, command, channel, 60)
+    }
+
+    fun guards(): List<Pair<String, String>> = listOf(
+        "pwLow" to "密码强度：低 · 只要求数字密码，至少 4 位",
+        "pwMid" to "密码强度：中 · 数字密码且不得为简单重复序列，至少 6 位",
+        "pwHigh" to "密码强度：高 · 字母与数字混合，至少 8 位",
+        "pwNone" to "解除密码要求 · 撤销设备所有者下发的强度限制",
+        "maxFailed" to "限制解锁失败次数 · 连续输错 10 次后设备锁定",
+    )
+
+    fun guard(context: Context, key: String): NbPriv.Result {
+        if (!NbDpm.available(context)) {
+            return NbPriv.Result(false, -1, "需要 Dhizuku 成为设备所有者并授权本应用", NbPriv.APP)
+        }
+        fun run(method: String, value: Int): NbPriv.Result {
+            val outcome = NbDpm.invoke(context, method, listOf(value))
+            return NbPriv.Result(outcome.ok, if (outcome.ok) 0 else -1, outcome.message, NbPriv.DHIZUKU)
+        }
+        return when (key) {
+            "pwLow" -> run("setPasswordQuality", 0x00010000).ifOk { run("setPasswordMinimumLength", 4) }
+            "pwMid" -> run("setPasswordQuality", 0x00020000).ifOk { run("setPasswordMinimumLength", 6) }
+            "pwHigh" -> run("setPasswordQuality", 0x00030000).ifOk { run("setPasswordMinimumLength", 8) }
+            "pwNone" -> run("setPasswordQuality", 0).ifOk { run("setPasswordMinimumLength", 0) }
+            "maxFailed" -> run("setMaximumFailedPasswordsForWipe", 10)
+            "wipe" -> run("wipeData", 0)
+            else -> NbPriv.Result(false, -1, "未知安全项", NbPriv.APP)
+        }
+    }
+
+    private fun NbPriv.Result.ifOk(next: () -> NbPriv.Result): NbPriv.Result {
+        if (!ok) return this
+        return next()
+    }
+
+    fun wipe(context: Context): NbPriv.Result = guard(context, "wipe")
+
+    fun channelOf(item: Item): String = when {
+        item.caps and CAP_SHELL != 0 && item.caps and CAP_DPM != 0 -> "Root、Shizuku 或 Dhizuku 均可"
+        item.caps and CAP_DPM != 0 -> "仅 Dhizuku 设备所有者"
+        else -> "Root 或 Shizuku"
+    }
 }

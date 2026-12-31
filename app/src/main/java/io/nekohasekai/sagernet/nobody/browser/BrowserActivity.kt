@@ -2600,10 +2600,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             },
             NbSheet.Action(
                 getString(
-                    if (isDesktopUa()) R.string.nobody_browser_mobile_site
+                    if (desktopEnabled()) R.string.nobody_browser_mobile_site
                     else R.string.nobody_browser_desktop_site
                 ),
-                R.drawable.ic_baseline_android_24
+                R.drawable.ic_nobody_desktop_24,
+                checked = desktopEnabled(),
             ) {
                 toggleDesktop()
             },
@@ -2819,16 +2820,54 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private fun onOff(value: Boolean): String =
         getString(if (value) R.string.nobody_on else R.string.nobody_off)
 
-    private fun isDesktopUa(): Boolean {
-        val ua = binding.web.settings.userAgentString ?: ""
-        return !ua.contains("Mobile") && !ua.contains("Android")
+    private fun desktopEnabled(): Boolean {
+        if (BrowserStore.uaCustom.isNotBlank()) return !BrowserStore.uaCustom.contains("Mobile") && !BrowserStore.uaCustom.contains("Android")
+        return BrowserStore.uaId == "windows" || BrowserStore.uaId == "mac"
     }
 
     private fun toggleDesktop() {
+        val enable = !desktopEnabled()
         BrowserStore.uaCustom = ""
-        BrowserStore.uaId = if (isDesktopUa()) "android" else "windows"
-        binding.web.settings.userAgentString = currentUserAgent()
-        binding.web.reload()
+        BrowserStore.randomUa = false
+        BrowserStore.uaId = if (enable) "windows" else "android"
+        applyDesktopMode(enable)
+        NbUi.toast(this, if (enable) "已切换为电脑版网页" else "已恢复手机版网页")
+    }
+
+    private fun applyDesktopMode(enable: Boolean) {
+        val settings = binding.web.settings
+        settings.userAgentString = currentUserAgent()
+        runCatching {
+            settings.useWideViewPort = enable
+            settings.loadWithOverviewMode = enable
+            settings.builtInZoomControls = enable
+            settings.displayZoomControls = false
+            settings.setSupportZoom(enable)
+        }
+        val url = binding.web.url.orEmpty()
+        if (binding.startPage.visibility != View.VISIBLE && url.isNotBlank() && !url.startsWith("about:")) {
+            binding.web.loadUrl(if (enable) desktopUrl(url) else url)
+        } else if (binding.startPage.visibility != View.VISIBLE) {
+            binding.web.reload()
+        }
+    }
+
+    private fun desktopUrl(url: String): String {
+        val text = url.trim()
+        val schemeEnd = text.indexOf("://")
+        if (schemeEnd <= 0) return text
+        val scheme = text.substring(0, schemeEnd + 3)
+        val rest = text.substring(schemeEnd + 3)
+        val host = rest.substringBefore('/')
+        val path = if (rest.length > host.length) rest.substring(host.length) else ""
+        val lower = host.lowercase()
+        val fixed = when {
+            lower.startsWith("m.") -> host.substring(2)
+            lower.startsWith("wap.") -> host.substring(4)
+            lower.startsWith("mobile.") -> host.substring(7)
+            else -> host
+        }
+        return scheme + fixed + path
     }
 
     private fun showFind() {
@@ -3859,7 +3898,16 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             R.drawable.ic_action_description,
             "页面增强",
         ) { toggleReader() })
-        items.add(NbSheet.BoardItem("电脑版网站", "更改浏览器标识，加载桌面版页面", R.drawable.ic_nobody_desktop_24, "页面增强") { toggleDesktop() })
+        items.add(
+            NbSheet.BoardItem(
+                "电脑版网站",
+                "点击切换桌面版与手机版标识，开启时磁贴显示主题色",
+                R.drawable.ic_nobody_desktop_24,
+                "页面增强",
+                badge = if (desktopEnabled()) "已启用" else null,
+                active = desktopEnabled(),
+            ) { toggleDesktop() },
+        )
         items.add(NbSheet.BoardItem("字体大小", "调整网页正文字号", R.drawable.baseline_wrap_text_24, "页面增强") { showFontSize() })
         items.add(NbSheet.BoardItem("页面缩放", "按百分比缩放当前页面", R.drawable.ic_nobody_zoom_24, "页面增强") { showZoomDialog() })
         items.add(NbSheet.BoardItem("屏幕方向", "锁定竖屏、横屏或自动旋转", R.drawable.ic_nobody_rotation_24, "页面增强") { showOrientation() })

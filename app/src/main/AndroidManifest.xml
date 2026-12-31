@@ -686,6 +686,20 @@
             android:name="androidx.room.MultiInstanceInvalidationService"
             android:process=":bg" />
 
+        <receiver
+            android:name="io.nekohasekai.sagernet.nobody.core.NbDeviceAdmin"
+            android:description="@string/nobody_device_admin_desc"
+            android:label="@string/nobody_device_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/nobody_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>

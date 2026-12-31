@@ -49,6 +49,7 @@ class BrowserAppsActivity : ThemedActivity() {
     private var loading = true
     private var lastUsage = false
     private var scanGen = 0
+    private var detailSettled = 0
     private var scanTotal = 0
     private var scanDone = 0
     private var limitShown = false
@@ -142,12 +143,12 @@ class BrowserAppsActivity : ThemedActivity() {
         binding.appsEmpty.text = "正在读取已安装应用…"
         binding.appsMeta.text = "正在读取…"
         val usage = if (lastUsage) todayUsage() else emptyMap()
-        NbAppsScan.scan(
+        NbAppsScan.scanLite(
             this,
             usage,
-            24,
+            60,
             { chunk, done, total ->
-                if (gen != scanGen || isFinishing || isDestroyed) return@scan
+                if (gen != scanGen || isFinishing || isDestroyed) return@scanLite
                 scanTotal = total
                 scanDone = done
                 apps.addAll(chunk)
@@ -155,16 +156,43 @@ class BrowserAppsActivity : ThemedActivity() {
                 applyFilter()
             },
             { total ->
-                if (gen != scanGen || isFinishing || isDestroyed) return@scan
+                if (gen != scanGen || isFinishing || isDestroyed) return@scanLite
                 scanTotal = total
                 scanDone = total
                 loading = false
                 applyFilter()
+                startDetail(usage, gen)
                 val limit = NbAppsScan.limit(this)
                 if (limit.limited && !limitShown) {
                     limitShown = true
                     notifyLimit(limit)
                 }
+            },
+        )
+    }
+
+    private fun startDetail(usage: Map<String, Long>, gen: Int) {
+        detailSettled = 0
+        NbAppsScan.scanDetail(
+            this,
+            usage,
+            14,
+            { chunk ->
+                if (gen != scanGen || isFinishing || isDestroyed) return@scanDetail
+                for (item in chunk) {
+                    val at = apps.indexOfFirst { it.pkg == item.pkg }
+                    if (at >= 0) apps[at] = item
+                }
+                detailSettled += chunk.size
+                if (detailSettled >= 42) {
+                    detailSettled = 0
+                    applyFilter()
+                }
+            },
+            {
+                if (gen != scanGen || isFinishing || isDestroyed) return@scanDetail
+                detailSettled = 0
+                applyFilter()
             },
         )
     }
@@ -885,8 +913,16 @@ class BrowserAppsActivity : ThemedActivity() {
                 priv.requestShizuku(this) { ok, message ->
                     if (ok) {
                         NbTask.io {
+                            priv.clearProbe()
+                            priv.warmUp(this)
                             val next = priv.firstProcessChannel(this)
-                            NbUi.post { ready(next) }
+                            NbUi.post {
+                                if (next == priv.APP) {
+                                    showChannelHelp(reason, "Shizuku 已授权，但命令通道没有就绪，请在 Shizuku 里重启服务后再试")
+                                } else {
+                                    ready(next)
+                                }
+                            }
                         }
                     } else {
                         showChannelHelp(reason, message)
@@ -1046,15 +1082,35 @@ class BrowserAppsActivity : ThemedActivity() {
     }
 
     private fun uninstall(item: AppItem) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("卸载 " + item.label)
-            .setMessage("会交给系统卸载器处理，数据一并删除。")
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("继续") { _, _ ->
+        if (item.pkg == packageName) {
+            NbUi.toast(this, "不能卸载本应用")
+            return
+        }
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("静默卸载", R.drawable.ic_action_delete, danger = true, emphasized = true, detail = "直接执行卸载，不经过系统确认框") {
+                ensureChannel("卸载 " + item.label) { channel ->
+                    NbTask.io {
+                        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "pm uninstall --user 0 " + item.pkg, channel, 40)
+                        NbUi.post {
+                            if (result.ok && result.output.contains("Success")) {
+                                NbUi.toast(this, "已卸载 " + item.label)
+                                load(true)
+                            } else {
+                                NbUi.toast(this, "卸载失败：" + result.output.trim().take(80))
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        actions.add(
+            NbSheet.Action("系统卸载器", R.drawable.ic_baseline_android_24, detail = "交给系统界面确认，数据一并删除") {
                 val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:" + item.pkg))
                 runCatching { startActivity(intent) }.onFailure { NbUi.toast(this, "打不开卸载器") }
-            }
-            .show()
+            },
+        )
+        NbSheet.showMenu(this, "卸载 " + item.label, item.pkg, actions)
     }
 
     private fun diagnoseRead() {
@@ -1132,9 +1188,13 @@ class BrowserAppsActivity : ThemedActivity() {
             val item = items[position]
             holder.name.text = item.label
             val parts = ArrayList<String>()
-            parts.add(if (item.version.isBlank()) "未知版本" else "v" + item.version)
-            parts.add(BrowserFs.sizeText(item.size))
-            if (item.system) parts.add("系统")
+            if (item.version.isBlank() && item.size <= 0L) {
+                parts.add(if (item.system) "系统 · 详情读取中" else "详情读取中")
+            } else {
+                parts.add(if (item.version.isBlank()) "未知版本" else "v" + item.version)
+                parts.add(BrowserFs.sizeText(item.size))
+                if (item.system) parts.add("系统")
+            }
             if (!item.enabled) parts.add("已停用")
             if (item.today > 0L) parts.add("今日 " + BrowserFilesActivity.usageText(item.today))
             holder.meta.text = parts.joinToString(" · ") + " · " + item.pkg

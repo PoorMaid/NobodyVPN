@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,6 +32,7 @@ class BrowserDualActivity : ThemedActivity() {
     private lateinit var binding: ActivityNobodyBrowserDualBinding
     private lateinit var top: Pane
     private lateinit var bottom: Pane
+    private var axis = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +42,9 @@ class BrowserDualActivity : ThemedActivity() {
         io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnDlBack.setOnClickListener { finish() }
         binding.btnDlClose.setOnClickListener { finish() }
+        axis = getSharedPreferences("nb_dual", MODE_PRIVATE).getInt("axis", 0)
+        applyAxis()
+        binding.btnDlAxis.setOnClickListener { toggleAxis() }
         binding.btnDlSwap.setOnClickListener { swapPanes() }
         binding.btnDlMore.setOnClickListener { showMore() }
         top = Pane(binding.dlTopPath, binding.dlTopList)
@@ -128,8 +133,40 @@ class BrowserDualActivity : ThemedActivity() {
             .show()
     }
 
+    private fun applyAxis() {
+        val panes = binding.dualPanes
+        val topPane = binding.dualPaneTop
+        val bottomPane = binding.dualPaneBottom
+        val divider = binding.dualDivider
+        if (axis == 0) {
+            panes.orientation = LinearLayout.HORIZONTAL
+            topPane.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            bottomPane.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            divider.layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+        } else {
+            panes.orientation = LinearLayout.VERTICAL
+            topPane.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            bottomPane.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            divider.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+        }
+        binding.dlTopTag.text = if (axis == 0) "左" else "上"
+        binding.dlBottomTag.text = if (axis == 0) "右" else "下"
+    }
+
+    private fun toggleAxis() {
+        axis = if (axis == 0) 1 else 0
+        getSharedPreferences("nb_dual", MODE_PRIVATE).edit().putInt("axis", axis).apply()
+        applyAxis()
+        NbUi.toast(this, if (axis == 0) "已切换为左右两栏" else "已切换为上下两栏")
+    }
+
     private fun showMore() {
         val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("排列方式 · 当前" + (if (axis == 0) "左右" else "上下"), R.drawable.ic_baseline_swap_horiz_24) {
+                toggleAxis()
+            },
+        )
         actions.add(NbSheet.Action("新建文件夹", R.drawable.ic_baseline_folder_24) { newFolder(top) })
         actions.add(NbSheet.Action("新建文本文件", R.drawable.ic_action_description) { newText(top) })
         actions.add(NbSheet.Action("全部位置", R.drawable.ic_baseline_home_24) {

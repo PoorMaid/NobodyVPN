@@ -37,6 +37,15 @@
             android:textStyle="bold" />
 
         <ImageButton
+            android:id="@+id/btn_dl_axis"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="切换左右或上下排列"
+            android:src="@drawable/ic_baseline_swap_horiz_24"
+            android:tint="?android:attr/textColorPrimary" />
+
+        <ImageButton
             android:id="@+id/btn_dl_swap"
             android:layout_width="40dp"
             android:layout_height="40dp"
@@ -65,107 +74,132 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/dual_panes"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:orientation="horizontal">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_nobody_row"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="6dp">
+            android:id="@+id/dual_pane_top"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="主"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
+                android:background="@drawable/bg_nobody_row"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
 
-            <TextView
-                android:id="@+id/dl_top_path"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                <TextView
+                    android:id="@+id/dl_top_tag"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="主"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/dl_top_path"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:ellipsize="middle"
+                    android:singleLine="true"
+                    android:text="/storage/emulated/0"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="12sp" />
+
+                <ImageButton
+                    android:id="@+id/dl_top_up"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="上一级"
+                    android:src="@drawable/ic_navigation_arrow_up"
+                    android:tint="?android:attr/textColorPrimary" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/dl_top_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
                 android:layout_weight="1"
-                android:ellipsize="middle"
-                android:singleLine="true"
-                android:text="/storage/emulated/0"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="12sp" />
-
-            <ImageButton
-                android:id="@+id/dl_top_up"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="上一级"
-                android:src="@drawable/ic_navigation_arrow_up"
-                android:tint="?android:attr/textColorPrimary" />
+                android:clipToPadding="false"
+                android:paddingBottom="6dp"
+                android:scrollbars="none" />
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/dl_top_list"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingBottom="6dp"
-            android:scrollbars="none" />
+        <View
+            android:id="@+id/dual_divider"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="?attr/nobodyAccentSoft" />
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_nobody_row"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="6dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="对侧"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/dl_bottom_path"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:ellipsize="middle"
-                android:singleLine="true"
-                android:text="/storage/emulated/0/Download"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="12sp" />
-
-            <ImageButton
-                android:id="@+id/dl_bottom_up"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="上一级"
-                android:src="@drawable/ic_navigation_arrow_up"
-                android:tint="?android:attr/textColorPrimary" />
-        </LinearLayout>
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/dl_bottom_list"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
+            android:id="@+id/dual_pane_bottom"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingBottom="6dp"
-            android:scrollbars="none" />
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_nobody_row"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
+
+                <TextView
+                    android:id="@+id/dl_bottom_tag"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="对侧"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/dl_bottom_path"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:ellipsize="middle"
+                    android:singleLine="true"
+                    android:text="/storage/emulated/0/Download"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="12sp" />
+
+                <ImageButton
+                    android:id="@+id/dl_bottom_up"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="上一级"
+                    android:src="@drawable/ic_navigation_arrow_up"
+                    android:tint="?android:attr/textColorPrimary" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/dl_bottom_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="6dp"
+                android:scrollbars="none" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

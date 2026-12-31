@@ -35,6 +35,7 @@ object NbSheet {
         val icon: Int = 0,
         val group: String = "功能",
         val badge: String? = null,
+        val active: Boolean = false,
         val onClick: () -> Unit,
     )
 
@@ -871,7 +872,7 @@ object NbSheet {
         val label = TextView(activity)
         label.text = group
         label.textSize = 12f
-        label.setTextColor(NbPalette.textPrimary(activity))
+        label.setTextColor(if (item.active) tint else NbPalette.textPrimary(activity))
         label.setPadding((8 * density).toInt(), 0, 0, 0)
         label.letterSpacing = 0.04f
         row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -926,8 +927,13 @@ object NbSheet {
         holder.isFocusable = true
         val bg = android.graphics.drawable.GradientDrawable()
         bg.cornerRadius = 15 * density
-        bg.setColor(if (night) 0x1FFFFFFF else 0xFFFFFFFF.toInt())
-        bg.setStroke(px(1).coerceAtLeast(1), if (night) 0x18FFFFFF else 0x12000000)
+        if (item.active) {
+            bg.setColor((tint and 0x00FFFFFF) or 0x22FFFFFF.toInt())
+            bg.setStroke(px(1).coerceAtLeast(1), tint)
+        } else {
+            bg.setColor(if (night) 0x1FFFFFFF else 0xFFFFFFFF.toInt())
+            bg.setStroke(px(1).coerceAtLeast(1), if (night) 0x18FFFFFF else 0x12000000)
+        }
         holder.background = bg
         val content = LinearLayout(activity)
         content.orientation = LinearLayout.VERTICAL
@@ -957,7 +963,7 @@ object NbSheet {
             label,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
-        val mark = item.badge
+        val mark = item.badge ?: if (item.active) "已启用" else null
         if (!mark.isNullOrBlank()) {
             val badge = TextView(activity)
             badge.text = mark

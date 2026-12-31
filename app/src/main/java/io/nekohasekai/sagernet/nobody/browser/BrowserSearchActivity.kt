@@ -30,6 +30,7 @@ class BrowserSearchActivity : ThemedActivity() {
     private var kindIndex = 0
     private var customExts: Set<String> = emptySet()
     private var customRoot: String = ""
+    private var exclude = ""
     private var running = false
     private var cancelled = false
     private var job: kotlinx.coroutines.Job? = null
@@ -46,6 +47,7 @@ class BrowserSearchActivity : ThemedActivity() {
         binding.btnSeGo.setOnClickListener { if (running) stop() else scan() }
         binding.seScope.setOnClickListener { pickScope() }
         binding.seKind.setOnClickListener { pickKind() }
+        binding.seExclude.setOnClickListener { askExclude() }
         adapter = ScanAdapter({ entry -> openEntry(entry) }, { entry -> showMenu(entry) })
         binding.seList.layoutManager = LinearLayoutManager(this)
         binding.seList.adapter = adapter
@@ -98,6 +100,21 @@ class BrowserSearchActivity : ThemedActivity() {
             kindIndex == KINDS.size + 1 -> "类型：" + customExts.joinToString("/") { "." + it }
             kindIndex - 1 in KINDS.indices -> "类型：" + BrowserFs.kindLabel(KINDS[kindIndex - 1])
             else -> "类型：全部"
+        }
+        binding.seExclude.text = if (exclude.isBlank()) "排除：无" else "排除：" + exclude
+    }
+
+    private fun askExclude() {
+        NbSheet.showInput(
+            this,
+            "排除关键词",
+            "命中的文件不会出现在结果里，支持 * 与 ? 通配，留空表示不排除",
+            exclude,
+            "例如 tmp 或 *.log",
+        ) { text ->
+            exclude = text.trim()
+            updateLabels()
+            if (running) NbUi.toast(this, "下一轮检索生效，可点右上角重新开始")
         }
     }
 
@@ -230,6 +247,7 @@ class BrowserSearchActivity : ThemedActivity() {
                 kinds = kinds,
                 exts = exts,
                 keyword = keyword,
+                exclude = exclude,
                 limit = 3000,
             )
             val result = BrowserFileScan.scan(query, { cancelled }) { scanned, hits ->

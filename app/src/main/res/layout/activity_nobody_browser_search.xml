@@ -56,7 +56,7 @@
         android:layout_marginTop="2dp"
         android:layout_marginEnd="16dp"
         android:background="@drawable/bg_nobody_field"
-        android:hint="输入文件名关键词，留空则按类型全部列出"
+        android:hint="文件名关键词，支持 * 与 ? 通配"
         android:imeOptions="actionSearch"
         android:inputType="text"
         android:maxLines="1"
@@ -96,7 +96,22 @@
             android:background="@drawable/bg_nobody_field"
             android:gravity="center"
             android:maxLines="1"
+            android:ellipsize="middle"
             android:text="类型"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/se_exclude"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nobody_field"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="middle"
+            android:text="排除"
             android:textColor="?android:attr/textColorPrimary"
             android:textSize="12.5sp" />
     </LinearLayout>
