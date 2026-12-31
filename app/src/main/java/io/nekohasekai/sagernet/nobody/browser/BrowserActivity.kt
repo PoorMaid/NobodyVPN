@@ -2310,6 +2310,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     NbUi.toast(this, "已开启仅 Wi-Fi 下载，当前不是 Wi-Fi")
                     return
                 }
+                io.nekohasekai.sagernet.nobody.core.NbPerm.requestNotify(this)
                 NbDownloader.start(this, url, userAgent, name, threads)
                 NbUi.toast(this, "已加入内建下载队列：" + name)
                 startActivity(Intent(this, BrowserDownloaderActivity::class.java))
@@ -2923,6 +2924,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             val name = NbDownloader.namingFor(url, BrowserDefaults.FALLBACK_UA)
             NbUi.postAlive(this@BrowserActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
+                io.nekohasekai.sagernet.nobody.core.NbPerm.requestNotify(this@BrowserActivity)
                 NbDownloader.start(
                     this@BrowserActivity,
                     url,

@@ -282,6 +282,17 @@ class BrowserDownloadsActivity : ThemedActivity() {
         actions.add(NbSheet.Action("下载设置") {
             startActivity(Intent(this, BrowserSettingsActivity::class.java))
         })
+        if (!io.nekohasekai.sagernet.nobody.core.NbPerm.notifyGranted(this)) {
+            actions.add(
+                NbSheet.Action(
+                    "开启下载通知",
+                    emphasized = true,
+                    detail = "允许通知后，下载进度与结果会显示在通知栏",
+                ) {
+                    io.nekohasekai.sagernet.nobody.core.NbPerm.requestNotify(this)
+                },
+            )
+        }
         val running = NbDownloader.tasks().count { it.status == NbDownloader.RUNNING || it.status == NbDownloader.WAITING }
         val paused = NbDownloader.tasks().count { it.status == NbDownloader.PAUSED }
         if (running > 0) {
@@ -293,6 +304,15 @@ class BrowserDownloadsActivity : ThemedActivity() {
         if (paused > 0) {
             actions.add(NbSheet.Action("全部继续", detail = "共 " + paused + " 个任务") {
                 NbDownloader.resumeAll(this)
+                refresh()
+            })
+        }
+        val failed = NbDownloader.tasks().count { it.status == NbDownloader.FAILED }
+        if (failed > 0) {
+            actions.add(NbSheet.Action("重试全部失败", detail = "共 " + failed + " 个任务") {
+                for (task in NbDownloader.tasks()) {
+                    if (task.status == NbDownloader.FAILED) NbDownloader.resume(this, task.id)
+                }
                 refresh()
             })
         }

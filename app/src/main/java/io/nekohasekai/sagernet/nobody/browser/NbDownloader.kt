@@ -1,9 +1,9 @@
 package io.nekohasekai.sagernet.nobody.browser
 
-import io.nekohasekai.sagernet.nobody.core.NbPools
-
 import android.content.Context
 import android.os.Environment
+import io.nekohasekai.sagernet.nobody.core.NbDownloadNotify
+import io.nekohasekai.sagernet.nobody.core.NbPools
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -108,6 +108,27 @@ object NbDownloader {
         lastNotice = now
         for (block in listeners) runCatching { block() }
         if (force || now - lastSave >= 2500L) persist()
+        updateNotice()
+    }
+
+    private fun updateNotice() {
+        var running = 0
+        var done = 0L
+        var total = 0L
+        var name = ""
+        for (slot in slots) {
+            if (slot.status == RUNNING) {
+                running++
+                done += slot.doneRef.get()
+                total += slot.total
+                if (name.isEmpty()) name = slot.name
+            }
+        }
+        if (running > 0) {
+            NbDownloadNotify.progress(running, done, total, name)
+        } else {
+            NbDownloadNotify.cancel()
+        }
     }
 
     private fun sampleSpeed(now: Long) {
@@ -428,6 +449,7 @@ object NbDownloader {
                 slot.error = NbErr.text(failure)
                 persist(true)
                 notifyChange(true)
+                NbDownloadNotify.result(slot.name, false, slot.error)
                 return
             }
             attempt++
@@ -586,6 +608,7 @@ object NbDownloader {
         if (slot.total > 0) slot.doneRef.set(slot.total)
         persist(true)
         notifyChange(true)
+        NbDownloadNotify.result(slot.name, true, "")
         scanMedia(app, File(slot.path))
         deliver(app, slot)
     }
