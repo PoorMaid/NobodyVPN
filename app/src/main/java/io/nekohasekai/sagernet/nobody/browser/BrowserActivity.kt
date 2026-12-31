@@ -153,7 +153,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         io.nekohasekai.sagernet.nobody.NbInsets.applyCutoutSides(binding.topBar)
         darkSnapshot = NbPalette.isDark(this)
         setupToolbar()

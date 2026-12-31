@@ -27,7 +27,7 @@ class BrowserSiteSettingsActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserSitesBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.sitesBack.setOnClickListener { finish() }
         if (modeList) {
             binding.sitesTitle.setText(R.string.nobody_browser_all_sites)

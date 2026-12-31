@@ -176,22 +176,26 @@ object NbLinux {
         if (!libsReady(context)) return "缺少 proot 依赖库，请点「诊断」重建依赖后再装"
 
         val tar = archive(context)
-        if (!tar.exists() || tar.length() < 1024L * 512L) {
+        if (!tar.exists() || !looksGzip(tar)) {
             var lastError = ""
             var done = false
             for ((index, url) in mirrors().withIndex()) {
                 onProgress(Progress(8 + index * 6, "正在下载镜像源 " + (index + 1)))
+                appendLog(context, "开始下载镜像 " + (index + 1) + "：" + url)
                 val error = download(context, url, tar, onProgress)
-                if (error.isEmpty()) {
+                if (error.isEmpty() && looksGzip(tar)) {
                     done = true
                     break
                 }
-                lastError = error
+                lastError = if (error.isEmpty()) "镜像返回的内容不是压缩包" else error
+                appendLog(context, "镜像 " + (index + 1) + " 不可用：" + lastError + "，已下载 " + tar.length() + " 字节")
                 runCatching { tar.delete() }
             }
             if (!done) return "镜像源下载失败：" + lastError
+            appendLog(context, "根文件系统包校验通过：" + tar.length() + " 字节")
         }
 
+        appendLog(context, "开始安装：根目录 " + root.absolutePath)
         onProgress(Progress(58, "正在解包根文件系统"))
         if (root.exists()) {
             runCatching { root.deleteRecursively() }
@@ -226,6 +230,17 @@ object NbLinux {
         }
         onProgress(Progress(100, "环境就绪"))
         return ""
+    }
+
+    private fun looksGzip(file: File): Boolean {
+        if (!file.exists() || file.length() < 1024L) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val head = ByteArray(2)
+                val read = input.read(head)
+                read == 2 && (head[0].toInt() and 0xFF) == 0x1F && (head[1].toInt() and 0xFF) == 0x8B
+            }
+        }.getOrDefault(false)
     }
 
     private fun download(context: Context, url: String, target: File, onProgress: (Progress) -> Unit): String {
@@ -274,8 +289,14 @@ object NbLinux {
             arrayOf("/system/bin/sh", "-c", cd + "busybox tar -xzf " + archive + " -o"),
         )
         val notes = ArrayList<String>()
+        appendLog(context, "解包开始：包 " + tar.length() + " 字节，目标 " + root.absolutePath)
         for ((index, argv) in attempts.withIndex()) {
             val result = runApp(context, argv, emptyArray(), 300)
+            appendLog(
+                context,
+                "解包尝试 " + (index + 1) + " [" + argv.joinToString(" ") + "] 退出码 " + result.code +
+                    " 输出 " + result.output.trim().take(300),
+            )
             if (complete(root)) return ""
             if (notes.size < 3) {
                 val text = result.output.trim().lineSequence().take(2).joinToString(" ").take(120)
@@ -286,6 +307,7 @@ object NbLinux {
         val head = runCatching {
             root.listFiles()?.take(8)?.joinToString(" ") { it.name }.orEmpty()
         }.getOrDefault("")
+        appendLog(context, "解包失败：已解出约 " + files + " 个文件，目录内容 [" + head + "]")
         val tail = if (head.isEmpty()) "目录还是空的，可能是本机 tar 不可用或空间不足" else "目录里只有 " + head
         return "解包失败：" + notes.joinToString(" / ") + " · 已解出约 " + files + " 个文件 · " + tail
     }

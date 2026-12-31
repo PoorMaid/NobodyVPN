@@ -23,7 +23,7 @@ class BrowserImageViewerActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserImageBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         val single = intent?.getStringExtra(EXTRA_PATH).orEmpty()
         val list = intent?.getStringExtra(EXTRA_LIST).orEmpty()
         files = if (list.isNotBlank()) {

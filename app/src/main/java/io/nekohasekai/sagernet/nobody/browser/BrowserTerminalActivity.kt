@@ -54,7 +54,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserTerminalBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         styleWindow()
         bindActions()
         history.addAll(NbPrefs.termHistory)
@@ -163,11 +163,22 @@ class BrowserTerminalActivity : ThemedActivity() {
         })
     }
 
+    private fun helpEnv(): Int {
+        if (linux) return NbShellHelp.ENV_LINUX
+        return when (channel) {
+            NbPriv.ROOT -> NbShellHelp.ENV_ROOT
+            NbPriv.SHIZUKU -> NbShellHelp.ENV_SHIZUKU
+            NbPriv.DHIZUKU -> NbShellHelp.ENV_DHIZUKU
+            else -> NbShellHelp.ENV_ANDROID
+        }
+    }
+
     private fun renderHints(text: String) {
         val host = binding.termHint
         host.removeAllViews()
         val head = text.substringBefore(' ').trim()
-        val options = NbShellHelp.suggest(text)
+        val env = helpEnv()
+        val options = NbShellHelp.suggest(text, env)
         if (options.isEmpty()) {
             binding.termHintScroll.visibility = View.GONE
             return
@@ -181,7 +192,7 @@ class BrowserTerminalActivity : ThemedActivity() {
             view.textSize = 11f
             host.addView(view)
         }
-        val brief = if (head.isEmpty()) "" else NbShellHelp.brief(head)
+        val brief = if (head.isEmpty()) "" else NbShellHelp.brief(head, env)
         if (brief.isNotEmpty()) {
             val label = TextView(this)
             label.text = brief
@@ -231,6 +242,7 @@ class BrowserTerminalActivity : ThemedActivity() {
 
     private fun updateChannelButton() {
         binding.btnTermChannel.text = if (linux) "本机" else NbPriv.label(channel)
+        renderHints(binding.termInput.text.toString())
     }
 
     private fun startSession() {
@@ -411,7 +423,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         val head = command.substringBefore(' ').lowercase()
         when (head) {
             "help", "?", "man", "帮助" -> {
-                append(NbShellHelp.render(command.substringAfter(' ', "").trim().ifEmpty { null }) + System.lineSeparator())
+                append(NbShellHelp.render(command.substringAfter(' ', "").trim().ifEmpty { null }, helpEnv()) + System.lineSeparator())
                 return true
             }
             "clear", "cls", "清屏" -> {
@@ -428,6 +440,18 @@ class BrowserTerminalActivity : ThemedActivity() {
             }
         }
         return false
+    }
+
+    private fun dumpInstallLog() {
+        val text = NbLinux.readLog(this)
+        val lines = text.lines().filter { it.isNotBlank() }.takeLast(40)
+        if (lines.isEmpty()) {
+            NbUi.toast(this, "还没有安装日志")
+            return
+        }
+        append(System.lineSeparator() + "[安装日志]" + System.lineSeparator())
+        for (line in lines) append("  " + line + System.lineSeparator())
+        append("[文件] " + NbLinux.logFile(this).absolutePath + System.lineSeparator())
     }
 
     private fun showDiagnose() {
@@ -586,6 +610,7 @@ class BrowserTerminalActivity : ThemedActivity() {
         actions.add(NbSheet.Action("中文帮助") { submit("help") })
         actions.add(NbSheet.Action("一键装工具") { showToolCenter() })
         actions.add(NbSheet.Action("环境诊断与修复") { showDiagnose() })
+        actions.add(NbSheet.Action("查看安装日志", detail = "安装与解包每一步") { dumpInstallLog() })
         actions.add(NbSheet.Action("保存输出到文件") {
             val text = synchronized(transcript) { transcript.toString() }
             if (text.isBlank()) {
@@ -699,8 +724,20 @@ class BrowserTerminalActivity : ThemedActivity() {
                     startSession()
                     refreshState()
                 } else {
-                    binding.termInstallText.text = error
-                    NbUi.toast(this@BrowserTerminalActivity, error)
+                    binding.termInstallText.text = "安装失败，已把详细过程写进终端"
+                    append(System.lineSeparator() + "[安装失败] " + error + System.lineSeparator())
+                    val tail = NbLinux.readLog(this@BrowserTerminalActivity)
+                        .lines()
+                        .filter { it.isNotBlank() }
+                        .takeLast(30)
+                    if (tail.isEmpty()) {
+                        append("[日志为空，失败发生在写日志之前]" + System.lineSeparator())
+                    } else {
+                        append("[安装日志]" + System.lineSeparator())
+                        for (line in tail) append("  " + line + System.lineSeparator())
+                    }
+                    append("[完整日志] cat " + NbLinux.logFile(this@BrowserTerminalActivity).absolutePath + System.lineSeparator())
+                    NbUi.toast(this@BrowserTerminalActivity, "安装失败，终端里有详细日志")
                 }
             }
         }

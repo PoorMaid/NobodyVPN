@@ -49,7 +49,7 @@ class BrowserScanActivity : ThemedActivity() {
         root.setPadding(dp(20), dp(16), dp(20), dp(24))
         setContentView(root)
         io.nekohasekai.sagernet.nobody.NbGlass.apply(root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(root, top = true, bottom = true)
 
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL

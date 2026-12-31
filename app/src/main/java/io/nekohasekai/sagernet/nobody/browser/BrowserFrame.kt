@@ -104,7 +104,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
         }
         if (BrowserStore.screenProtect) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         BrowserEye.attach(this)
-        NbInsets.applyBottom(pageRoot)
+        NbInsets.apply(pageRoot, top = true, bottom = true)
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(12), dp(10), dp(12), dp(4))

@@ -45,7 +45,7 @@ class BrowserAccountActivity : ThemedActivity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
         setContentView(root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(root, top = true, bottom = true)
 
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL

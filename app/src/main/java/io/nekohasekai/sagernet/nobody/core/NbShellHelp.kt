@@ -78,15 +78,89 @@ object NbShellHelp {
         "imagemagick", "procps", "iputils", "tree", "file", "traceroute",
     )
 
+    const val ENV_ANDROID = 0
+    const val ENV_SHIZUKU = 1
+    const val ENV_DHIZUKU = 2
+    const val ENV_ROOT = 3
+    const val ENV_LINUX = 4
+
+    private val BASIC_NAMES = setOf(
+        "ls", "cd", "pwd", "cat", "grep", "find", "mkdir", "rm", "cp", "mv",
+        "chmod", "tar", "unzip", "ps", "top", "free", "df", "du", "ping", "curl",
+        "wget", "sh", "echo", "whoami", "uname", "clear", "exit", "which", "ln",
+        "kill", "file", "export",
+    )
+
+    private val ANDROID_ENTRIES = listOf(
+        Entry("am", "管理应用界面：启动、停止、发广播", "am start -n 包名/类名 | am force-stop 包名 | am start -a 动作", "am start -n com.android.settings/.Settings"),
+        Entry("pm", "应用包管理：列出、启用、停用、清数据", "pm list packages [-3] | pm enable 包名 | pm disable-user 包名 | pm clear 包名", "pm list packages -3"),
+        Entry("cmd", "调用系统服务命令接口", "cmd 服务 子命令", "cmd wifi status"),
+        Entry("settings", "读写系统设置项", "settings get 命名空间 键 | settings put 命名空间 键 值", "settings get global airplane_mode_on"),
+        Entry("getprop", "读系统属性", "getprop [属性名]", "getprop ro.build.version.release"),
+        Entry("setprop", "写系统属性，多数键需要更高权限", "setprop 属性 值", "setprop debug.hwui.renderer skiagl"),
+        Entry("input", "模拟按键、点击与输入文字", "input keyevent 键值 | input tap x y | input text 文字", "input keyevent 26"),
+        Entry("dumpsys", "查看系统服务内部状态", "dumpsys 服务名", "dumpsys activity top"),
+        Entry("logcat", "读系统日志，定位闪退必备", "logcat -d -t 200 | logcat -d -s 标签", "logcat -d -t 200"),
+        Entry("screencap", "截取屏幕到图片文件", "screencap -p 文件路径", "screencap -p /sdcard/shot.png"),
+        Entry("wm", "屏幕分辨率与密度", "wm size [宽x高] | wm density [数值]", "wm size"),
+        Entry("svc", "电源、无线开关控制", "svc power reboot | svc wifi enable | svc data disable", "svc wifi enable"),
+        Entry("monkey", "随机点击压测应用", "monkey -p 包名 -v 次数", "monkey -p com.nobodyvpn.tyxyfree -v 200"),
+        Entry("ip", "网络地址与路由", "ip addr | ip route", "ip addr"),
+    )
+
+    private val ROOT_ENTRIES = listOf(
+        Entry("su", "切换到 root 执行", "su -c \"命令\"", "su -c \"id\""),
+        Entry("magisk", "Magisk 管理，查模块与版本", "magisk -v | magisk --list", "magisk -v"),
+        Entry("iptables", "防火墙与转发规则", "iptables -L | iptables -t nat -L", "iptables -t nat -L"),
+        Entry("chown", "改文件属主，系统目录需要 root", "chown 用户:组 路径", "chown 0:0 /data/local/tmp/a"),
+        Entry("reboot", "重启设备", "reboot [bootloader|recovery]", "reboot"),
+    )
+
+    private val SHIZUKU_ENTRIES = listOf(
+        Entry("rish", "用 Shizuku 的 shell 身份执行命令", "rish -c \"命令\"", "rish -c \"pm list packages -3\""),
+        Entry("shizuku", "查看 Shizuku 服务状态", "shizuku status", "shizuku status"),
+    )
+
+    private val DHIZUKU_ENTRIES = listOf(
+        Entry("devicePolicy", "Dhizuku 设备策略 API：锁定、恢复出厂等设备级操作", "由「提权与权限」页调用，不能当 shell 命令执行", "在「提权与权限」里调用设备策略"),
+        Entry("appControl", "Dhizuku 应用控制 API：停用、卸载、隐藏应用", "由应用管理页调用，不能当 shell 命令执行", "应用管理里停用某个应用"),
+        Entry("userRestriction", "Dhizuku 用户限制 API：限制安装、相机、截屏等", "由权限页调用，不能当 shell 命令执行", "在权限页设置用户限制"),
+        Entry("policyApi", "Dhizuku 只提供设备管理 API，没有子进程", "需要执行命令请切到 Root、Shizuku 或本机 Linux", "先切到 Shizuku 再执行 am / pm"),
+    )
+
     fun find(word: String): Entry? = ENTRIES.firstOrNull { it.name == word }
 
-    fun suggest(prefix: String, limit: Int = 8): List<String> {
+    fun entries(env: Int): List<Entry> {
+        val basic = ENTRIES.filter { it.name in BASIC_NAMES }
+        return when (env) {
+            ENV_LINUX -> ENTRIES
+            ENV_ROOT -> basic + ANDROID_ENTRIES + ROOT_ENTRIES
+            ENV_SHIZUKU -> basic + ANDROID_ENTRIES + SHIZUKU_ENTRIES
+            ENV_DHIZUKU -> DHIZUKU_ENTRIES
+            else -> basic + ANDROID_ENTRIES
+        }
+    }
+
+    fun envName(env: Int): String = when (env) {
+        ENV_LINUX -> "本机 Linux"
+        ENV_ROOT -> "Root"
+        ENV_SHIZUKU -> "Shizuku"
+        ENV_DHIZUKU -> "Dhizuku"
+        else -> "应用权限"
+    }
+
+    fun find(word: String, env: Int): Entry? {
+        val key = word.trim()
+        return entries(env).firstOrNull { it.name == key } ?: ENTRIES.firstOrNull { it.name == key }
+    }
+
+    fun suggest(prefix: String, env: Int = ENV_LINUX, limit: Int = 8): List<String> {
         val key = prefix.trim()
         if (key.isEmpty()) return emptyList()
         val head = key.substringBefore(' ').substringBeforeLast('/').substringAfterLast('/')
         if (head.isEmpty()) return emptyList()
-        val afterAdd = key.startsWith("apk add ") || key.startsWith("apk del ")
-        val pool = if (afterAdd) PACKAGES else ENTRIES.map { it.name }
+        val afterAdd = env == ENV_LINUX && (key.startsWith("apk add ") || key.startsWith("apk del "))
+        val pool = if (afterAdd) PACKAGES else entries(env).map { it.name }
         val out = ArrayList<String>()
         for (item in pool) {
             if (item.startsWith(head) && item != head) {
@@ -99,12 +173,19 @@ object NbShellHelp {
 
     fun brief(name: String): String = find(name)?.brief ?: ""
 
-    fun render(): String = render(null)
+    fun brief(name: String, env: Int): String = find(name, env)?.brief ?: ""
 
-    fun render(word: String?): String {
+    fun render(): String = render(null, ENV_LINUX)
+
+    fun render(word: String?): String = render(word, ENV_LINUX)
+
+    fun render(env: Int): String = render(null, env)
+
+    fun render(word: String?, env: Int): String {
+        val name = envName(env)
         if (!word.isNullOrBlank()) {
-            val entry = find(word.trim())
-                ?: return "没有「" + word.trim() + "」的中文说明，可直接试 " + word.trim() + " --help"
+            val entry = find(word, env)
+                ?: return "在「" + name + "」里没有「" + word.trim() + "」的说明，可试 help 看全部命令，或执行 " + word.trim() + " --help"
             return buildString {
                 append(entry.name).append("　").append(entry.brief).append('\n')
                 append("用法：").append(entry.usage).append('\n')
@@ -112,21 +193,32 @@ object NbShellHelp {
             }
         }
         val builder = StringBuilder()
-        builder.append("NobodyVPN 终端 · 中文帮助").append('\n')
-        builder.append("输入 help 命令名 看单条说明，例如 help apk").append('\n')
-        builder.append("输入时下方会出现补全候选，点一下直接填").append('\n')
+        builder.append("NobodyVPN 终端 · 中文帮助 · 当前环境：").append(name).append('\n')
+        builder.append("输入 help 命令名 看单条说明，例如 help ").append(entries(env).firstOrNull()?.name ?: "ls").append('\n')
+        builder.append("输入时下方只出现本环境能用的命令，点一下直接填").append('\n')
         builder.append('\n')
-        builder.append("【装软件】").append('\n')
-        builder.append("  apk update          刷新软件索引").append('\n')
-        builder.append("  apk add 包名        安装软件，例：apk add python3").append('\n')
-        builder.append("  apk del 包名        卸载软件").append('\n')
-        builder.append('\n')
-        builder.append("【常用命令】").append('\n')
-        for (entry in ENTRIES) {
-            builder.append("  ").append(entry.name.padEnd(9, ' ')).append(' ').append(entry.brief).append('\n')
+        if (env == ENV_LINUX) {
+            builder.append("【装软件】").append('\n')
+            builder.append("  apk update          刷新软件索引").append('\n')
+            builder.append("  apk add 包名        安装软件，例：apk add python3").append('\n')
+            builder.append("  apk del 包名        卸载软件").append('\n')
+            builder.append('\n')
+        }
+        if (env == ENV_DHIZUKU) {
+            builder.append("【说明】Dhizuku 只给设备管理 API，不能开子进程").append('\n')
+            builder.append("需要跑命令请在「执行身份」里切到 Root、Shizuku 或本机 Linux").append('\n')
+            builder.append('\n')
+        }
+        builder.append("【本环境可用】").append('\n')
+        for (entry in entries(env)) {
+            builder.append("  ").append(entry.name.padEnd(10, ' ')).append(' ').append(entry.brief).append('\n')
         }
         builder.append('\n')
-        builder.append("【一键安装】点下方快捷条或右上角图层图标，按分组装好常用工具").append('\n')
+        if (env == ENV_LINUX) {
+            builder.append("【一键安装】点右上角图层图标，按分组装好常用工具").append('\n')
+        } else {
+            builder.append("【提示】切换执行身份后，帮助和补全会跟着换成本环境能用的命令").append('\n')
+        }
         return builder.toString()
     }
 }

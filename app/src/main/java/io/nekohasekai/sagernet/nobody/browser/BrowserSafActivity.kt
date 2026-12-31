@@ -48,7 +48,7 @@ class BrowserSafActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserSafBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         treeUri = intent?.getStringExtra(EXTRA_TREE).orEmpty()
         val doc = intent?.getStringExtra(EXTRA_DOC).orEmpty()
         if (treeUri.isBlank()) {

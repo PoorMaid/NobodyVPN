@@ -44,7 +44,7 @@ class BrowserCrashActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserCrashBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        NbInsets.applyBottom(binding.root)
+        NbInsets.apply(binding.root, top = true, bottom = true)
         report = NbCrashReport.last(this).orEmpty()
         val hasReport = report.isNotBlank()
         binding.crashText.text = if (hasReport) report else "没有崩溃记录，最近一次启动是正常退出的。"

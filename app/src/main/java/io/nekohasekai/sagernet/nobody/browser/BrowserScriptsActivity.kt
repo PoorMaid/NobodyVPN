@@ -29,7 +29,7 @@ class BrowserScriptsActivity : ThemedActivity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(background())
         setContentView(root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(root, top = true, bottom = true)
         buildBar()
         container = LinearLayout(this)
         container.orientation = LinearLayout.VERTICAL

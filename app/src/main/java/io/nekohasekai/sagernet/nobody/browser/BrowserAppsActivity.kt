@@ -56,7 +56,7 @@ class BrowserAppsActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserAppsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnAppsBack.setOnClickListener { finish() }
         binding.btnAppsRefresh.setOnClickListener { load(true) }
         binding.btnAppsMore.setOnClickListener { showMore() }

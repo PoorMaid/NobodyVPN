@@ -43,7 +43,7 @@ class BrowserTabsActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserTabsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         folded.clear()
         folded.addAll(BrowserStore.tabGroupFolded.split(",").map { it.trim() }.filter { it.isNotBlank() })
         binding.tabsBack.setOnClickListener { finish() }

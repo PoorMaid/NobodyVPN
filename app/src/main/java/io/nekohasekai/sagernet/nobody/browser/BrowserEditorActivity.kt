@@ -36,7 +36,7 @@ class BrowserEditorActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         val path = intent?.getStringExtra(EXTRA_PATH).orEmpty()
         docUri = intent?.getStringExtra(EXTRA_URI)
         if (path.isNotBlank()) file = File(path)

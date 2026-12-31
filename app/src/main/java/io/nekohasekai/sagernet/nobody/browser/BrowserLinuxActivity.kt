@@ -47,7 +47,7 @@ class BrowserLinuxActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserLinuxBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        NbInsets.applyBottom(binding.root)
+        NbInsets.apply(binding.root, top = true, bottom = true)
         style()
         log.append(NbLinux.readLog(this))
         binding.btnLinuxBack.setOnClickListener { finish() }
@@ -77,6 +77,9 @@ class BrowserLinuxActivity : ThemedActivity() {
         val actions = ArrayList<NbSheet.Action>()
         actions.add(NbSheet.Action("一键修复环境", detail = "重建依赖 → 切换镜像 → 刷新索引 → 连通自检") {
             repairAll()
+        })
+        actions.add(NbSheet.Action("查看安装日志", detail = "安装与解包的每一步记录") {
+            showInstallLog()
         })
         actions.add(NbSheet.Action("切换为国内镜像", detail = NbLinux.sourceLabel(this)) {
             NbLinux.useMirror(this)
@@ -585,10 +588,51 @@ class BrowserLinuxActivity : ThemedActivity() {
                     refresh(false)
                 } else {
                     binding.linuxSub.text = error
-                    NbUi.toast(this@BrowserLinuxActivity, error)
+                    showLog("\n[安装失败] " + error)
+                    val tail = NbLinux.readLog(this@BrowserLinuxActivity)
+                        .lines()
+                        .filter { it.isNotBlank() }
+                        .takeLast(40)
+                    val detail = ArrayList<String>()
+                    detail.add("原因：" + error)
+                    detail.add("")
+                    detail.add("—— 最近日志 ——")
+                    if (tail.isEmpty()) {
+                        detail.add("日志为空，说明失败发生在写日志之前")
+                    } else {
+                        detail.addAll(tail)
+                    }
+                    detail.add("")
+                    detail.add("日志文件：" + NbLinux.logFile(this@BrowserLinuxActivity).absolutePath)
+                    detail.add("也可以在终端里执行 cat " + NbLinux.logFile(this@BrowserLinuxActivity).absolutePath)
+                    NbSheet.showDetail(
+                        this@BrowserLinuxActivity,
+                        "安装失败",
+                        "下面是完整现场记录",
+                        detail,
+                        onCopy = {
+                            BrowserClip.copy(this@BrowserLinuxActivity, NbLinux.readLog(this@BrowserLinuxActivity), "安装日志")
+                        },
+                    )
                 }
             }
         }
+    }
+
+    private fun showInstallLog() {
+        val text = NbLinux.readLog(this)
+        val lines = text.lines().filter { it.isNotBlank() }.takeLast(60)
+        if (lines.isEmpty()) {
+            NbUi.toast(this, "还没有安装日志")
+            return
+        }
+        NbSheet.showDetail(
+            this,
+            "安装日志",
+            NbLinux.logFile(this).absolutePath,
+            lines,
+            onCopy = { BrowserClip.copy(this, text, "安装日志") },
+        )
     }
 
     private fun showLog(line: String) {

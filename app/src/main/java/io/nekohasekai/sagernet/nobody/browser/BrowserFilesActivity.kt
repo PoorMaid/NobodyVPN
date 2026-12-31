@@ -57,7 +57,7 @@ class BrowserFilesActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserFilesBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnFsBack.setOnClickListener { exitManager() }
         binding.btnFsUp.setOnClickListener { goUp() }
         binding.btnFsStar.setOnClickListener { toggleFavouriteHere() }

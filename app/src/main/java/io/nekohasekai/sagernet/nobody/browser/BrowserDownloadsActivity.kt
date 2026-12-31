@@ -40,7 +40,7 @@ class BrowserDownloadsActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserDownloadsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnDlBack.setOnClickListener { finish() }
         binding.btnDlClose.setOnClickListener { finish() }
         binding.btnDlSettings.setOnClickListener {

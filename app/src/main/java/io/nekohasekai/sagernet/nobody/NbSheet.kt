@@ -70,25 +70,45 @@ object NbSheet {
         return dialog
     }
 
+    private const val MODE_EDGE = 0
+    private const val MODE_HANDLE = 1
+    private const val MODE_HEADER = 2
+
     private fun configureSheet(activity: Activity, dialog: BottomSheetDialog, sheet: View) {
         try {
             val behavior = BottomSheetBehavior.from(sheet)
             behavior.isHideable = true
             behavior.skipCollapsed = true
-            behavior.isDraggable = true
+            behavior.isDraggable = false
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
         } catch (e: Throwable) {
         }
         val slop = ViewConfiguration.get(activity).scaledTouchSlop
         val drag = SheetDrag(sheet, slop, dialog)
         sheet.findViewById<View>(R.id.sheet_handle)?.setOnTouchListener { _, event ->
-            drag.onTouch(event, true)
+            drag.onTouch(event, MODE_HANDLE)
+        }
+        sheet.findViewById<View>(R.id.board_handle)?.setOnTouchListener { _, event ->
+            drag.onTouch(event, MODE_HANDLE)
+        }
+        val scroll = sheet.findViewById<View>(R.id.board_scroll)
+            ?: sheet.findViewById<View>(R.id.detail_rows)
+        val header = sheet.findViewById<View>(R.id.board_root)
+            ?: sheet.findViewById<View>(R.id.sheet_root)
+        if (scroll != null && header != null) {
+            header.setOnTouchListener { _, event ->
+                if (event.y > scroll.top) {
+                    false
+                } else {
+                    drag.onTouch(event, MODE_HEADER)
+                }
+            }
         }
         dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)?.setOnTouchListener { _, event ->
-            drag.onTouch(event, false)
+            drag.onTouch(event, MODE_EDGE)
         }
         dialog.window?.decorView?.setOnTouchListener { _, event ->
-            drag.onTouch(event, false)
+            drag.onTouch(event, MODE_EDGE)
         }
     }
 
@@ -125,10 +145,10 @@ object NbSheet {
             return minOf(dp, height * 0.22f)
         }
 
-        fun onTouch(event: MotionEvent, onHandle: Boolean): Boolean {
+        fun onTouch(event: MotionEvent, mode: Int): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (!onHandle) {
+                    if (mode == MODE_EDGE) {
                         val location = IntArray(2)
                         sheet.getLocationOnScreen(location)
                         if (event.rawY > location[1] + 6) return false
@@ -152,7 +172,7 @@ object NbSheet {
                     if (!active) return false
                     active = false
                     if (!moved) {
-                        if (onHandle) back() else close()
+                        if (mode == MODE_HEADER) back() else close()
                         return true
                     }
                     if (sheet.translationY > limit()) close() else back()

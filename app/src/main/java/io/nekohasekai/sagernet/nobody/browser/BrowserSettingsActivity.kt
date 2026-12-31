@@ -172,7 +172,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         NbPalette.apply(this)
         binding = ActivityNobodyBrowserSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        io.nekohasekai.sagernet.nobody.NbInsets.applyBottom(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnSettingsBack.setOnClickListener { finish() }
         binding.settingsSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
