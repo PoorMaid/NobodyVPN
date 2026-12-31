@@ -18,6 +18,10 @@ object NbFiles {
         override fun sizeOf(key: String, value: Bitmap): Int = 1
     }
 
+    init {
+        io.nekohasekai.sagernet.nobody.core.NbMem.registerCache("文件预览图", io.nekohasekai.sagernet.nobody.core.NbMem.KIND_IMAGE, cache)
+    }
+
     private val imageExt = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
     private val videoExt = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "flv", "3gp", "wmv")
     private val audioExt = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma", "amr")

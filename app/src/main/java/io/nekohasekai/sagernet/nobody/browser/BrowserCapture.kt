@@ -4,8 +4,6 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.view.PixelCopy
 import android.webkit.WebView
 import java.io.File
@@ -20,7 +18,7 @@ object BrowserCapture {
     private const val MAX_PIXELS = 12_000_000L
     private const val SLICE_WAIT = 110L
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler = io.nekohasekai.sagernet.nobody.NbUi.handler()
 
     class Result(val file: File?, val reason: String, val scaled: Boolean)
 

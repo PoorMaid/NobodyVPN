@@ -173,16 +173,14 @@ class BrowserAiActivity : BrowserPageActivity() {
         resultView?.text = ""
         BrowserAiWeb.attach(pageRoot)
         BrowserAiWeb.warmUp()
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (isFinishing) return@postDelayed
+        NbUi.postDelayedAlive(this, 2600L) {
             BrowserAiWeb.test { ok, text ->
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
+                NbUi.postAlive(this) {
                     statusView?.text = if (ok) "站点已打开 · " + text else "站点打不开：" + text
                     if (ok) resultView?.text = "站点可访问，点下面「实测回答」会真发一句过去。"
                 }
             }
-        }, 2600L)
+        }
     }
 
     private fun liveCheck() {
@@ -199,9 +197,9 @@ class BrowserAiActivity : BrowserPageActivity() {
         resultView?.text = ""
         BrowserAiWeb.attach(pageRoot)
         BrowserAiWeb.ask("用一句话说明你已收到这条消息。") { ok, text ->
-            runOnUiThread {
+            NbUi.postAlive(this) {
                 busy = false
-                if (isFinishing) return@runOnUiThread
+                if (isFinishing) return@postAlive
                 statusView?.text = if (ok) "内置通道实测通过" else "内置通道没通过：" + text
                 resultView?.text = text
             }
@@ -329,15 +327,15 @@ class BrowserAiActivity : BrowserPageActivity() {
         statusView?.text = "正在读取当前网页…"
         resultView?.text = ""
         BrowserAi.pageContext { context ->
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
+            NbUi.postAlive(this) {
+                if (isFinishing) return@postAlive
                 statusView?.text = "已读取 " + context.length + " 字网页内容，正在等模型回答…"
                 if (context.isBlank()) statusView?.text = "没读到网页正文，只按你的问题回答。"
             }
             BrowserAi.ask(question, context) { ok, text ->
-                runOnUiThread {
+                NbUi.postAlive(this) {
                     busy = false
-                    if (isFinishing) return@runOnUiThread
+                    if (isFinishing) return@postAlive
                     resultView?.text = text
                     statusView?.text = if (ok) {
                         "回答完成 · " + BrowserAi.channelName()

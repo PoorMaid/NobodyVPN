@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 object BrowserDownload {
 
@@ -64,7 +65,7 @@ object BrowserVideoDownload {
         }
         runCatching {
             onNotice("已加入下载：" + BrowserDownload.enqueue(context, url, mime, userAgent))
-        }.onFailure { onNotice("下载失败：" + (it.message ?: "")) }
+        }.onFailure { onNotice("下载失败：" + NbErr.text(it)) }
     }
 }
 

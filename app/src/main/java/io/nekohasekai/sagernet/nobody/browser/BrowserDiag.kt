@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 object BrowserDiag {
 
@@ -70,7 +71,7 @@ object BrowserDiag {
             NbLog.add("diag", "导出成功 " + target.name + " " + target.length() + "B")
             onDone(target)
         }.onFailure {
-            NbLog.add("diag", "导出失败 " + (it.message ?: ""))
+            NbLog.add("diag", "导出失败 " + NbErr.text(it))
             onDone(null)
         }
     }

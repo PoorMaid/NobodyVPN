@@ -31,6 +31,7 @@ import io.nekohasekai.sagernet.nobody.SourceManagerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 class ConnectFragment : Fragment() {
 
@@ -501,7 +502,7 @@ class ConnectFragment : Fragment() {
         val intent = Intent(requireContext(), io.nekohasekai.sagernet.nobody.browser.BrowserActivity::class.java)
             .putExtra(io.nekohasekai.sagernet.nobody.browser.BrowserActivity.EXTRA_URL, NET_PULSE_URL)
         runCatching { startActivity(intent) }.onFailure {
-            io.nekohasekai.sagernet.nobody.NbUi.toast(context, "打不开浏览器：" + (it.message ?: ""))
+            io.nekohasekai.sagernet.nobody.NbUi.toast(context, "打不开浏览器：" + NbErr.text(it))
         }
     }
 

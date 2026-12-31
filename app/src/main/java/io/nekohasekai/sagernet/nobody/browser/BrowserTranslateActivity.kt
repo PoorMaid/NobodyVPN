@@ -104,9 +104,9 @@ class BrowserTranslateActivity : BrowserPageActivity() {
     }
 
     private fun setStatus(text: String) {
-        runOnUiThread {
-            val view = status ?: return@runOnUiThread
-            if (!NbUi.alive(this)) return@runOnUiThread
+        NbUi.postAlive(this) {
+            val view = status ?: return@postAlive
+            if (!NbUi.alive(this)) return@postAlive
             view.text = text + "\n" + BrowserTranslator.stateLines()
         }
     }

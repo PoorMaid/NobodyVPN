@@ -17,6 +17,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.ui.ThemedActivity
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 class BrowserCustomizeActivity : ThemedActivity() {
 
@@ -275,7 +276,7 @@ class BrowserCustomizeActivity : ThemedActivity() {
             if (pendingTarget == "logo") BrowserStore.homeLogo = file.absolutePath else BrowserStore.homeBg = file.absolutePath
             refreshPreview()
             NbUi.toast(this, "已应用")
-        }.onFailure { NbUi.toast(this, "读取失败：" + (it.message ?: "")) }
+        }.onFailure { NbUi.toast(this, "读取失败：" + NbErr.text(it)) }
     }
 
     private fun refreshPreview() {

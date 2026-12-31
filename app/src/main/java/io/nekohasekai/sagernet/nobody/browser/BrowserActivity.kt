@@ -61,6 +61,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 class BrowserActivity : ThemedActivity(), NbGestureHost {
 
@@ -1757,7 +1758,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 applyHomeSkin()
                 NbUi.toast(this, "已应用")
             }.onFailure {
-                NbUi.toast(this, "图片读取失败：" + (it.message ?: ""))
+                NbUi.toast(this, "图片读取失败：" + NbErr.text(it))
             }
         }
         runCatching { imagePicker.launch("image/*") }.onFailure {
@@ -2017,7 +2018,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private fun openLocalHtml() {
         runCatching {
             localHtmlLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain", "*/*"))
-        }.onFailure { NbUi.toast(this, "打不开文件选择器：" + (it.message ?: "")) }
+        }.onFailure { NbUi.toast(this, "打不开文件选择器：" + NbErr.text(it)) }
     }
 
     private fun loadLocalHtml(uri: Uri) {
@@ -2766,7 +2767,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         runCatching {
             startActivity(Intent(this, BrowserSettingsActivity::class.java))
         }.onFailure {
-            NbUi.toast(this, "打不开设置页：" + (it.message ?: ""))
+            NbUi.toast(this, "打不开设置页：" + NbErr.text(it))
         }
     }
 
@@ -3164,7 +3165,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     out
                 }
             }.getOrNull()
-            runOnUiThread { done(file) }
+            NbUi.postAlive(this) { done(file) }
         }
     }
 
@@ -3640,7 +3641,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 val builder = android.app.PictureInPictureParams.Builder().setAspectRatio(ratio)
                 if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(true)
                 enterPictureInPictureMode(builder.build())
-            }.onFailure { NbUi.toast(this, "进入小窗失败：" + (it.message ?: "")) }
+            }.onFailure { NbUi.toast(this, "进入小窗失败：" + NbErr.text(it)) }
         }
     }
 

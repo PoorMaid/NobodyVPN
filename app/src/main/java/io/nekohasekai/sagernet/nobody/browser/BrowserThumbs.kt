@@ -12,6 +12,10 @@ object BrowserThumbs {
 
     private val cache = LruCache<String, Bitmap>(48)
 
+    init {
+        io.nekohasekai.sagernet.nobody.core.NbMem.registerCache("文件缩略图", io.nekohasekai.sagernet.nobody.core.NbMem.KIND_IMAGE, cache)
+    }
+
     fun cached(key: String): Bitmap? = cache.get(key)
 
     fun put(key: String, bitmap: Bitmap) {

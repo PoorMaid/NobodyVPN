@@ -20,6 +20,7 @@ import io.nekohasekai.sagernet.nobody.ui.NbKit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
+import io.nekohasekai.sagernet.nobody.NbUi
 
 class BrowserDownloaderActivity : BrowserPageActivity() {
 
@@ -216,8 +217,8 @@ class BrowserDownloaderActivity : BrowserPageActivity() {
         NbTask.scope.launch(Dispatchers.IO) {
             val bitmap = NbFiles.thumbnail(file, px)
             if (bitmap == null) return@launch
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+            NbUi.postAlive(this@BrowserDownloaderActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
                 if (thumb.tag == key) {
                     thumb.setImageBitmap(bitmap)
                     icon.visibility = View.GONE

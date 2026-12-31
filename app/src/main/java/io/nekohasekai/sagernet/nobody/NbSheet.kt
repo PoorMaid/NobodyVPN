@@ -81,7 +81,14 @@ object NbSheet {
             behavior.skipCollapsed = true
             behavior.isDraggable = true
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            sheet.post { runCatching { behavior.state = BottomSheetBehavior.STATE_EXPANDED } }
         } catch (e: Throwable) {
+        }
+        sheet.isFocusableInTouchMode = false
+        runCatching { NbBar.tintAll(sheet, NbPalette.textPrimary(activity)) }
+        dialog.setOnDismissListener {
+            runCatching { sheet.animate().cancel() }
+            runCatching { sheet.translationY = 0f }
         }
         val slop = ViewConfiguration.get(activity).scaledTouchSlop
         val drag = SheetDrag(sheet, slop, dialog)
@@ -97,8 +104,14 @@ object NbSheet {
         val header = sheet.findViewById<View>(R.id.board_root)
             ?: sheet.findViewById<View>(R.id.sheet_root)
         if (scroll != null && header != null) {
-            header.setOnTouchListener { _, event ->
-                if (event.y > scroll.top) {
+            val scrollLoc = IntArray(2)
+            val headerLoc = IntArray(2)
+            header.setOnTouchListener { view, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    view.getLocationInWindow(headerLoc)
+                    scroll.getLocationInWindow(scrollLoc)
+                }
+                if (event.rawY > scrollLoc[1] && scrollLoc[1] > headerLoc[1]) {
                     false
                 } else {
                     drag.onTouch(event, MODE_HEADER)
@@ -108,8 +121,11 @@ object NbSheet {
         dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)?.setOnTouchListener { _, event ->
             drag.onTouch(event, MODE_EDGE)
         }
-        dialog.window?.decorView?.setOnTouchListener { _, event ->
-            drag.onTouch(event, MODE_EDGE)
+        val decor = dialog.window?.decorView
+        if (decor != null && decor !== sheet) {
+            decor.setOnTouchListener { _, event ->
+                drag.onTouch(event, MODE_EDGE)
+            }
         }
     }
 
@@ -172,11 +188,19 @@ object NbSheet {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (!active) return false
                     active = false
+                    if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        sheet.translationY = 0f
+                        return false
+                    }
                     if (!moved) {
                         if (mode == MODE_HEADER) back() else close()
                         return true
                     }
-                    if (sheet.translationY > limit()) close() else back()
+                    if (sheet.translationY > limit()) {
+                        close()
+                    } else {
+                        back()
+                    }
                     return true
                 }
             }
@@ -347,7 +371,7 @@ object NbSheet {
         val search = root.findViewById<android.widget.EditText>(R.id.board_search)
         if (searchHint != null) search.hint = searchHint
         val list = root.findViewById<LinearLayout>(R.id.board_list)
-        val scroll = root.findViewById<android.widget.ScrollView>(R.id.board_scroll)
+        val scroll = root.findViewById<View>(R.id.board_scroll)
         val groups = LinkedHashMap<String, MutableList<BoardItem>>()
         for (item in items) {
             groups.getOrPut(item.group) { ArrayList() }.add(item)
@@ -877,71 +901,6 @@ object NbSheet {
             desc.isNotBlank()
         }
         return tile
-    }
-
-    private fun boardRow(activity: Activity, item: BoardItem, dialog: BottomSheetDialog): View {
-        val density = activity.resources.displayMetrics.density
-        val box = LinearLayout(activity)
-        box.orientation = LinearLayout.HORIZONTAL
-        box.gravity = android.view.Gravity.CENTER_VERTICAL
-        box.setPadding((12 * density).toInt(), (11 * density).toInt(), (12 * density).toInt(), (11 * density).toInt())
-        box.background = activity.getDrawable(R.drawable.bg_nobody_row)
-        val holder = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        holder.bottomMargin = (6 * density).toInt()
-        box.layoutParams = holder
-        val iconBox = LinearLayout(activity)
-        iconBox.gravity = android.view.Gravity.CENTER
-        val tint = NbPalette.accent(activity)
-        val soft = (tint and 0x00FFFFFF) or 0x1A000000
-        iconBox.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = 13 * density
-            setColor(soft)
-        }
-        val icon = ImageView(activity)
-        icon.setImageResource(if (item.icon != 0) item.icon else R.drawable.ic_nobody_browser_logo)
-        icon.setColorFilter(tint)
-        iconBox.addView(icon, LinearLayout.LayoutParams((19 * density).toInt(), (19 * density).toInt()))
-        box.addView(iconBox, LinearLayout.LayoutParams((38 * density).toInt(), (38 * density).toInt()))
-        val texts = LinearLayout(activity)
-        texts.orientation = LinearLayout.VERTICAL
-        texts.setPadding((13 * density).toInt(), 0, (8 * density).toInt(), 0)
-        val label = TextView(activity)
-        label.text = item.label
-        label.textSize = 14.5f
-        label.setTextColor(NbPalette.textPrimary(activity))
-        texts.addView(label)
-        if (!item.desc.isNullOrBlank()) {
-            val desc = TextView(activity)
-            desc.text = item.desc
-            desc.textSize = 11.5f
-            desc.setTextColor(NbPalette.textSecondary(activity))
-            desc.setPadding(0, (2 * density).toInt(), 0, 0)
-            texts.addView(desc)
-        }
-        box.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (!item.badge.isNullOrBlank()) {
-            val badge = TextView(activity)
-            badge.text = item.badge
-            badge.textSize = 10.5f
-            badge.setTextColor(tint)
-            badge.setPadding((7 * density).toInt(), (3 * density).toInt(), (7 * density).toInt(), (3 * density).toInt())
-            badge.background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 8 * density
-                setColor(soft)
-            }
-            box.addView(badge)
-        }
-        val chevron = TextView(activity)
-        chevron.text = "\u203A"
-        chevron.textSize = 17f
-        chevron.setTextColor(NbPalette.textSecondary(activity))
-        chevron.setPadding((8 * density).toInt(), 0, (2 * density).toInt(), 0)
-        box.addView(chevron)
-        box.setOnClickListener {
-            runCatching { dialog.dismiss() }
-            runCatching { item.onClick() }
-        }
-        return box
     }
 
     fun showGrid(

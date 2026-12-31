@@ -242,6 +242,10 @@ object BrowserTranslate {
 
     private val cache = android.util.LruCache<String, String>(2048)
 
+    init {
+        io.nekohasekai.sagernet.nobody.core.NbMem.registerCache("翻译结果", io.nekohasekai.sagernet.nobody.core.NbMem.KIND_TEXT, cache)
+    }
+
     private fun cacheKey(to: String, text: String): String = to + "\u0001" + text
 
     fun cached(to: String, text: String): String? = cache.get(cacheKey(to, text))

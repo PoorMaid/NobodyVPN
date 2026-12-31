@@ -184,6 +184,10 @@ object NbHomeTheme {
 
     private val previewCache = android.util.LruCache<String, android.graphics.Bitmap>(24)
 
+    init {
+        io.nekohasekai.sagernet.nobody.core.NbMem.registerCache("主页主题预览", io.nekohasekai.sagernet.nobody.core.NbMem.KIND_IMAGE, previewCache)
+    }
+
     fun preview(url: String, width: Int, height: Int): android.graphics.Bitmap? {
         if (url.isBlank()) return null
         val key = url + "@" + width + "x" + height

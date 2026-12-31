@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 class BrowserBackupActivity : BrowserPageActivity() {
 
@@ -383,7 +384,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
             }
             temp.delete()
             NbUi.post {
-                if (result.isSuccess) toast("导出完成") else toast("导出失败：" + (result.exceptionOrNull()?.message ?: ""))
+                if (result.isSuccess) toast("导出完成") else toast("导出失败：" + NbErr.text(result.exceptionOrNull()))
             }
         }
     }
@@ -402,7 +403,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
             }
             temp.delete()
             NbUi.post {
-                if (result.isSuccess) toast("已保存到所选位置") else toast("保存失败：" + (result.exceptionOrNull()?.message ?: ""))
+                if (result.isSuccess) toast("已保存到所选位置") else toast("保存失败：" + NbErr.text(result.exceptionOrNull()))
             }
         }
     }
@@ -462,7 +463,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
             NbUi.post {
                 val value = result.getOrNull()
                 if (value == null) {
-                    toast("导入失败：" + (result.exceptionOrNull()?.message ?: ""))
+                    toast("导入失败：" + NbErr.text(result.exceptionOrNull()))
                 } else {
                     NbSheet.showDetail(
                         this,

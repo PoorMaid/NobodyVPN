@@ -168,11 +168,11 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         BrowserAiWeb.attach(pageRoot)
         BrowserAiWeb.warmUp()
         toast("正在加载站点…")
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+        NbUi.postDelayedAlive(this, 2600L) {
             BrowserAiWeb.test { ok, text ->
                 NbUi.post { toast(if (ok) "通了 · " + text else "没通 · " + text) }
             }
-        }, 2600L)
+        }
     }
 
     private fun runTask() {

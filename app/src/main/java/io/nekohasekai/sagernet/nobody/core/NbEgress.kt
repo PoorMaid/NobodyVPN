@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 object NbEgress {
 
@@ -72,7 +73,7 @@ object NbEgress {
                 lastDetail = "HTTP " + code
             } catch (t: Throwable) {
                 if (t is InterruptedException) throw t
-                lastDetail = t.javaClass.simpleName + ": " + (t.message ?: "")
+                lastDetail = t.javaClass.simpleName + ": " + NbErr.text(t)
                 Logs.w(t)
             } finally {
                 runCatching { conn?.disconnect() }

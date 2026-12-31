@@ -25,6 +25,7 @@ object NbPalette {
     fun apply(activity: Activity) {
         activity.theme.applyStyle(styleOf(DataStore.appTheme), true)
         runCatching { applySystemBars(activity) }
+        runCatching { NbBar.polish(activity) }
     }
 
     fun isDark(context: Context): Boolean {

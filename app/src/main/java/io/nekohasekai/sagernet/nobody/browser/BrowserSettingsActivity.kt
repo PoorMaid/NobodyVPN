@@ -24,6 +24,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbPrefs
 import io.nekohasekai.sagernet.ui.ThemedActivity
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 class BrowserSettingsActivity : ThemedActivity() {
 
@@ -290,7 +291,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             runCatching {
                 startActivity(Intent(this, io.nekohasekai.sagernet.nobody.AppProxyActivity::class.java))
             }.onFailure {
-                NbUi.toast(this, "打不开分应用代理页：" + (it.message ?: ""))
+                NbUi.toast(this, "打不开分应用代理页：" + NbErr.text(it))
             }
         }
         switchRow(

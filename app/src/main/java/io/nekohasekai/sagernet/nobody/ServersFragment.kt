@@ -39,6 +39,7 @@ import java.net.Socket
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 class ServersFragment : androidx.fragment.app.Fragment() {
 
@@ -991,7 +992,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                             val file = java.io.File(dir, "nobody_crash.log")
                             if (file.exists()) file.readText().takeLast(4000) else "无"
                         } catch (e: Throwable) {
-                            "读取失败：" + (e.message ?: "")
+                            "读取失败：" + NbErr.text(e)
                         }
                         append(crash)
                     }
@@ -1049,7 +1050,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
             val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
         } catch (e: Throwable) {
-            toast(e.message ?: "")
+            toastNbErr.text(e)
         }
     }
 

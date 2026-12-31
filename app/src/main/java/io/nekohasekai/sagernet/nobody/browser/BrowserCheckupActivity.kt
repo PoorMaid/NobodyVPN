@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.nobody.core.NbSourceMap
 import io.nekohasekai.sagernet.nobody.core.NbFmt
 import io.nekohasekai.sagernet.nobody.core.NbHttp
 import io.nekohasekai.sagernet.nobody.core.NbLog
+import io.nekohasekai.sagernet.nobody.core.NbMem
 import io.nekohasekai.sagernet.nobody.core.NbSources
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File
@@ -204,6 +205,11 @@ class BrowserCheckupActivity : BrowserPageActivity() {
 
         section("运行环境", "内核、缓存、调度与外观")
         row("后台调度", "轻通道管界面短任务，重通道管规则解析与抓取", NbTask.snapshot())
+        row(
+            "内存与线程",
+            "堆占用、原生内存、存活线程与后台任务，点击看完整看板",
+            "堆 " + NbMem.heapUsedText() + " · 已用 " + NbMem.heapPercent() + "% · 线程 " + NbMem.threadCount() + " 个",
+        ) { showMemory() }
         row("网络连接池", "下载、脚本库、AI、图标与在线主题共用一套连接，超时按用途派生", NbHttp.describe())
         row("WebView 内核", "系统 WebView 决定网页兼容性", webViewVersion())
         row("缓存占用", "临时文件、翻译缓存与图片缓存", cacheText)
@@ -251,12 +257,16 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         button("清理临时文件") {
             clearTemp()
         }
+        button("释放内存缓存") {
+            val freed = NbMem.release(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+            toast(freed)
+            render()
+        }
         button("导出诊断包") {
             toast("正在打包…")
             NbTask.io {
                 BrowserDiag.export(this) { file ->
-                    runOnUiThread {
-                        if (isFinishing) return@runOnUiThread
+                    NbUi.postAlive(this) {
                         if (file == null) {
                             toast("导出失败，去日志里看看原因")
                         } else {
@@ -281,6 +291,22 @@ class BrowserCheckupActivity : BrowserPageActivity() {
             measureCache()
             render()
         }
+    }
+
+    private fun showMemory() {
+        NbSheet.showDetail(
+            this,
+            "内存与线程看板",
+            "堆、原生内存、缓存与后台通道的实时读数",
+            NbMem.report(),
+            onCopy = {
+                runCatching {
+                    val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("nobody-mem", NbMem.report().joinToString("\n")))
+                    toast("已复制到剪贴板")
+                }
+            },
+        )
     }
 
     private fun testTranslate() {
@@ -344,7 +370,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
         NbTask.io {
             val size = runCatching { dirSize(cacheDir) }.getOrDefault(0L)
             val text = formatSize(size)
-            runOnUiThread {
+            NbUi.postAlive(this) {
                 cacheText = text
                 if (!isFinishing) render()
             }
@@ -363,7 +389,7 @@ class BrowserCheckupActivity : BrowserPageActivity() {
                 }
             }
             val size = runCatching { dirSize(cacheDir) }.getOrDefault(0L)
-            runOnUiThread {
+            NbUi.postAlive(this) {
                 cacheText = formatSize(size)
                 if (!isFinishing) {
                     render()

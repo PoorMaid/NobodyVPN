@@ -73,6 +73,22 @@ class SagerNet : Application(),
 
         runCatching { io.nekohasekai.sagernet.nobody.NbLocale.applyNow() }
 
+        runCatching {
+            registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+                override fun onTrimMemory(level: Int) {
+                    runCatching { io.nekohasekai.sagernet.nobody.core.NbMem.trim(level) }
+                }
+
+                override fun onLowMemory() {
+                    runCatching { io.nekohasekai.sagernet.nobody.core.NbMem.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) }
+                    runCatching { io.nekohasekai.sagernet.nobody.core.NbMem.gc() }
+                }
+
+                override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+                }
+            })
+        }
+
         if (isMainProcess || isBgProcess) {
             externalAssets.mkdirs()
             Seq.setContext(this)

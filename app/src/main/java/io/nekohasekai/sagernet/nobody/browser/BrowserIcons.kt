@@ -18,6 +18,10 @@ object BrowserIcons {
 
     private val cache = LruCache<String, Bitmap>(64)
 
+    init {
+        io.nekohasekai.sagernet.nobody.core.NbMem.registerCache("站点图标", io.nekohasekai.sagernet.nobody.core.NbMem.KIND_IMAGE, cache)
+    }
+
     private val client by lazy {
         NbHttp.icon
     }

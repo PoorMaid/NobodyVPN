@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import io.nekohasekai.sagernet.nobody.NbUi
 import org.json.JSONObject
 import org.json.JSONTokener
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 object BrowserAiWeb {
 
@@ -163,7 +164,7 @@ object BrowserAiWeb {
         if (loadedUrl.isBlank() || BrowserUrl.hostOf(loadedUrl) != BrowserUrl.hostOf(target)) {
             pendingQuestion = clean
             runCatching { view.loadUrl(target) }.onFailure {
-                finish(false, "打不开站点：" + (it.message ?: ""))
+                finish(false, "打不开站点：" + NbErr.text(it))
             }
             return
         }

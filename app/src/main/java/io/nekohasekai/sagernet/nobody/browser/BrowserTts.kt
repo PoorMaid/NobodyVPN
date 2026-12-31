@@ -38,7 +38,7 @@ object BrowserTts {
     private fun notifyState() {
         val listener = watcher ?: return
         val value = state
-        android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { listener(value) } }
+        io.nekohasekai.sagernet.nobody.NbUi.post { runCatching { listener(value) } }
     }
 
     fun init(context: Context, onReady: ((Boolean) -> Unit)? = null) {
@@ -54,7 +54,7 @@ object BrowserTts {
             val callback = pending
             pending = null
             if (ready) attach() else stop()
-            android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { callback?.invoke(ready) } }
+            io.nekohasekai.sagernet.nobody.NbUi.post { runCatching { callback?.invoke(ready) } }
         }
     }
 

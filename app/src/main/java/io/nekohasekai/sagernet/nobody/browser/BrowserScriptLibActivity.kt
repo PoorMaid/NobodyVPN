@@ -29,7 +29,7 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
     private var stamp = ""
     private val expanded = HashSet<String>()
     private val shown = HashMap<String, Int>()
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val handler = NbUi.handler()
     private var searchTask: Runnable? = null
 
     override fun onPageCreate() {

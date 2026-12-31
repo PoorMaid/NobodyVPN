@@ -78,10 +78,10 @@ class BrowserMediaViewActivity : AppCompatActivity() {
         image.visibility = View.VISIBLE
         NbTask.scope.launch(Dispatchers.IO) {
             val bitmap = decode(target)
-            runOnUiThread {
+            NbUi.postAlive(this@BrowserMediaViewActivity) {
                 if (isFinishing || isDestroyed) {
                     bitmap?.recycle()
-                    return@runOnUiThread
+                    return@postAlive
                 }
                 if (bitmap == null) {
                     NbUi.toast(this@BrowserMediaViewActivity, "无法解析该图片，可尝试用其他应用打开")

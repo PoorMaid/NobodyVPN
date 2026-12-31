@@ -30,6 +30,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.nekohasekai.sagernet.nobody.core.NbErr
 
 typealias AppItem = NbAppsScan.Entry
 
@@ -206,7 +207,7 @@ class BrowserAppsActivity : ThemedActivity() {
             return
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(intent) }.onFailure { NbUi.toast(this, "启动失败：" + (it.message ?: "")) }
+        runCatching { startActivity(intent) }.onFailure { NbUi.toast(this, "启动失败：" + NbErr.text(it)) }
     }
 
     private fun showAppMenu(item: AppItem) {
