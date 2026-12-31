@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <uses-permission android:name="android.permission.GET_TASKS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL" tools:ignore="ProtectedPermissions" />
@@ -207,6 +209,10 @@
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserPermGrantActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserAppPermActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserMemoryActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserEditorActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"

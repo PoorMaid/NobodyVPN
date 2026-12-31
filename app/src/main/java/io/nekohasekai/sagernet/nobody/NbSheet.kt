@@ -118,6 +118,7 @@ object NbSheet {
                 }
             }
         }
+        if (scroll != null) drag.attachScroll(scroll)
         dialog.findViewById<View>(com.google.android.material.R.id.touch_outside)?.setOnTouchListener { _, event ->
             drag.onTouch(event, MODE_EDGE)
         }
@@ -138,6 +139,67 @@ object NbSheet {
         private var downY = 0f
         private var active = false
         private var moved = false
+        private var scrollY = 0f
+        private var scrollTake = false
+
+        fun attachScroll(scroll: View) {
+            scroll.setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        scrollY = event.rawY
+                        scrollBase = event.rawY
+                        scrollTake = false
+                        scrollMode = view.overScrollMode
+                        false
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        if (scrollTake) {
+                            val offset = event.rawY - scrollBase
+                            if (offset <= 0f) {
+                                releaseScroll(view)
+                                return false
+                            }
+                            sheet.animate().cancel()
+                            sheet.translationY = offset
+                            return true
+                        }
+                        if (event.rawY - scrollY > slop && !view.canScrollVertically(-1)) {
+                            scrollTake = true
+                            scrollBase = event.rawY
+                            sheet.animate().cancel()
+                            sheet.translationY = 0f
+                            view.overScrollMode = View.OVER_SCROLL_NEVER
+                            return true
+                        }
+                        false
+                    }
+
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (!scrollTake) return false
+                        val dragged = sheet.translationY
+                        val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+                        releaseScroll(view)
+                        if (cancelled) return false
+                        if (dragged > limit()) close() else back()
+                        true
+                    }
+
+                    else -> false
+                }
+            }
+        }
+
+        private var scrollBase = 0f
+        private var scrollMode = View.OVER_SCROLL_ALWAYS
+
+        private fun releaseScroll(view: View) {
+            scrollTake = false
+            scrollBase = 0f
+            runCatching { view.overScrollMode = scrollMode }
+            sheet.animate().cancel()
+            sheet.animate().translationY(0f).setDuration(120).start()
+        }
 
         private fun dismissNow() {
             runCatching { if (dialog.isShowing) dialog.dismiss() }

@@ -3896,6 +3896,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             intent.putExtra(BrowserAppsActivity.EXTRA_PERM_MODE, true)
             startActivity(intent)
         })
+        items.add(NbSheet.BoardItem("进程与内存", "查看运行中的应用与服务、PSS 与 RSS 占用，五种模式清理内存", R.drawable.ic_baseline_view_list_24, "本机") {
+            startActivity(Intent(this, BrowserMemoryActivity::class.java))
+        })
         items.add(NbSheet.BoardItem("终端", "命令行工具，可安装 Alpine Linux 环境，支持提权身份执行", R.drawable.ic_baseline_code_24, "本机") {
             startActivity(Intent(this, BrowserTerminalActivity::class.java))
         })

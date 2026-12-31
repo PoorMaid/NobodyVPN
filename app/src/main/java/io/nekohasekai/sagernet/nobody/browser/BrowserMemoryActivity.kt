@@ -1,0 +1,519 @@
+package io.nekohasekai.sagernet.nobody.browser
+
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserMemoryBinding
+import io.nekohasekai.sagernet.nobody.NbPalette
+import io.nekohasekai.sagernet.nobody.NbSheet
+import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbAppPerms
+import io.nekohasekai.sagernet.nobody.core.NbErr
+import io.nekohasekai.sagernet.nobody.core.NbMem
+import io.nekohasekai.sagernet.nobody.core.NbMemStats
+import io.nekohasekai.sagernet.nobody.core.NbPriv
+import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.ui.ThemedActivity
+import kotlinx.coroutines.Job
+import java.util.Locale
+
+class BrowserMemoryActivity : ThemedActivity() {
+
+    private lateinit var binding: ActivityNobodyBrowserMemoryBinding
+    private lateinit var adapter: ProcAdapter
+
+    private var withPss = true
+    private var snapshot: NbMemStats.Snapshot? = null
+    private var rows: List<Row> = emptyList()
+    private var token = 0
+    private var job: Job? = null
+    private var loading = false
+    private val icons = android.util.LruCache<String, Drawable>(80)
+    private var colorSystem = 0xFF9E9E9E.toInt()
+    private var colorUser = 0xFF42A5F5.toInt()
+    private val iconLoading = HashSet<String>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NbPalette.apply(this)
+        binding = ActivityNobodyBrowserMemoryBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
+        adapter = ProcAdapter()
+        binding.mmList.layoutManager = LinearLayoutManager(this)
+        binding.mmList.adapter = adapter
+        binding.btnMmBack.setOnClickListener { finish() }
+        binding.btnMmClose.setOnClickListener { finish() }
+        binding.btnMmMore.setOnClickListener { showMore() }
+        binding.btnMmClean.setOnClickListener { showCleanModes() }
+        binding.btnMmRefresh.setOnClickListener { load(true) }
+        binding.btnMmUnit.setOnClickListener { switchUnit() }
+        binding.mmTitle.text = "进程与内存"
+        load(false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (snapshot != null) load(false)
+    }
+
+    override fun onDestroy() {
+        job?.cancel()
+        super.onDestroy()
+    }
+
+    private fun switchUnit() {
+        withPss = !withPss
+        NbUi.toast(this, if (withPss) "切换到 PSS 口径" else "切换到 RSS 口径")
+        load(true)
+    }
+
+    private fun load(force: Boolean) {
+        if (loading && !force) return
+        loading = true
+        token++
+        val current = token
+        job?.cancel()
+        binding.mmState.text = "正在读取进程…"
+        binding.btnMmUnit.text = if (withPss) "PSS" else "RSS"
+        job = NbTask.launchHeavy {
+            val data = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+            NbUi.postAlive(this@BrowserMemoryActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                if (current != token) return@postAlive
+                loading = false
+                snapshot = data
+                render(data)
+            }
+        }
+    }
+
+    private fun render(data: NbMemStats.Snapshot) {
+        val ram = data.ram
+        val accent = NbPalette.accent(this)
+        val track = NbPalette.textSecondary(this)
+        binding.mmRamText.text = buildString {
+            append("物理内存 · 已用 ")
+            append(NbMemStats.sizeText(ram.used))
+            append(" / 共 ")
+            append(NbMemStats.sizeText(ram.total))
+            if (ram.total > 0L) {
+                append("（")
+                append(String.format(Locale.US, "%.1f", ram.used * 100.0 / ram.total))
+                append("%）")
+            }
+        }
+        val ramRatio = if (ram.total > 0L) (ram.used.toFloat() / ram.total).coerceIn(0f, 1f) else 0f
+        binding.mmBarRam.setRatio(ramRatio, if (ram.low) 0xFFE53935.toInt() else accent, track)
+        if (ram.swapTotal > 0L) {
+            binding.mmSwapText.text = "虚拟内存 · 已用 " + NbMemStats.sizeText(ram.swapUsed) +
+                " / 共 " + NbMemStats.sizeText(ram.swapTotal)
+            val swapRatio = (ram.swapUsed.toFloat() / ram.swapTotal).coerceIn(0f, 1f)
+            binding.mmBarSwap.setRatio(swapRatio, 0xFF7E57C2.toInt(), track)
+            binding.mmBarSwap.visibility = View.VISIBLE
+        } else {
+            binding.mmSwapText.text = "虚拟内存 · 本机未启用 Swap"
+            binding.mmBarSwap.clear()
+            binding.mmBarSwap.visibility = View.GONE
+        }
+        colorSystem = NbPalette.textSecondary(this)
+        colorUser = accent
+        binding.mmLegend.text = legendText()
+        binding.mmNote.text = data.note + " · 线程 " + NbMemStats.threadCount() + " 条 · " +
+            NbMemStats.apiHint()
+        val list = ArrayList<Row>()
+        var fgHead = false
+        var bgHead = false
+        var sysHead = false
+        var kept = 0
+        for (proc in data.procs) {
+            if (proc.protected) kept++
+            when {
+                proc.foreground -> {
+                    if (!fgHead) {
+                        fgHead = true
+                        list.add(Row(HEADER, "前台应用", "", "", 0L, false, "", "前台应用"))
+                    }
+                }
+                proc.system -> {
+                    if (!sysHead) {
+                        sysHead = true
+                        list.add(Row(HEADER, "系统组件", "", "", 0L, false, "", "系统组件"))
+                    }
+                }
+                else -> {
+                    if (!bgHead) {
+                        bgHead = true
+                        list.add(Row(HEADER, "后台应用", "", "", 0L, false, "", "后台应用"))
+                    }
+                }
+            }
+            list.add(
+                Row(
+                    kind = PROC,
+                    title = proc.label,
+                    sub = if (proc.pkg.isBlank()) "pid " + proc.pid else proc.pkg + " · pid " + proc.pid,
+                    state = NbMemStats.sizeText(proc.size),
+                    size = proc.size,
+                    protected = proc.protected,
+                    pkg = proc.pkg,
+                    group = when {
+                        proc.foreground -> "前台应用"
+                        proc.system -> "系统组件"
+                        else -> "后台应用"
+                    },
+                    isSystem = proc.system,
+                ),
+            )
+        }
+        rows = list
+        adapter.submit(list)
+        binding.mmEmpty.visibility = if (data.procs.isEmpty()) View.VISIBLE else View.GONE
+        val killedHint = if (NbPriv.firstReady(this) == NbPriv.APP && withPss) {
+            " · 读取进程内存需要提权通道"
+        } else {
+            ""
+        }
+        binding.mmState.text = "共 " + data.procs.size + " 个进程 · 保留 " + kept + " 个受保护进程" + killedHint
+    }
+
+    private fun legendText(): CharSequence {
+        val builder = SpannableStringBuilder()
+        builder.append("● 自装应用")
+        builder.setSpan(
+            ForegroundColorSpan(colorUser),
+            0,
+            builder.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        builder.append("    ")
+        val start = builder.length
+        builder.append("● 系统应用")
+        builder.setSpan(
+            ForegroundColorSpan(colorSystem),
+            start,
+            builder.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        builder.append("    ● 受保护进程不会被清理")
+        return builder
+    }
+
+    private fun showCleanModes() {
+        val data = snapshot
+        if (data == null) {
+            NbUi.toast(this, "还没有读到进程列表，请稍后再试")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>(5)
+        for ((mode, name) in NbMemStats.MODES) {
+            actions.add(
+                NbSheet.Action(name, 0, detail = NbMemStats.modeNote(mode)) {
+                    runClean(mode)
+                },
+            )
+        }
+        NbSheet.showMenu(
+            this,
+            "清理内存",
+            "当前可用 " + NbMemStats.sizeText(data.ram.available) + "，共 " + NbMemStats.sizeText(data.ram.total),
+            actions,
+        )
+    }
+
+    private fun runClean(mode: Int) {
+        val data = snapshot ?: return
+        val needForce = mode >= NbMemStats.MODE_DEEP
+        if (needForce && NbPriv.firstReady(this) == NbPriv.APP) {
+            NbSheet.showConfirm(
+                this,
+                "缺少提权通道",
+                "「" + NbMemStats.labelOf(mode) + "」需要强制结束其他应用，当前没有 Root、Shizuku 或 Dhizuku 通道，可以改用标准清理。",
+                "用标准清理",
+            ) {
+                execute(NbMemStats.MODE_STANDARD, data.procs)
+            }
+            return
+        }
+        execute(mode, data.procs)
+    }
+
+    private fun execute(mode: Int, procs: List<NbMemStats.Proc>) {
+        binding.mmState.text = "正在清理…"
+        binding.btnMmClean.isEnabled = false
+        binding.btnMmClean.alpha = 0.5f
+        job = NbTask.launchHeavy {
+            val report = NbMemStats.clean(this@BrowserMemoryActivity, mode, procs)
+            val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+            NbUi.postAlive(this@BrowserMemoryActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                binding.btnMmClean.isEnabled = true
+                binding.btnMmClean.alpha = 1f
+                snapshot = after
+                render(after)
+                NbSheet.showDetail(
+                    this@BrowserMemoryActivity,
+                    report.mode,
+                    "结束 " + report.killed + " 个，跳过 " + report.skipped + " 个",
+                    listOf(
+                        report.detail,
+                        "",
+                        "清理后可用 " + NbMemStats.sizeText(after.ram.available) + " / 共 " + NbMemStats.sizeText(after.ram.total),
+                        "白名单与系统核心始终保留，不会影响正常使用。",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun showMore() {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("刷新进程列表", R.drawable.ic_baseline_refresh_24) { load(true) })
+        actions.add(
+            NbSheet.Action(
+                "内存口径：" + (if (withPss) "PSS" else "RSS"),
+                R.drawable.ic_baseline_rule_folder_24,
+                detail = if (withPss) "PSS 含共享内存按比例分摊，更接近真实占用" else "RSS 为常驻物理内存，会把共享内存重复计入",
+            ) { switchUnit() },
+        )
+        actions.add(NbSheet.Action("清理模式说明", R.drawable.ic_baseline_info_24) { showCleanModes() })
+        actions.add(NbSheet.Action("白名单管理", R.drawable.ic_baseline_lock_24, detail = "白名单内的应用永远不会被结束") {
+            showWhiteList()
+        })
+        actions.add(NbSheet.Action("释放自身缓存", R.drawable.ic_action_delete) {
+            val freed = NbMem.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            NbMem.gc()
+            NbUi.toast(this, "已释放 " + freed + " 项缓存")
+            load(true)
+        })
+        actions.add(NbSheet.Action("内存与线程看板", R.drawable.ic_baseline_view_list_24) {
+            runCatching { startActivity(Intent(this, BrowserCheckupActivity::class.java)) }
+                .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
+        })
+        actions.add(NbSheet.Action("应用管理", R.drawable.ic_baseline_apps_24) {
+            runCatching { startActivity(Intent(this, BrowserAppsActivity::class.java)) }
+                .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
+        })
+        NbSheet.showMenu(this, "进程与内存", "共 " + rows.count { it.kind == PROC } + " 个进程", actions)
+    }
+
+    private fun showWhiteList() {
+        val white = NbMemStats.whitelist(this)
+        if (white.isEmpty()) {
+            NbUi.toast(this, "白名单为空，可在进程菜单里加入")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>(white.size)
+        for (pkg in white) {
+            actions.add(
+                NbSheet.Action(pkg, R.drawable.ic_baseline_lock_24, danger = true, detail = "点击移出白名单") {
+                    NbMemStats.toggleWhite(this, pkg)
+                    NbUi.toast(this, "已移出白名单：" + pkg)
+                    load(true)
+                },
+            )
+        }
+        NbSheet.showMenu(this, "白名单", white.size.toString() + " 个应用", actions)
+    }
+
+    private fun showProcMenu(row: Row) {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("结束运行", R.drawable.ic_baseline_layers_24, emphasized = true, detail = "先按后台结束，失败再走强制结束") {
+                stopProc(row)
+            },
+        )
+        if (row.pkg.isNotBlank()) {
+            actions.add(NbSheet.Action("打开应用", R.drawable.ic_nobody_open_in_new_24) {
+                val intent = runCatching { packageManager.getLaunchIntentForPackage(row.pkg) }.getOrNull()
+                if (intent == null) {
+                    NbUi.toast(this, "它没有可启动的界面")
+                } else {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { startActivity(intent) }
+                        .onFailure { NbUi.toast(this, "启动失败：" + NbErr.text(it)) }
+                }
+            })
+            actions.add(
+                NbSheet.Action(
+                    if (row.protected) "移出白名单" else "加入白名单",
+                    R.drawable.ic_baseline_lock_24,
+                    detail = "白名单内的应用不会被任何清理模式结束",
+                ) {
+                    val added = NbMemStats.toggleWhite(this, row.pkg)
+                    NbUi.toast(this, if (added) "已加入白名单：" + row.pkg else "已移出白名单：" + row.pkg)
+                    load(true)
+                },
+            )
+            actions.add(NbSheet.Action("权限管理", R.drawable.ic_baseline_security_24) {
+                val intent = Intent(this, BrowserAppPermActivity::class.java)
+                intent.putExtra(BrowserAppPermActivity.EXTRA_PKG, row.pkg)
+                runCatching { startActivity(intent) }
+                    .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
+            })
+            actions.add(NbSheet.Action("应用信息", R.drawable.ic_baseline_info_24) {
+                val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                intent.data = android.net.Uri.parse("package:" + row.pkg)
+                runCatching { startActivity(intent) }
+                    .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
+            })
+        }
+        actions.add(NbSheet.Action("复制进程名", R.drawable.ic_nobody_copy) {
+            BrowserClip.copy(this, row.title, "进程名")
+        })
+        if (row.pkg.isNotBlank()) {
+            actions.add(NbSheet.Action("复制包名", R.drawable.ic_nobody_copy) {
+                BrowserClip.copy(this, row.pkg, "包名")
+            })
+        }
+        NbSheet.showMenu(this, row.title, row.sub, actions)
+    }
+
+    private fun stopProc(row: Row) {
+        if (row.pkg.isBlank()) {
+            NbUi.toast(this, "这个进程没有包名，无法结束")
+            return
+        }
+        if (row.protected) {
+            NbUi.toast(this, "这是受保护进程，清理它会导致系统功能异常")
+            return
+        }
+        if (row.pkg == packageName) {
+            NbUi.toast(this, "不能结束当前应用自身")
+            return
+        }
+        binding.mmState.text = "正在结束 " + row.pkg + "…"
+        job = NbTask.launchHeavy {
+            val soft = NbMemStats.killBackground(this@BrowserMemoryActivity, row.pkg)
+            val hard = if (soft) null else NbMemStats.forceStop(this@BrowserMemoryActivity, row.pkg)
+            val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+            NbUi.postAlive(this@BrowserMemoryActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                snapshot = after
+                render(after)
+                val ok = soft || hard?.ok == true
+                val message = when {
+                    ok -> "已结束 " + row.title
+                    hard != null -> "结束失败：" + NbAppPerms.explain(hard)
+                    else -> "结束失败，可能需要提权通道"
+                }
+                NbUi.toast(this@BrowserMemoryActivity, message)
+            }
+        }
+    }
+
+    private data class Row(
+        val kind: Int,
+        val title: String,
+        val sub: String,
+        val state: String,
+        val size: Long,
+        val protected: Boolean,
+        val pkg: String,
+        val group: String,
+        val isSystem: Boolean = false,
+    )
+
+    private inner class ProcAdapter : RecyclerView.Adapter<ProcAdapter.Holder>() {
+
+        private var data: List<Row> = emptyList()
+
+        fun submit(list: List<Row>) {
+            data = list
+            notifyDataSetChanged()
+        }
+
+        override fun getItemCount(): Int = data.size
+
+        override fun getItemViewType(position: Int): Int = if (data[position].kind == HEADER) TYPE_HEADER else TYPE_PROC
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val layout = if (viewType == TYPE_HEADER) R.layout.item_nobody_group else R.layout.item_nobody_proc
+            return Holder(LayoutInflater.from(parent.context).inflate(layout, parent, false))
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val row = data[position]
+            if (row.kind == HEADER) {
+                holder.bindHeader(row.title, data.count { it.kind == PROC && it.group == row.title })
+                return
+            }
+            holder.dot?.setBackgroundColor(if (row.kind == HEADER) colorSystem else if (row.isSystem) colorSystem else colorUser)
+            holder.name?.text = row.title
+            holder.pkg?.text = row.sub
+            holder.mem?.text = if (row.size > 0L) {
+                (if (withPss) "PSS " else "RSS ") + NbMemStats.sizeText(row.size) +
+                    if (row.protected) " · 受保护" else ""
+            } else {
+                if (row.protected) "受保护" else "占用未知"
+            }
+            holder.stop?.visibility = if (row.protected || row.pkg.isBlank()) View.GONE else View.VISIBLE
+            holder.stop?.setOnClickListener { stopProc(row) }
+            holder.icon?.let { view ->
+                val pkg = row.pkg
+                if (pkg.isBlank()) {
+                    view.setImageResource(R.drawable.ic_baseline_android_24)
+                } else {
+                    val cached = icons.get(pkg)
+                    if (cached != null) {
+                        view.setImageDrawable(cached)
+                    } else {
+                        view.setImageResource(R.drawable.ic_baseline_android_24)
+                        if (iconLoading.add(pkg)) {
+                            NbTask.io {
+                                val drawable = runCatching {
+                                    val info = packageManager.getApplicationInfo(pkg, 0)
+                                    info.loadIcon(packageManager)
+                                }.getOrNull()
+                                NbUi.postAlive(this@BrowserMemoryActivity) {
+                                    if (isFinishing || isDestroyed) return@postAlive
+                                    iconLoading.remove(pkg)
+                                    if (drawable == null) return@postAlive
+                                    icons.put(pkg, drawable)
+                                    if (holder.pkg?.text?.contains(pkg) == true) {
+                                        view.setImageDrawable(drawable)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            holder.itemView.setOnClickListener { showProcMenu(row) }
+        }
+
+        inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
+            val dot: View? = view.findViewById(R.id.proc_dot)
+            val icon: ImageView? = view.findViewById(R.id.proc_icon)
+            val name: TextView? = view.findViewById(R.id.proc_name)
+            val pkg: TextView? = view.findViewById(R.id.proc_pkg)
+            val mem: TextView? = view.findViewById(R.id.proc_mem)
+            val stop: TextView? = view.findViewById(R.id.proc_stop)
+            val groupTitle: TextView? = view.findViewById(R.id.group_title)
+            val groupNote: TextView? = view.findViewById(R.id.group_note)
+
+            fun bindHeader(name: String, count: Int) {
+                groupTitle?.text = name
+                groupNote?.text = count.toString() + " 个"
+            }
+        }
+    }
+
+    companion object {
+        private const val HEADER = 0
+        private const val PROC = 1
+        private const val TYPE_HEADER = 0
+        private const val TYPE_PROC = 1
+    }
+}

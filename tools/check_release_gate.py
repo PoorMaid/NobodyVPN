@@ -38,6 +38,8 @@ REQUIRED_DEX = [
     'io/nekohasekai/sagernet/nobody/browser/BrowserAppPermActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserPermGrantActivity',
     'io/nekohasekai/sagernet/nobody/browser/BrowserDualActivity',
+    'io/nekohasekai/sagernet/nobody/core/NbMemStats',
+    'io/nekohasekai/sagernet/nobody/browser/BrowserMemoryActivity',
     'io/nekohasekai/sagernet/nobody/NbStoreBar',
     'io/nekohasekai/sagernet/nobody/browser/BrowserFileScan',
     'io/nekohasekai/sagernet/nobody/browser/BrowserStorageActivity',
