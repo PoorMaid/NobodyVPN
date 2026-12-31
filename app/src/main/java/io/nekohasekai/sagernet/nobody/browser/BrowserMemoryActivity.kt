@@ -180,10 +180,11 @@ class BrowserMemoryActivity : ThemedActivity() {
         rows = list
         adapter.submit(list)
         binding.mmEmpty.visibility = if (data.procs.isEmpty()) View.VISIBLE else View.GONE
-        val killedHint = if (NbPriv.firstReady(this) == NbPriv.APP && withPss) {
-            " · 读取进程内存需要提权通道"
+        val channel = NbPriv.best(this)
+        val killedHint = if (channel == NbPriv.APP) {
+            " · 通道 应用沙箱，结束进程需授权"
         } else {
-            ""
+            " · 通道 " + NbPriv.label(channel)
         }
         binding.mmState.text = "共 " + data.procs.size + " 个进程 · 保留 " + kept + " 个受保护进程" + killedHint
     }
@@ -268,11 +269,60 @@ class BrowserMemoryActivity : ThemedActivity() {
                     "结束 " + report.killed + " 个，跳过 " + report.skipped + " 个",
                     listOf(
                         report.detail,
+                        "执行通道：" + NbPriv.label(NbPriv.best(this@BrowserMemoryActivity)),
                         "",
                         "清理后可用 " + NbMemStats.sizeText(after.ram.available) + " / 共 " + NbMemStats.sizeText(after.ram.total),
                         "白名单与系统核心始终保留，不会影响正常使用。",
                     ),
                 )
+            }
+        }
+    }
+
+    private fun showPrivChannel() {
+        NbTask.io {
+            NbPriv.warmUp(this)
+            val status = NbPriv.status(this)
+            val channel = NbPriv.firstProcessChannel(this)
+            NbUi.postAlive(this@BrowserMemoryActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                val lines = arrayListOf(
+                    "Root：" + if (status.root) "可用" else "不可用",
+                    "Shizuku：" + when {
+                        !status.shizukuInstalled -> "未安装"
+                        !status.shizukuAlive -> "服务未运行"
+                        !status.shizukuGranted -> "未授权本应用"
+                        else -> "已授权"
+                    },
+                    "Dhizuku：" + when {
+                        !status.dhizukuInstalled -> "未安装"
+                        !status.dhizukuReady -> "未初始化"
+                        !status.dhizukuGranted -> "未授权本应用"
+                        else -> "已授权"
+                    },
+                    "结束进程通道：" + NbPriv.label(channel),
+                    "结束方式：am force-stop（Shizuku 或 Root 身份执行），失败时自动降级为 am kill。",
+                )
+                val actions = arrayListOf<NbSheet.Action>()
+                actions.add(
+                    NbSheet.Action("重新检测", R.drawable.ic_baseline_refresh_24, emphasized = true) {
+                        NbTask.io {
+                            NbPriv.clearProbe()
+                            NbPriv.warmUp(this)
+                            val next = NbPriv.firstProcessChannel(this)
+                            NbUi.postAlive(this@BrowserMemoryActivity) {
+                                NbUi.toast(this@BrowserMemoryActivity, "当前结束进程通道：" + NbPriv.label(next))
+                                load(true)
+                            }
+                        }
+                    },
+                )
+                actions.add(NbSheet.Action("连接 Shizuku", R.drawable.ic_baseline_security_24) {
+                    NbPriv.requestShizuku(this@BrowserMemoryActivity) { ok, message ->
+                        NbUi.toast(this@BrowserMemoryActivity, if (ok) "Shizuku 已授权" else message)
+                    }
+                })
+                NbSheet.showMenu(this@BrowserMemoryActivity, "提权通道", lines.joinToString("\n"), actions)
             }
         }
     }
@@ -288,6 +338,13 @@ class BrowserMemoryActivity : ThemedActivity() {
             ) { switchUnit() },
         )
         actions.add(NbSheet.Action("清理模式说明", R.drawable.ic_baseline_info_24) { showCleanModes() })
+        actions.add(
+            NbSheet.Action(
+                "提权通道",
+                R.drawable.ic_baseline_security_24,
+                detail = "结束进程依赖 Root / Shizuku，Dhizuku 只提供系统 API 权限",
+            ) { showPrivChannel() }
+        )
         actions.add(NbSheet.Action("白名单管理", R.drawable.ic_baseline_lock_24, detail = "白名单内的应用永远不会被结束") {
             showWhiteList()
         })

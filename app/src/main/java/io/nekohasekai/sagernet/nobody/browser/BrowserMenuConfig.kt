@@ -56,7 +56,6 @@ object BrowserMenuConfig {
         Entry("desktop", "电脑模式", R.drawable.ic_baseline_android_24),
         Entry("adblock_toggle", "广告拦截开关", R.drawable.ic_baseline_bug_report_24),
         Entry("no_image", "无图模式", R.drawable.ic_baseline_layers_24),
-        Entry("privacy", "隐私模式", R.drawable.ic_action_lock),
         Entry("clear_history", "清除历史", R.drawable.ic_action_description),
         Entry("back", "后退", R.drawable.baseline_arrow_back_24),
         Entry("forward", "前进", R.drawable.baseline_arrow_forward_24),
@@ -64,7 +63,6 @@ object BrowserMenuConfig {
         Entry("otherapp", "其它应用打开", R.drawable.ic_baseline_android_24),
         Entry("print", "打印 / 保存 PDF", R.drawable.ic_baseline_save_24),
         Entry("game", "游戏模式", R.drawable.ic_baseline_layers_24),
-        Entry("clear", "清除浏览数据", R.drawable.ic_action_description),
         Entry("tts", "朗读网页", R.drawable.ic_action_description),
         Entry("set_home", "设为主页", R.drawable.ic_baseline_home_24),
     )
@@ -83,7 +81,6 @@ object BrowserMenuConfig {
         "incognito",
         "adblock_toggle",
         "no_image",
-        "clear",
         "clear_history",
     )
 
@@ -103,7 +100,6 @@ object BrowserMenuConfig {
         "desktop" to "常用开关",
         "reader" to "常用开关",
         "no_image" to "常用开关",
-        "clear" to "数据清理",
         "clear_history" to "数据清理",
         "settings" to "设置",
     )

@@ -891,6 +891,7 @@ object NbSheet {
         holder.bottomMargin = (2 * density).toInt()
         column.layoutParams = holder
         val perRow = 3
+        val tileHeight = (94 * density).toInt()
         var index = 0
         while (index < items.size) {
             val row = LinearLayout(activity)
@@ -899,12 +900,12 @@ object NbSheet {
             for (slot in 0 until perRow) {
                 if (index + slot < items.size) {
                     val tile = boardTile(activity, items[index + slot], dialog)
-                    val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    val params = LinearLayout.LayoutParams(0, tileHeight, 1f)
                     if (slot < perRow - 1) params.marginEnd = (8 * density).toInt()
                     row.addView(tile, params)
                 } else {
                     val spacer = android.view.View(activity)
-                    row.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+                    row.addView(spacer, LinearLayout.LayoutParams(0, tileHeight, 1f))
                 }
             }
             val rowParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -918,58 +919,75 @@ object NbSheet {
     private fun boardTile(activity: Activity, item: BoardItem, dialog: BottomSheetDialog): View {
         val density = activity.resources.displayMetrics.density
         fun px(value: Int) = (value * density).toInt()
-        val tile = LinearLayout(activity)
-        tile.orientation = LinearLayout.VERTICAL
-        tile.gravity = android.view.Gravity.CENTER_HORIZONTAL
-        tile.setPadding(px(6), px(10), px(6), px(9))
-        tile.isClickable = true
-        tile.isFocusable = true
+        val night = NbPalette.isNight(activity)
+        val tint = NbPalette.accent(activity)
+        val holder = android.widget.FrameLayout(activity)
+        holder.isClickable = true
+        holder.isFocusable = true
         val bg = android.graphics.drawable.GradientDrawable()
         bg.cornerRadius = 15 * density
-        val night = NbPalette.isNight(activity)
         bg.setColor(if (night) 0x1FFFFFFF else 0xFFFFFFFF.toInt())
         bg.setStroke(px(1).coerceAtLeast(1), if (night) 0x18FFFFFF else 0x12000000)
-        tile.background = bg
-        val tint = NbPalette.accent(activity)
+        holder.background = bg
+        val content = LinearLayout(activity)
+        content.orientation = LinearLayout.VERTICAL
+        content.gravity = android.view.Gravity.CENTER_HORIZONTAL
+        content.setPadding(px(6), px(10), px(6), px(6))
+        holder.addView(
+            content,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
         val icon = ImageView(activity)
         icon.setImageResource(if (item.icon != 0) item.icon else R.drawable.ic_nobody_browser_logo)
         icon.setColorFilter(tint)
-        tile.addView(icon, LinearLayout.LayoutParams(px(24), px(24)))
+        content.addView(icon, LinearLayout.LayoutParams(px(22), px(22)))
         val label = TextView(activity)
         label.text = item.label
-        label.textSize = 11.5f
+        label.textSize = 11f
         label.gravity = android.view.Gravity.CENTER
         label.maxLines = 2
+        label.minLines = 2
         label.ellipsize = android.text.TextUtils.TruncateAt.END
         label.setTextColor(NbPalette.textPrimary(activity))
-        label.setPadding(0, px(7), 0, 0)
-        tile.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        label.setPadding(0, px(6), 0, 0)
+        content.addView(
+            label,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
         val mark = item.badge
         if (!mark.isNullOrBlank()) {
             val badge = TextView(activity)
             badge.text = mark
-            badge.textSize = 9.5f
+            badge.textSize = 9f
             badge.gravity = android.view.Gravity.CENTER
             badge.setTextColor(tint)
-            badge.setPadding(px(5), px(1), px(5), px(1))
+            badge.setPadding(px(5), 0, px(5), 0)
             val badgeBg = android.graphics.drawable.GradientDrawable()
             badgeBg.cornerRadius = px(6).toFloat()
             badgeBg.setColor((tint and 0x00FFFFFF) or 0x1A000000)
             badge.background = badgeBg
-            val badgeParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            badgeParams.topMargin = px(5)
-            tile.addView(badge, badgeParams)
+            val badgeParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.END or android.view.Gravity.TOP,
+            )
+            badgeParams.topMargin = px(6)
+            badgeParams.rightMargin = px(6)
+            holder.addView(badge, badgeParams)
         }
-        tile.setOnClickListener {
+        holder.setOnClickListener {
             runCatching { dialog.dismiss() }
             runCatching { item.onClick.invoke() }
         }
-        tile.setOnLongClickListener {
+        holder.setOnLongClickListener {
             val desc = item.desc?.toString().orEmpty()
             if (desc.isNotBlank()) NbUi.toast(activity, desc)
             desc.isNotBlank()
         }
-        return tile
+        return holder
     }
 
     fun showGrid(

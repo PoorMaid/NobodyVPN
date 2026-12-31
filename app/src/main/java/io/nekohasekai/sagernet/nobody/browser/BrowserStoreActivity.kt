@@ -22,6 +22,8 @@ import io.nekohasekai.sagernet.ui.ThemedActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
@@ -32,7 +34,9 @@ class BrowserStoreActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserStoreBinding
     private val all = ArrayList<NbAppStore.Item>()
+    private val filtered = ArrayList<NbAppStore.Item>()
     private val shown = ArrayList<NbAppStore.Item>()
+    private var pageSize = 24
     private val states = HashMap<String, String>()
     private var adapter: StoreAdapter? = null
     private var job: Job? = null
@@ -56,22 +60,41 @@ class BrowserStoreActivity : ThemedActivity() {
             query = text
             applyFilter()
         }
+        binding.stList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(list: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val manager = list.layoutManager as? LinearLayoutManager ?: return
+                if (manager.findLastVisibleItemPosition() >= shown.size - 4) appendPage()
+            }
+        })
         load(false)
+    }
+
+    private fun appendPage() {
+        if (shown.size >= filtered.size) return
+        val from = shown.size
+        val to = (from + pageSize).coerceAtMost(filtered.size)
+        shown.addAll(filtered.subList(from, to))
+        adapter?.notifyItemRangeInserted(from, to - from)
     }
 
     private fun load(notify: Boolean) {
         token++
         val current = token
         job?.cancel()
+        if (notify) NbAppStore.clearMemo()
         binding.stStatus.text = "正在读取各仓库的最新发布…"
         job = NbTask.io {
             val sources = NbAppStore.sources(this@BrowserStoreActivity)
             val key = NbAppStore.token(this@BrowserStoreActivity)
             val collected = ArrayList<NbAppStore.Item>()
             val errors = ArrayList<String>()
+            val gate = Semaphore(6)
             coroutineScope {
                 val tasks = sources.map { source ->
-                    async { NbAppStore.fetch(source, key) }
+                    async {
+                        gate.withPermit { NbAppStore.fetch(source, key) }
+                    }
                 }
                 for (task in tasks) {
                     val result = task.await()
@@ -92,8 +115,8 @@ class BrowserStoreActivity : ThemedActivity() {
                 binding.stStatus.text = if (collected.isEmpty()) {
                     "没有取到可下载的安装包" + (if (errors.isEmpty()) "" else " · " + errors.joinToString(" / "))
                 } else {
-                    "共 " + collected.size + " 个安装包 · " + sources.size + " 个仓库" +
-                        (if (errors.isEmpty()) "" else " · " + errors.size + " 个仓库读取失败")
+                    "共 " + collected.size + " 个应用 · " + sources.size + " 个仓库 · 已显示 " + shown.size + " 个" +
+                        (if (errors.isEmpty()) "" else " · " + errors.size + " 个仓库暂无安装包")
                 }
                 if (notify) NbUi.toast(this@BrowserStoreActivity, "已刷新发布列表")
             }
@@ -101,11 +124,16 @@ class BrowserStoreActivity : ThemedActivity() {
     }
 
     private fun applyFilter() {
+        filtered.clear()
+        filtered.addAll(NbAppStore.search(all, query))
         shown.clear()
-        shown.addAll(NbAppStore.search(all, query))
+        shown.addAll(filtered.take(pageSize))
         adapter?.notifyDataSetChanged()
-        if (shown.isEmpty() && all.isNotEmpty()) {
+        runCatching { binding.stList.scrollToPosition(0) }
+        if (filtered.isEmpty() && all.isNotEmpty()) {
             binding.stStatus.text = "没有匹配「" + query + "」的安装包"
+        } else if (filtered.size > shown.size) {
+            binding.stStatus.text = "共 " + all.size + " 个应用 · 已显示 " + shown.size + " 个，继续下滑加载更多"
         }
     }
 
@@ -309,6 +337,7 @@ class BrowserStoreActivity : ThemedActivity() {
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val letter: TextView = view.findViewById(R.id.st_item_letter)
+            val icon: android.widget.ImageView = view.findViewById(R.id.st_item_icon)
             val title: TextView = view.findViewById(R.id.st_item_title)
             val desc: TextView = view.findViewById(R.id.st_item_desc)
             val state: TextView = view.findViewById(R.id.st_item_state)
@@ -322,8 +351,9 @@ class BrowserStoreActivity : ThemedActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = shown[position]
             holder.letter.text = item.repoLabel.take(1).uppercase()
-            holder.title.text = item.name
-            holder.desc.text = item.repo + " · " + item.asset
+            BrowserStoreIcon.apply(holder.icon, holder.letter, item.icon)
+            holder.title.text = item.repoLabel
+            holder.desc.text = item.name + " · " + item.owner + " · " + item.asset
             holder.state.text = stateOf(item)
             holder.itemView.setOnClickListener { showItem(item) }
             holder.itemView.setOnLongClickListener {

@@ -2430,8 +2430,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
         "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
-        "desktop", "adblock_toggle", "no_image", "privacy", "clear_history", "back", "forward",
-        "settings", "otherapp", "print", "game", "clear", "tts", "set_home",
+        "desktop", "adblock_toggle", "no_image", "clear_history", "back", "forward",
+        "settings", "otherapp", "print", "game", "tts", "set_home",
     )
 
     private fun menuActionList(): List<NbSheet.Action> {
@@ -2466,14 +2466,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             },
             NbSheet.Action("恢复关闭的标签（" + BrowserRecent.size() + "）", R.drawable.ic_baseline_layers_24) {
                 showRecentClosed()
-            },
-            NbSheet.Action(
-                if (NbPrivacy.isActive()) "关闭隐私浏览" else "开启隐私浏览",
-                R.drawable.ic_action_lock,
-                section = "隐私",
-                detail = if (NbPrivacy.isActive()) NbPrivacy.exitModeLabel(BrowserStore.privacyExitMode) else "独立标签组，与普通浏览互不可见",
-            ) {
-                setPrivacy(!NbPrivacy.isActive(), true)
             },
             NbSheet.Action(getString(R.string.nobody_browser_tabs), R.drawable.ic_baseline_layers_24) {
                 startActivity(Intent(this, BrowserTabsActivity::class.java))
@@ -2660,7 +2652,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             NbSheet.Action(if (gameMode) "退出游戏模式" else "游戏模式", R.drawable.ic_baseline_layers_24) {
                 toggleGameMode()
             },
-            NbSheet.Action("清除浏览数据", R.drawable.ic_action_description) { confirmClearData() },
             NbSheet.Action(
                 if (BrowserTts.speaking()) "朗读控制" else "朗读网页",
                 R.drawable.ic_action_description,
@@ -2701,45 +2692,16 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             list.add(
                 anchor,
                 NbSheet.Action(
-                    "隐私浏览",
+                    "隐私",
                     R.drawable.ic_action_lock,
                     section = "隐私",
                     detail = if (NbPrivacy.isActive()) {
-                        "已开启 · " + NbPrivacy.exitModeLabel(BrowserStore.privacyExitMode)
+                        "隐私浏览已开启 · 清除数据与记录集中在此"
                     } else {
-                        "未开启 · 独立标签组，与普通浏览互不可见"
+                        "隐私浏览、清除数据、清除记录与隐私设置"
                     },
-                    checked = NbPrivacy.isActive(),
-                    onToggle = { on -> setPrivacy(on, true) },
-                    onClick = { setPrivacy(!NbPrivacy.isActive(), true) },
-                )
-            )
-            list.add(
-                anchor + 1,
-                NbSheet.Action("隐私浏览设置", R.drawable.ic_action_settings, section = "隐私") {
-                    startActivity(Intent(this, BrowserPrivacyModeActivity::class.java))
-                }
-            )
-            list.add(
-                anchor + 2,
-                NbSheet.Action(
-                    "终端",
-                    R.drawable.ic_baseline_code_24,
-                    section = "本机",
-                    detail = "命令行工具，可安装 Alpine Linux 环境",
                 ) {
-                    startActivity(Intent(this, BrowserTerminalActivity::class.java))
-                }
-            )
-            list.add(
-                anchor + 3,
-                NbSheet.Action(
-                    "提权与权限",
-                    R.drawable.ic_baseline_security_24,
-                    section = "本机",
-                    detail = "Root、Shizuku、Dhizuku 通道状态与连接稳定性策略",
-                ) {
-                    startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
+                    showPrivacyPanel()
                 }
             )
             list.add(
@@ -2761,6 +2723,88 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             headerAction = {
                 runCatching { startActivity(Intent(this, BrowserPrivacyModeActivity::class.java)) }
             },
+        )
+    }
+
+    private fun showPrivacyPanel() {
+        val active = NbPrivacy.isActive()
+        val items = arrayListOf<NbSheet.BoardItem>()
+        items.add(
+            NbSheet.BoardItem(
+                if (active) "关闭隐私浏览" else "开启隐私浏览",
+                if (active) {
+                    "退出隐私模式并保留本次会话数据"
+                } else {
+                    "独立标签组，与普通浏览互不可见"
+                },
+                R.drawable.ic_action_lock,
+                "隐私浏览",
+                if (active) "已开启" else null,
+            ) { setPrivacy(!active, true) }
+        )
+        items.add(
+            NbSheet.BoardItem(
+                "隐私浏览设置",
+                "退出方式、锁定密码与数据保留策略",
+                R.drawable.ic_action_settings,
+                "隐私浏览",
+            ) {
+                runCatching { startActivity(Intent(this, BrowserPrivacyModeActivity::class.java)) }
+            }
+        )
+        items.add(
+            NbSheet.BoardItem(
+                "清除浏览记录",
+                "清空历史列表，不影响书签与下载",
+                R.drawable.ic_action_description,
+                "数据清理",
+            ) { clearHistoryNow() }
+        )
+        items.add(
+            NbSheet.BoardItem(
+                "清除浏览数据",
+                "Cookie、缓存、表单与站点数据按范围清理",
+                R.drawable.ic_action_delete,
+                "数据清理",
+            ) { confirmClearData() }
+        )
+        items.add(
+            NbSheet.BoardItem(
+                "清除下载记录",
+                "只清理下载列表条目，已下载文件保留",
+                R.drawable.ic_baseline_download_24,
+                "数据清理",
+            ) {
+                NbDownloader.forgetFinished()
+                NbUi.toast(this, "已清理下载记录")
+            }
+        )
+        items.add(
+            NbSheet.BoardItem(
+                "隐私说明",
+                "本地存储、Cookie 与权限使用的完整说明",
+                R.drawable.ic_baseline_security_24,
+                "数据清理",
+            ) {
+                NbSheet.showDetail(
+                    this,
+                    "隐私说明",
+                    "隐私浏览与数据清理的范围说明",
+                    listOf(
+                        "隐私浏览：使用独立标签组与独立 Cookie 存储，退出时按设置清理。",
+                        "清除浏览记录：只清空历史条目，书签、下载与已保存页面不受影响。",
+                        "清除浏览数据：可选择 Cookie、缓存、表单、站点数据与本地存储。",
+                        "所有数据默认保存在应用私有目录，不上传任何服务器。",
+                    ),
+                )
+            }
+        )
+        NbSheet.showBoard(
+            this,
+            "隐私",
+            if (active) "隐私浏览已开启" else "隐私浏览未开启",
+            items,
+            searchHint = "搜索隐私操作",
         )
     }
 

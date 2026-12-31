@@ -22,6 +22,9 @@ object NbAppStore {
     data class Item(
         val repo: String,
         val repoLabel: String,
+        val owner: String,
+        val icon: String,
+        val pkg: String,
         val name: String,
         val tag: String,
         val asset: String,
@@ -41,6 +44,33 @@ object NbAppStore {
         Source("MuntashirAkon/AppManager", "App Manager 应用管理"),
         Source("Kunzisoft/KeePassDX", "KeePassDX 密码库"),
         Source("markusfisch/BinaryEye", "Binary Eye 扫码"),
+        Source("TeamNewPipe/NewPipe", "NewPipe 影音客户端"),
+        Source("libre-tube/LibreTube", "LibreTube 视频客户端"),
+        Source("zhanghai/MaterialFiles", "Material Files 文件管理"),
+        Source("TeamAmaze/AmazeFileManager", "Amaze 文件管理"),
+        Source("gedoor/legado", "阅读 3.0 电子书"),
+        Source("duckduckgo/Android", "DuckDuckGo 浏览器"),
+        Source("AntennaPod/AntennaPod", "AntennaPod 播客"),
+        Source("thunderbird/thunderbird-android", "Thunderbird 邮件"),
+        Source("tailscale/tailscale-android", "Tailscale 组网"),
+        Source("kiwix/kiwix-android", "Kiwix 离线百科"),
+        Source("beemdevelopment/Aegis", "Aegis 两步验证"),
+        Source("f-droid/fdroidclient", "F-Droid 官方客户端"),
+        Source("Droid-ify/client", "Droid-ify 应用市场"),
+        Source("NeoApplications/Neo-Store", "Neo Store 应用市场"),
+        Source("osmandapp/OsmAnd", "OsmAnd 离线地图"),
+        Source("organicmaps/organicmaps", "Organic Maps 离线地图"),
+        Source("syncthing/syncthing-android", "Syncthing 文件同步"),
+        Source("proninyaroslav/libretorrent", "LibreTorrent 下载"),
+        Source("Auxio/Auxio", "Auxio 音乐播放"),
+        Source("KotatsuApp/Kotatsu", "Kotatsu 漫画阅读"),
+        Source("2dust/v2rayNG", "v2rayNG 网络工具"),
+        Source("MatsuriDayo/NekoBoxForAndroid", "NekoBox 网络工具"),
+        Source("MetaCubeX/ClashMetaForAndroid", "Clash Meta 网络工具"),
+        Source("hiddify/hiddify-app", "Hiddify 网络工具"),
+        Source("ReVanced/revanced-manager", "ReVanced 补丁管理"),
+        Source("shadowsocks/shadowsocks-android", "Shadowsocks 客户端"),
+        Source("AnkiDroid/Anki-Android", "AnkiDroid 记忆卡"),
     )
 
     fun token(context: Context): String = prefs(context).getString(KEY_TOKEN, "").orEmpty()
@@ -145,12 +175,40 @@ object NbAppStore {
     }
 
     fun fetch(source: Source, token: String): Result {
-        val direct = fetchDirect(source, token)
-        if (direct.ok) return direct
+        cached(source.repo)?.let { return it }
         val mirror = fetchMirror(source)
-        if (mirror.ok) return mirror
-        return direct
+        if (mirror.ok) {
+            remember(source.repo, mirror)
+            return mirror
+        }
+        val direct = fetchDirect(source, token)
+        if (direct.ok) remember(source.repo, direct)
+        return if (direct.ok) direct else mirror
     }
+
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Result>>()
+    private const val MEMO_TTL = 30 * 60 * 1000L
+
+    private fun cached(repo: String): Result? {
+        val hit = memo[repo] ?: return null
+        if (System.currentTimeMillis() - hit.first > MEMO_TTL) {
+            memo.remove(repo)
+            return null
+        }
+        return hit.second
+    }
+
+    private fun remember(repo: String, result: Result) {
+        memo[repo] = System.currentTimeMillis() to result
+    }
+
+    fun clearMemo() {
+        memo.clear()
+    }
+
+    fun ownerOf(repo: String): String = repo.substringBefore('/')
+
+    fun iconOf(repo: String): String = "https://github.com/" + ownerOf(repo) + ".png?size=96"
 
     private fun fetchMirror(source: Source): Result {
         val request = Request.Builder()
@@ -190,6 +248,9 @@ object NbAppStore {
                     Item(
                         repo = source.repo,
                         repoLabel = source.label,
+                        owner = ownerOf(source.repo),
+                        icon = iconOf(source.repo),
+                        pkg = guessPackage(source.repo).orEmpty(),
                         name = title,
                         tag = tag,
                         asset = name,
@@ -261,6 +322,9 @@ object NbAppStore {
                     Item(
                         repo = source.repo,
                         repoLabel = source.label,
+                        owner = ownerOf(source.repo),
+                        icon = iconOf(source.repo),
+                        pkg = guessPackage(source.repo).orEmpty(),
                         name = title,
                         tag = tag,
                         asset = name,

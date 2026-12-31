@@ -217,7 +217,7 @@ class BrowserAppsActivity : ThemedActivity() {
         binding.appsMeta.text = "共 " + apps.size + " 个 · 个人 " + userCount + " · 系统 " + systemCount +
             " · 服务插件 " + pluginCount + " · 已停用 " + disabledCount +
             (if (orphanCount >= 0) " · 残留数据 " + orphanCount + (if (orphanLoaded && !orphanOk) "（未连通）" else "") else "") +
-            " · 安装包共 " + BrowserFs.sizeText(total) + progressText
+            " · 安装包共 " + BrowserFs.sizeText(total) + progressText + channelSuffix()
         binding.appsEmpty.visibility = if (shown.isEmpty() && !loading) View.VISIBLE else View.GONE
         if (shown.isEmpty() && !loading) {
             binding.appsEmpty.text = when {
@@ -547,6 +547,11 @@ class BrowserAppsActivity : ThemedActivity() {
             applyFilter()
         })
         actions.add(NbSheet.Action(
+            "提权通道",
+            R.drawable.ic_baseline_security_24,
+            detail = "Root / Shizuku / Dhizuku 状态与当前执行通道",
+        ) { showChannelStatus() })
+        actions.add(NbSheet.Action(
             if (io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this)) "使用情况已授权" else "授权使用情况（显示今日用量）",
             R.drawable.ic_baseline_shutter_speed_24,
             emphasized = !io.nekohasekai.sagernet.nobody.core.NbPerm.usageGranted(this),
@@ -789,25 +794,178 @@ class BrowserAppsActivity : ThemedActivity() {
         BrowserFs.share(this, listOf(File(item.apk)))
     }
 
-    private fun forceStop(item: AppItem) {
+    private fun channelSuffix(): String {
+        val priv = io.nekohasekai.sagernet.nobody.core.NbPriv
+        val channel = priv.firstReady(this)
+        return if (channel == priv.APP) " · 通道 应用沙箱" else " · 通道 " + priv.label(channel)
+    }
+
+    private fun showChannelStatus() {
+        val priv = io.nekohasekai.sagernet.nobody.core.NbPriv
         NbTask.io {
-            val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.firstReady(this)
-            if (channel == io.nekohasekai.sagernet.nobody.core.NbPriv.APP) {
-                NbUi.post {
-                    NbUi.toast(this, "需要 Root 或 Shizuku 授权，已打开系统应用信息页")
-                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + item.pkg)))
-                }
-                return@io
-            }
-            val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "am force-stop " + item.pkg, channel, 20)
+            priv.warmUp(this)
+            val status = priv.status(this)
+            val channel = priv.firstProcessChannel(this)
             NbUi.post {
-                if (result.ok) {
-                    NbUi.toast(this, "已停止 " + item.label + "（" + io.nekohasekai.sagernet.nobody.core.NbPriv.label(channel) + "）")
-                } else {
-                    NbUi.toast(this, "停止失败：" + result.output.trim().take(80))
+                if (isFinishing || isDestroyed) return@post
+                val lines = arrayListOf(
+                    "Root：" + if (status.root) "可用" else "不可用",
+                    "Shizuku：" + when {
+                        !status.shizukuInstalled -> "未安装"
+                        !status.shizukuAlive -> "服务未运行"
+                        !status.shizukuGranted -> "未授权本应用"
+                        else -> "已授权"
+                    },
+                    "Dhizuku：" + when {
+                        !status.dhizukuInstalled -> "未安装"
+                        !status.dhizukuReady -> "未初始化"
+                        !status.dhizukuGranted -> "未授权本应用"
+                        else -> "已授权"
+                    },
+                    "当前执行通道：" + priv.label(channel),
+                    "说明：Dhizuku 只提供系统 API 权限，不能启动子进程；停用、清数据、结束进程优先使用 Shizuku 或 Root。",
+                )
+                val actions = arrayListOf<NbSheet.Action>()
+                actions.add(
+                    NbSheet.Action("重新检测", R.drawable.ic_baseline_refresh_24, emphasized = true) {
+                        NbTask.io {
+                            priv.clearProbe()
+                            priv.warmUp(this)
+                            val next = priv.firstProcessChannel(this)
+                            NbUi.post {
+                                NbUi.toast(this, "当前通道：" + priv.label(next))
+                                load(true)
+                            }
+                        }
+                    },
+                )
+                actions.add(
+                    NbSheet.Action("连接 Shizuku", R.drawable.ic_baseline_security_24, detail = "授权后可直接停用、清数据与结束进程") {
+                        priv.requestShizuku(this) { ok, message ->
+                            NbUi.toast(this, if (ok) "Shizuku 已授权" else message)
+                        }
+                    },
+                )
+                actions.add(
+                    NbSheet.Action("打开提权与权限", R.drawable.ic_baseline_lock_24) {
+                        runCatching { startActivity(Intent(this, BrowserPrivilegeActivity::class.java)) }
+                    },
+                )
+                NbSheet.showMenu(this, "提权通道", lines.joinToString("\n"), actions)
+            }
+        }
+    }
+
+    private fun forceStop(item: AppItem) {
+        ensureChannel("停止 " + item.label) { channel ->
+            NbTask.io {
+                val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "am force-stop " + item.pkg, channel, 20)
+                NbUi.post {
+                    if (result.ok) {
+                        NbUi.toast(this, "已停止 " + item.label + "（" + io.nekohasekai.sagernet.nobody.core.NbPriv.label(channel) + "）")
+                    } else {
+                        NbUi.toast(this, "停止失败：" + result.output.trim().take(80))
+                    }
                 }
             }
         }
+    }
+
+    private fun ensureChannel(reason: String, ready: (Int) -> Unit) {
+        NbTask.io {
+            val priv = io.nekohasekai.sagernet.nobody.core.NbPriv
+            priv.warmUp(this)
+            val channel = priv.firstProcessChannel(this)
+            if (channel != priv.APP) {
+                NbUi.post { ready(channel) }
+                return@io
+            }
+            NbUi.post {
+                priv.clearProbe()
+                priv.requestShizuku(this) { ok, message ->
+                    if (ok) {
+                        NbTask.io {
+                            val next = priv.firstProcessChannel(this)
+                            NbUi.post { ready(next) }
+                        }
+                    } else {
+                        showChannelHelp(reason, message)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showChannelHelp(reason: String, message: String) {
+        if (isFinishing || isDestroyed) return
+        val priv = io.nekohasekai.sagernet.nobody.core.NbPriv
+        val status = priv.status(this)
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action(
+                "重新检测通道",
+                R.drawable.ic_baseline_refresh_24,
+                emphasized = true,
+                detail = "检测 Root、Shizuku、Dhizuku 的当前可用状态",
+            ) {
+                NbTask.io {
+                    priv.clearProbe()
+                    priv.warmUp(this)
+                    val channel = priv.firstProcessChannel(this)
+                    NbUi.post {
+                        NbUi.toast(
+                            this,
+                            if (channel == priv.APP) {
+                                "仍未检测到可用通道"
+                            } else {
+                                "已就绪：" + priv.label(channel) + "，" + reason + "可重新执行"
+                            },
+                        )
+                    }
+                }
+            },
+        )
+        actions.add(
+            NbSheet.Action("连接 Shizuku", R.drawable.ic_baseline_security_24, detail = "打开 Shizuku 或 Shevery 并给本应用授权") {
+                priv.requestShizuku(this) { ok, text ->
+                    NbUi.toast(this, if (ok) "Shizuku 已授权，可重新执行" else text)
+                }
+            },
+        )
+        actions.add(
+            NbSheet.Action("Dhizuku 授权引导", R.drawable.ic_baseline_lock_24, detail = "设备所有者权限，可管理应用与系统设置") {
+                runCatching { startActivity(Intent(this, BrowserPrivilegeActivity::class.java)) }
+            },
+        )
+        actions.add(
+            NbSheet.Action("打开提权与权限", R.drawable.ic_action_settings, detail = "查看三条通道的完整状态与说明") {
+                runCatching { startActivity(Intent(this, BrowserPrivilegeActivity::class.java)) }
+            },
+        )
+        val lines = arrayListOf<String>()
+        lines.add("Root：" + if (status.root) "可用" else "不可用")
+        lines.add(
+            "Shizuku：" + when {
+                !status.shizukuInstalled -> "未安装"
+                !status.shizukuAlive -> "服务未运行"
+                !status.shizukuGranted -> "未授权本应用"
+                else -> "已授权"
+            } + (if (status.shizukuRoute.isBlank()) "" else " · " + status.shizukuRoute),
+        )
+        lines.add(
+            "Dhizuku：" + when {
+                !status.dhizukuInstalled -> "未安装"
+                !status.dhizukuReady -> "未初始化"
+                !status.dhizukuGranted -> "未授权本应用"
+                else -> "已授权"
+            } + (if (status.dhizukuRoute.isBlank()) "" else " · " + status.dhizukuRoute),
+        )
+        NbSheet.showMenu(
+            this,
+            reason + "需要提权通道",
+            if (message.isBlank()) lines.joinToString(" · ") else message + " · " + lines.joinToString(" · "),
+            actions,
+        )
     }
 
     private fun clearData(item: AppItem) {
@@ -816,21 +974,15 @@ class BrowserAppsActivity : ThemedActivity() {
             return
         }
         NbSheet.showConfirm(this, "清除数据", "将删除 " + item.label + " 的全部数据与登录状态", "清除", "取消", true) {
-            NbTask.io {
-                val channel = io.nekohasekai.sagernet.nobody.core.NbPriv.firstReady(this)
-                if (channel == io.nekohasekai.sagernet.nobody.core.NbPriv.APP) {
+            ensureChannel("清除 " + item.label + " 数据") { channel ->
+                NbTask.io {
+                    val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "pm clear " + item.pkg, channel, 30)
                     NbUi.post {
-                        NbUi.toast(this, "需要 Root 或 Shizuku 授权，已打开系统应用信息页")
-                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + item.pkg)))
-                    }
-                    return@io
-                }
-                val result = io.nekohasekai.sagernet.nobody.core.NbPriv.exec(this, "pm clear " + item.pkg, channel, 30)
-                NbUi.post {
-                    if (result.ok && result.output.contains("Success")) {
-                        NbUi.toast(this, "已清除 " + item.label + " 的数据")
-                    } else {
-                        NbUi.toast(this, "清除失败：" + result.output.trim().take(80))
+                        if (result.ok && result.output.contains("Success")) {
+                            NbUi.toast(this, "已清除 " + item.label + " 的数据")
+                        } else {
+                            NbUi.toast(this, "清除失败：" + result.output.trim().take(80))
+                        }
                     }
                 }
             }
