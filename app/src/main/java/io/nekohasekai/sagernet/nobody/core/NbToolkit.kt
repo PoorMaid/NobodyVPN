@@ -37,6 +37,7 @@ object NbToolkit {
     const val CAT_CALC = "计算与换算"
     const val CAT_TIME = "时间与历法"
     const val CAT_IMAGE = "图像与二维码"
+    const val CAT_MEDIA = "影音与阅读"
     const val CAT_DEVICE = "设备与传感"
     const val CAT_NET = "网络与共享"
     const val CAT_WEB = "网页服务"
@@ -44,7 +45,7 @@ object NbToolkit {
     const val CAT_EFF = "效率与记录"
 
     val cats = listOf(
-        CAT_KQ, CAT_CODEC, CAT_TEXT, CAT_CALC, CAT_TIME, CAT_IMAGE, CAT_DEVICE, CAT_NET, CAT_WEB, CAT_FUN, CAT_EFF,
+        CAT_KQ, CAT_CODEC, CAT_TEXT, CAT_CALC, CAT_TIME, CAT_IMAGE, CAT_MEDIA, CAT_DEVICE, CAT_NET, CAT_WEB, CAT_FUN, CAT_EFF,
     )
 
     private val modeField = { options: List<String>, key: String ->
@@ -391,7 +392,11 @@ object NbToolkit {
         web("w-pan", "网盘网页版", "百度网盘网页入口，取分享链接与文件", "https://pan.baidu.com/", listOf("网盘", "分享")),
         web("w-koutu", "在线抠图", "网页端一键去背景，导出透明底图片", "https://www.huitu.com/", listOf("抠图", "去背景")),
 
-        Tool("game", "蜥蜴小游戏", CAT_FUN, "内置五个离线小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字", page = NbToolPages.GAME, aliases = listOf("游戏", "小游戏", "2048", "贪吃蛇")),
+        Tool("game", "蜥蜴小游戏", CAT_FUN, "内置六个离线小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字、一笔画", page = NbToolPages.GAME, aliases = listOf("游戏", "小游戏", "2048", "贪吃蛇")),
+        Tool("music", "在线音乐播放器", CAT_MEDIA, "搜索与榜单直接播放，支持后台播放、通知栏控制与时间轴歌词", page = NbToolPages.MUSIC, net = true, aliases = listOf("音乐", "听歌", "播放器", "榜单", "歌词")),
+        Tool("rss", "RSS 阅读", CAT_MEDIA, "内置两百多个公开订阅源，按分类筛选，也能自己添加源", page = NbToolPages.RSS, net = true, aliases = listOf("订阅", "阅读", "资讯", "RSS")),
+        Tool("darkroom", "暗房调色", CAT_IMAGE, "选图后套滤镜、调亮度对比饱和度、旋转镜像，导出到相册", page = NbToolPages.DARKROOM, aliases = listOf("修图", "调色", "滤镜", "暗房")),
+        Tool("battery", "电池与耗电排行", CAT_DEVICE, "实时电量、温度、电压、健康，并按系统统计列出各应用耗电", page = NbToolPages.BATTERY, aliases = listOf("电池", "耗电", "电量", "温度")),
 
         Tool("periodic", "元素周期表", CAT_FUN, "118 种元素的中文名、符号、原子量与分类", page = NbToolPages.PERIODIC, aliases = listOf("元素", "化学")),
         Tool("formula", "理科公式速查", CAT_FUN, "代数、几何、三角、物理与化学常用公式", listOf(
@@ -496,5 +501,9 @@ object NbToolPages {
     val LAN: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbLanActivity")
     val KQ: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbKqActivity")
     val GAME: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbGameActivity")
+    val MUSIC: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbMusicActivity")
+    val RSS: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbRssActivity")
+    val DARKROOM: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbPhotoLabActivity")
+    val BATTERY: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbBatteryActivity")
     val WEB: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbWebToolActivity")
 }

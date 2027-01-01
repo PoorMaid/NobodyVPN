@@ -489,6 +489,66 @@ class NbKqActivity : BrowserPageActivity() {
         }
     }
 
+    private fun uploadFlow() {
+        val installed = NbKqStore.installedApps()
+        if (installed.isEmpty()) {
+            NbUi.toast(this, "本机还没有安装快程序，先装一个再上传")
+            return
+        }
+        if (NbKqStore.uploadEndpoint().isBlank()) {
+            askUploadEndpoint { uploadFlow() }
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for (item in installed) {
+            actions.add(NbSheet.Action(label = item.name, detail = item.version) { uploadOne(item.pkg, item.name) })
+        }
+        NbSheet.showMenu(this, "上传到云端", "把本机程序打包后传到自己的上传地址", actions, searchable = true)
+    }
+
+    private fun askUploadEndpoint(after: (() -> Unit)? = null) {
+        NbSheet.showInput(
+            this,
+            "上传地址",
+            "填一个能接收 multipart 上传的 https 地址，程序会以 file 字段上传 kqpg 包，并带上 pkg、version、sha256 等字段",
+            NbKqStore.uploadEndpoint(),
+            "https://example.com/upload",
+            multiline = false,
+        ) { value ->
+            val url = value.trim()
+            if (!url.startsWith("http")) {
+                NbUi.toast(this, "地址要以 http 或 https 开头")
+                return@showInput
+            }
+            NbKqStore.setUploadEndpoint(url)
+            NbUi.toast(this, "上传地址已保存")
+            after?.invoke()
+        }
+    }
+
+    private fun uploadOne(pkg: String, name: String) {
+        NbUi.toast(this, "正在打包 " + name + " …")
+        NbTask.io {
+            val result = NbKqStore.uploadPackage(pkg) { percent ->
+                NbUi.postAlive(this) {
+                    if (percent >= 100) NbUi.toast(this, name + "：已发送，正在等服务端返回")
+                }
+            }
+            NbUi.postAlive(this) {
+                if (result.ok) {
+                    NbSheet.showDetail(
+                        this,
+                        "上传完成",
+                        name,
+                        listOf("包体：" + NbToolNet.formatBytes(result.bytes), "服务端返回：" + result.message.ifBlank { "无内容" }),
+                    )
+                } else {
+                    showFailure("上传 " + name, result.message + "（HTTP " + result.code + "）")
+                }
+            }
+        }
+    }
+
     private fun showPageMenu() {
         val actions = ArrayList<NbSheet.Action>()
         actions.add(NbSheet.Action(label = "导入安装包", detail = "选本地 .kqpg 或 zip 直接安装，不依赖网络") { importLauncher.launch(arrayOf("*/*")) })
@@ -496,6 +556,30 @@ class NbKqActivity : BrowserPageActivity() {
             NbKqStore.setStrictPermissions(on)
             NbUi.toast(this, if (on) "已切换到严格模式" else "已切换到宽松模式")
         }) { })
+        actions.add(NbSheet.Action(label = "上传程序到云端", detail = if (NbKqStore.uploadEndpoint().isBlank()) "还没设置上传地址" else "传到 " + NbKqStore.uploadEndpoint().take(48)) { uploadFlow() })
+        actions.add(NbSheet.Action(label = "上传地址", detail = "设置接收上传的服务器地址") { askUploadEndpoint() })
+        actions.add(NbSheet.Action(label = "云端目录地址", detail = if (NbKqStore.catalogUrl() == NbKqStore.INDEX_URL) "使用官方程序集" else NbKqStore.catalogUrl().take(48)) {
+            NbSheet.showInput(
+                this,
+                "云端目录地址",
+                "指向一个 index.json，格式与官方程序集一致；留空则恢复官方地址",
+                if (NbKqStore.catalogUrl() == NbKqStore.INDEX_URL) "" else NbKqStore.catalogUrl(),
+                "https://example.com/kq/index.json",
+            ) { value ->
+                val url = value.trim()
+                if (url.isBlank()) {
+                    NbKqStore.clearCatalogUrl()
+                    NbUi.toast(this, "已恢复官方程序集地址")
+                    loadCatalog(true)
+                } else if (!url.startsWith("http")) {
+                    NbUi.toast(this, "地址要以 http 或 https 开头")
+                } else {
+                    NbKqStore.setCatalogUrl(url)
+                    NbUi.toast(this, "已切换程序集地址")
+                    loadCatalog(true)
+                }
+            }
+        })
         actions.add(NbSheet.Action(label = "清理临时安装包") {
             val result = NbKqStore.clearCache()
             NbUi.toast(this, result.message)

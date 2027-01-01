@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.GET_TASKS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
@@ -367,6 +368,28 @@
             android:name="io.nekohasekai.sagernet.nobody.browser.NbGameActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.NbMusicActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.NbRssActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.NbPhotoLabActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
+        <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.NbBatteryActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
+
+        <service
+            android:name="io.nekohasekai.sagernet.nobody.core.NbMusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ForegroundServicePermission" />
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserAppsActivity"
             android:configChanges="uiMode"

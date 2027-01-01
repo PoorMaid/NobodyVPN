@@ -6,7 +6,10 @@ import android.os.Environment
 import io.nekohasekai.sagernet.ktx.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -186,6 +189,64 @@ object NbKqStore {
         return Fetch(false, lastCode, 0L, lastMessage)
     }
 
+    fun catalogUrl(): String {
+        val saved = prefs.getString("index_url", "") ?: ""
+        return if (saved.startsWith("http")) saved else INDEX_URL
+    }
+
+    fun setCatalogUrl(url: String) {
+        val value = url.trim()
+        if (value.startsWith("http")) prefs.edit().putString("index_url", value).apply()
+    }
+
+    fun clearCatalogUrl() {
+        prefs.edit().remove("index_url").apply()
+    }
+
+    fun uploadEndpoint(): String = prefs.getString("upload_url", "") ?: ""
+
+    fun setUploadEndpoint(url: String) {
+        prefs.edit().putString("upload_url", url.trim()).apply()
+    }
+
+    fun uploadPackage(pkg: String, progress: ((Long) -> Unit)? = null): Fetch {
+        val endpoint = uploadEndpoint()
+        if (endpoint.isBlank()) return Fetch(false, -1, 0L, "还没有设置上传地址")
+        if (!endpoint.startsWith("http")) return Fetch(false, -1, 0L, "上传地址要以 http 或 https 开头")
+        val dir = appDir(pkg)
+        if (!dir.exists()) return Fetch(false, -1, 0L, "这个程序还没有安装")
+        val temp = File(app.cacheDir, pkg + ".kqpg")
+        if (temp.exists()) temp.delete()
+        val packed = exportPackage(pkg, temp)
+        if (!packed.ok) return Fetch(false, -1, 0L, packed.message)
+        val digest = sha256(temp)
+        val size = temp.length()
+        return runCatching {
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("file", pkg + ".kqpg", temp.asRequestBody("application/zip".toMediaType()))
+                .addFormDataPart("name", title(pkg))
+                .addFormDataPart("pkg", pkg)
+                .addFormDataPart("version", installedVersion(pkg))
+                .addFormDataPart("vcode", installedVcode(pkg).toString())
+                .addFormDataPart("size", size.toString())
+                .addFormDataPart("sha256", digest)
+                .build()
+            progress?.invoke(0L)
+            val request = Request.Builder().url(endpoint).post(body).build()
+            NbHttp.download.newCall(request).execute().use { response ->
+                val text = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
+                progress?.invoke(100L)
+                if (!response.isSuccessful) {
+                    return Fetch(false, response.code, size, "服务器返回 HTTP " + response.code + (if (text.isBlank()) "" else " · " + text.take(160)))
+                }
+                temp.delete()
+                Fetch(true, response.code, size, if (text.isBlank()) "上传完成" else text.take(200))
+            }
+        }.getOrElse {
+            Fetch(false, -2, 0L, it.message ?: it.javaClass.simpleName)
+        }
+    }
+
     fun failureHint(code: Int): String = when {
         code == 403 -> "服务器拒绝了这次请求（HTTP 403）。已自动轮换多种客户端标识仍被拒，通常是当前代理节点或运营商出口被站点限制：关掉代理换网络重试，或用“导入安装包”从本地文件安装。"
         code == 404 -> "服务器上没有这个文件（HTTP 404），该程序可能已被下架"
@@ -210,7 +271,7 @@ object NbKqStore {
     suspend fun catalog(force: Boolean = false): Result {
         val remote = withContext(Dispatchers.IO) {
             runCatching {
-                val request = Request.Builder().url(INDEX_URL)
+                val request = Request.Builder().url(catalogUrl())
                     .header("User-Agent", workingUa())
                     .header("Cache-Control", "no-cache")
                     .build()

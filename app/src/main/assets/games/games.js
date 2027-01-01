@@ -7,7 +7,8 @@
     { id: 'snake', name: '贪吃蛇' },
     { id: 'break', name: '打砖块' },
     { id: 'memory', name: '记忆翻牌' },
-    { id: 'guess', name: '猜数字' }
+    { id: 'guess', name: '猜数字' },
+    { id: 'onestroke', name: '一笔画' }
   ];
   let cleanup = null;
 
@@ -456,12 +457,201 @@
     app.appendChild(list);
   }
 
+  function mountOnestroke() {
+    const levels = [
+      { title: '方框 · 四个点，一笔走完四条边',
+        points: [[0, 0], [1, 0], [1, 1], [0, 1]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 0]] },
+      { title: '小屋 · 两条竖边任选一头起笔',
+        points: [[0, 1], [1, 1], [1, 0.32], [0, 0.32], [0.5, 0.02]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4], [3, 4]] },
+      { title: '日字 · 六个点，七条边',
+        points: [[0, 0], [1, 0], [0, 0.5], [1, 0.5], [0, 1], [1, 1]],
+        edges: [[0, 1], [0, 2], [1, 3], [2, 3], [2, 4], [3, 5], [4, 5]] },
+      { title: '五角 · 五边形套五角星，十笔一笔',
+        points: [[0.5, 0], [0.98, 0.35], [0.8, 0.95], [0.2, 0.95], [0.02, 0.35]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 2], [2, 4], [4, 1], [1, 3], [3, 0]] },
+      { title: '六芒 · 两个三角形加外环，十二笔',
+        points: [[0.5, 0], [0.93, 0.25], [0.93, 0.75], [0.5, 1], [0.07, 0.75], [0.07, 0.25]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 2], [2, 4], [4, 0], [1, 3], [3, 5], [5, 1]] }
+    ];
+    let level = Math.max(0, Math.min(levels.length - 1, saves.read('onestroke', 0) || 0));
+    const wrap = el('div', 'board board-onestroke');
+    const canvas = el('canvas', 'canvas');
+    wrap.appendChild(canvas);
+    const hud = el('div', 'hud-text', '');
+    app.appendChild(hud);
+    app.appendChild(wrap);
+    const ctx = canvas.getContext('2d');
+    let path = [];
+    let used = {};
+    let solved = false;
+    let scaleSize = 0;
+
+    function levelData() { return levels[level]; }
+
+    function reset(keepLevel) {
+      path = [];
+      used = {};
+      solved = false;
+      if (!keepLevel) { }
+      draw();
+      paintHud();
+    }
+
+    function size() {
+      const rect = wrap.getBoundingClientRect();
+      const side = Math.max(200, Math.min(rect.width - 12, 460));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(side * dpr);
+      canvas.height = Math.round(side * dpr);
+      canvas.style.height = side + 'px';
+      scaleSize = side;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function point(node) {
+      const pad = 26;
+      return { x: pad + node[0] * (scaleSize - pad * 2), y: pad + node[1] * (scaleSize - pad * 2) };
+    }
+
+    function draw() {
+      if (!scaleSize) return;
+      ctx.clearRect(0, 0, scaleSize, scaleSize);
+      const data = levelData();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 6;
+      for (let i = 0; i < data.edges.length; i++) {
+        const a = point(data.points[data.edges[i][0]]);
+        const b = point(data.points[data.edges[i][1]]);
+        ctx.strokeStyle = used[i] ? '#e6a23c' : '#2b3440';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      for (let i = 0; i < data.points.length; i++) {
+        const p = point(data.points[i]);
+        const touched = path.indexOf(i) >= 0;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, touched ? 9 : 7, 0, Math.PI * 2);
+        ctx.fillStyle = touched ? '#f0b45a' : '#3c4655';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#151a21';
+        ctx.stroke();
+      }
+    }
+
+    function paintHud() {
+      const data = levelData();
+      const total = data.edges.length;
+      let count = 0;
+      for (const key in used) if (used[key]) count++;
+      hud.textContent = '第 ' + (level + 1) + ' 关 · 已画 ' + count + ' / ' + total + ' 笔' +
+        (solved ? ' · 已完成' : '') + '　' + data.title;
+    }
+
+    function nearest(x, y) {
+      const data = levelData();
+      const limit = Math.max(22, scaleSize * 0.09);
+      let best = -1;
+      let bestDist = limit;
+      for (let i = 0; i < data.points.length; i++) {
+        const p = point(data.points[i]);
+        const dist = Math.hypot(p.x - x, p.y - y);
+        if (dist <= bestDist) { best = i; bestDist = dist; }
+      }
+      return best;
+    }
+
+    function touchAt(x, y) {
+      if (solved) return;
+      const data = levelData();
+      const target = nearest(x, y);
+      if (target < 0) return;
+      if (path.length === 0) {
+        path = [target];
+        draw();
+        paintHud();
+        return;
+      }
+      const last = path[path.length - 1];
+      if (last === target) return;
+      for (let i = 0; i < data.edges.length; i++) {
+        if (used[i]) continue;
+        const e = data.edges[i];
+        if ((e[0] === last && e[1] === target) || (e[1] === last && e[0] === target)) {
+          used[i] = true;
+          path.push(target);
+          draw();
+          checkDone();
+          paintHud();
+          return;
+        }
+      }
+    }
+
+    function checkDone() {
+      const data = levelData();
+      for (let i = 0; i < data.edges.length; i++) if (!used[i]) return;
+      solved = true;
+      saves.write('onestroke', Math.min(levels.length - 1, level + 1));
+      paintHud();
+      const next = el('button', 'btn', level + 1 < levels.length ? '下一关' : '再从第一关开始');
+      next.style.marginTop = '12px';
+      next.addEventListener('click', function () {
+        level = level + 1 < levels.length ? level + 1 : 0;
+        saves.write('onestroke', level);
+        reset(true);
+        next.remove();
+        size();
+      });
+      app.appendChild(next);
+    }
+
+    function coords(event) {
+      const rect = canvas.getBoundingClientRect();
+      const touch = event.touches && event.touches[0] ? event.touches[0] : event;
+      return { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+    }
+
+    canvas.addEventListener('touchstart', function (e) {
+      e.preventDefault();
+      const p = coords(e);
+      touchAt(p.x, p.y);
+    }, { passive: false });
+    canvas.addEventListener('touchmove', function (e) {
+      e.preventDefault();
+      const p = coords(e);
+      touchAt(p.x, p.y);
+    }, { passive: false });
+    canvas.addEventListener('mousedown', function (e) {
+      const p = coords(e);
+      touchAt(p.x, p.y);
+    });
+    canvas.addEventListener('mousemove', function (e) {
+      if (e.buttons !== 1) return;
+      const p = coords(e);
+      touchAt(p.x, p.y);
+    });
+    window.addEventListener('resize', size);
+    cleanup = function () {
+      window.removeEventListener('resize', size);
+    };
+    reset(true);
+    requestAnimationFrame(size);
+    size();
+  }
+
   const registry = {
     'g2048': mount2048,
     snake: mountSnake,
     break: mountBreak,
     memory: mountMemory,
-    guess: mountGuess
+    guess: mountGuess,
+    onestroke: mountOnestroke
   };
 
   const titles = {
@@ -469,7 +659,8 @@
     snake: '贪吃蛇 · 吃满整块屏为止',
     break: '打砖块 · 挡板接住球，打光砖块',
     memory: '记忆翻牌 · 找出全部 8 对',
-    guess: '猜数字 · 100 到 999 里猜出答案'
+    guess: '猜数字 · 100 到 999 里猜出答案',
+    onestroke: '一笔画 · 每条边只走一次，画完即通关'
   };
 
   function open(id) {
