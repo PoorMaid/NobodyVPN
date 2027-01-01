@@ -268,9 +268,11 @@ object NbAppPerms {
             PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
         val info = runCatching { context.packageManager.getPackageInfo(pkg, flags) }.getOrNull() ?: return out
         val disabled = disabledComponents(context, pkg)
-        val launcherName = runCatching {
-            context.packageManager.getLaunchIntentForPackage(pkg)?.componentName?.className
-        }.getOrNull().orEmpty()
+        val launcherName: String = runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            val component = intent?.component
+            component?.className ?: ""
+        }.getOrDefault("")
         info.activities?.forEach { entry ->
             out.add(
                 Comp(

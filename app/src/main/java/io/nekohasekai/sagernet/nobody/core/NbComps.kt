@@ -47,7 +47,7 @@ object NbComps {
         else -> "按组件名称"
     }
 
-    fun apply(list: List<NbAppPerms.Comp>, filter: Filter): List<NbAppPerms.Comp> {
+    fun arrange(list: List<NbAppPerms.Comp>, filter: Filter): List<NbAppPerms.Comp> {
         val matched = list.filter { comp ->
             (filter.kind.isEmpty() || comp.kind == filter.kind) &&
                 (!filter.onlyDisabled || !comp.enabled) &&

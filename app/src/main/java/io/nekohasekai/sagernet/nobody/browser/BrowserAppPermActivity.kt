@@ -213,7 +213,7 @@ class BrowserAppPermActivity : ThemedActivity() {
                 val sorted = compRows()
                 if (compKind.isEmpty() && compSort != 3 && compSort != 4) {
                     for (kind in NbComps.kinds) {
-                        val group = sorted.filter { it.value.kind == kind }
+                        val group = sorted.filter { it.second.kind == kind }
                         if (group.isEmpty()) continue
                         list.add(Cell(KIND_HEADER, kind, "", "", TONE_NEUTRAL, -1, false, true, group.size))
                         for ((index, comp) in group) list.add(compCell(index, comp))
@@ -845,7 +845,7 @@ class BrowserAppPermActivity : ThemedActivity() {
 
     private fun compRows(): List<Pair<Int, NbAppPerms.Comp>> {
         val filter = NbComps.Filter(compKind, compOnlyDisabled, compOnlyExported, compOnlyTracker, compSort)
-        return NbComps.apply(comps, filter)
+        return NbComps.arrange(comps, filter)
             .mapNotNull { comp ->
                 val key = match(comp.short, comp.name)
                 val index = comps.indexOfFirst { it === comp }
