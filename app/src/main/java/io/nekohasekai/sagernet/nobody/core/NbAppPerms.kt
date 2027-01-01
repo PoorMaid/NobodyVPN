@@ -268,6 +268,9 @@ object NbAppPerms {
             PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
         val info = runCatching { context.packageManager.getPackageInfo(pkg, flags) }.getOrNull() ?: return out
         val disabled = disabledComponents(context, pkg)
+        val launcherName = runCatching {
+            context.packageManager.getLaunchIntentForPackage(pkg)?.componentName?.className
+        }.getOrNull().orEmpty()
         info.activities?.forEach { entry ->
             out.add(
                 Comp(
@@ -278,8 +281,8 @@ object NbAppPerms {
                     entry.exported,
                     entry.processName.orEmpty(),
                     entry.permission.orEmpty(),
-                    entry.intentFilters?.size ?: 0,
-                    launcherOf(entry),
+                    0,
+                    entry.name == launcherName,
                 ),
             )
         }
@@ -293,7 +296,7 @@ object NbAppPerms {
                     entry.exported,
                     entry.processName.orEmpty(),
                     entry.permission.orEmpty(),
-                    entry.intentFilters?.size ?: 0,
+                    0,
                 ),
             )
         }
@@ -307,7 +310,7 @@ object NbAppPerms {
                     entry.exported,
                     entry.processName.orEmpty(),
                     entry.permission.orEmpty(),
-                    entry.intentFilters?.size ?: 0,
+                    0,
                 ),
             )
         }
@@ -320,20 +323,12 @@ object NbAppPerms {
                     !disabled.contains(entry.name),
                     entry.exported,
                     entry.processName.orEmpty(),
-                    entry.permission.orEmpty(),
+                    entry.readPermission.orEmpty(),
                     0,
                 ),
             )
         }
         return out
-    }
-
-    private fun launcherOf(entry: ActivityInfo): Boolean {
-        val list = entry.intentFilters ?: return false
-        for (filter in list) {
-            if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) return true
-        }
-        return false
     }
 
     fun setComponent(context: Context, pkg: String, comp: Comp, enable: Boolean): NbPriv.Result {

@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.databinding.ActivityNobodyBrowserAppPermBinding
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbComps
 import io.nekohasekai.sagernet.nobody.core.NbAppPerms
 import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbSelect
