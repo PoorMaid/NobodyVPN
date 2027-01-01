@@ -747,7 +747,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         applyZoom(false)
         binding.webRefresh.isEnabled = BrowserStore.pullRefresh
         binding.webRefresh.setOnRefreshListener {
-            if (binding.webRefresh.isEnabled) binding.web.reload()
+            if (!binding.webRefresh.isEnabled) {
+                binding.webRefresh.isRefreshing = false
+                return@setOnRefreshListener
+            }
+            val now = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+            if (binding.startPage.visibility == View.VISIBLE || now.isBlank() || now == "about:blank") {
+                binding.webRefresh.isRefreshing = false
+                loadHome()
+            } else {
+                binding.web.reload()
+            }
         }
         web.setOnScrollChangeListener { _, _, y, _, oldY ->
             if (!BrowserStore.hideToolbar || immersive) return@setOnScrollChangeListener
@@ -878,10 +888,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
-                if (url == "about:blank" &&
-                    binding.startPage.visibility != View.VISIBLE &&
-                    binding.homeThemeView.visibility != View.VISIBLE
-                ) {
+                if (url == "about:blank" && binding.startPage.visibility != View.VISIBLE) {
                     this@BrowserActivity.loadHome()
                     return
                 }
@@ -2075,8 +2082,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun loadHome() {
-        val custom = BrowserStore.homeUrl
-        if (custom.isNotBlank()) {
+        val custom = BrowserStore.homeUrl.trim()
+        val usable = custom.startsWith("http://") || custom.startsWith("https://") || custom.startsWith("file://")
+        if (usable) {
             binding.startPage.visibility = View.GONE
             binding.web.visibility = View.VISIBLE
             binding.webRefresh.visibility = View.VISIBLE
