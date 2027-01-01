@@ -48,10 +48,10 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
 
   <div class="card" id="latest">
     <span class="tag ok">当前版本</span>
-    <div class="ver"><b>1.97.0</b><span>2027-01-01 · arm64-v8a · 单包直装</span></div>
-    <div class="mono">NobodyVPN-1.97.0/NobodyVPN-1.97.0-arm64-v8a.apk · 21,337,902 字节</div>
-    <div class="mono">zip SHA256 4dfa548ea43c5e3ccebef38d716d3bfbc87e133dc00e321c86093a75cbbd23ea</div>
-    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.97.0-279/NobodyVPN-1.97.0-arm64-v8a.zip">下载 1.97.0 压缩包</a>
+    <div class="ver"><b>1.98.0</b><span>2027-01-01 · arm64-v8a · 单包直装</span></div>
+    <div class="mono">NobodyVPN-1.98.0/NobodyVPN-1.98.0-arm64-v8a.apk · 21,368,702 字节</div>
+    <div class="mono">zip SHA256 5ae84167d3cdc10d0e3f947f680b672b85ed1a51e536b812cfabbee9b7431802</div>
+    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.98.0-287/NobodyVPN-1.98.0-arm64-v8a.zip">下载 1.98.0 压缩包</a>
     <a class="btn ghost" href="https://github.com/PoorMaid/NobodyVPN/releases">全部版本</a>
   </div>
 
@@ -60,6 +60,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
     <table>
       <thead><tr><th>版本</th><th>内容</th><th>下载</th></tr></thead>
       <tbody>
+        <tr><td>1.98.0</td><td>框架式分层治理与缺项补齐：① 代码按 core/data/music/vod/games/browser/ui 分层迁包，新增结构与导入两项静态检查进 CI（含嵌套类型校验，防止再误删导入）；② 快程序文件管家读不到手机文件根治：共享存储根改为多候选探测（内部存储、/storage/emulated/0、/sdcard、外部私有卷），任一可读即用；file.list 失败不再静默返回空目录，改为顶部常驻红条写明「权限被拒还是目录不存在」并落运行日志，运行页菜单新增「检查文件访问」自检，逐个列出候选目录的存在/可读/可写/条目数与系统版本、权限状态；顶部提示条改为按真实可读性判断并写明原因；③ 健康体检扩展：浏览器内核版本、悬浮窗权限、共享存储访问、音乐音源数、影视采集源数、小游戏站点数与清单来源，并新增「联网检查」实时探测三条在线清单与曲库连通性；④ 影视与游戏与小游戏资源全部改为链接动态加载，站点内新增在线音源清单，音乐页可更新/清空在线音源，不内置进安装包；⑤ 六爻录入改为进程级会话态，可撤销、可改爻、成卦即展示本卦与变卦；⑥ 猫咪图鉴改为图片图鉴墙，多源取图并写明失败原因；⑦ 贪吃蛇方向键改十字中空布局；⑧ 音乐播放器新增倍速、睡眠定时、播放队列，在线音源可远程更新</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.98.0-287/NobodyVPN-1.98.0-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.97.0</td><td>音乐播放器整页重构与四项缺陷修复：① 新播放页为模糊封面大卡片，64dp 圆角封面、歌名歌手、状态徽章、三行滚动歌词、可拖动进度、上一首/播放/下一首/停止，长按列表项出菜单；② 封面加载新增统一图片层（内存缓存加磁盘缓存，48MB 上限，圆角与模糊两种处理），酷我取不到封面时用 iTunes 兜底，仍然拿不到就用首字母渐变占位并在界面写明原因；③ 桌面歌词与悬浮播放卡片：独立前台服务绘制两个可拖动的悬浮层，申请悬浮窗权限失败会把系统原因显示到界面并回写开关状态；④ 音源可自由增删启停，支持粘贴 JSON 导入、按网址导入、导出全部源、一键生成导入模板，每个源可单独改搜索接口、列表路径与字段映射；⑤ 本地音乐：授权后扫描本机音频并直接播放，拒绝授权会写明是权限被拒；⑥ 修六爻排盘永远只能录 1 爻（已录爻位不再被重置，满 6 爻回写）；⑦ 猫咪图鉴改为联网取图，16 个品种各自绑定图库品种标识，卡片带封面、换一张与完整资料，图片与资料全部在线加载不内置；⑧ 贪吃蛇方向键改为十字中空布局；⑨ 内置浏览器广告拦截不再误伤同站资源，按站点记忆混合内容放行，页面工具新增「网页排版异常修复显示」，一键放开拦截并清缓存重载，仍错乱则明确说明是网页内核兼容问题</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.97.0-279/NobodyVPN-1.97.0-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.96.4</td><td>① 快程序读不到手机文件的根因修复：共享存储不再指向应用私有目录，改为真实内部存储，并补 WRITE_EXTERNAL_STORAGE（≤29）与 requestLegacyExternalStorage，快程序列表页与运行页顶部各加一条「所有文件访问」提示条与一键开启按钮，读目录失败时直接写明是权限被拒还是目录不存在；② 快程序补齐宿主能力：shell.exec（app/root/shizuku/dhizuku 四通道按声明权限放行）、log.write（程序日志落盘并可在运行页查看最近 160 行）、app.stop、app.uninstall、dev.awake（限时亮屏）、dev.wallpaper（把本机图片设为壁纸），并对 72 个官方快程序逐个解包核对调用清单，确认全部桥方法都有实现，缺一个补一个；③ 快程序新增「从网址安装」，填 .kqpg 直链即可下载并安装；④ 蜥蜴小游戏新增「在线站点」板块：内置 26 个实测可访问的免登录网页游戏站（4399、7k7k、2144、87g、17173、Poki、CrazyGames、Y8、Miniclip、Kongregate、Armor Games、Silvergames、Friv、Play-Games、FreeOnlineGames、PlayClassic、RetroGames.cc、RetroGames.onl、MyAbandonware、DOS.zone、js-dos、copy.sh、2048 官方版与开源版、HoodaMath、MathPlayground），点一下由内置浏览器打开，游戏在对方站点运行；⑤ 新增「免费影视」：内置 6 个实测可用的公开采集源（量子、暴风、巨量、魔都、最大、U酷），片名一搜就出，详情页按线路分集，选集走原生 ExoPlayer 直连 m3u8 播放，支持换线路换源、复制地址、内置浏览器打开、外部浏览器打开，可自定义增删源；⑥ 影视播放器失败会写明具体原因（状态码、连不上、超时、格式不支持、解码失败），并给出换线路/换源/浏览器打开三条出路</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.96.4-277/NobodyVPN-1.96.4-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.96.3</td><td>把上一轮标注没做完的项全部做完：① 原生音乐播放器（在线曲库搜索、热歌/新歌/飙升三榜、后台播放、通知栏上一首/暂停/下一首/停止、可拖动进度、按时间轴看歌词，进度每 500 毫秒回写，暂停与切歌状态同步）；② RSS 阅读（内置 271 个公开订阅源、12 个分类，可按分类与关键词筛选，点条目用内置浏览器打开原文，支持自己加源并保存在本机）；③ 暗房调色（选图后 8 种滤镜、亮度/对比度/饱和度/色相微调、旋转与镜像、实时预览，导出 JPEG 到相册「蜥蜴工具箱」，全本机运算）；④ 电池与耗电排行（电量、状态、充电方式、温度、电压、健康、电池类型实时刷新，按系统电量统计列出各应用耗电，拿不到权限直接写明原因）；⑤ 一笔画离线小游戏（5 关，每条边只走一次，通关记忆进度）；⑥ 快程序新增云端直传上传（可自定义上传地址，按 multipart 传包并带上包名、版本、SHA-256，服务端拒绝时把 HTTP 状态与服务端原文显示出来）与自定义程序集地址（可切换到自己的 index.json，留空恢复官方）；工具箱新增「影音与阅读」分类，功能项与分类全部无重复</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.96.3-273/NobodyVPN-1.96.3-arm64-v8a.zip">zip</a></td></tr>
