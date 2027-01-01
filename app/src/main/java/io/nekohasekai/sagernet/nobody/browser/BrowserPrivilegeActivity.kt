@@ -156,11 +156,13 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
                     }
                     val body = lines.joinToString("\n")
                     NbSheet.showDetail(
-                        this,
+                        this@BrowserPrivilegeActivity,
                         "提权自检",
                         NbPrivCheck.summary(items),
                         lines,
-                        onCopy = { BrowserClip.copy(this, body, "提权自检") },
+                        onCopy = {
+                            BrowserClip.copy(this@BrowserPrivilegeActivity, body, "提权自检")
+                        },
                     )
                     load()
                 }
