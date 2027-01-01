@@ -328,6 +328,7 @@ class BrowserMemoryActivity : ThemedActivity() {
                     },
                     isSystem = proc.system,
                     pid = proc.pid,
+                    user = proc.user,
                 ),
             )
         }
@@ -1027,6 +1028,7 @@ class BrowserMemoryActivity : ThemedActivity() {
         val group: String,
         val isSystem: Boolean = false,
         val pid: Int = 0,
+        val user: String = "",
     )
 
     private inner class ProcAdapter : RecyclerView.Adapter<ProcAdapter.Holder>() {
