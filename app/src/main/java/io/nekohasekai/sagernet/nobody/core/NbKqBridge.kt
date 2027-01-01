@@ -12,6 +12,7 @@ import android.os.Vibrator
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.nobody.NbUi
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -197,6 +198,27 @@ class NbKqBridge(
             gate("cap.http")
             http(input)
         }
+        "app.stop" -> {
+            gate("cap.app_stop")
+            stopApp(input.optString("pkg"))
+        }
+        "app.uninstall" -> {
+            gate("cap.app_uninstall")
+            uninstallApp(input.optString("pkg"))
+        }
+        "dev.awake" -> {
+            gate("cap.keepawake")
+            keepAwake(input.optLong("ms", 600000L))
+        }
+        "dev.wallpaper" -> {
+            gate("sys.wallpaper")
+            setWallpaper(input)
+        }
+        "shell.exec" -> shellExec(input)
+        "log.write" -> {
+            logWrite(input.optString("level", "info"), input.optString("text", ""))
+            JSONObject().put("ok", true)
+        }
         "app.exit" -> {
             ui { activity.finish() }
             JSONObject().put("ok", true)
@@ -218,6 +240,107 @@ class NbKqBridge(
 
     private fun ui(block: () -> Unit) {
         activity.runOnUiThread { runCatching { block() } }
+    }
+
+
+    private fun stopApp(pkg: String): JSONObject {
+        if (pkg.isBlank()) throw IllegalArgumentException("没有给出包名")
+        if (pkg == activity.packageName) throw IllegalArgumentException("不能停止宿主本身")
+        val result = NbPriv.execAny(activity, "am force-stop " + pkg, 12, "/")
+        if (!result.ok) {
+            throw IllegalStateException("停止失败（" + NbPriv.label(result.channel) + "）：" + result.output.take(160))
+        }
+        return JSONObject().put("ok", true).put("via", NbPriv.label(result.channel))
+    }
+
+    private fun uninstallApp(pkg: String): JSONObject {
+        if (pkg.isBlank()) throw IllegalArgumentException("没有给出包名")
+        val intent = Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + pkg))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ui { activity.startActivity(intent) }
+        return JSONObject().put("ok", true).put("confirm", true)
+    }
+
+    private fun keepAwake(ms: Long): JSONObject {
+        val window = activity.window ?: throw IllegalStateException("窗口还没准备好")
+        val hold = ms.coerceIn(1000L, 6L * 3600L * 1000L)
+        ui { window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        NbUi.postDelayedAlive(activity, hold) {
+            runCatching { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+        return JSONObject().put("ok", true).put("ms", hold)
+    }
+
+    private fun setWallpaper(input: JSONObject): JSONObject {
+        val file = resolve(input, false) ?: throw IllegalArgumentException("壁纸路径不在允许范围内")
+        if (!file.exists() || file.isDirectory) throw IllegalArgumentException("找不到这个图片：" + input.optString("path"))
+        val manager = android.app.WallpaperManager.getInstance(activity)
+        val bitmap = android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+            ?: throw IllegalStateException("这张图解不出来：" + file.name)
+        val done = CountDownLatch(1)
+        var failure: String? = null
+        Thread {
+            runCatching { manager.setBitmap(bitmap) }
+                .onFailure { failure = it.message ?: it.javaClass.simpleName }
+            bitmap.recycle()
+            done.countDown()
+        }.start()
+        done.await(8, TimeUnit.SECONDS)
+        failure?.let { throw IllegalStateException("设置壁纸失败：" + it) }
+        return JSONObject().put("ok", true)
+    }
+
+    private fun shellExec(input: JSONObject): JSONObject {
+        val cmd = input.optString("cmd").trim()
+        if (cmd.isEmpty()) throw IllegalArgumentException("命令是空的")
+        if (cmd.length > 4000) throw IllegalArgumentException("命令太长")
+        val via = input.optString("via", "auto").lowercase()
+        val timeout = input.optInt("timeout", 20000).coerceIn(1000, 60000) / 1000
+        val channel = when (via) {
+            "app", "local" -> {
+                gate("cap.shell_app")
+                NbPriv.APP
+            }
+            "root", "su" -> {
+                gate("cap.shell_root")
+                NbPriv.ROOT
+            }
+            "shizuku" -> {
+                gate("cap.shell_shell")
+                NbPriv.SHIZUKU
+            }
+            "dhizuku" -> {
+                gate("cap.shell_shell")
+                NbPriv.DHIZUKU
+            }
+            else -> {
+                gate("cap.shell_app")
+                NbPriv.best(activity)
+            }
+        }
+        val result = if (channel == NbPriv.APP) {
+            NbPriv.exec(activity, cmd, NbPriv.APP, timeout, activity.filesDir.absolutePath)
+        } else {
+            NbPriv.exec(activity, cmd, channel, timeout, "/")
+        }
+        return JSONObject()
+            .put("out", result.output)
+            .put("err", "")
+            .put("code", result.code)
+            .put("ok", result.ok)
+            .put("via", NbPriv.label(result.channel))
+    }
+
+    private fun logWrite(level: String, text: String) {
+        if (text.isBlank()) return
+        runCatching {
+            val dir = NbKqStore.dataDir(item.pkg)
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, "run.log")
+            if (file.exists() && file.length() > 256L * 1024L) file.delete()
+            val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+            file.appendText(stamp + " [" + level + "] " + text.take(400) + "\n")
+        }
     }
 
     private fun appInfo(): JSONObject {

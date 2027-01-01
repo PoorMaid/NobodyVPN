@@ -201,6 +201,16 @@ class NbKqRunActivity : ThemedActivity() {
         NbUi.toast(this, message)
     }
 
+    private fun showRunLog() {
+        val file = File(NbKqStore.dataDir(pkg), "run.log")
+        if (!file.exists() || file.length() == 0L) {
+            NbUi.toast(this, "这个程序还没有写过日志")
+            return
+        }
+        val lines = runCatching { file.readLines().takeLast(160) }.getOrElse { emptyList() }
+        NbSheet.showDetail(this, "运行日志", NbKqStore.title(pkg) + " · 最近 160 行", lines)
+    }
+
     private fun showMenu() {
         val app = NbKqStore.installedApps().firstOrNull { it.pkg == pkg }
         val actions = ArrayList<NbSheet.Action>()
@@ -219,6 +229,7 @@ class NbKqRunActivity : ThemedActivity() {
             NbUi.toast(this, result.message)
             if (result.ok) finish()
         })
+        actions.add(NbSheet.Action(label = "查看运行日志", detail = "程序报错与数据保存失败都会记在这里") { showRunLog() })
         actions.add(NbSheet.Action(label = "复制包名", detail = pkg) {
             val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             manager.setPrimaryClip(android.content.ClipData.newPlainText("pkg", pkg))
