@@ -26,6 +26,7 @@ class BrowserTranslateLocalActivity : BrowserPageActivity() {
 
     override fun onPageCreate() {
         section("能力说明", "本地词库完全在设备上运行，不联网、不上传任何文字，适合没网或不想把内容发给第三方时使用")
+        section("准确度边界", "本地模式按词与短语逐条替换，单词与固定搭配准确，长句的语法与语序不会改变；需要通顺整句请用智能模式或微软、谷歌通道")
         val label = TextView(this)
         label.textSize = 12.5f
         label.setTextColor(NbPalette.textPrimary(this))
