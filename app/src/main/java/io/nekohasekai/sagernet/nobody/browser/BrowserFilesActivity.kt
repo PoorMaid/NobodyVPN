@@ -21,6 +21,7 @@ import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbShell
 import io.nekohasekai.sagernet.nobody.core.NbShareIn
+import io.nekohasekai.sagernet.nobody.core.NbArchive
 import io.nekohasekai.sagernet.nobody.core.NbHash
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -731,8 +732,9 @@ class BrowserFilesActivity : ThemedActivity() {
         actions.add(NbSheet.Action("批量重命名", R.drawable.ic_nobody_edit_24, section = "整理", detail = "按前缀加序号统一改名") {
             batchRename(files)
         })
-        actions.add(NbSheet.Action("压缩为 ZIP", R.drawable.ic_baseline_save_24, section = "整理", detail = "在当前目录生成压缩包") {
-            batchZip(files)
+        actions.add(NbSheet.Action("打包压缩…", R.drawable.ic_baseline_save_24, section = "整理", detail = "ZIP / 7Z / TAR 系列，可选等级与密码") {
+            openArchive(files)
+            exitSelect()
         })
         actions.add(NbSheet.Action("回收站", R.drawable.ic_action_delete, section = "数据", detail = if (BrowserStore.trashEnabled) "已开启 · 删除先入回收站" else "已关闭 · 删除直接清除") {
             startActivity(android.content.Intent(this, BrowserTrashActivity::class.java))
@@ -801,49 +803,21 @@ class BrowserFilesActivity : ThemedActivity() {
         }
     }
 
-    private fun batchZip(files: List<File>) {
-        val dir = current ?: return
+    private fun openArchive(files: List<File>) {
         if (files.isEmpty()) return
-        val stamp = java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.US).format(java.util.Date())
-        val target = File(dir, "选中打包-" + stamp + ".zip")
-        NbUi.toast(this, "正在压缩 " + files.size + " 项…")
-        NbTask.io {
-            var entries = 0
-            var failed = false
-            runCatching {
-                java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(target))).use { zip ->
-                    for (file in files) {
-                        if (file.isDirectory) {
-                            val baseLength = (file.parentFile?.absolutePath?.length ?: 0) + 1
-                            file.walkTopDown().forEach { child ->
-                                if (child.isFile) {
-                                    val name = child.absolutePath.substring(baseLength)
-                                    zip.putNextEntry(java.util.zip.ZipEntry(name))
-                                    child.inputStream().use { input -> input.copyTo(zip) }
-                                    zip.closeEntry()
-                                    entries++
-                                }
-                            }
-                        } else if (file.isFile) {
-                            zip.putNextEntry(java.util.zip.ZipEntry(file.name))
-                            file.inputStream().use { input -> input.copyTo(zip) }
-                            zip.closeEntry()
-                            entries++
-                        }
-                    }
-                }
-            }.onFailure { failed = true }
-            NbUi.postAlive(this@BrowserFilesActivity) {
-                if (isFinishing || isDestroyed) return@postAlive
-                exitSelect()
-                reload(true)
-                if (failed) {
-                    NbUi.toast(this@BrowserFilesActivity, "压缩失败，请检查存储权限与剩余空间")
-                } else {
-                    NbUi.toast(this@BrowserFilesActivity, "已生成 " + target.name + " · 共 " + entries + " 个文件")
-                }
-            }
-        }
+        val paths = ArrayList<String>(files.size)
+        for (file in files) paths.add(file.absolutePath)
+        startActivity(
+            Intent(this, BrowserArchiveActivity::class.java)
+                .putStringArrayListExtra(BrowserArchiveActivity.EXTRA_SOURCES, paths),
+        )
+    }
+
+    private fun openExtract(file: File) {
+        startActivity(
+            Intent(this, BrowserArchiveActivity::class.java)
+                .putExtra(BrowserArchiveActivity.EXTRA_ARCHIVE, file.absolutePath),
+        )
     }
 
     private fun exitSelect() {
@@ -867,6 +841,21 @@ class BrowserFilesActivity : ThemedActivity() {
             BrowserFs.Kind.VIDEO -> showVideoMenu(entry)
             BrowserFs.Kind.AUDIO -> showAudioMenu(entry)
             BrowserFs.Kind.APK -> confirmInstall(entry)
+            BrowserFs.Kind.ARCHIVE -> {
+                NbSheet.showMenu(
+                    this,
+                    file.name,
+                    BrowserFs.sizeText(file.length()) + " · " + (NbArchive.formatOf(file.name)?.label ?: "压缩包"),
+                    arrayListOf(
+                        NbSheet.Action("解压到当前目录", R.drawable.ic_baseline_folder_24, emphasized = true) { openExtract(file) },
+                        NbSheet.Action("解压到指定目录…", R.drawable.ic_baseline_folder_24) { openArchive(listOf(file)) },
+                        NbSheet.Action("用其它应用打开", R.drawable.ic_nobody_open_in_new_24) {
+                            if (!BrowserOpener.openDefault(this, file)) BrowserOpener.chooseOpener(this, file)
+                        },
+                        NbSheet.Action("属性", R.drawable.ic_baseline_info_24) { showProperties(file) },
+                    ),
+                )
+            }
             else -> {
                 if (!BrowserOpener.openDefault(this, file)) BrowserOpener.chooseOpener(this, file)
             }
@@ -1008,6 +997,23 @@ class BrowserFilesActivity : ThemedActivity() {
             }
             actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(file)) })
         }
+        if (NbArchive.isArchive(file)) {
+            actions.add(
+                NbSheet.Action(
+                    "解压到当前目录",
+                    R.drawable.ic_baseline_folder_24,
+                    section = "压缩",
+                    emphasized = true,
+                    detail = NbArchive.formatOf(file.name)?.label.orEmpty(),
+                ) { openExtract(file) },
+            )
+            actions.add(NbSheet.Action("解压到指定目录…", R.drawable.ic_baseline_folder_24, section = "压缩") { openArchive(listOf(file)) })
+        }
+        actions.add(
+            NbSheet.Action("打包压缩…", R.drawable.ic_baseline_save_24, section = "压缩", detail = "含子目录整树，可选格式与密码") {
+                openArchive(listOf(file))
+            },
+        )
         actions.add(NbSheet.Action("重命名", R.drawable.ic_nobody_edit_24) { rename(file) })
         actions.add(NbSheet.Action("复制", R.drawable.ic_nobody_copy) { putClip(listOf(file), false) })
         actions.add(NbSheet.Action("移动", R.drawable.ic_baseline_import_contacts_24) { putClip(listOf(file), true) })

@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbStoreBar
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbArchive
 import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbStorage
@@ -482,6 +483,16 @@ class BrowserDualActivity : ThemedActivity() {
             runCatching { NbFiles.openFolder(this, entry.file.parentFile ?: entry.file) }
         })
         actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(entry.file)) })
+        if (NbArchive.isArchive(entry.file)) {
+            actions.add(
+                NbSheet.Action("解压到当前目录", R.drawable.ic_baseline_folder_24, emphasized = true, detail = NbArchive.formatOf(entry.file.name)?.label.orEmpty()) {
+                    openArchive(null, entry.file)
+                },
+            )
+        }
+        actions.add(NbSheet.Action("打包压缩…", R.drawable.ic_baseline_save_24, detail = "含子目录整树，可选格式与密码") {
+            openArchive(listOf(entry.file), null)
+        })
         actions.add(NbSheet.Action("重命名") { rename(pane, entry.file) })
         if (entry.folder) {
             actions.add(NbSheet.Action("作为主窗格打开") { top.open(entry.file) })
@@ -596,6 +607,10 @@ class BrowserDualActivity : ThemedActivity() {
             })
         }
         if (picked.isNotEmpty()) {
+            actions.add(NbSelect.Act("打包压缩") {
+                pane.select.clear()
+                openArchive(picked.map { it.file }, null)
+            })
             actions.add(NbSelect.Act("复制路径") {
                 val text = picked.joinToString("\n") { it.file.absolutePath }
                 copyText(text)
@@ -669,6 +684,20 @@ class BrowserDualActivity : ThemedActivity() {
                 }
             }
         }
+    }
+
+    private fun openArchive(sources: List<File>?, archive: File?) {
+        val intent = Intent(this, BrowserArchiveActivity::class.java)
+        if (archive != null) {
+            intent.putExtra(BrowserArchiveActivity.EXTRA_ARCHIVE, archive.absolutePath)
+        } else if (sources != null) {
+            val paths = ArrayList<String>(sources.size)
+            for (file in sources) paths.add(file.absolutePath)
+            intent.putStringArrayListExtra(BrowserArchiveActivity.EXTRA_SOURCES, paths)
+        } else {
+            return
+        }
+        startActivity(intent)
     }
 
     private fun copyText(text: String) {
