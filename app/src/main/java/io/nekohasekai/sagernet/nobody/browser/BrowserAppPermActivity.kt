@@ -335,6 +335,30 @@ class BrowserAppPermActivity : ThemedActivity() {
         }
     }
 
+    private fun showIfwRules() {
+        if (!NbComps.ifwSupported()) {
+            NbSheet.showDetail(
+                this,
+                "IFW 规则",
+                "需要 Root",
+                listOf("内核意图防火墙规则写在 " + NbComps.ifwFile(pkg), "当前通道为 Root，本机没有可用 Root 时无法读写规则。"),
+            )
+            return
+        }
+        NbTask.io {
+            val text = NbComps.ifwRules(this, pkg)
+            val count = Regex("<component-filter").findAll(text).count()
+            NbUi.postAlive(this) {
+                val lines = if (text.isBlank()) {
+                    listOf("当前没有 IFW 规则", "路径：" + NbComps.ifwFile(pkg))
+                } else {
+                    listOf("已拦截组件：" + count + " 个", "路径：" + NbComps.ifwFile(pkg), "") + text.lines()
+                }
+                NbSheet.showDetail(this, "IFW 规则", pkg, lines.filter { it.isNotBlank() })
+            }
+        }
+    }
+
     private fun showCompSheet(cell: Cell) {
         val comp = comps.getOrNull(cell.index) ?: return
         val actions = arrayListOf<NbSheet.Action>()
@@ -348,6 +372,16 @@ class BrowserAppPermActivity : ThemedActivity() {
                 detail = "禁用后该" + comp.kind + "停止响应",
             ) { toggleComp(comp) },
         )
+        if (comp.kind != "内容提供器") {
+            actions.add(
+                NbSheet.Action(
+                    "IFW 拦截这个组件",
+                    R.drawable.ic_baseline_security_24,
+                    section = "拦截",
+                    detail = if (NbComps.ifwSupported()) "写入内核意图防火墙规则，组件仍可启用" else "需要 Root 通道",
+                ) { applyIfw(listOf(comp), false) },
+            )
+        }
         actions.add(NbSheet.Action("组件详情", R.drawable.ic_baseline_info_24, section = "信息") {
             NbSheet.showDetail(this, comp.short.ifBlank { comp.name }, comp.kind, NbComps.detail(comp))
         })
@@ -412,6 +446,49 @@ class BrowserAppPermActivity : ThemedActivity() {
                 comps = after
                 compose()
                 NbUi.toast(this@BrowserAppPermActivity, comp.short + (if (enable) " 已启用" else " 已禁用"))
+            }
+        }
+    }
+
+
+    private fun applyIfw(list: List<NbAppPerms.Comp>, disable: Boolean) {
+        if (list.isEmpty()) {
+            NbUi.toast(this, "先选择组件，长按任意一行进入多选")
+            return
+        }
+        if (!NbComps.ifwSupported()) {
+            NbUi.toast(this, "IFW 规则写入需要 Root 通道")
+            return
+        }
+        NbTask.io {
+            val blocked = NbComps.ifwWrite(this, pkg, list)
+            var disabled = 0
+            if (blocked.ok && disable) {
+                val outcome = NbComps.setMany(this, pkg, list.filter { it.enabled }, false, 120)
+                disabled = outcome.first
+            }
+            NbUi.postAlive(this) {
+                if (blocked.ok) {
+                    val extra = if (disable) "，并禁用 " + disabled + " 个" else ""
+                    NbUi.toast(this, "已写入 IFW 规则 " + list.size + " 条" + extra)
+                    reload()
+                } else {
+                    NbUi.toast(this, blocked.output.trim().take(120).ifBlank { "IFW 规则写入失败" })
+                }
+            }
+        }
+    }
+
+    private fun clearIfw() {
+        if (!NbComps.ifwSupported()) {
+            NbUi.toast(this, "IFW 规则清理需要 Root 通道")
+            return
+        }
+        NbTask.io {
+            val result = NbComps.ifwClear(this, pkg)
+            NbUi.postAlive(this) {
+                NbUi.toast(this, if (result.ok) "已清除本应用的 IFW 规则" else result.output.trim().take(120))
+                reload()
             }
         }
     }
@@ -535,6 +612,9 @@ class BrowserAppPermActivity : ThemedActivity() {
     private fun showMore() {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("刷新", R.drawable.ic_baseline_refresh_24) { reload() })
+        actions.add(NbSheet.Action("IFW 规则", R.drawable.ic_baseline_security_24, section = "拦截", detail = if (NbComps.ifwSupported()) "查看内核意图防火墙规则" else "需要 Root 通道") {
+            showIfwRules()
+        })
         actions.add(NbSheet.Action("按名称过滤", R.drawable.ic_baseline_manage_search_24, detail = if (keyword.isBlank()) "当前显示全部" else "过滤：" + keyword) {
             askKeyword()
         })
@@ -825,6 +905,9 @@ class BrowserAppPermActivity : ThemedActivity() {
                     BrowserClip.copy(this, pickedComponents().joinToString("\n") { it.name }, "组件类名")
                 })
                 actions.add(NbSelect.Act("恢复默认") { restoreComps() })
+                actions.add(NbSelect.Act("IFW 拦截（保持启用）") { applyIfw(pickedComponents(), false) })
+                actions.add(NbSelect.Act("IFW 拦截并禁用", danger = true) { applyIfw(pickedComponents(), true) })
+                actions.add(NbSelect.Act("清除 IFW 规则", danger = true) { clearIfw() })
                 actions.add(NbSelect.Act("查看详情") {
                     val list = pickedComponents().flatMap { NbComps.detail(it) + "" }
                     NbSheet.showDetail(this, "选中组件详情", pickedComponents().size.toString() + " 个组件", list)

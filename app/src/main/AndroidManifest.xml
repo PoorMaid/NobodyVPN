@@ -735,6 +735,9 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".nobody.core.NbInstallReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -48,12 +48,19 @@ object NbApkInstall {
     fun describe(context: Context): String {
         val channel = best(context)
         val x = installerX(context)
+        val dhizuku = NbDhizukuInstall.ready(context)
         return when (mode()) {
             "system" -> "系统安装器"
             "installerx" -> if (x == null) "未检测到 InstallerX，将用系统安装器" else "InstallerX 接管（" + x + "）"
-            "silent" -> if (channel == NbPriv.APP) "没有提权通道，将交给系统安装器" else channelName(channel) + " 静默安装"
+            "dhizuku" -> NbDhizukuInstall.status(context) + "，将按 Dhizuku 会话安装"
+            "silent" -> when {
+                channel != NbPriv.APP -> channelName(channel) + " 静默安装"
+                dhizuku -> "Dhizuku 会话安装"
+                else -> "没有提权通道，将交给系统安装器"
+            }
             else -> when {
                 channel != NbPriv.APP -> channelName(channel) + " 静默安装"
+                dhizuku -> "Dhizuku 会话安装"
                 x != null -> "InstallerX 接管（" + x + "）"
                 else -> "系统安装器（未检测到提权通道与 InstallerX）"
             }
@@ -67,12 +74,20 @@ object NbApkInstall {
         }
         val channel = best(activity)
         val x = installerX(activity)
+        val dhizuku = NbDhizukuInstall.ready(activity)
         val plan = when (mode()) {
             "system" -> "system"
             "installerx" -> if (x != null) "installerx" else "system"
-            "silent" -> if (channel != NbPriv.APP) "silent" else if (x != null) "installerx" else "system"
+            "dhizuku" -> if (dhizuku) "dhizuku" else if (x != null) "installerx" else "system"
+            "silent" -> when {
+                channel != NbPriv.APP -> "silent"
+                dhizuku -> "dhizuku"
+                x != null -> "installerx"
+                else -> "system"
+            }
             else -> when {
                 channel != NbPriv.APP -> "silent"
+                dhizuku -> "dhizuku"
                 x != null -> "installerx"
                 else -> "system"
             }
@@ -90,6 +105,27 @@ object NbApkInstall {
         if (plan == "system") {
             system(activity, file)
             onDone(Outcome(true, "系统安装器", "已交给系统安装器"))
+            return
+        }
+        if (plan == "dhizuku") {
+            NbTask.io {
+                val outcome = NbDhizukuInstall.install(activity, file)
+                NbUi.postAlive(activity) {
+                    if (outcome.ok) {
+                        onDone(outcome)
+                        return@postAlive
+                    }
+                    val delegated = x != null && handOff(activity, file, x)
+                    if (!delegated) system(activity, file)
+                    onDone(
+                        Outcome(
+                            false,
+                            outcome.channel,
+                            outcome.message + "\n已转交" + (if (delegated) "InstallerX" else "系统安装器"),
+                        ),
+                    )
+                }
+            }
             return
         }
         NbTask.io {

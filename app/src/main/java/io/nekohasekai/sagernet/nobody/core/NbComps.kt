@@ -167,6 +167,58 @@ object NbComps {
 
     private fun key(pkg: String): String = "pkg_" + pkg
 
+    private const val IFW_DIR = "/data/system/ifw"
+
+    fun ifwSupported(): Boolean = NbPriv.rootAvailable()
+
+    fun ifwFile(pkg: String): String = IFW_DIR + "/" + pkg + ".xml"
+
+    fun ifwRules(context: Context, pkg: String): String {
+        if (!ifwSupported()) return ""
+        val result = NbPriv.exec(context, "cat " + ifwFile(pkg) + " 2>/dev/null", NbPriv.ROOT, 30)
+        return if (result.ok) result.output else ""
+    }
+
+    fun ifwBlockedCount(context: Context, pkg: String): Int =
+        Regex("<component-filter").findAll(ifwRules(context, pkg)).count()
+
+    fun ifwWrite(context: Context, pkg: String, comps: List<Comp>): NbPriv.Result {
+        if (!ifwSupported()) return NbPriv.Result(false, -1, "IFW 规则需要 Root 通道", NbPriv.ROOT)
+        val usable = comps.filter { it.kind != "内容提供器" }
+        if (usable.isEmpty()) return NbPriv.Result(false, -1, "内容提供器不支持 IFW，请改用禁用组件", NbPriv.ROOT)
+        val xml = ifwXml(pkg, usable)
+        val encoded = android.util.Base64.encodeToString(xml.toByteArray(), android.util.Base64.NO_WRAP)
+        val script = "mkdir -p " + IFW_DIR + "; echo " + encoded + " | base64 -d > " + ifwFile(pkg) +
+            "; chmod 666 " + ifwFile(pkg) + "; echo written"
+        return NbPriv.exec(context, script, NbPriv.ROOT, 60)
+    }
+
+    fun ifwClear(context: Context, pkg: String): NbPriv.Result {
+        if (!ifwSupported()) return NbPriv.Result(false, -1, "IFW 规则需要 Root 通道", NbPriv.ROOT)
+        return NbPriv.exec(context, "rm -f " + ifwFile(pkg) + "; echo cleared", NbPriv.ROOT, 30)
+    }
+
+    fun ifwXml(pkg: String, comps: List<Comp>): String {
+        val activities = StringBuilder()
+        val services = StringBuilder()
+        val receivers = StringBuilder()
+        for (comp in comps) {
+            val line = "  <component-filter name=\"" + pkg + "/" + comp.name + "\"/>\n"
+            when (comp.kind) {
+                "页面" -> activities.append(line)
+                "服务" -> services.append(line)
+                "广播接收器" -> receivers.append(line)
+            }
+        }
+        val builder = StringBuilder()
+        builder.append("<rules>\n")
+        if (activities.isNotEmpty()) builder.append("<activity block=\"true\" log=\"false\">\n").append(activities).append("</activity>\n")
+        if (services.isNotEmpty()) builder.append("<service block=\"true\" log=\"false\">\n").append(services).append("</service>\n")
+        if (receivers.isNotEmpty()) builder.append("<broadcast block=\"true\" log=\"false\">\n").append(receivers).append("</broadcast>\n")
+        builder.append("</rules>")
+        return builder.toString()
+    }
+
     fun csv(pkg: String, label: String, comps: List<NbAppPerms.Comp>): String {
         val out = StringBuilder()
         out.append("包名,").append(pkg).append('\n')

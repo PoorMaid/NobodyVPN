@@ -84,6 +84,8 @@ dependencies {
     implementation("net.lingala.zip4j:zip4j:2.11.5")
     implementation("org.apache.commons:commons-compress:1.26.2")
     implementation("org.tukaani:xz:1.9")
+    implementation("io.github.iamr0s:Dhizuku-API:2.8.0")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
 
     implementation("com.simplecityapps:recyclerview-fastscroll:2.0.1") {
         exclude(group = "androidx.recyclerview")

@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbApkInstall
+import io.nekohasekai.sagernet.nobody.core.NbDhizukuInstall
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbAppStore
 import io.nekohasekai.sagernet.nobody.core.NbFmt
@@ -170,15 +171,22 @@ class BrowserStoreActivity : ThemedActivity() {
     }
 
     private fun chooseInstallMode() {
-        val labels = arrayOf("自动（提权优先，其次 InstallerX，最后系统）", "只用静默安装", "只用 InstallerX", "只用系统安装器")
-        val keys = arrayOf("auto", "silent", "installerx", "system")
+        val labels = arrayOf(
+            "自动（提权优先，其次 Dhizuku，再 InstallerX，最后系统）",
+            "只用静默安装",
+            "只用 Dhizuku 会话",
+            "只用 InstallerX",
+            "只用系统安装器",
+        )
+        val keys = arrayOf("auto", "silent", "dhizuku", "installerx", "system")
         val actions = ArrayList<NbSheet.Action>()
         for (i in labels.indices) {
             val key = keys[i]
             val checked = NbApkInstall.mode() == key
             val note = when (key) {
-                "auto" -> "有 Root、Shizuku 走 pm 会话静默；否则交给 InstallerX；都没有再用系统安装器"
+                "auto" -> "有 Root、Shizuku 走 pm 会话静默；否则用 Dhizuku 会话；再不行交给 InstallerX；最后系统安装器"
                 "silent" -> "只走 Root、Shizuku 的 pm 会话，失败才转交其它通道"
+                "dhizuku" -> NbDhizukuInstall.status(this) + "，" + NbDhizukuInstall.stage(this)
                 "installerx" -> if (NbApkInstall.installerX(this) == null) "本机没有检测到 InstallerX" else "交给 " + NbApkInstall.installerX(this)
                 else -> "系统包安装界面，需要手动确认"
             }
