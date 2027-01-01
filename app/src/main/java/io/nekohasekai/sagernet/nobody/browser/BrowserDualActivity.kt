@@ -52,12 +52,30 @@ class BrowserDualActivity : ThemedActivity() {
         binding.btnDlSwap.setOnClickListener { swapPanes() }
         binding.btnDlMore.setOnClickListener { showMore() }
         selectBar = NbSelect.Bar(this)
-        top = Pane(binding.dlTopPath, binding.dlTopList)
-        bottom = Pane(binding.dlBottomPath, binding.dlBottomList)
-        binding.dlTopPath.setOnClickListener { choose(top, "上栏选择目录") }
-        binding.dlBottomPath.setOnClickListener { choose(bottom, "下栏选择目录") }
-        binding.dlTopUp.setOnClickListener { up(top) }
-        binding.dlBottomUp.setOnClickListener { up(bottom) }
+        top = Pane(binding.dlTopPath, binding.dlTopList, binding.dlTopTag)
+        bottom = Pane(binding.dlBottomPath, binding.dlBottomList, binding.dlBottomTag)
+        binding.dlTopPath.setOnClickListener {
+            markActive(top)
+            choose(top, "上栏选择目录")
+        }
+        binding.dlBottomPath.setOnClickListener {
+            markActive(bottom)
+            choose(bottom, "下栏选择目录")
+        }
+        binding.dlTopUp.setOnClickListener {
+            markActive(top)
+            up(top)
+        }
+        binding.dlBottomUp.setOnClickListener {
+            markActive(bottom)
+            up(bottom)
+        }
+        binding.btnDlTbUp.setOnClickListener { up(currentPane()) }
+        binding.btnDlTbHome.setOnClickListener { goHome(currentPane()) }
+        binding.btnDlTbNew.setOnClickListener { newMenu(currentPane()) }
+        binding.btnDlTbAll.setOnClickListener { selectAllIn(currentPane()) }
+        binding.btnDlTbSort.setOnClickListener { showSort() }
+        markActive(top)
         if (!NbPerm.storageGranted(this)) NbPerm.requestStorage(this)
         val presetTop = intent?.getStringExtra(EXTRA_TOP).orEmpty()
         val presetBottom = intent?.getStringExtra(EXTRA_BOTTOM).orEmpty()
@@ -104,6 +122,94 @@ class BrowserDualActivity : ThemedActivity() {
         top.open(second)
         bottom.open(first)
         NbUi.toast(this, "已交换两窗格")
+    }
+
+    private fun currentPane(): Pane = activePane ?: top
+
+    private fun markActive(pane: Pane) {
+        activePane = pane
+        top.setActive(pane === top)
+        bottom.setActive(pane === bottom)
+        binding.dlTbHint.text = "活动：" + (if (pane === top) (if (axis == 0) "左栏" else "上栏") else (if (axis == 0) "右栏" else "下栏"))
+    }
+
+    private fun goHome(pane: Pane) {
+        val target = BrowserFileScan.deviceRoots().firstOrNull() ?: return
+        pane.open(target)
+        markActive(pane)
+    }
+
+    private fun newMenu(pane: Pane) {
+        markActive(pane)
+        NbSheet.showMenu(
+            this,
+            "新建",
+            pane.dir?.absolutePath.orEmpty(),
+            arrayListOf(
+                NbSheet.Action("新建文件夹", R.drawable.ic_baseline_folder_24) { newFolder(pane) },
+                NbSheet.Action("新建文本文件", R.drawable.ic_action_description) { newText(pane) },
+            ),
+        )
+    }
+
+    private fun selectAllIn(pane: Pane) {
+        markActive(pane)
+        val all = pane.listed().filter { !it.section }
+        if (all.isEmpty()) {
+            NbUi.toast(this, "当前目录没有可选项")
+            return
+        }
+        if (pane.select.active) {
+            pane.select.clear()
+        } else {
+            pane.select.selectAll(all.map { it.key })
+        }
+    }
+
+    private fun showSort() {
+        val pane = currentPane()
+        markActive(pane)
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("按名称", R.drawable.ic_baseline_view_list_24, section = "排序方式", checked = BrowserStore.fsSort == BrowserFilesActivity.SORT_NAME) {
+            applySort(BrowserFilesActivity.SORT_NAME)
+        })
+        actions.add(NbSheet.Action("按大小", R.drawable.ic_baseline_view_list_24, checked = BrowserStore.fsSort == BrowserFilesActivity.SORT_SIZE) {
+            applySort(BrowserFilesActivity.SORT_SIZE)
+        })
+        actions.add(NbSheet.Action("按修改时间", R.drawable.ic_baseline_view_list_24, checked = BrowserStore.fsSort == BrowserFilesActivity.SORT_TIME) {
+            applySort(BrowserFilesActivity.SORT_TIME)
+        })
+        actions.add(NbSheet.Action("按类型", R.drawable.ic_baseline_view_list_24, checked = BrowserStore.fsSort == BrowserDualActivity.SORT_KIND) {
+            applySort(BrowserDualActivity.SORT_KIND)
+        })
+        actions.add(
+            NbSheet.Action(
+                "显示隐藏文件",
+                R.drawable.ic_baseline_visibility_24,
+                section = "显示",
+                checked = BrowserStore.fsShowHidden,
+                onToggle = { on ->
+                    BrowserStore.fsShowHidden = on
+                    top.reload()
+                    bottom.reload()
+                },
+            ) {},
+        )
+        NbSheet.showMenu(this, "排序与视图", sortLabel() + " · " + (if (BrowserStore.fsShowHidden) "显示隐藏文件" else "隐藏文件已过滤"), actions)
+    }
+
+    private fun applySort(mode: Int) {
+        BrowserStore.fsSort = mode
+        top.reload()
+        bottom.reload()
+        NbUi.toast(this, "已切换为" + sortLabel())
+    }
+
+    private fun sortLabel(): String = when (BrowserStore.fsSort) {
+        BrowserFilesActivity.SORT_SIZE -> "按大小"
+        BrowserFilesActivity.SORT_TIME -> "按修改时间"
+        SORT_KIND -> "按类型"
+        else -> "按名称"
     }
 
     private fun up(pane: Pane) {
@@ -219,8 +325,14 @@ class BrowserDualActivity : ThemedActivity() {
                 toggleAxis()
             },
         )
-        actions.add(NbSheet.Action("新建文件夹", R.drawable.ic_baseline_folder_24) { newFolder(top) })
-        actions.add(NbSheet.Action("新建文本文件", R.drawable.ic_action_description) { newText(top) })
+        actions.add(NbSheet.Action("排序与视图 · 当前" + sortLabel(), R.drawable.ic_baseline_view_list_24) { showSort() })
+        actions.add(NbSheet.Action("清空两栏多选", R.drawable.ic_nobody_verified) {
+            top.select.clear()
+            bottom.select.clear()
+            NbUi.toast(this, "已清空选择")
+        })
+        actions.add(NbSheet.Action("新建文件夹", R.drawable.ic_baseline_folder_24) { newFolder(currentPane()) })
+        actions.add(NbSheet.Action("新建文本文件", R.drawable.ic_action_description) { newText(currentPane()) })
         actions.add(NbSheet.Action("全部位置", R.drawable.ic_baseline_home_24) {
             startActivity(Intent(this, BrowserFilesActivity::class.java))
         })
@@ -432,6 +544,7 @@ class BrowserDualActivity : ThemedActivity() {
                     NbUi.toast(this, "重命名失败，名称已存在或含非法字符")
                 } else {
                     NbUi.toast(this, "已重命名为 " + target.name)
+                    pane.select.clear()
                     pane.reload()
                 }
             }
@@ -462,6 +575,7 @@ class BrowserDualActivity : ThemedActivity() {
             return
         }
         activePane = pane
+        if (pane === top) bottom.select.clear() else top.select.clear()
         val all = pane.listed().filter { !it.section }
         val picked = all.filter { pane.select.has(it.key) }
         val peer = peerOf(pane)
@@ -472,6 +586,21 @@ class BrowserDualActivity : ThemedActivity() {
             val files = picked.filter { !it.folder }.map { it.file }
             if (files.isEmpty()) NbUi.toast(this, "文件夹请使用复制或移动") else BrowserFs.share(this, files)
         })
+        if (picked.size == 1) {
+            val only = picked[0]
+            actions.add(NbSelect.Act("重命名") {
+                rename(pane, only.file)
+            })
+            actions.add(NbSelect.Act("属性") {
+                showInfo(only)
+            })
+        }
+        if (picked.isNotEmpty()) {
+            actions.add(NbSelect.Act("复制路径") {
+                val text = picked.joinToString("\n") { it.file.absolutePath }
+                copyText(text)
+            })
+        }
         actions.add(NbSelect.Act("删除", danger = true) { deletePicked(pane, picked) })
         bar.render(
             picked.size,
@@ -542,12 +671,20 @@ class BrowserDualActivity : ThemedActivity() {
         }
     }
 
+    private fun copyText(text: String) {
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("nobody", text))
+        NbUi.toast(this, "已复制到剪贴板")
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private inner class Pane(
         private val pathView: TextView,
         private val listView: RecyclerView,
+        private val tagView: TextView,
     ) {
+        private var isActive = false
         var dir: File? = null
             private set
         private var entries: List<BrowserFs.Entry> = emptyList()
@@ -558,7 +695,21 @@ class BrowserDualActivity : ThemedActivity() {
         private var statsJob: Job? = null
         private val adapter = PaneAdapter()
 
-        val select = NbSelect.State { this@BrowserDualActivity.onPaneSelect(this) }
+        val select = NbSelect.State {
+            activePane = this
+            this@BrowserDualActivity.onPaneSelect(this)
+        }
+
+        fun setActive(active: Boolean) {
+            isActive = active
+            tagView.setTextColor(if (active) NbPalette.accent(this@BrowserDualActivity) else NbPalette.textSecondary(this@BrowserDualActivity))
+            tagView.text = (if (this === top) (if (axis == 0) "左" else "上") else (if (axis == 0) "右" else "下")) + if (active) " •" else ""
+            paths(sizes, total)
+        }
+
+        fun touch() {
+            this@BrowserDualActivity.markActive(this)
+        }
 
         fun listed(): List<BrowserFs.Entry> = entries
 
@@ -587,7 +738,7 @@ class BrowserDualActivity : ThemedActivity() {
             job?.cancel()
             job = NbTask.io {
                 val list = BrowserFs.list(base, BrowserStore.fsShowHidden, "")
-                val sorted = list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenBy { it.name.lowercase() })
+                val sorted = sortOf(list)
                 NbUi.postAlive(this@BrowserDualActivity) {
                     if (isFinishing || isDestroyed) return@postAlive
                     if (local != token) return@postAlive
@@ -611,15 +762,31 @@ class BrowserDualActivity : ThemedActivity() {
             }
         }
 
+        private fun sortOf(list: List<BrowserFs.Entry>): List<BrowserFs.Entry> = when (BrowserStore.fsSort) {
+            BrowserFilesActivity.SORT_SIZE -> list.sortedWith(
+                compareByDescending<BrowserFs.Entry> { it.folder }.thenByDescending { it.size }.thenBy { it.name.lowercase() },
+            )
+            BrowserFilesActivity.SORT_TIME -> list.sortedWith(
+                compareByDescending<BrowserFs.Entry> { it.folder }.thenByDescending { it.time }.thenBy { it.name.lowercase() },
+            )
+            BrowserDualActivity.SORT_KIND -> list.sortedWith(
+                compareByDescending<BrowserFs.Entry> { it.folder }.thenBy { it.kind.ordinal }.thenBy { it.name.lowercase() },
+            )
+            else -> list.sortedWith(compareByDescending<BrowserFs.Entry> { it.folder }.thenBy { it.name.lowercase() })
+        }
+
         private fun paths(map: Map<String, Long>, sum: Long) {
             val base = dir ?: return
             val capacity = NbStorage.capacity(base)
             val free = NbStorage.free(base)
             val used = (capacity - free).coerceAtLeast(0L)
-            val head = base.absolutePath
-            val volume = NbStorage.label(used, capacity)
+            val folders = entries.count { it.folder && !it.section }
+            val files = entries.count { !it.folder && !it.section }
+            val head = (if (isActive) "● " else "") + base.absolutePath
+            val counts = "文件夹 " + folders + " · 文件 " + files
+            val volume = NbStorage.label(used, capacity) + " · 可用 " + BrowserFs.sizeText(free)
             val tail = if (sum > 0L) " · 本目录 " + BrowserFs.sizeText(sum) else ""
-            pathView.text = head + "\n" + volume + " · 可用 " + BrowserFs.sizeText(free) + tail
+            pathView.text = head + "\n" + counts + " · " + volume + tail
         }
 
         fun close() {
@@ -666,12 +833,24 @@ class BrowserDualActivity : ThemedActivity() {
                 }
                 val own = ratioMap[entry.name] ?: entry.size
                 val ratio = NbStorage.percent(own, ratioTotal)
-                holder.meta.text = if (entry.folder) {
-                    BrowserFs.sizeText(own)
+                val parts = ArrayList<String>(4)
+                if (entry.folder) {
+                    parts.add("文件夹")
+                    if (own > 0L) parts.add(BrowserFs.sizeText(own))
                 } else {
-                    BrowserFs.sizeText(own) + " · " + BrowserFs.timeText(entry.time)
-                } + if (ratioTotal > 0L && !entry.section) " · 占 " + (ratio * 100).toInt().toString() + "%" else ""
+                    parts.add(BrowserFs.kindLabel(entry.kind))
+                    parts.add(BrowserFs.sizeText(own))
+                }
+                val stamp = BrowserFs.stamp(entry.time)
+                if (stamp.isNotBlank()) parts.add(stamp)
+                if (ratioTotal > 0L && !entry.section && own > 0L) parts.add((ratio * 100).toInt().toString() + "%")
+                holder.meta.text = parts.joinToString("  ")
                 val picked = select.has(entry.key)
+                if (picked) {
+                    holder.itemView.setBackgroundColor(NbPalette.accentSoft(this@BrowserDualActivity))
+                } else {
+                    holder.itemView.setBackgroundResource(R.drawable.bg_nobody_row)
+                }
                 holder.check.visibility = if (select.active && !entry.section) View.VISIBLE else View.GONE
                 if (holder.check.visibility == View.VISIBLE) {
                     holder.check.setImageResource(R.drawable.nobody_ic_check)
@@ -694,10 +873,12 @@ class BrowserDualActivity : ThemedActivity() {
                 holder.more.setOnClickListener { showEntryMenu(this@Pane, entry) }
                 holder.itemView.setOnClickListener {
                     if (entry.section) return@setOnClickListener
+                    touch()
                     if (select.active) select.toggle(entry.key) else openEntry(this@Pane, entry)
                 }
                 holder.itemView.setOnLongClickListener {
                     if (entry.section) return@setOnLongClickListener false
+                    touch()
                     if (select.active) select.toggle(entry.key) else select.enter(entry.key)
                     true
                 }
@@ -718,6 +899,7 @@ class BrowserDualActivity : ThemedActivity() {
         const val EXTRA_TOP = "nobody_dual_top"
         const val EXTRA_BOTTOM = "nobody_dual_bottom"
         const val EXTRA_AXIS = "nobody_dual_axis"
+        const val SORT_KIND = 3
         private const val FALLBACK_TOP = "/storage/emulated/0"
         private const val FALLBACK_BOTTOM = "/storage/emulated/0/Download"
     }

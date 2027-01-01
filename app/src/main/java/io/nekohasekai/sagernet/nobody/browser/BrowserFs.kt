@@ -234,6 +234,13 @@ object BrowserFs {
         return total
     }
 
+    private val stampFormat = SimpleDateFormat("yy-MM-dd HH:mm", Locale.getDefault())
+
+    fun stamp(time: Long): String {
+        if (time <= 0L) return ""
+        return stampFormat.format(Date(time))
+    }
+
     fun timeText(time: Long): String {
         if (time <= 0L) return ""
         val date = Date(time)
