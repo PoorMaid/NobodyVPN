@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "updated": "2027-01-01",
+  "note": "苹果CMS v10 标准采集接口，公开网络可达；仅做索引，不转存任何内容",
+  "sources": [
+    {
+      "name": "量子资源",
+      "api": "https://lzzyapi.com/api.php/provide/vod/"
+    },
+    {
+      "name": "暴风资源",
+      "api": "https://apibfzy.com/api.php/provide/vod/"
+    },
+    {
+      "name": "巨量资源",
+      "api": "https://api.juliang.live/api/provide/vod/"
+    },
+    {
+      "name": "魔都资源",
+      "api": "https://caiji.moduapi.cc/api.php/provide/vod/"
+    },
+    {
+      "name": "最大资源",
+      "api": "https://api.zuidapi.com/api.php/provide/vod/"
+    },
+    {
+      "name": "U酷资源",
+      "api": "https://api.ukuapi88.com/api/provide/vod/"
+    }
+  ]
+}
