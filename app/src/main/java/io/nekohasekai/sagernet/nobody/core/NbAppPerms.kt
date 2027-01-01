@@ -260,6 +260,20 @@ object NbAppPerms {
         val permission: String = "",
         val filters: Int = 0,
         val launch: Boolean = false,
+        val label: String = "",
+        val flags: Int = 0,
+        val launchMode: Int = 0,
+        val orientation: Int = 0,
+        val softInput: Int = 0,
+        val taskAffinity: String = "",
+        val readPermission: String = "",
+        val writePermission: String = "",
+        val grantUri: Boolean = false,
+        val patterns: List<String> = emptyList(),
+        val foreground: Int = 0,
+        val running: Boolean = false,
+        val directBoot: Boolean = false,
+        val authority: String = "",
     )
 
     fun components(context: Context, pkg: String): List<Comp> {
@@ -267,70 +281,120 @@ object NbAppPerms {
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
             PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
         val info = runCatching { context.packageManager.getPackageInfo(pkg, flags) }.getOrNull() ?: return out
-        val disabled = disabledComponents(context, pkg)
+        val snapshot = NbCompProbe.snapshot(context, pkg)
+        val disabled = snapshot.disabled
         val launcherName: String = runCatching {
             val intent = context.packageManager.getLaunchIntentForPackage(pkg)
-            val component = intent?.component
-            component?.className ?: ""
+            intent?.component?.className ?: ""
         }.getOrDefault("")
+        fun runningOf(process: String): Boolean {
+            if (snapshot.running.isEmpty()) return false
+            val target = process.ifBlank { pkg }
+            val root = NbCompProbe.processRoot(target)
+            if (snapshot.running.contains(root)) return true
+            return snapshot.running.any { NbCompProbe.processRoot(it) == root }
+        }
+        fun labelOf(text: CharSequence?): String = text?.toString().orEmpty().take(60)
         info.activities?.forEach { entry ->
+            val process = entry.processName.orEmpty()
             out.add(
                 Comp(
-                    entry.name,
-                    shortOf(entry.name, pkg),
-                    "页面",
-                    !disabled.contains(entry.name),
-                    entry.exported,
-                    entry.processName.orEmpty(),
-                    entry.permission.orEmpty(),
-                    0,
-                    entry.name == launcherName,
+                    name = entry.name,
+                    short = shortOf(entry.name, pkg),
+                    kind = "页面",
+                    enabled = !disabled.contains(entry.name),
+                    exported = entry.exported,
+                    process = process,
+                    permission = entry.permission.orEmpty(),
+                    filters = 0,
+                    launch = entry.name == launcherName,
+                    label = labelOf(entry.nonLocalizedLabel),
+                    flags = entry.flags,
+                    launchMode = entry.launchMode,
+                    orientation = entry.screenOrientation,
+                    softInput = entry.softInputMode,
+                    taskAffinity = entry.taskAffinity.orEmpty(),
+                    running = runningOf(process),
+                    directBoot = entry.flags and DIRECT_BOOT_AWARE != 0,
                 ),
             )
         }
         info.services?.forEach { entry ->
+            val process = entry.processName.orEmpty()
             out.add(
                 Comp(
-                    entry.name,
-                    shortOf(entry.name, pkg),
-                    "服务",
-                    !disabled.contains(entry.name),
-                    entry.exported,
-                    entry.processName.orEmpty(),
-                    entry.permission.orEmpty(),
-                    0,
+                    name = entry.name,
+                    short = shortOf(entry.name, pkg),
+                    kind = "服务",
+                    enabled = !disabled.contains(entry.name),
+                    exported = entry.exported,
+                    process = process,
+                    permission = entry.permission.orEmpty(),
+                    filters = 0,
+                    label = labelOf(entry.nonLocalizedLabel),
+                    flags = entry.flags,
+                    foreground = foregroundOf(entry),
+                    running = runningOf(process),
+                    directBoot = entry.flags and DIRECT_BOOT_AWARE != 0,
                 ),
             )
         }
         info.receivers?.forEach { entry ->
+            val process = entry.processName.orEmpty()
             out.add(
                 Comp(
-                    entry.name,
-                    shortOf(entry.name, pkg),
-                    "广播接收器",
-                    !disabled.contains(entry.name),
-                    entry.exported,
-                    entry.processName.orEmpty(),
-                    entry.permission.orEmpty(),
-                    0,
+                    name = entry.name,
+                    short = shortOf(entry.name, pkg),
+                    kind = "广播接收器",
+                    enabled = !disabled.contains(entry.name),
+                    exported = entry.exported,
+                    process = process,
+                    permission = entry.permission.orEmpty(),
+                    filters = 0,
+                    label = labelOf(entry.nonLocalizedLabel),
+                    flags = entry.flags,
+                    running = runningOf(process),
+                    directBoot = entry.flags and DIRECT_BOOT_AWARE != 0,
                 ),
             )
         }
         info.providers?.forEach { entry ->
+            val process = entry.processName.orEmpty()
+            val patterns = ArrayList<String>()
+            entry.uriPermissionPatterns?.forEach { matcher ->
+                val text = matcher?.pattern
+                if (!text.isNullOrBlank()) patterns.add(text)
+            }
             out.add(
                 Comp(
-                    entry.name,
-                    shortOf(entry.name, pkg),
-                    "内容提供器",
-                    !disabled.contains(entry.name),
-                    entry.exported,
-                    entry.processName.orEmpty(),
-                    entry.readPermission.orEmpty(),
-                    0,
+                    name = entry.name,
+                    short = shortOf(entry.name, pkg),
+                    kind = "内容提供器",
+                    enabled = !disabled.contains(entry.name),
+                    exported = entry.exported,
+                    process = process,
+                    permission = entry.readPermission.orEmpty(),
+                    filters = 0,
+                    label = labelOf(entry.nonLocalizedLabel),
+                    flags = entry.flags,
+                    readPermission = entry.readPermission.orEmpty(),
+                    writePermission = entry.writePermission.orEmpty(),
+                    grantUri = entry.grantUriPermissions,
+                    patterns = patterns,
+                    running = runningOf(process),
+                    directBoot = entry.flags and DIRECT_BOOT_AWARE != 0,
+                    authority = entry.authority.orEmpty(),
                 ),
             )
         }
         return out
+    }
+
+    private const val DIRECT_BOOT_AWARE = 0x00001000
+
+    private fun foregroundOf(entry: android.content.pm.ServiceInfo): Int {
+        if (android.os.Build.VERSION.SDK_INT < 29) return 0
+        return entry.foregroundServiceType
     }
 
     fun setComponent(context: Context, pkg: String, comp: Comp, enable: Boolean): NbPriv.Result {

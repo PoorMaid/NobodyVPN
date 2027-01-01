@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbComps
+import io.nekohasekai.sagernet.nobody.core.NbCompProbe
 import io.nekohasekai.sagernet.nobody.core.NbAppPerms
 import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbSelect
@@ -37,6 +38,10 @@ class BrowserAppPermActivity : ThemedActivity() {
     private var compOnlyDisabled = false
     private var compOnlyExported = false
     private var compOnlyTracker = false
+    private var compOnlyCustomProc = false
+    private var compOnlyRunning = false
+    private var compOnlyUnprotected = false
+    private var compProc = ""
     private var selectBar: NbSelect.Bar? = null
     private val select = NbSelect.State { onSelectChanged() }
     private var perms: List<NbAppPerms.Perm> = emptyList()
@@ -211,7 +216,7 @@ class BrowserAppPermActivity : ThemedActivity() {
             }
             else -> {
                 val sorted = compRows()
-                if (compKind.isEmpty() && compSort != 3 && compSort != 4) {
+                if (compKind.isEmpty() && (compSort == 0 || compSort == 1 || compSort == 2)) {
                     for (kind in NbComps.kinds) {
                         val group = sorted.filter { it.second.kind == kind }
                         if (group.isEmpty()) continue
@@ -247,6 +252,10 @@ class BrowserAppPermActivity : ThemedActivity() {
             append("（禁用 ").append(deniedComp)
             append(" · 追踪 ").append(NbComps.trackerCount(comps))
             append(" · 导出 ").append(NbComps.exportedCount(comps))
+            val running = comps.count { it.running }
+            if (running > 0) append(" · 运行 ").append(running)
+            val risky = comps.count { NbComps.isUnprotected(it) }
+            if (risky > 0) append(" · 无权限 ").append(risky)
             append("）")
         }
         val extra = if (keyword.isBlank()) "" else " · 过滤「" + keyword + "」"
@@ -397,6 +406,14 @@ class BrowserAppPermActivity : ThemedActivity() {
         actions.add(NbSheet.Action("复制类名", R.drawable.ic_nobody_copy, section = "信息") {
             BrowserClip.copy(this, comp.name, "组件类名")
         })
+        actions.add(NbSheet.Action("复制 Manifest 片段", R.drawable.ic_baseline_code_24, section = "信息", detail = "可直接贴进 AndroidManifest.xml 对照") {
+            BrowserClip.copy(this, NbComps.manifestSnippet(comp), "Manifest 片段")
+        })
+        actions.add(NbSheet.Action("看这个进程的组件", R.drawable.ic_baseline_layers_24, section = "整理", detail = if (comp.process.isBlank()) "主进程" else comp.process) {
+            compProc = comp.process.ifBlank { pkg }
+            compSort = 5
+            compose()
+        })
         actions.add(NbSheet.Action("加入多选", R.drawable.nobody_ic_check, section = "整理") {
             select.enter("c" + cell.index)
         })
@@ -443,6 +460,7 @@ class BrowserAppPermActivity : ThemedActivity() {
                     return@postAlive
                 }
                 NbComps.rememberNames(this@BrowserAppPermActivity, pkg, listOf(comp.name), !enable)
+                NbCompProbe.invalidate()
                 comps = after
                 compose()
                 NbUi.toast(this@BrowserAppPermActivity, comp.short + (if (enable) " 已启用" else " 已禁用"))
@@ -560,6 +578,144 @@ class BrowserAppPermActivity : ThemedActivity() {
             NbUi.postAlive(this@BrowserAppPermActivity) {
                 NbUi.toast(this@BrowserAppPermActivity, if (ok) "组件清单已导出" else "导出失败，可以改用复制类名")
             }
+        }
+    }
+
+    private fun exportCompsJson() {
+        if (comps.isEmpty()) {
+            NbUi.toast(this, "还没有读取到组件，稍后再试")
+            return
+        }
+        val visible = NbComps.arrange(
+            comps,
+            NbComps.Filter(
+                kind = compKind,
+                onlyDisabled = compOnlyDisabled,
+                onlyExported = compOnlyExported,
+                onlyTracker = compOnlyTracker,
+                sort = compSort,
+                onlyCustomProcess = compOnlyCustomProc,
+                onlyRunning = compOnlyRunning,
+                onlyUnprotected = compOnlyUnprotected,
+                process = compProc,
+                pkg = pkg,
+            ),
+        )
+        val text = NbComps.json(pkg, label, visible)
+        pendingCsv = text
+        val stamp = BrowserFs.stamp(System.currentTimeMillis()).replace(' ', '_').replace(':', '-')
+        val name = "组件清单-" + pkg + "-" + stamp + ".json"
+        val launched = runCatching { exportJsonLauncher.launch(name) }.isSuccess
+        if (!launched) {
+            BrowserClip.copy(this, text, "组件 JSON")
+            NbUi.toast(this, "系统文件选择器不可用，已复制到剪贴板")
+        }
+    }
+
+    private val exportJsonLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = pendingCsv
+        NbTask.io {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri)?.use { stream -> stream.write(text.toByteArray()) }
+                    ?: throw IllegalStateException("无法写入")
+            }.isSuccess
+            NbUi.postAlive(this@BrowserAppPermActivity) {
+                NbUi.toast(this@BrowserAppPermActivity, if (ok) "组件 JSON 已导出" else "导出失败")
+            }
+        }
+    }
+
+    private fun showStats() {
+        if (comps.isEmpty()) {
+            NbUi.toast(this, "还没有读取到组件")
+            return
+        }
+        val lines = ArrayList<String>()
+        lines.add("应用包名：" + pkg)
+        lines.add("组件合计：" + comps.size + " 个")
+        lines.add("")
+        for (kind in NbComps.kinds) {
+            val group = comps.filter { it.kind == kind }
+            val off = group.count { !it.enabled }
+            val out = group.count { it.exported }
+            val risky = group.count { NbComps.isUnprotected(it) }
+            val track = group.count { NbComps.isTracker(it.name) }
+            val live = group.count { it.running }
+            lines.add(kind + "：" + group.size + " 个 · 禁用 " + off + " · 导出 " + out + " · 无权限 " + risky + " · 追踪 " + track + " · 运行 " + live)
+        }
+        lines.add("")
+        val custom = comps.count { NbComps.customProcess(it, pkg) }
+        lines.add("自定义进程：" + custom + " 个组件")
+        val boot = comps.count { it.directBoot }
+        lines.add("Direct Boot 感知：" + boot + " 个")
+        val launchable = comps.count { it.launch }
+        lines.add("可直接启动：" + launchable + " 个页面")
+        val providers = comps.filter { it.kind == "内容提供器" }
+        if (providers.isNotEmpty()) {
+            lines.add("")
+            lines.add("内容提供器授权")
+            providers.take(20).forEach { provider ->
+                val authority = provider.authority.ifBlank { provider.short }
+                lines.add("  " + authority + if (provider.grantUri) " · 允许 URI 授权" else " · 不授予 URI 授权")
+            }
+        }
+        val memory = NbComps.rememberedCount(this, pkg)
+        lines.add("")
+        lines.add("本机已记录我改过的组件：" + memory + " 个，可用「恢复默认」还原")
+        NbSheet.showDetail(this, "组件统计", label, lines) {
+            BrowserClip.copy(this, lines.joinToString("\n"), "组件统计")
+        }
+    }
+
+    private fun chooseProcess() {
+        val groups = NbComps.groups(comps, pkg)
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("不限定进程", R.drawable.ic_baseline_apps_24, section = "进程", checked = compProc.isEmpty(), detail = comps.size.toString() + " 个组件") {
+            compProc = ""
+            compose()
+        })
+        for ((name, count) in groups) {
+            val running = NbCompProbe.runningOf(this, pkg, name)
+            actions.add(
+                NbSheet.Action(
+                    name,
+                    R.drawable.ic_baseline_layers_24,
+                    section = "进程",
+                    checked = compProc == name,
+                    detail = count.toString() + " 个组件" + if (running) " · 运行中" else "",
+                ) {
+                    compProc = name
+                    compose()
+                },
+            )
+        }
+        NbSheet.showMenu(this, "按进程筛选", "同一进程里的组件会一起被拉起或回收", actions)
+    }
+
+    private fun showProcessView() {
+        if (comps.isEmpty()) {
+            NbUi.toast(this, "还没有读取到组件")
+            return
+        }
+        val groups = NbComps.groups(comps, pkg)
+        val lines = ArrayList<String>()
+        lines.add("应用包名：" + pkg)
+        lines.add("组件合计：" + comps.size + " 个，进程 " + groups.size + " 个")
+        lines.add("")
+        for ((name, count) in groups) {
+            val running = NbCompProbe.runningOf(this, pkg, name)
+            val kinds = comps.filter { it.process.ifBlank { pkg } == name }
+                .groupBy { it.kind }
+                .map { it.key + " " + it.value.size }
+                .joinToString("，")
+            lines.add(name)
+            lines.add("  " + (if (running) "运行中" else "未运行") + " · " + count + " 个组件 · " + kinds)
+        }
+        NbSheet.showDetail(this, "进程视图", "按进程汇总组件归属", lines) {
+            BrowserClip.copy(this, groups.joinToString("\n") { it.first }, "进程名")
         }
     }
 
@@ -755,6 +911,77 @@ class BrowserAppPermActivity : ThemedActivity() {
                 compSort = 4
                 compose()
             })
+            actions.add(NbSheet.Action("排序：按进程分组", R.drawable.ic_baseline_layers_24, section = "组件排序", checked = compSort == 5) {
+                compSort = 5
+                compose()
+            })
+            actions.add(NbSheet.Action("排序：运行中的组件优先", R.drawable.ic_baseline_shutter_speed_24, section = "组件排序", checked = compSort == 6) {
+                compSort = 6
+                compose()
+            })
+            actions.add(
+                NbSheet.Action(
+                    "仅显示自定义进程",
+                    R.drawable.ic_baseline_layers_24,
+                    section = "组件筛选",
+                    checked = compOnlyCustomProc,
+                    detail = comps.count { NbComps.customProcess(it, pkg) }.toString() + " 个",
+                    onToggle = { on ->
+                        compOnlyCustomProc = on
+                        compose()
+                    },
+                    onClick = {
+                        compOnlyCustomProc = !compOnlyCustomProc
+                        compose()
+                    },
+                ),
+            )
+            actions.add(
+                NbSheet.Action(
+                    "仅显示运行中的组件",
+                    R.drawable.ic_baseline_shutter_speed_24,
+                    section = "组件筛选",
+                    checked = compOnlyRunning,
+                    detail = comps.count { it.running }.toString() + " 个",
+                    onToggle = { on ->
+                        compOnlyRunning = on
+                        compose()
+                    },
+                    onClick = {
+                        compOnlyRunning = !compOnlyRunning
+                        compose()
+                    },
+                ),
+            )
+            actions.add(
+                NbSheet.Action(
+                    "仅显示导出且无权限限制",
+                    R.drawable.ic_baseline_security_24,
+                    section = "组件筛选",
+                    danger = true,
+                    checked = compOnlyUnprotected,
+                    detail = comps.count { NbComps.isUnprotected(it) }.toString() + " 个可直接调用",
+                    onToggle = { on ->
+                        compOnlyUnprotected = on
+                        compose()
+                    },
+                    onClick = {
+                        compOnlyUnprotected = !compOnlyUnprotected
+                        compose()
+                    },
+                ),
+            )
+            if (compProc.isNotEmpty() || comps.count { NbComps.customProcess(it, pkg) } > 0) {
+                actions.add(NbSheet.Action("按进程筛选", R.drawable.ic_baseline_layers_24, section = "组件筛选", detail = if (compProc.isEmpty()) "未限定，点开选择进程" else "仅 " + compProc) {
+                    chooseProcess()
+                })
+            }
+            actions.add(NbSheet.Action("进程视图", R.drawable.ic_baseline_view_list_24, section = "组件视图", detail = "按进程统计组件数量与运行状态") {
+                showProcessView()
+            })
+            actions.add(NbSheet.Action("组件统计", R.drawable.ic_baseline_view_list_24, section = "组件视图", detail = "四类组件数量、禁用、导出、无权限、追踪与运行状态") {
+                showStats()
+            })
             actions.add(NbSheet.Action("批量禁用组件", R.drawable.ic_action_delete, section = "组件批量", danger = true, detail = "长按组件行进入多选") {
                 if (!NbAppPerms.writable(this)) {
                     NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道")
@@ -784,6 +1011,12 @@ class BrowserAppPermActivity : ThemedActivity() {
             )
             actions.add(NbSheet.Action("导出组件清单", R.drawable.ic_baseline_save_24, section = "组件导出", detail = comps.size.toString() + " 项 CSV") {
                 exportComps()
+            })
+            actions.add(NbSheet.Action("导出组件 JSON", R.drawable.ic_baseline_code_24, section = "组件导出", detail = "含完整属性与 Manifest 片段，便于留档比对") {
+                exportCompsJson()
+            })
+            actions.add(NbSheet.Action("复制 Manifest 片段", R.drawable.ic_nobody_copy, section = "组件导出", detail = "把当前筛选后的组件拼成 AndroidManifest 片段") {
+                BrowserClip.copy(this, comps.joinToString("\n") { NbComps.manifestSnippet(it) }, "Manifest 片段")
             })
         }
         actions.add(NbSheet.Action("提权通道详情", R.drawable.ic_baseline_security_24) {
@@ -850,8 +1083,16 @@ class BrowserAppPermActivity : ThemedActivity() {
         marks.append(if (comp.exported) " · 导出" else " · 内部")
         if (comp.launch) marks.append(" · 可启动")
         if (NbComps.isTracker(comp.name)) marks.append(" · 疑似追踪")
+        if (NbComps.isUnprotected(comp)) marks.append(" · 无权限限制")
+        if (comp.running) marks.append(" · 运行中")
+        if (comp.directBoot) marks.append(" · 直启")
+        if (comp.permission.isNotBlank()) marks.append(" · 需 ").append(comp.permission.substringAfterLast('.'))
+        if (comp.readPermission.isNotBlank() || comp.writePermission.isNotBlank()) {
+            marks.append(" · 读写权限")
+        }
+        if (comp.grantUri) marks.append(" · URI 授权")
         if (comp.filters > 0) marks.append(" · 过滤器 ").append(comp.filters)
-        if (comp.process.isNotBlank() && comp.process != comp.name) marks.append(" · ").append(comp.process)
+        if (comp.process.isNotBlank() && comp.process != pkg) marks.append(" · ").append(comp.process)
         return Cell(
             kind = KIND_COMP,
             title = comp.short.ifBlank { comp.name },
@@ -927,7 +1168,18 @@ class BrowserAppPermActivity : ThemedActivity() {
     private fun visibleKeys(): List<String> = cells.filter { !it.header }.map { keyOf(it) }
 
     private fun compRows(): List<Pair<Int, NbAppPerms.Comp>> {
-        val filter = NbComps.Filter(compKind, compOnlyDisabled, compOnlyExported, compOnlyTracker, compSort)
+        val filter = NbComps.Filter(
+            kind = compKind,
+            onlyDisabled = compOnlyDisabled,
+            onlyExported = compOnlyExported,
+            onlyTracker = compOnlyTracker,
+            sort = compSort,
+            onlyCustomProcess = compOnlyCustomProc,
+            onlyRunning = compOnlyRunning,
+            onlyUnprotected = compOnlyUnprotected,
+            process = compProc,
+            pkg = pkg,
+        )
         return NbComps.arrange(comps, filter)
             .mapNotNull { comp ->
                 val key = match(comp.short, comp.name)
