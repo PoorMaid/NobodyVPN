@@ -192,7 +192,7 @@ class NbKqRunActivity : ThemedActivity() {
 
     private fun refreshStorageStrip() {
         val strip = storageStrip ?: return
-        strip.visibility = if (NbKqStore.storageAccessible()) View.GONE else View.VISIBLE
+        strip.visibility = if (NbKqStore.sharedAccessible()) View.GONE else View.VISIBLE
     }
 
     private fun showError(message: String) {

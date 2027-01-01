@@ -138,7 +138,10 @@ class NbVodActivity : BrowserPageActivity() {
                 host.removeAllViews()
                 if (list == null) {
                     NbKit.empty(host, "搜索失败", items.exceptionOrNull()?.message ?: "网络不可用")
-                } else if (list.isEmpty()) {
+                    statusText?.visibility = View.GONE
+                    return@post
+                }
+                if (list.isEmpty()) {
                     NbKit.empty(host, "没搜到「" + keyword + "」", "换个关键词，或者在「源管理」里多开几个源")
                     statusText?.apply {
                         text = "共搜了 " + active.size + " 个源，用时 " + String.format("%.1f", cost) + " 秒，没有匹配结果"

@@ -68,7 +68,7 @@ class NbKqActivity : BrowserPageActivity() {
 
     private fun refreshStorageStrip() {
         val strip = storageStrip ?: return
-        strip.visibility = if (NbKqStore.storageAccessible()) android.view.View.GONE else android.view.View.VISIBLE
+        strip.visibility = if (NbKqStore.sharedAccessible()) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     override fun onPageCreate() {
@@ -580,9 +580,35 @@ class NbKqActivity : BrowserPageActivity() {
         }
     }
 
+    private fun installFromUrl() {
+        NbSheet.showInput(this, "从网址安装", "安装包直链，通常以 .kqpg 结尾", "", "https://…/app.kqpg") { value ->
+            val url = value.trim()
+            if (!url.startsWith("http")) {
+                NbUi.toast(this, "地址要以 http 或 https 开头")
+            } else {
+                setStatus("正在下载安装包…")
+                NbTask.io {
+                    val temp = File(cacheDir, "kq_url_" + System.currentTimeMillis() + ".kqpg")
+                    val fetched = NbKqStore.fetch(url, temp)
+                    val result = if (!fetched.ok) {
+                        NbKqStore.Result(false, "下载失败", NbKqStore.failureHint(fetched.code) + " · " + fetched.message)
+                    } else {
+                        NbKqStore.importFromFile(temp)
+                    }
+                    runCatching { temp.delete() }
+                    NbUi.postAlive(this) {
+                        setStatus(result.message + (if (result.detail.isBlank()) "" else " · " + result.detail))
+                        loadCatalog(false)
+                    }
+                }
+            }
+        }
+    }
+
     private fun showPageMenu() {
         val actions = ArrayList<NbSheet.Action>()
         actions.add(NbSheet.Action(label = "导入安装包", detail = "选本地 .kqpg 或 zip 直接安装，不依赖网络") { importLauncher.launch(arrayOf("*/*")) })
+        actions.add(NbSheet.Action(label = "从网址安装", detail = "填安装包直链，下载后自动装好") { installFromUrl() })
         actions.add(NbSheet.Action(label = "严格权限模式", detail = "只放行程序清单里声明过的权限", checked = NbKqStore.strictPermissions(), onToggle = { on ->
             NbKqStore.setStrictPermissions(on)
             NbUi.toast(this, if (on) "已切换到严格模式" else "已切换到宽松模式")

@@ -68,7 +68,7 @@ class NbKqBridge(
                 )
             }
         }
-        if ((scope == "shared" || scope == "device") && !NbKqStore.storageAccessible()) {
+        if ((scope == "shared" || scope == "device") && !NbKqStore.sharedAccessible()) {
             throw IllegalStateException(
                 "还没有「所有文件访问」权限，读不到手机共享存储。请在快程序页顶部点「开启文件访问」，或到系统设置里给本应用开启所有文件访问权限后重试"
             )
@@ -369,7 +369,7 @@ class NbKqBridge(
         roots.put(JSONObject().put("label", "程序目录").put("path", NbKqStore.sharedDir().absolutePath).put("scope", "store"))
         roots.put(JSONObject().put("label", "程序私有").put("path", NbKqStore.dataDir(item.pkg).absolutePath).put("scope", "app"))
         return JSONObject()
-            .put("allowed", NbKqStore.storageAccessible())
+            .put("allowed", NbKqStore.sharedAccessible())
             .put("roots", roots)
             .put("free", NbKqStore.storageRoot().usableSpace)
             .put("total", NbKqStore.storageRoot().totalSpace)
