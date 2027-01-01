@@ -250,7 +250,7 @@ class BrowserNetTapActivity : ThemedActivity() {
         val uri = data?.data ?: return
         if (requestCode == exportCode) {
             val text = BrowserNetTap.toHar()
-            io.nekohasekai.sagernet.nobody.NbTask.io {
+            NbTask.io {
                 val ok = runCatching {
                     contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(text.toByteArray(Charsets.UTF_8))
@@ -262,7 +262,7 @@ class BrowserNetTapActivity : ThemedActivity() {
             return
         }
         if (requestCode == importCode) {
-            io.nekohasekai.sagernet.nobody.NbTask.io {
+            NbTask.io {
                 val text = runCatching {
                     contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes().toString(Charsets.UTF_8) }
                 }.getOrNull()
@@ -385,7 +385,7 @@ class BrowserNetTapActivity : ThemedActivity() {
 
     private fun replayOnly(item: TapItem) {
         NbUi.toast(this, "正在重放…")
-        io.nekohasekai.sagernet.nobody.NbTask.io {
+        NbTask.io {
             val result = BrowserNetTap.replay(item.method, item.url, item.headers, null)
             NbUi.post { showReplay(item, result) }
         }
@@ -447,7 +447,7 @@ class BrowserNetTapActivity : ThemedActivity() {
                     .put("find", findField.text.toString())
                     .put("replace", replaceField.text.toString())
                 NbUi.toast(this, "正在发送…")
-                io.nekohasekai.sagernet.nobody.NbTask.io {
+                NbTask.io {
                     val result = BrowserNetTap.replay(item.method, item.url, item.headers, null, override)
                     NbUi.post { showReplay(item, result) }
                 }
