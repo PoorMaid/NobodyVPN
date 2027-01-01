@@ -160,9 +160,9 @@ class BrowserTrashActivity : ThemedActivity() {
             NbUi.postAlive(this@BrowserTrashActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
                 if (ok) {
-                    NbUi.toast(this, "已恢复到 " + entry.origin)
+                    NbUi.toast(this@BrowserTrashActivity, "已恢复到 " + entry.origin)
                 } else {
-                    NbUi.toast(this, "恢复失败：" + (if (entry.origin.isBlank()) "缺少原位置记录" else "目标位置已有同名文件"))
+                    NbUi.toast(this@BrowserTrashActivity, "恢复失败：" + (if (entry.origin.isBlank()) "缺少原位置记录" else "目标位置已有同名文件"))
                 }
                 refresh()
             }
@@ -175,7 +175,7 @@ class BrowserTrashActivity : ThemedActivity() {
                 val ok = BrowserFs.eraseTrash(entry)
                 NbUi.postAlive(this@BrowserTrashActivity) {
                     if (isFinishing || isDestroyed) return@postAlive
-                    NbUi.toast(this, if (ok) "已彻底删除" else "删除失败，可能没有写权限")
+                    NbUi.toast(this@BrowserTrashActivity, if (ok) "已彻底删除" else "删除失败，可能没有写权限")
                     refresh()
                 }
             }
@@ -189,7 +189,7 @@ class BrowserTrashActivity : ThemedActivity() {
                 val count = BrowserFs.clearTrash()
                 NbUi.postAlive(this@BrowserTrashActivity) {
                     if (isFinishing || isDestroyed) return@postAlive
-                    NbUi.toast(this, "已清除 " + count + " 项")
+                    NbUi.toast(this@BrowserTrashActivity, "已清除 " + count + " 项")
                     refresh()
                 }
             }

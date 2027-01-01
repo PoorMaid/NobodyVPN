@@ -462,6 +462,15 @@ object BrowserFs {
         return !file.exists() && !privilegedExists(file)
     }
 
+    fun privilegedExists(file: File): Boolean {
+        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+            app,
+            "ls -d " + shellQuote(file.absolutePath),
+            10,
+        )
+        return result.ok && result.output.contains(file.name)
+    }
+
     fun trashDir(): File = File(Environment.getExternalStorageDirectory(), ".nobody_trash")
 
     fun trashEnabled(): Boolean = BrowserStore.trashEnabled
