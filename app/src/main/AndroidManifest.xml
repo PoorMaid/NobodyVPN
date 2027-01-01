@@ -185,7 +185,26 @@
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserFilesActivity"
             android:configChanges="uiMode"
-            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity">
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserDualActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"

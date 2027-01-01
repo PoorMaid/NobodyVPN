@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +20,7 @@ import io.nekohasekai.sagernet.nobody.core.NbLinux
 import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbShell
+import io.nekohasekai.sagernet.nobody.core.NbShareIn
 import io.nekohasekai.sagernet.nobody.core.NbHash
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -109,12 +111,51 @@ class BrowserFilesActivity : ThemedActivity() {
             if (showHidden) R.drawable.ic_baseline_visibility_24 else R.drawable.ic_baseline_visibility_off_24,
         )
         val entry = intent?.getStringExtra(EXTRA_PATH).orEmpty()
-        if (entry.isNotBlank()) openPath(entry) else goPositions()
+        val shared = NbShareIn.urisOf(intent)
+        if (entry.isNotBlank()) {
+            openPath(entry)
+        } else if (shared.isNotEmpty()) {
+            receiveShare(shared)
+        } else {
+            goPositions()
+        }
         if (!NbPerm.storageGranted(this) && !autoAsked) {
             autoAsked = true
             binding.fsPermBar.postDelayed({
                 if (!isFinishing && !isDestroyed) NbPerm.requestStorage(this)
             }, 350)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val shared = NbShareIn.urisOf(intent)
+        val entry = intent.getStringExtra(EXTRA_PATH).orEmpty()
+        if (entry.isNotBlank()) {
+            openPath(entry)
+        } else if (shared.isNotEmpty()) {
+            receiveShare(shared)
+        }
+    }
+
+    private fun receiveShare(uris: List<Uri>) {
+        binding.fsMeta.text = "正在接收分享的内容…"
+        NbTask.io {
+            val result = NbShareIn.receive(this@BrowserFilesActivity, uris)
+            NbUi.postAlive(this@BrowserFilesActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                val dir = result.dir
+                if (dir == null) {
+                    NbUi.toast(this@BrowserFilesActivity, result.note)
+                    goPositions()
+                    return@postAlive
+                }
+                focusName = result.focus
+                current = dir
+                reload(true)
+                if (result.note.isNotBlank()) NbUi.toast(this@BrowserFilesActivity, result.note)
+            }
         }
     }
 
