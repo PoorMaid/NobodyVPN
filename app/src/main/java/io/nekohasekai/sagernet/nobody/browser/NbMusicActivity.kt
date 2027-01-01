@@ -1,5 +1,8 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.music.NbFloat
+import io.nekohasekai.sagernet.nobody.music.NbFloatService
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -22,12 +25,11 @@ import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.core.NbFloat
 import io.nekohasekai.sagernet.nobody.core.NbImg
-import io.nekohasekai.sagernet.nobody.core.NbMusic
-import io.nekohasekai.sagernet.nobody.core.NbMusicService
-import io.nekohasekai.sagernet.nobody.core.NbMusicState
-import io.nekohasekai.sagernet.nobody.core.NbMusicStore
+import io.nekohasekai.sagernet.nobody.music.NbMusic
+import io.nekohasekai.sagernet.nobody.music.NbMusicService
+import io.nekohasekai.sagernet.nobody.music.NbMusicState
+import io.nekohasekai.sagernet.nobody.music.NbMusicStore
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 

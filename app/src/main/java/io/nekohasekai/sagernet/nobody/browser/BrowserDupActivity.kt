@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserFs
+
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils

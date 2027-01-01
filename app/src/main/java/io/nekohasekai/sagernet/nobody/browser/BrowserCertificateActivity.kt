@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import android.graphics.Typeface
 import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette

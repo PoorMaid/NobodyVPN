@@ -1,8 +1,8 @@
 package io.nekohasekai.sagernet.nobody.ui
 
-import android.content.Context
-import io.nekohasekai.sagernet.nobody.browser.BrowserStore
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
 
+import android.content.Context
 object NbAppearance {
 
     fun glassAlpha(): Int = BrowserStore.glassAlpha.coerceIn(0, 100)

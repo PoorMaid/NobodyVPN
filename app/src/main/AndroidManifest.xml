@@ -394,7 +394,7 @@
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
         <service
-            android:name="io.nekohasekai.sagernet.nobody.core.NbFloatService"
+            android:name="io.nekohasekai.sagernet.nobody.music.NbFloatService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -416,7 +416,7 @@
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbVodActivity" />
 
         <service
-            android:name="io.nekohasekai.sagernet.nobody.core.NbMusicService"
+            android:name="io.nekohasekai.sagernet.nobody.music.NbMusicService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"
             tools:ignore="ForegroundServicePermission" />

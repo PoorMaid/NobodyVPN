@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse

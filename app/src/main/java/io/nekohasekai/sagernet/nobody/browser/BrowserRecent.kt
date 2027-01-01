@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 object BrowserRecent {
 
     const val LIMIT = 20

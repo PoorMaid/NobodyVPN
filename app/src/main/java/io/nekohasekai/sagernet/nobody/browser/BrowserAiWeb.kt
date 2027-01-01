@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper

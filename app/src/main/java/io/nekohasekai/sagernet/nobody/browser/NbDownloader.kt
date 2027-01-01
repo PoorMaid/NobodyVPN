@@ -1,5 +1,9 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserFs
+
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import android.content.Context
 import android.os.Environment
 import io.nekohasekai.sagernet.nobody.core.NbDownloadNotify

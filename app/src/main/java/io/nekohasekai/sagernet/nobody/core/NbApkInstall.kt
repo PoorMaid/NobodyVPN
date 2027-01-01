@@ -1,11 +1,12 @@
 package io.nekohasekai.sagernet.nobody.core
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.browser.BrowserStore
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile

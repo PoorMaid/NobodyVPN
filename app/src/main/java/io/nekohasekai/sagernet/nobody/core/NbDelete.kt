@@ -1,11 +1,11 @@
 package io.nekohasekai.sagernet.nobody.core
 
+import io.nekohasekai.sagernet.nobody.data.BrowserFs
+
 import android.app.Activity
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.browser.BrowserFs
-import io.nekohasekai.sagernet.nobody.browser.BrowserStore
 import java.io.File
 
 object NbDelete {

@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.nobody.core
+package io.nekohasekai.sagernet.nobody.music
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.nobody.core.NbImg
 import io.nekohasekai.sagernet.nobody.NbUi
 import java.util.Collections
 

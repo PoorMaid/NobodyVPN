@@ -1,5 +1,9 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserFs
+
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
@@ -241,7 +245,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         val bar = binding.bottomBar
         bar.removeAllViews()
         tabsBadge = null
-        io.nekohasekai.sagernet.nobody.browser.BrowserStore.ensureBottomQuick()
+        io.nekohasekai.sagernet.nobody.data.BrowserStore.ensureBottomQuick()
         val ids = BrowserStore.bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
             .ifEmpty { listOf("home", "tabs", "panel") }
         for (id in ids) {

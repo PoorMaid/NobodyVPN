@@ -13,7 +13,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
-import io.nekohasekai.sagernet.nobody.core.NbVod
+import io.nekohasekai.sagernet.nobody.vod.NbVod
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 
 class NbVodActivity : BrowserPageActivity() {

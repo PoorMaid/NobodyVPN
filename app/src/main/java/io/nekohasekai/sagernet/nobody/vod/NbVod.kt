@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.nobody.core
+package io.nekohasekai.sagernet.nobody.vod
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers

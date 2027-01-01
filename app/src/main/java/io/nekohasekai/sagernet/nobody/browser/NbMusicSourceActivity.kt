@@ -10,7 +10,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.MusicSource
-import io.nekohasekai.sagernet.nobody.core.NbMusicStore
+import io.nekohasekai.sagernet.nobody.music.NbMusicStore
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 
@@ -75,7 +75,7 @@ class NbMusicSourceActivity : BrowserPageActivity() {
             texts.addView(name)
             val detail = TextView(this)
             detail.text = when {
-                source.isKuwo && source.searchUrl.isNotBlank() && source.searchUrl != io.nekohasekai.sagernet.nobody.core.NbMusic.KUWO_SEARCH ->
+                source.isKuwo && source.searchUrl.isNotBlank() && source.searchUrl != io.nekohasekai.sagernet.nobody.music.NbMusic.KUWO_SEARCH ->
                     "内置曲库 · 自定义接口 " + host(source.searchUrl)
                 source.isKuwo -> "内置曲库 · 搜索、榜单、歌词、播放地址解析齐全"
                 else -> "自定义接口 · " + host(source.searchUrl)

@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 object TabStore {
 
     const val TAB_HOME = "about:blank#nobody_home"

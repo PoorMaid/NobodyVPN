@@ -1,10 +1,11 @@
 package io.nekohasekai.sagernet.nobody.core
 
+import io.nekohasekai.sagernet.nobody.data.BrowserFs
+
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.nobody.browser.BrowserFs
 import org.json.JSONArray
 
 object NbComps {

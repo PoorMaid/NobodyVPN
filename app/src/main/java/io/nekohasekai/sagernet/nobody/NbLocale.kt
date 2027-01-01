@@ -1,9 +1,9 @@
 package io.nekohasekai.sagernet.nobody
 
+import io.nekohasekai.sagernet.nobody.data.BrowserStore
+
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
-import io.nekohasekai.sagernet.nobody.browser.BrowserStore
-
 object NbLocale {
 
     fun target(): LocaleListCompat = when (BrowserStore.language) {

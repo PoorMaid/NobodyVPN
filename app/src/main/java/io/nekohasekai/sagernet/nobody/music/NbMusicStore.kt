@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.nobody.core
+package io.nekohasekai.sagernet.nobody.music
 
 import android.content.Context
 import io.nekohasekai.sagernet.ktx.app

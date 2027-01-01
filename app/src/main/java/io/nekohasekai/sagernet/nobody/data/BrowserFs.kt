@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.nobody.browser
+package io.nekohasekai.sagernet.nobody.data
 
 import android.app.Activity
 import android.content.Context
