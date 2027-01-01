@@ -4394,12 +4394,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun coerceValue(text: String): Any {
         val clean = text.trim()
-        val num = clean.toDoubleOrNull()
-        return if (num != null && clean.matches(Regex("-?\d+(\.\d+)?"))) {
-            if (clean.contains('.')) num else num.toLong()
-        } else {
-            text
-        }
+        val numeric = clean.isNotEmpty() &&
+            clean.count { it == '.' } <= 1 &&
+            clean.all { it.isDigit() || it == '-' || it == '.' }
+        if (!numeric) return text
+        val num = clean.toDoubleOrNull() ?: return text
+        return if (clean.contains('.')) num else num.toLong()
     }
 
     private fun showNetPanel() {
