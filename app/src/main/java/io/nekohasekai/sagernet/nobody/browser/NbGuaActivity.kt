@@ -10,7 +10,7 @@ import io.nekohasekai.sagernet.nobody.core.GuaLine
 import io.nekohasekai.sagernet.nobody.core.GuaResult
 import io.nekohasekai.sagernet.nobody.core.NbGua
 import io.nekohasekai.sagernet.nobody.ui.NbKit
-import io.nekohasekai.sagernet.nobody.ui.NbSheet
+import io.nekohasekai.sagernet.nobody.NbSheet
 
 class NbGuaActivity : BrowserPageActivity() {
 

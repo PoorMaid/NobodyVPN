@@ -182,7 +182,7 @@ object NbLunar {
 
     fun allTerms(year: Int): String {
         val sb = StringBuilder()
-        sb.appendLine(year + " 年二十四节气（北京时间）：")
+        sb.appendLine(year.toString() + " 年二十四节气（北京时间）：")
         for ((name, at) in termDates(year)) {
             sb.appendLine(name + "：" + SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(at))
         }

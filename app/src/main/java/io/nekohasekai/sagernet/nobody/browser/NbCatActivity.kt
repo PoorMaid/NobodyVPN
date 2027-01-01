@@ -9,7 +9,7 @@ import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.CatBreed
 import io.nekohasekai.sagernet.nobody.core.NbCat
 import io.nekohasekai.sagernet.nobody.ui.NbKit
-import io.nekohasekai.sagernet.nobody.ui.NbSheet
+import io.nekohasekai.sagernet.nobody.NbSheet
 
 class NbCatActivity : BrowserPageActivity() {
 

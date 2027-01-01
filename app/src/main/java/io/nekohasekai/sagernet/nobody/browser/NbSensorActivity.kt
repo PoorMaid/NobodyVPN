@@ -228,7 +228,14 @@ class NbSensorActivity : BrowserPageActivity() {
         rowView.orientation = LinearLayout.HORIZONTAL
         val minus = NbKit.button(rowView, "-5") { changeBpm(-5) }
         val plus = NbKit.button(rowView, "+5") { changeBpm(5) }
-        val startButton = NbKit.solidButton(rowView, if (metronomeRunning) "停止" else "开始") { toggleMetronome() }
+        val startButton = NbKit.solidButton(rowView, if (metronomeRunning) "停止" else "开始") {
+            if (metronomeRunning) {
+                stopMetronome()
+                renderMode()
+            } else {
+                startMetronome()
+            }
+        }
         val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         params.rightMargin = dp(8)
         rowView.addView(minus, params)

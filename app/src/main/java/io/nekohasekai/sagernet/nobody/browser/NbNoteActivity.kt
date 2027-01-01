@@ -9,7 +9,7 @@ import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.ui.NbKit
-import io.nekohasekai.sagernet.nobody.ui.NbSheet
+import io.nekohasekai.sagernet.nobody.NbSheet
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat

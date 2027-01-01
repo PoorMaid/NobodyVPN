@@ -113,7 +113,7 @@ class NbLanActivity : BrowserPageActivity() {
     }
 
     private fun deleteFile(file: File) {
-        io.nekohasekai.sagernet.nobody.ui.NbSheet.showConfirm(this, "删除文件", file.name, "删除", "取消", danger = true) {
+        io.nekohasekai.sagernet.nobody.NbSheet.showConfirm(this, "删除文件", file.name, "删除", "取消", danger = true) {
             if (file.delete()) {
                 NbUi.toast(this, "已删除")
                 rebuildList()

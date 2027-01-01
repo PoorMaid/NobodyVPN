@@ -207,9 +207,9 @@ object Report {
         val names = list.map { it.name }.distinct()
         for (name in names.take(30)) {
             val item = list.first { it.name == name }
-            result.add(name, item.vendor + " · 功耗 " + String.format(Locale.US, "%.2f", item.power) + " mA")
+            result.add(name to item.vendor + " · 功耗 " + String.format(Locale.US, "%.2f", item.power) + " mA")
         }
-        if (names.size > 30) result.add("其余传感器", (names.size - 30).toString() + " 个未展开")
+        if (names.size > 30) result.add("其余传感器" to (names.size - 30).toString() + " 个未展开")
         return result
     }
 }

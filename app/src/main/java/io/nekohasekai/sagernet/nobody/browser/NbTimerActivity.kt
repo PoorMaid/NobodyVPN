@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 import java.util.Locale
 
@@ -279,21 +280,21 @@ class NbTimerActivity : BrowserPageActivity() {
         }
     }
 
+    private var tickJob: kotlinx.coroutines.Job? = null
+
     private fun startTicking(fast: Boolean) {
         stopTicking()
-        NbUi.post(ticker)
-    }
-
-    private val ticker = object : Runnable {
-        override fun run() {
-            if (!running) return
-            refreshReadout()
-            NbUi.postDelayed(60L, this)
+        tickJob = NbTask.launch {
+            while (running) {
+                NbUi.postAlive(this@NbTimerActivity) { refreshReadout() }
+                kotlinx.coroutines.delay(60L)
+            }
         }
     }
 
     private fun stopTicking() {
-        NbUi.cancel(ticker)
+        tickJob?.cancel()
+        tickJob = null
     }
 
     private fun clock(millis: Long): String {
