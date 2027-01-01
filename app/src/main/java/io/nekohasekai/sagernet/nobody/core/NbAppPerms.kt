@@ -362,8 +362,8 @@ object NbAppPerms {
             val process = entry.processName.orEmpty()
             val patterns = ArrayList<String>()
             entry.uriPermissionPatterns?.forEach { matcher ->
-                val text = matcher?.pattern
-                if (!text.isNullOrBlank()) patterns.add(text)
+                val text = matcher?.toString().orEmpty().trim()
+                if (text.isNotEmpty()) patterns.add(text)
             }
             out.add(
                 Comp(
