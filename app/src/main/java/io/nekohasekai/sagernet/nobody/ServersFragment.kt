@@ -922,7 +922,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val items = try {
                 io.nekohasekai.sagernet.nobody.core.NbCheckup.run(ctx) +
-                    io.nekohasekai.sagernet.nobody.core.NbCheckup.extras(ctx)
+                    io.nekohasekai.sagernet.nobody.NbCheckExtra.extras(ctx)
             } catch (e: Throwable) {
                 emptyList()
             }
@@ -951,7 +951,7 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     private fun showOnlineCheckup() {
         viewLifecycleOwner.lifecycleScope.launch {
             val items = try {
-                io.nekohasekai.sagernet.nobody.core.NbCheckup.online(ctx)
+                io.nekohasekai.sagernet.nobody.NbCheckExtra.online(ctx)
             } catch (e: Throwable) {
                 emptyList()
             }
