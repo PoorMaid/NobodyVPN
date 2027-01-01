@@ -16,7 +16,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.core.NbB
 import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import java.io.File

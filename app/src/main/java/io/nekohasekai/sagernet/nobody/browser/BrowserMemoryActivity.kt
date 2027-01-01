@@ -46,6 +46,10 @@ class BrowserMemoryActivity : ThemedActivity() {
         const val SORT_NAME = 2
         const val SORT_PID = 3
         const val SORT_USER = 4
+        const val HEADER = 0
+        const val PROC = 1
+        const val TYPE_HEADER = 0
+        const val TYPE_PROC = 1
     }
     private var snapshot: NbMemStats.Snapshot? = null
     private var rows: List<Row> = emptyList()
@@ -960,10 +964,4 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
     }
 
-    companion object {
-        private const val HEADER = 0
-        private const val PROC = 1
-        private const val TYPE_HEADER = 0
-        private const val TYPE_PROC = 1
-    }
 }
