@@ -34,6 +34,8 @@ class BrowserAppPermActivity : ThemedActivity() {
     private var compKind = ""
     private var compSort = 0
     private var compOnlyDisabled = false
+    private var compOnlyExported = false
+    private var compOnlyTracker = false
     private var selectBar: NbSelect.Bar? = null
     private val select = NbSelect.State { onSelectChanged() }
     private var perms: List<NbAppPerms.Perm> = emptyList()
@@ -207,19 +209,9 @@ class BrowserAppPermActivity : ThemedActivity() {
                 }
             }
             else -> {
-                val kinds = listOf("页面", "服务", "广播接收器", "内容提供器")
-                val base = comps.withIndex().filter { row ->
-                    match(row.value.short, row.value.name) &&
-                        (compKind.isEmpty() || row.value.kind == compKind) &&
-                        (!compOnlyDisabled || !row.value.enabled)
-                }
-                val sorted = when (compSort) {
-                    1 -> base.sortedWith(compareBy({ it.value.enabled }, { it.value.short.lowercase() }))
-                    2 -> base.sortedWith(compareBy({ kinds.indexOf(it.value.kind) }, { it.value.short.lowercase() }))
-                    else -> base.sortedBy { it.value.short.lowercase() }
-                }
-                if (compKind.isEmpty()) {
-                    for (kind in kinds) {
+                val sorted = compRows()
+                if (compKind.isEmpty() && compSort != 3 && compSort != 4) {
+                    for (kind in NbComps.kinds) {
                         val group = sorted.filter { it.value.kind == kind }
                         if (group.isEmpty()) continue
                         list.add(Cell(KIND_HEADER, kind, "", "", TONE_NEUTRAL, -1, false, true, group.size))
@@ -247,10 +239,17 @@ class BrowserAppPermActivity : ThemedActivity() {
         val granted = perms.count { effectiveGranted(it) }
         val allowed = ops.count { it.allowed }
         val deniedComp = comps.count { !it.enabled }
-        val head = "权限 " + granted + "/" + perms.size + " 已授予"
-        val mid = "应用操作 " + allowed + "/" + ops.size + " 允许"
-        val tail = if (deniedComp > 0) "组件 " + deniedComp + " 个已禁用" else "组件全部正常"
-        return head + " · " + mid + " · " + tail + if (keyword.isBlank()) "" else " · 过滤「" + keyword + "」"
+        val head = "权限 " + granted + "/" + perms.size
+        val mid = "操作 " + allowed + "/" + ops.size
+        val compsText = buildString {
+            append("组件 ").append(comps.size)
+            append("（禁用 ").append(deniedComp)
+            append(" · 追踪 ").append(NbComps.trackerCount(comps))
+            append(" · 导出 ").append(NbComps.exportedCount(comps))
+            append("）")
+        }
+        val extra = if (keyword.isBlank()) "" else " · 过滤「" + keyword + "」"
+        return head + " · " + mid + " · " + compsText + extra
     }
 
     private fun match(title: String, sub: String): Boolean {
@@ -264,7 +263,7 @@ class BrowserAppPermActivity : ThemedActivity() {
         when (cell.kind) {
             KIND_PERM -> togglePerm(cell)
             KIND_OP -> cycleOp(cell)
-            else -> toggleComp(cell)
+            else -> showCompSheet(cell)
         }
     }
 
@@ -335,8 +334,50 @@ class BrowserAppPermActivity : ThemedActivity() {
         }
     }
 
-    private fun toggleComp(cell: Cell) {
+    private fun showCompSheet(cell: Cell) {
         val comp = comps.getOrNull(cell.index) ?: return
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action(
+                if (comp.enabled) "禁用这个组件" else "启用这个组件",
+                R.drawable.ic_nobody_verified,
+                section = "启停",
+                emphasized = true,
+                danger = comp.enabled,
+                detail = "禁用后该" + comp.kind + "停止响应",
+            ) { toggleComp(comp) },
+        )
+        actions.add(NbSheet.Action("组件详情", R.drawable.ic_baseline_info_24, section = "信息") {
+            NbSheet.showDetail(this, comp.short.ifBlank { comp.name }, comp.kind, NbComps.detail(comp))
+        })
+        if (comp.kind == "页面") {
+            actions.add(NbSheet.Action("启动界面", R.drawable.ic_nobody_open_in_new_24, section = "信息", detail = if (comp.launch) "带 LAUNCHER 入口" else "尝试直接调用") {
+                if (NbComps.launch(this, pkg, comp)) {
+                    NbUi.toast(this, "已请求启动 " + comp.short)
+                } else {
+                    NbUi.toast(this, "无法启动，通常是该页面未导出或缺少入口")
+                }
+            })
+        }
+        actions.add(NbSheet.Action("复制类名", R.drawable.ic_nobody_copy, section = "信息") {
+            BrowserClip.copy(this, comp.name, "组件类名")
+        })
+        actions.add(NbSheet.Action("加入多选", R.drawable.nobody_ic_check, section = "整理") {
+            select.enter("c" + cell.index)
+        })
+        actions.add(NbSheet.Action("只看这类组件", R.drawable.ic_baseline_layers_24, section = "整理") {
+            compKind = comp.kind
+            compose()
+        })
+        NbSheet.showMenu(
+            this,
+            comp.short.ifBlank { comp.name },
+            comp.kind + " · " + (if (comp.exported) "对外导出" else "仅内部") + " · " + (if (comp.enabled) "启用中" else "已禁用"),
+            actions,
+        )
+    }
+
+    private fun toggleComp(comp: NbAppPerms.Comp) {
         if (!NbAppPerms.writable(this)) {
             NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道才能启停组件")
             return
@@ -366,9 +407,80 @@ class BrowserAppPermActivity : ThemedActivity() {
                     NbUi.toast(this@BrowserAppPermActivity, "操作失败：" + NbAppPerms.explain(result))
                     return@postAlive
                 }
+                NbComps.rememberNames(this@BrowserAppPermActivity, pkg, listOf(comp.name), !enable)
                 comps = after
                 compose()
                 NbUi.toast(this@BrowserAppPermActivity, comp.short + (if (enable) " 已启用" else " 已禁用"))
+            }
+        }
+    }
+
+    private fun restoreComps() {
+        val mine = NbComps.rememberedCount(this, pkg)
+        if (mine == 0) {
+            NbUi.toast(this, "本机没有记录到我禁用过的组件")
+            return
+        }
+        if (!NbAppPerms.writable(this)) {
+            NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道")
+            return
+        }
+        NbSheet.showConfirm(
+            this,
+            "恢复默认",
+            "会重新启用我此前禁用过的 " + mine + " 个组件，并把这份记录清空。系统自身禁用的组件不在此列，不会被动到。",
+            "恢复",
+            "取消",
+        ) {
+            NbTask.launchHeavy {
+                val ok = NbComps.restoreDefault(this@BrowserAppPermActivity, pkg, comps)
+                val after = NbAppPerms.components(this@BrowserAppPermActivity, pkg)
+                NbUi.postAlive(this@BrowserAppPermActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    comps = after
+                    select.clear()
+                    compose()
+                    val text = when {
+                        ok < 0 -> "需要提权通道才能恢复"
+                        ok == 0 -> "没有需要恢复的组件"
+                        else -> "已恢复 " + ok + " 个组件为启用状态"
+                    }
+                    NbUi.toast(this@BrowserAppPermActivity, text)
+                }
+            }
+        }
+    }
+
+    private fun exportComps() {
+        if (comps.isEmpty()) {
+            NbUi.toast(this, "还没有读取到组件，稍后再试")
+            return
+        }
+        val text = NbComps.csv(pkg, label, comps)
+        pendingCsv = text
+        val stamp = BrowserFs.stamp(System.currentTimeMillis()).replace(' ', '_').replace(':', '-')
+        val name = "组件清单-" + pkg + "-" + stamp + ".csv"
+        val launched = runCatching { exportLauncher.launch(name) }.isSuccess
+        if (!launched) {
+            BrowserClip.copy(this, text, "组件清单")
+            NbUi.toast(this, "系统文件选择器不可用，已复制到剪贴板")
+        }
+    }
+
+    private var pendingCsv = ""
+
+    private val exportLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = pendingCsv
+        NbTask.io {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri)?.use { stream -> stream.write(text.toByteArray()) }
+                    ?: throw IllegalStateException("无法写入")
+            }.isSuccess
+            NbUi.postAlive(this@BrowserAppPermActivity) {
+                NbUi.toast(this@BrowserAppPermActivity, if (ok) "组件清单已导出" else "导出失败，可以改用复制类名")
             }
         }
     }
@@ -520,12 +632,77 @@ class BrowserAppPermActivity : ThemedActivity() {
                     },
                 ),
             )
+            actions.add(
+                NbSheet.Action(
+                    "仅显示对外导出",
+                    R.drawable.ic_baseline_swap_horiz_24,
+                    section = "组件筛选",
+                    checked = compOnlyExported,
+                    detail = NbComps.exportedCount(comps).toString() + " 个",
+                    onToggle = { on ->
+                        compOnlyExported = on
+                        compose()
+                    },
+                    onClick = {
+                        compOnlyExported = !compOnlyExported
+                        compose()
+                    },
+                ),
+            )
+            actions.add(
+                NbSheet.Action(
+                    "仅显示疑似追踪",
+                    R.drawable.ic_baseline_bug_report_24,
+                    section = "组件筛选",
+                    checked = compOnlyTracker,
+                    detail = NbComps.trackerCount(comps).toString() + " 个",
+                    onToggle = { on ->
+                        compOnlyTracker = on
+                        compose()
+                    },
+                    onClick = {
+                        compOnlyTracker = !compOnlyTracker
+                        compose()
+                    },
+                ),
+            )
+            actions.add(NbSheet.Action("排序：追踪组件优先", R.drawable.ic_baseline_view_list_24, section = "组件排序", checked = compSort == 3) {
+                compSort = 3
+                compose()
+            })
+            actions.add(NbSheet.Action("排序：导出组件优先", R.drawable.ic_baseline_compare_arrows_24, section = "组件排序", checked = compSort == 4) {
+                compSort = 4
+                compose()
+            })
             actions.add(NbSheet.Action("批量禁用组件", R.drawable.ic_action_delete, section = "组件批量", danger = true, detail = "长按组件行进入多选") {
                 if (!NbAppPerms.writable(this)) {
                     NbUi.toast(this, "需要 Root、Shizuku 或 Dhizuku 通道")
                 } else {
                     select.enter(null)
                 }
+            })
+            val trackers = comps.filter { NbComps.isTracker(it.name) && it.enabled }
+            actions.add(
+                NbSheet.Action(
+                    "禁用全部疑似追踪组件",
+                    R.drawable.ic_baseline_bug_report_24,
+                    section = "组件批量",
+                    detail = "当前可禁用 " + trackers.size + " 个",
+                    onClick = { batchComponent(trackers, false) },
+                ),
+            )
+            val mine = NbComps.rememberedCount(this, pkg)
+            actions.add(
+                NbSheet.Action(
+                    "恢复默认（启用我禁用过的）",
+                    R.drawable.ic_baseline_refresh_24,
+                    section = "组件批量",
+                    detail = if (mine > 0) "本机记录 " + mine + " 个" else "还没有记录",
+                    onClick = { restoreComps() },
+                ),
+            )
+            actions.add(NbSheet.Action("导出组件清单", R.drawable.ic_baseline_save_24, section = "组件导出", detail = comps.size.toString() + " 项 CSV") {
+                exportComps()
             })
         }
         actions.add(NbSheet.Action("提权通道详情", R.drawable.ic_baseline_security_24) {
@@ -587,15 +764,23 @@ class BrowserAppPermActivity : ThemedActivity() {
         else -> mode
     }
 
-    private fun compCell(index: Int, comp: NbAppPerms.Comp): Cell = Cell(
-        kind = KIND_COMP,
-        title = comp.short.ifBlank { comp.name },
-        sub = comp.kind + " · " + comp.name,
-        state = if (comp.enabled) "正常" else "已禁用",
-        tone = if (comp.enabled) TONE_ON else TONE_OFF,
-        index = index,
-        switched = comp.enabled,
-    )
+    private fun compCell(index: Int, comp: NbAppPerms.Comp): Cell {
+        val marks = StringBuilder(comp.kind)
+        marks.append(if (comp.exported) " · 导出" else " · 内部")
+        if (comp.launch) marks.append(" · 可启动")
+        if (NbComps.isTracker(comp.name)) marks.append(" · 疑似追踪")
+        if (comp.filters > 0) marks.append(" · 过滤器 ").append(comp.filters)
+        if (comp.process.isNotBlank() && comp.process != comp.name) marks.append(" · ").append(comp.process)
+        return Cell(
+            kind = KIND_COMP,
+            title = comp.short.ifBlank { comp.name },
+            sub = marks.toString() + "\n" + comp.name,
+            state = if (comp.enabled) "正常" else "已禁用",
+            tone = if (comp.enabled) TONE_ON else TONE_OFF,
+            index = index,
+            switched = comp.enabled,
+        )
+    }
 
     private fun keyOf(cell: Cell): String = when (cell.kind) {
         KIND_PERM -> "p" + cell.index
@@ -638,6 +823,11 @@ class BrowserAppPermActivity : ThemedActivity() {
                 actions.add(NbSelect.Act("复制类名") {
                     BrowserClip.copy(this, pickedComponents().joinToString("\n") { it.name }, "组件类名")
                 })
+                actions.add(NbSelect.Act("恢复默认") { restoreComps() })
+                actions.add(NbSelect.Act("查看详情") {
+                    val list = pickedComponents().flatMap { NbComps.detail(it) + "" }
+                    NbSheet.showDetail(this, "选中组件详情", pickedComponents().size.toString() + " 个组件", list)
+                })
             }
         }
         bar.render(
@@ -652,23 +842,17 @@ class BrowserAppPermActivity : ThemedActivity() {
 
     private fun visibleKeys(): List<String> = cells.filter { !it.header }.map { keyOf(it) }
 
-    private fun compKeys(): List<String> {
-        val kinds = listOf("页面", "服务", "广播接收器", "内容提供器")
-        return comps.withIndex()
-            .filter { row ->
-                match(row.value.short, row.value.name) &&
-                    (compKind.isEmpty() || row.value.kind == compKind) &&
-                    (!compOnlyDisabled || !row.value.enabled)
+    private fun compRows(): List<Pair<Int, NbAppPerms.Comp>> {
+        val filter = NbComps.Filter(compKind, compOnlyDisabled, compOnlyExported, compOnlyTracker, compSort)
+        return NbComps.apply(comps, filter)
+            .mapNotNull { comp ->
+                val key = match(comp.short, comp.name)
+                val index = comps.indexOfFirst { it === comp }
+                if (key && index >= 0) index to comp else null
             }
-            .sortedWith(
-                when (compSort) {
-                    1 -> compareBy({ it.value.enabled }, { it.value.short.lowercase() })
-                    2 -> compareBy({ kinds.indexOf(it.value.kind) }, { it.value.short.lowercase() })
-                    else -> compareBy { it.value.short.lowercase() }
-                },
-            )
-            .map { it.index.toString() }
     }
+
+    private fun compKeys(): List<String> = compRows().map { it.first.toString() }
 
     private fun batchComponent(list: List<NbAppPerms.Comp>, enable: Boolean) {
         if (list.isEmpty()) {
@@ -690,20 +874,13 @@ class BrowserAppPermActivity : ThemedActivity() {
             !enable,
         ) {
             NbTask.launchHeavy {
-                var ok = 0
-                var failed = 0
-                for (comp in list) {
-                    val outcome = runCatching {
-                        NbAppPerms.setComponent(this@BrowserAppPermActivity, pkg, comp, enable)
-                    }.getOrNull()
-                    if (outcome != null && outcome.ok) ok++ else failed++
-                }
+                val counts = NbComps.setMany(this@BrowserAppPermActivity, pkg, list, enable)
                 NbUi.postAlive(this@BrowserAppPermActivity) {
                     if (isFinishing || isDestroyed) return@postAlive
                     select.clear()
                     reload()
-                    val tail = if (failed > 0) "，失败 " + failed + " 个" else ""
-                    NbUi.toast(this@BrowserAppPermActivity, verb + "完成 " + ok + " 个" + tail)
+                    val tail = if (counts.second > 0) "，未生效 " + counts.second + " 个" else ""
+                    NbUi.toast(this@BrowserAppPermActivity, verb + "完成 " + counts.first + " 个" + tail)
                 }
             }
         }

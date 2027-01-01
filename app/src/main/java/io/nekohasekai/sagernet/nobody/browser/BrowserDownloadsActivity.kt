@@ -264,6 +264,8 @@ class BrowserDownloadsActivity : ThemedActivity() {
             SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(task.at)))
         if (task.tries > 0) builder.appendLine("自动重试：" + task.tries + " 次")
         if (task.error.isNotBlank()) builder.appendLine("最近错误：" + task.error)
+        if (task.verify.isNotBlank()) builder.appendLine("完整性：" + task.verify)
+        if (task.pieces > 1) builder.appendLine("分段：" + task.pieces + " 段并行，断点保存在同目录 .nbpart 文件")
         builder.appendLine()
         builder.appendLine("链接：")
         builder.appendLine(task.url)
@@ -661,12 +663,13 @@ class BrowserDownloadsActivity : ThemedActivity() {
                 else -> "已取消"
             }
             val retry = if (row.tries > 0) " · 重试 " + row.tries else ""
+            val check = if (row.status == NbDownloader.DONE && row.verify.isNotBlank()) " · " + row.verify else ""
             val amount = if (row.totalBytes > 0) {
                 " · " + formatSize(row.doneBytes) + " / " + formatSize(row.totalBytes)
             } else {
                 " · " + formatSize(row.doneBytes)
             }
-            holder.meta.text = base + amount + speed + retry
+            holder.meta.text = base + amount + speed + retry + check
             holder.progress?.let { bar ->
                 when (row.status) {
                     NbDownloader.RUNNING, NbDownloader.WAITING, NbDownloader.PAUSED -> {

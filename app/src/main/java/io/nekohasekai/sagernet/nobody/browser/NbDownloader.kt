@@ -49,6 +49,7 @@ object NbDownloader {
         val userAgent: String = "",
         val threads: Int = 0,
         val pieces: Int = 0,
+        val verify: String = "",
     )
 
     private class Slot(
@@ -68,6 +69,7 @@ object NbDownloader {
         @Volatile var userAgent: String = "",
         @Volatile var threads: Int = 0,
         @Volatile var pieces: Int = 0,
+        @Volatile var verify: String = "",
     )
 
     private val slots = CopyOnWriteArrayList<Slot>()
@@ -87,7 +89,7 @@ object NbDownloader {
     fun tasks(): List<Task> = slots.map {
         Task(
             it.id, it.url, it.name, it.path, it.total, it.doneRef.get(), it.status,
-            it.error, it.at, it.speed, it.tries, it.userAgent, it.threads, it.pieces,
+            it.error, it.at, it.speed, it.tries, it.userAgent, it.threads, it.pieces, it.verify,
         )
     }
 
@@ -373,6 +375,7 @@ object NbDownloader {
                 item.put("ua", slot.userAgent)
                 item.put("threads", slot.threads)
                 item.put("pieces", slot.pieces)
+                item.put("verify", slot.verify)
                 array.put(item)
             }
             val file = storeFile(io.nekohasekai.sagernet.SagerNet.application)
@@ -412,6 +415,7 @@ object NbDownloader {
                 slot.threads = item.optInt("threads", BrowserStore.downloadThreads.coerceIn(1, 8))
                 slot.pieces = item.optInt("pieces", 1)
                 slot.error = item.optString("error", "")
+                slot.verify = item.optString("verify", "")
                 val file2 = File(path)
                 val mergedBytes = if (file2.exists()) file2.length() else 0L
                 val partBytes = if (slot.pieces > 1) partsBytes(file2, slot.pieces) else 0L
@@ -556,6 +560,10 @@ object NbDownloader {
         slot.lastDone = slot.doneRef.get()
         notifyChange(true)
         val target = File(slot.path)
+        val aligned = if (target.exists() && target.length() > 0L) target.length() else 0L
+        if (slot.pieces <= 1 && aligned > 0L && (slot.total <= 0L || aligned <= slot.total)) {
+            if (aligned != slot.doneRef.get()) slot.doneRef.set(aligned)
+        }
         val partial = slot.doneRef.get()
         if (partial > 0L && slot.pieces > 1 && slot.total > 0L && partsBytes(target, slot.pieces) > 0L) {
             downloadParts(slot, userAgent, slot.total, slot.pieces, target)
@@ -604,13 +612,38 @@ object NbDownloader {
 
     private fun complete(app: Context, slot: Slot) {
         if (slot.status == PAUSED || slot.status == CANCELED) return
+        val file = File(slot.path)
+        slot.verify = verifyFile(file, slot.total)
+        if (slot.verify.startsWith("损坏") || slot.verify.startsWith("大小不符") || slot.verify == "文件缺失") {
+            slot.status = FAILED
+            slot.error = slot.verify
+            persist(true)
+            notifyChange(true)
+            NbDownloadNotify.result(slot.name, false, slot.verify)
+            return
+        }
         slot.status = DONE
         if (slot.total > 0) slot.doneRef.set(slot.total)
         persist(true)
         notifyChange(true)
-        NbDownloadNotify.result(slot.name, true, "")
-        scanMedia(app, File(slot.path))
+        NbDownloadNotify.result(slot.name, true, slot.verify)
+        scanMedia(app, file)
         deliver(app, slot)
+    }
+
+    private fun verifyFile(file: File, total: Long): String {
+        if (!file.exists()) return "文件缺失"
+        val length = file.length()
+        if (length <= 0L) return "文件为空"
+        if (total > 0L && length != total) return "大小不符 " + length + "/" + total
+        val ext = file.name.substringAfterLast('.', "").lowercase()
+        if (ext == "zip" || ext == "apk" || ext == "xapk" || ext == "jar" || ext == "apks") {
+            val entries = runCatching { java.util.zip.ZipFile(file).use { it.size() } }.getOrNull()
+                ?: return "损坏：压缩结构无法解析"
+            if (entries <= 0) return "损坏：压缩包没有条目"
+            return "校验通过 · " + entries + " 个条目 · " + BrowserFs.sizeText(length)
+        }
+        return "校验通过 · " + BrowserFs.sizeText(length)
     }
 
     private fun continuePartial(slot: Slot, userAgent: String, offset: Long): Boolean {
@@ -620,6 +653,7 @@ object NbDownloader {
             .header("Range", "bytes=" + offset + "-")
             .build()
         client.newCall(request).execute().use { response ->
+            if (response.code == 416 && offset > 0L) return true
             val append = response.code == 206
             if (!append && !response.isSuccessful) return false
             val span = response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L

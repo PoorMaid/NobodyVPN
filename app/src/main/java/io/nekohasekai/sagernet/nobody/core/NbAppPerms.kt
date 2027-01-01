@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.nobody.core
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 
 object NbAppPerms {
@@ -253,6 +255,11 @@ object NbAppPerms {
         val short: String,
         val kind: String,
         val enabled: Boolean,
+        val exported: Boolean = false,
+        val process: String = "",
+        val permission: String = "",
+        val filters: Int = 0,
+        val launch: Boolean = false,
     )
 
     fun components(context: Context, pkg: String): List<Comp> {
@@ -261,11 +268,72 @@ object NbAppPerms {
             PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
         val info = runCatching { context.packageManager.getPackageInfo(pkg, flags) }.getOrNull() ?: return out
         val disabled = disabledComponents(context, pkg)
-        info.activities?.forEach { out.add(Comp(it.name, shortOf(it.name, pkg), "页面", !disabled.contains(it.name))) }
-        info.services?.forEach { out.add(Comp(it.name, shortOf(it.name, pkg), "服务", !disabled.contains(it.name))) }
-        info.receivers?.forEach { out.add(Comp(it.name, shortOf(it.name, pkg), "广播接收器", !disabled.contains(it.name))) }
-        info.providers?.forEach { out.add(Comp(it.name, shortOf(it.name, pkg), "内容提供器", !disabled.contains(it.name))) }
+        info.activities?.forEach { entry ->
+            out.add(
+                Comp(
+                    entry.name,
+                    shortOf(entry.name, pkg),
+                    "页面",
+                    !disabled.contains(entry.name),
+                    entry.exported,
+                    entry.processName.orEmpty(),
+                    entry.permission.orEmpty(),
+                    entry.intentFilters?.size ?: 0,
+                    launcherOf(entry),
+                ),
+            )
+        }
+        info.services?.forEach { entry ->
+            out.add(
+                Comp(
+                    entry.name,
+                    shortOf(entry.name, pkg),
+                    "服务",
+                    !disabled.contains(entry.name),
+                    entry.exported,
+                    entry.processName.orEmpty(),
+                    entry.permission.orEmpty(),
+                    entry.intentFilters?.size ?: 0,
+                ),
+            )
+        }
+        info.receivers?.forEach { entry ->
+            out.add(
+                Comp(
+                    entry.name,
+                    shortOf(entry.name, pkg),
+                    "广播接收器",
+                    !disabled.contains(entry.name),
+                    entry.exported,
+                    entry.processName.orEmpty(),
+                    entry.permission.orEmpty(),
+                    entry.intentFilters?.size ?: 0,
+                ),
+            )
+        }
+        info.providers?.forEach { entry ->
+            out.add(
+                Comp(
+                    entry.name,
+                    shortOf(entry.name, pkg),
+                    "内容提供器",
+                    !disabled.contains(entry.name),
+                    entry.exported,
+                    entry.processName.orEmpty(),
+                    entry.permission.orEmpty(),
+                    0,
+                ),
+            )
+        }
         return out
+    }
+
+    private fun launcherOf(entry: ActivityInfo): Boolean {
+        val list = entry.intentFilters ?: return false
+        for (filter in list) {
+            if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) return true
+        }
+        return false
     }
 
     fun setComponent(context: Context, pkg: String, comp: Comp, enable: Boolean): NbPriv.Result {
