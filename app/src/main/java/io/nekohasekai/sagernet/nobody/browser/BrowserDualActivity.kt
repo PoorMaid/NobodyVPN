@@ -54,8 +54,8 @@ class BrowserDualActivity : ThemedActivity() {
         selectBar = NbSelect.Bar(this)
         top = Pane(binding.dlTopPath, binding.dlTopList)
         bottom = Pane(binding.dlBottomPath, binding.dlBottomList)
-        binding.dlTopPath.setOnClickListener { askPath(top) }
-        binding.dlBottomPath.setOnClickListener { askPath(bottom) }
+        binding.dlTopPath.setOnClickListener { choose(top, "上栏选择目录") }
+        binding.dlBottomPath.setOnClickListener { choose(bottom, "下栏选择目录") }
         binding.dlTopUp.setOnClickListener { up(top) }
         binding.dlBottomUp.setOnClickListener { up(bottom) }
         if (!NbPerm.storageGranted(this)) NbPerm.requestStorage(this)
@@ -114,6 +114,52 @@ class BrowserDualActivity : ThemedActivity() {
             return
         }
         pane.open(parent)
+    }
+
+    private fun choose(pane: Pane, title: String) {
+        val actions = ArrayList<NbSheet.Action>()
+        val current = pane.dir?.absolutePath.orEmpty()
+        for (root in BrowserFileScan.deviceRoots() + BrowserFileScan.removableRoots(this)) {
+            val label = when {
+                root.absolutePath == "/storage/emulated/0" -> "内部存储"
+                root.absolutePath == "/" -> "根目录"
+                else -> root.name
+            }
+            val used = NbStorage.capacity(root) - NbStorage.free(root)
+            val detail = root.absolutePath + " · " + NbStorage.label(used, NbStorage.capacity(root))
+            actions.add(
+                NbSheet.Action(
+                    label,
+                    R.drawable.ic_baseline_folder_24,
+                    detail = detail,
+                    checked = root.absolutePath == current,
+                ) {
+                    pane.open(root)
+                },
+            )
+        }
+        val history = BrowserStore.fsHistory().take(10)
+        for (path in history) {
+            if (path.isBlank()) continue
+            val file = File(path)
+            if (!runCatching { file.isDirectory }.getOrDefault(false)) continue
+            actions.add(
+                NbSheet.Action(
+                    file.name.ifBlank { path },
+                    R.drawable.ic_baseline_view_list_24,
+                    section = "访问过的目录",
+                    detail = path,
+                    checked = path == current,
+                ) {
+                    pane.open(file)
+                },
+            )
+        }
+        actions.add(NbSheet.Action("输入目录路径", R.drawable.ic_baseline_link_24, section = "其它", detail = "手动输入绝对路径") {
+            askPath(pane)
+        })
+        actions.add(NbSheet.Action("与另一窗格交换", R.drawable.ic_baseline_swap_horiz_24, section = "其它") { swapPanes() })
+        NbSheet.showMenu(this, title, "当前：" + (current.ifBlank { "未选择" }), actions, searchable = true)
     }
 
     private fun askPath(pane: Pane) {
@@ -567,9 +613,13 @@ class BrowserDualActivity : ThemedActivity() {
 
         private fun paths(map: Map<String, Long>, sum: Long) {
             val base = dir ?: return
+            val capacity = NbStorage.capacity(base)
             val free = NbStorage.free(base)
+            val used = (capacity - free).coerceAtLeast(0L)
+            val head = base.absolutePath
+            val volume = NbStorage.label(used, capacity)
             val tail = if (sum > 0L) " · 本目录 " + BrowserFs.sizeText(sum) else ""
-            pathView.text = base.absolutePath + " · 可用 " + BrowserFs.sizeText(free) + tail
+            pathView.text = head + "\n" + volume + " · 可用 " + BrowserFs.sizeText(free) + tail
         }
 
         fun close() {
