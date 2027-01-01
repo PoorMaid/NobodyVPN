@@ -179,7 +179,7 @@ object NbArchive {
             if (options.password.isNotBlank()) {
                 params.isEncryptFiles = true
                 params.encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
-                params.aesKeyStrength = net.lingala.zip4j.model.enums.AESKeyStrength.STRENGTH_256
+                params.aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
             }
             item.file.inputStream().use { input -> zip.addStream(input, params) }
             count++
@@ -198,7 +198,17 @@ object NbArchive {
                 entry.isDirectory = item.dir
                 if (!item.dir) entry.size = item.size
                 out.putArchiveEntry(entry)
-                if (!item.dir) item.file.inputStream().use { it.copyTo(out) }
+                if (!item.dir) {
+                    item.file.inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            if (cancel()) throw Cancelled()
+                            out.write(buffer, 0, read)
+                        }
+                    }
+                }
                 out.closeArchiveEntry()
                 count++
                 onStep(Step(count, items.size, item.name))
@@ -337,7 +347,15 @@ object NbArchive {
                     out.mkdirs()
                 } else {
                     out.parentFile?.mkdirs()
-                    out.outputStream().use { target -> file.copyTo(target) }
+                    out.outputStream().use { target ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = file.read(buffer)
+                            if (read <= 0) break
+                            if (cancel()) throw Cancelled()
+                            target.write(buffer, 0, read)
+                        }
+                    }
                     count++
                 }
                 onStep(Step(count, -1, entry.name))

@@ -321,8 +321,8 @@ class BrowserDualActivity : ThemedActivity() {
             bottomPane.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             divider.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
         }
-        binding.dlTbRefreshA.text = if (axis == 0) "↻左" else "↻上"
-        binding.dlTbRefreshB.text = if (axis == 0) "↻右" else "↻下"
+        binding.btnDlTbRefreshA.text = if (axis == 0) "↻左" else "↻上"
+        binding.btnDlTbRefreshB.text = if (axis == 0) "↻右" else "↻下"
         binding.dlTopTag.text = if (axis == 0) "左" else "上"
         binding.dlBottomTag.text = if (axis == 0) "右" else "下"
     }

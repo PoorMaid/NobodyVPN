@@ -28,29 +28,39 @@ object NbSources {
 
     val builtIn: List<NbSource> = listOf(
         NbSource(
-            "freefq", "freefq · free",
-            "https://raw.githubusercontent.com/freefq/free/master/v2",
-            true, true, "约 15 节点 · base64，小而稳，测速快"
+            "snakem-v2ray2", "snakem982 proxypool · v2ray-2",
+            "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
+            true, true, "56 节点 · 抽样 TCP 可达 100%，保留率最高"
         ),
         NbSource(
             "ripaojiedian", "ripaojiedian · freenode",
             "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
-            true, true, "约 22 节点 · base64，连通率高"
+            true, true, "19 节点 · base64，抽样可达 100%"
+        ),
+        NbSource(
+            "pawdroid", "Pawdroid Free-servers",
+            "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+            true, true, "20 节点 · base64，抽样可达 100%，日更"
+        ),
+        NbSource(
+            "v2rayfree", "aiboboxx · v2rayfree",
+            "https://raw.githubusercontent.com/aiboboxx/v2rayfree/main/sub",
+            true, true, "19 节点 · 抽样可达 89%，亚洲节点多"
+        ),
+        NbSource(
+            "freefq", "freefq · free（已停更）",
+            "https://raw.githubusercontent.com/freefq/free/master/v2",
+            true, false, "上游停更，实测抽样仅半数可连，默认关闭仅留备查"
+        ),
+        NbSource(
+            "barabama", "Barabama · FreeNodes merged",
+            "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/merged.txt",
+            true, false, "5300 节点超大池 · 抽样可达 100%，测速耗时长"
         ),
         NbSource(
             "ermaozi01", "ermaozi01 · free_clash_vpn",
             "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/v2ray.txt",
             true, true, "约 20 节点 · 明文，日更小池"
-        ),
-        NbSource(
-            "pawdroid", "Pawdroid Free-servers",
-            "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-            true, true, "约 20 节点 · base64，更新最勤"
-        ),
-        NbSource(
-            "proxy-v2ray2", "snakem982 proxypool · v2ray-2",
-            "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
-            false, false, "约 61 节点 · 社区聚合池"
         ),
         NbSource(
             "cnnews-endgfw", "hello-world-1989 · end-gfw-free",
@@ -60,7 +70,7 @@ object NbSources {
         NbSource(
             "ermaozi", "ermaozi · get_subscribe",
             "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-            false, false, "约 370 节点 · 大池，测速慢"
+            false, false, "387 节点 · 抽样可达 88%，大池测速慢"
         ),
         NbSource(
             "tssffly", "ts-sf · fly",
@@ -85,7 +95,7 @@ object NbSources {
         NbSource(
             "aliilapro", "ALIILAPRO · v2rayNG-Config",
             "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
-            false, false, "海外大池，解析率一般"
+            false, false, "2800 节点大池 · 抽样可达 92%"
         ),
         NbSource(
             "proxy-clashmeta2", "snakem982 proxypool · clash-meta-2",
@@ -108,20 +118,16 @@ object NbSources {
             false, false, "Clash yaml，本体解析不了"
         ),
         NbSource(
-            "wh352187", "352187 · 网页订阅",
-            "https://www.352187.xyz/wh",
-            false, false, "原地址已 404，保留备查"
-        ),
-        NbSource(
             "wlget", "WLget V2Ray_configs_64",
             "https://raw.githubusercontent.com/WLget/V2Ray_configs_64/refs/heads/master/ConfigSub_list.txt",
-            false, false, "旧内置源，可手动开启"
+            false, false, "旧内置源，实测仍可下载，可手动开启"
         ),
     )
 
     init {
         runCatching { migrateDefaults() }
         runCatching { migrateDefaultsV4() }
+        runCatching { migrateDefaultsV5() }
     }
 
     private fun migrateDefaults() {
@@ -130,6 +136,16 @@ object NbSources {
         builtIn.filter { it.defaultEnabled }.forEach { set.add(it.id) }
         saveEnabled(set)
         prefs.edit().putBoolean("merged_defaults_v3", true).apply()
+    }
+
+    private fun migrateDefaultsV5() {
+        if (prefs.getBoolean("merged_defaults_v5", false)) return
+        val set = enabled()
+        set.remove("freefq")
+        listOf("snakem-v2ray2", "v2rayfree", "ripaojiedian", "pawdroid").forEach { set.add(it) }
+        listOf("wh352187", "wh352187", "352187").forEach { set.remove(it) }
+        saveEnabled(set)
+        prefs.edit().putBoolean("merged_defaults_v5", true).apply()
     }
 
     private fun migrateDefaultsV4() {

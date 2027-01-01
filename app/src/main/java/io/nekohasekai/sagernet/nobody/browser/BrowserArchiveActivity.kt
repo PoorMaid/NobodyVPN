@@ -113,11 +113,12 @@ class BrowserArchiveActivity : ThemedActivity() {
         bar.addView(close, LinearLayout.LayoutParams(dp(40), dp(40)))
         page.addView(bar)
 
-        summary = TextView(this)
-        summary.setTextColor(NbPalette.textSecondary(this))
-        summary.textSize = 12.5f
-        summary.setPadding(0, dp(2), 0, dp(8))
-        page.addView(summary)
+        val summaryView = TextView(this)
+        summaryView.setTextColor(NbPalette.textSecondary(this))
+        summaryView.textSize = 12.5f
+        summaryView.setPadding(0, dp(2), 0, dp(8))
+        summary = summaryView
+        page.addView(summaryView)
 
         val scroll = ScrollView(this)
         val body = LinearLayout(this)
@@ -127,15 +128,14 @@ class BrowserArchiveActivity : ThemedActivity() {
         page.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         if (!extracting) {
-            nameField = EditText(this)
-            nameField?.setTextSize(13.5f)
-            nameField?.setTextColor(ink)
-            nameField?.setSingleLine(true)
-            nameField?.background = getDrawable(R.drawable.bg_nobody_field)
-            nameField?.setPadding(dp(12), dp(9), dp(12), dp(9))
-            body.addView(
-                field("压缩包名称", nameField),
-            )
+            val input = EditText(this)
+            input.setTextSize(13.5f)
+            input.setTextColor(ink)
+            input.setSingleLine(true)
+            input.background = getDrawable(R.drawable.bg_nobody_field)
+            input.setPadding(dp(12), dp(9), dp(12), dp(9))
+            nameField = input
+            body.addView(field("压缩包名称", input))
             formatRow = row(body, "格式", "") { pickFormat() }
             levelRow = row(body, "压缩等级", "") { pickLevel() }
             passwordRow = row(body, "密码", "") { editPassword() }
