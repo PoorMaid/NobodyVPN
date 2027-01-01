@@ -246,7 +246,7 @@ class BrowserDupActivity : ThemedActivity() {
                 }
                 NbUi.postAlive(this@BrowserDupActivity) {
                     if (isFinishing || isDestroyed) return@postAlive
-                    NbUi.toast(this, "已删除 " + removed + " 个副本 · 释放 " + NbFmt.size(freed))
+                    NbUi.toast(this@BrowserDupActivity, "已删除 " + removed + " 个副本 · 释放 " + NbFmt.size(freed))
                     scan()
                 }
             }

@@ -122,7 +122,9 @@ object NbApkInstall {
         val create = pm(context, channel, arrayOf("pm", "install-create", "-r", "-d", "-S", total.toString()), null, 90)
         val session = Regex("\\[(\\d+)]").find(create.second)?.groupValues?.get(1)
         if (session == null) return fallbackInstall(context, file, channel, label, create.second)
-        var failed: Pair<Int, String>? = null
+        var failedName = ""
+        var failedText = ""
+        var failed = false
         for ((name, part) in splits) {
             val size = part.length()
             val write = pm(
@@ -133,16 +135,18 @@ object NbApkInstall {
                 300,
             )
             if (write.first != 0) {
-                failed = name to write.second
+                failed = true
+                failedName = name
+                failedText = write.second
                 break
             }
         }
-        if (failed != null) {
+        if (failed) {
             pm(context, channel, arrayOf("pm", "install-abandon", session), null, 60)
             return Outcome(
                 false,
                 label,
-                "写入分片 " + failed.first + " 失败：" + failed.second.trim().take(160),
+                "写入分片 " + failedName + " 失败：" + failedText.trim().take(160),
             )
         }
         val commit = pm(context, channel, arrayOf("pm", "install-commit", session), null, 300)
