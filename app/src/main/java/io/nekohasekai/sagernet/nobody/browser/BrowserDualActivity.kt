@@ -704,24 +704,10 @@ class BrowserDualActivity : ThemedActivity() {
             NbUi.toast(this, "先选择文件")
             return
         }
-        val names = picked.take(8).joinToString("、") { it.name }
-        val tail = if (picked.size > 8) " 等 " + picked.size + " 项" else ""
-        NbSheet.showConfirm(this, "删除确认", "将删除：" + names + tail, "删除", "取消", danger = true) {
-            NbTask.io {
-                var ok = 0
-                var failed = 0
-                for (entry in picked) {
-                    if (BrowserFs.delete(entry.file)) ok++ else failed++
-                }
-                NbUi.postAlive(this@BrowserDualActivity) {
-                    if (isFinishing || isDestroyed) return@postAlive
-                    pane.select.clear()
-                    pane.reload()
-                    peerOf(pane).reload()
-                    val extra = if (failed > 0) "，失败 " + failed + " 项" else ""
-                    NbUi.toast(this@BrowserDualActivity, "已删除 " + ok + " 项" + extra)
-                }
-            }
+        io.nekohasekai.sagernet.nobody.core.NbDelete.ask(this, picked.map { it.file }) { _, _, _ ->
+            pane.select.clear()
+            pane.reload()
+            peerOf(pane).reload()
         }
     }
 

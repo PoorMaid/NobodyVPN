@@ -39,6 +39,7 @@ class BrowserFilesActivity : ThemedActivity() {
     private var deepSearch = false
     private var sortMode = SORT_NAME
     private var query = ""
+    private var pickMode = false
     private var entries: List<BrowserFs.Entry> = emptyList()
     private val selected = LinkedHashSet<String>()
     private var autoAsked = false
@@ -70,6 +71,7 @@ class BrowserFilesActivity : ThemedActivity() {
         binding = ActivityNobodyBrowserFilesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
+        pickMode = intent?.getBooleanExtra(EXTRA_PICK_DIR, false) == true
         binding.btnFsBack.setOnClickListener { exitManager() }
         binding.btnFsUp.setOnClickListener { goUp() }
         binding.btnFsStar.setOnClickListener { toggleFavouriteHere() }
@@ -657,6 +659,12 @@ class BrowserFilesActivity : ThemedActivity() {
             return
         }
         if (entry.folder) {
+            if (pickMode) {
+                BrowserStore.stRoot = entry.file.absolutePath
+                NbUi.toast(this, "已选择 " + entry.file.absolutePath)
+                finish()
+                return
+            }
             current = entry.file
             setQueryText("")
             reload(true)
@@ -1439,28 +1447,9 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     private fun confirmDelete(files: List<File>) {
-        val names = files.joinToString("、") { it.name }
-        val shown = if (names.length > 160) names.take(160) + "…" else names
-        NbSheet.showConfirm(
-            this,
-            "删除确认",
-            "将从设备删除 " + files.size + " 项：\n" + shown,
-            "删除",
-            danger = true,
-        ) {
-            NbTask.io {
-                var ok = 0
-                var fail = 0
-                for (file in files) {
-                    if (BrowserFs.delete(file)) ok++ else fail++
-                }
-                NbUi.post {
-                    val extra = if (fail > 0) "，失败 " + fail + " 项" else ""
-                    NbUi.toast(this, "已删除 " + ok + " 项" + extra)
-                    exitSelect()
-                    reload(true)
-                }
-            }
+        io.nekohasekai.sagernet.nobody.core.NbDelete.ask(this, files) { _, _, _ ->
+            exitSelect()
+            reload(true)
         }
     }
 
@@ -1755,6 +1744,7 @@ class BrowserFilesActivity : ThemedActivity() {
 
     companion object {
         const val EXTRA_PATH = "nobody_fs_path"
+        const val EXTRA_PICK_DIR = "nobody_fs_pick_dir"
         const val SORT_NAME = 0
         const val SORT_SIZE = 1
         const val SORT_TIME = 2

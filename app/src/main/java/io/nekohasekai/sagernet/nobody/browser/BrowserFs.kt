@@ -477,6 +477,10 @@ object BrowserFs {
         if (trashEnabled() && !isTrashPath(file)) {
             if (moveToTrash(file)) return true
         }
+        return deleteDirect(file)
+    }
+
+    fun deleteDirect(file: File): Boolean {
         val ok = runCatching { file.deleteRecursively() }.getOrDefault(false)
         if (ok) return true
         io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "rm -rf " + shellQuote(file.absolutePath), 120)

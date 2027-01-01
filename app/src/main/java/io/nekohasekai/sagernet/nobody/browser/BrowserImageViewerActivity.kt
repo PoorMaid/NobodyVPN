@@ -94,20 +94,12 @@ class BrowserImageViewerActivity : ThemedActivity() {
         actions.add(NbSheet.Action("适应屏幕", R.drawable.ic_baseline_fullscreen_24) { binding.imageView.reset() })
         actions.add(NbSheet.Action("查看属性", R.drawable.ic_baseline_info_24) { showInfo(file) })
         actions.add(NbSheet.Action("删除", R.drawable.ic_nobody_delete, danger = true) {
-            NbSheet.showConfirm(this, "删除图片", file.name, "删除") {
-                NbTask.io {
-                    val ok = BrowserFs.delete(file)
-                    NbUi.post {
-                        if (ok) {
-                            NbUi.toast(this, "已删除")
-                            files = files.filter { it.absolutePath != file.absolutePath }
-                            if (files.isEmpty()) finish() else {
-                                index = index.coerceAtMost(files.size - 1)
-                                show()
-                            }
-                        } else {
-                            NbUi.toast(this, "删除失败，请检查存储权限")
-                        }
+            io.nekohasekai.sagernet.nobody.core.NbDelete.ask(this, listOf(file)) { ok, _, _ ->
+                if (ok > 0) {
+                    files = files.filter { it.absolutePath != file.absolutePath }
+                    if (files.isEmpty()) finish() else {
+                        index = index.coerceAtMost(files.size - 1)
+                        show()
                     }
                 }
             }

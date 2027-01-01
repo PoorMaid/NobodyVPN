@@ -220,26 +220,9 @@ class BrowserDualPane(
         val pane = active ?: return
         val files = pane.selectedFiles()
         if (files.isEmpty()) return
-        NbSheet.showConfirm(
-            activity,
-            "删除 " + files.size + " 项",
-            "选中项" + (if (BrowserFs.trashEnabled()) "会移入回收站" else "会被直接删除，且无法恢复") + "。",
-            "删除",
-        ) {
-            NbTask.io {
-                var ok = 0
-                for (file in files) {
-                    val done = if (BrowserFs.trashEnabled()) BrowserFs.moveToTrash(file) else BrowserFs.delete(file)
-                    if (done) ok++
-                }
-                val count = ok
-                NbUi.postAlive(activity) {
-                    if (activity.isFinishing) return@postAlive
-                    NbUi.toast(activity, "已删除 " + count + " / " + files.size + " 项")
-                    pane.clearSelect()
-                    pane.load()
-                }
-            }
+        io.nekohasekai.sagernet.nobody.core.NbDelete.ask(activity, files) { _, _, _ ->
+            pane.clearSelect()
+            pane.load()
         }
     }
 
@@ -252,7 +235,7 @@ class BrowserDualPane(
         active?.clearSelect()
     }
 
-    private inner class Column(private val side: String) {
+    private inner class Column(val side: String) {
 
         val root: LinearLayout = LinearLayout(activity)
         var path: String = ""

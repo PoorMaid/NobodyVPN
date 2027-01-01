@@ -15,8 +15,12 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbStoreBar
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbDelete
+import io.nekohasekai.sagernet.nobody.core.NbFmt
 import io.nekohasekai.sagernet.nobody.core.NbStorage
+import io.nekohasekai.sagernet.nobody.core.NbStorageTrend
 import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.nobody.ui.NbTrendChart
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
 
@@ -44,8 +48,18 @@ class BrowserStorageActivity : ThemedActivity() {
         binding.btnStMore.setOnClickListener { showMenu() }
         binding.stRefresh.setOnRefreshListener { startScan() }
         root = resolveRoot()
+        BrowserStore.stRoot = root?.absolutePath.orEmpty()
         render()
         startScan()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val saved = BrowserStore.stRoot
+        if (saved.isNotBlank() && saved != root?.absolutePath) {
+            val file = File(saved)
+            if (runCatching { file.isDirectory }.getOrDefault(false)) applyRoot(file)
+        }
     }
 
     override fun onDestroy() {
@@ -56,7 +70,7 @@ class BrowserStorageActivity : ThemedActivity() {
 
     private fun resolveRoot(): File {
         val device = BrowserFileScan.deviceRoots()
-        val direct = intent?.getStringExtra(EXTRA_ROOT).orEmpty()
+        val direct = intent?.getStringExtra(EXTRA_ROOT).orEmpty().ifBlank { BrowserStore.stRoot }
         if (direct.isNotBlank()) {
             val file = File(direct)
             if (runCatching { file.isDirectory }.getOrDefault(false)) return file
@@ -67,6 +81,22 @@ class BrowserStorageActivity : ThemedActivity() {
     private fun showMenu() {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("重新扫描", R.drawable.ic_baseline_refresh_24) { startScan() })
+        actions.add(
+            NbSheet.Action(
+                "分析目录",
+                R.drawable.ic_baseline_folder_24,
+                section = "扫描范围",
+                detail = root?.absolutePath.orEmpty(),
+            ) { chooseRoot() },
+        )
+        actions.add(
+            NbSheet.Action(
+                "存储历史",
+                R.drawable.ic_baseline_view_list_24,
+                section = "扫描范围",
+                detail = "查看已用空间的变化记录与增减",
+            ) { showTrendAll() },
+        )
         actions.add(NbSheet.Action("清理空文件夹", R.drawable.ic_action_delete) { confirmEmpty() })
         actions.add(
             NbSheet.Action(
@@ -111,6 +141,102 @@ class BrowserStorageActivity : ThemedActivity() {
             }
         })
         NbSheet.showMenu(this, "存储管理", root?.absolutePath.orEmpty(), actions)
+    }
+
+    private fun chooseRoot() {
+        val actions = arrayListOf<NbSheet.Action>()
+        val current = root?.absolutePath.orEmpty()
+        val seen = LinkedHashSet<String>()
+        val candidates = ArrayList<File>()
+        candidates.addAll(BrowserFileScan.deviceRoots())
+        candidates.addAll(BrowserFileScan.removableRoots(this))
+        for (file in candidates) {
+            val path = file.absolutePath
+            if (!seen.add(path)) continue
+            actions.add(
+                NbSheet.Action(
+                    if (path == current) path + " · 当前" else path,
+                    R.drawable.ic_baseline_folder_24,
+                    section = "可用目录",
+                    detail = if (isRemovable(file)) "外部存储" else "内部存储",
+                ) { applyRoot(file) },
+            )
+        }
+        val primary = candidates.firstOrNull() ?: File("/storage/emulated/0")
+        for (name in listOf("Download", "DCIM", "Pictures", "Movies", "Music", "Documents", "Android")) {
+            val dir = File(primary, name)
+            if (runCatching { dir.isDirectory }.getOrDefault(false) && seen.add(dir.absolutePath)) {
+                actions.add(NbSheet.Action(dir.absolutePath, R.drawable.ic_baseline_folder_24, section = "常用子目录") { applyRoot(dir) })
+            }
+        }
+        actions.add(NbSheet.Action("手动输入路径", R.drawable.ic_action_settings, section = "其它") { inputRoot() })
+        actions.add(
+            NbSheet.Action("浏览目录选择", R.drawable.ic_baseline_manage_search_24, section = "其它", detail = "在文件管理里挑一个目录") {
+                runCatching {
+                    startActivity(
+                        Intent(this, BrowserFilesActivity::class.java)
+                            .putExtra(BrowserFilesActivity.EXTRA_PATH, current)
+                            .putExtra(BrowserFilesActivity.EXTRA_PICK_DIR, true),
+                    )
+                }.onFailure { NbUi.toast(this, io.nekohasekai.sagernet.nobody.core.NbErr.text(it)) }
+            },
+        )
+        actions.add(NbSheet.Action("存储历史记录", R.drawable.ic_baseline_view_list_24, section = "其它") { showTrendAll() })
+        NbSheet.showMenu(this, "分析目录", current, actions, searchable = true)
+    }
+
+    private fun isRemovable(file: File): Boolean =
+        file.absolutePath != android.os.Environment.getExternalStorageDirectory().absolutePath
+
+    private fun inputRoot() {
+        NbSheet.showInput(this, "手动输入路径", "支持内部存储与外部存储的任意目录", root?.absolutePath.orEmpty(), "/storage/emulated/0", confirm = "分析") { text ->
+            val path = text.trim()
+            if (path.isBlank()) {
+                NbUi.toast(this, "路径不能为空")
+                return@showInput
+            }
+            val file = File(path)
+            if (!runCatching { file.isDirectory }.getOrDefault(false)) {
+                NbUi.toast(this, "目录不存在或无访问权限：" + path)
+                return@showInput
+            }
+            applyRoot(file)
+        }
+    }
+
+    private fun applyRoot(file: File) {
+        root = file
+        BrowserStore.stRoot = file.absolutePath
+        groups.clear()
+        big.clear()
+        emptyFolders = 0
+        render()
+        startScan()
+    }
+
+    private fun showTrendAll() {
+        val list = NbStorageTrend.load().reversed()
+        if (list.isEmpty()) {
+            NbUi.toast(this, "还没有历史记录，扫描一次后开始记录")
+            return
+        }
+        val lines = ArrayList<String>(list.size + 4)
+        val step = NbStorageTrend.step()
+        lines.add("当前 " + NbFmt.size(list.first().used) + " / " + NbFmt.size(list.first().total))
+        lines.add("较上次 " + NbStorageTrend.signed(-step))
+        lines.add("近 7 天 " + NbStorageTrend.signed(-NbStorageTrend.since(7L * 24 * 3600 * 1000)))
+        lines.add("记录点 " + list.size + " 条")
+        var previous: NbStorageTrend.Point? = null
+        for (point in list.take(60)) {
+            val delta = previous?.let { NbStorageTrend.signed(point.used - it.used) }.orEmpty()
+            lines.add(
+                NbStorageTrend.stamp(point.at) + " · " + NbFmt.size(point.used) + " / " + NbFmt.size(point.total) +
+                    (if (delta.isNotEmpty() && delta != "+0 B" && delta != "0 B") " · " + delta else "") +
+                    (if (point.path.isNotBlank()) " · " + point.path else ""),
+            )
+            previous = point
+        }
+        NbSheet.showDetail(this, "存储历史", "已用空间的每次变化", lines, onCopy = {})
     }
 
     private fun confirmEmpty() {
@@ -180,6 +306,9 @@ class BrowserStorageActivity : ThemedActivity() {
                 big.addAll(large)
                 emptyFolders = empty
                 scanning = false
+                val totalSpace = BrowserFileScan.totalSpace(base)
+                val freeSpace = BrowserFileScan.freeSpace(base)
+                NbStorageTrend.record((totalSpace - freeSpace).coerceAtLeast(0L), totalSpace, base.absolutePath)
                 if (binding.stRefresh.isRefreshing) binding.stRefresh.isRefreshing = false
                 render()
             }
@@ -260,6 +389,26 @@ class BrowserStorageActivity : ThemedActivity() {
         scan.setTextColor(NbPalette.textSecondary(this))
         scan.setPadding(0, dp(10), 0, 0)
         card.addView(scan)
+
+        section("存储历史")
+        val chart = NbTrendChart(this)
+        val window = NbStorageTrend.window(30L * 24 * 3600 * 1000)
+        body.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        chart.submit(window)
+        val step = NbStorageTrend.step()
+        val week = NbStorageTrend.since(7L * 24 * 3600 * 1000)
+        hint(
+            "较上次 " + NbStorageTrend.signed(-step) +
+                " · 近 7 天 " + NbStorageTrend.signed(-week) +
+                " · 记录 " + NbStorageTrend.load().size + " 条",
+        )
+        row("历史记录", "按时间查看每次增减", "查看") { showTrendAll() }
+        row("清空历史", "只删除趋势记录，不动任何文件", "清空") {
+            NbSheet.showConfirm(this, "清空存储历史", "将删除全部用量趋势记录，不影响设备上的文件。", "清空") {
+                NbStorageTrend.clear()
+                render()
+            }
+        }
 
         section("按类型")
         val share = groups.sumOf { it.bytes }
@@ -385,13 +534,8 @@ class BrowserStorageActivity : ThemedActivity() {
             cm.setPrimaryClip(android.content.ClipData.newPlainText("path", file.absolutePath))
             NbUi.toast(this, "路径已复制")
         })
-        actions.add(NbSheet.Action("删除", 0, danger = true) {
-            if (BrowserFs.delete(file)) {
-                NbUi.toast(this, "已删除")
-                startScan()
-            } else {
-                NbUi.toast(this, "删除失败，可能没有权限")
-            }
+        actions.add(NbSheet.Action("删除", R.drawable.ic_action_delete, danger = true, detail = "可选择放入回收站或永久删除") {
+            NbDelete.ask(this, listOf(file)) { _, _, _ -> startScan() }
         })
         NbSheet.showMenu(this, file.name, BrowserFs.sizeText(runCatching { file.length() }.getOrDefault(0L)), actions)
     }

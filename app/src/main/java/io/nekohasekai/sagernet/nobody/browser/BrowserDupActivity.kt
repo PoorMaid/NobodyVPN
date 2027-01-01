@@ -196,25 +196,14 @@ class BrowserDupActivity : ThemedActivity() {
     }
 
     private fun removeOne(file: File) {
-        NbSheet.showConfirm(
-            this,
-            "删除重复文件",
-            file.absolutePath,
-            "删除",
-            "取消",
-            true,
-        ) {
-            val ok = BrowserFs.delete(file)
-            if (ok) {
-                NbUi.toast(this, "已删除 " + file.name + " · " + NbFmt.size(runCatching { file.length() }.getOrDefault(0L)))
+        io.nekohasekai.sagernet.nobody.core.NbDelete.ask(this, listOf(file)) { ok, failed, _ ->
+            if (ok > 0) {
                 scan()
-            } else {
+            } else if (failed > 0) {
                 val shell = NbPrivRemove(file)
                 if (shell) {
                     NbUi.toast(this, "已通过提权通道删除 " + file.name)
                     scan()
-                } else {
-                    NbUi.toast(this, "删除失败，可能没有写权限")
                 }
             }
         }
