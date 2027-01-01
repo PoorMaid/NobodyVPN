@@ -16,10 +16,26 @@ object BrowserAiTools {
         Tool("highlight", "把匹配元素描红加框，让用户看见位置", "{\"text\":\"价格\"}"),
         Tool("links", "列出页面前 40 条链接的标题与地址", "{}"),
         Tool("eval", "执行一段 JavaScript，仅在前面的工具做不到时用", "{\"js\":\"document.title\"}"),
+        Tool("set_text", "改页面上元素的文字，selector 或 text 定位，value 是新文字", "{\"text\":\"下载\",\"value\":\"78\"}"),
+        Tool("remove_element", "删除页面上的元素，广告、遮挡层、按钮都能删", "{\"selector\":\".ad-banner\"}"),
+        Tool("set_number", "改网页里的数值或字符串变量，lock=true 时锁定不让页面改回", "{\"path\":\"player.gold\",\"value\":99999,\"lock\":true}"),
+        Tool("page_data", "扫描网页里的数值与字符变量，用于 H5 游戏改数据", "{}"),
+        Tool("edit_mode", "开启或关闭可视化编辑模式，on=false 关闭", "{\"on\":true}"),
         Tool("done", "任务结束，把最终答复给用户", "{\"answer\":\"已经打开下载页\"}"),
     )
 
-    val writable: Set<String> = setOf("click", "fill", "scroll", "highlight", "eval")
+    val writable: Set<String> = setOf(
+        "click", "fill", "scroll", "highlight", "eval",
+        "set_text", "remove_element", "set_number", "page_data", "edit_mode",
+    )
+
+    private val editOps = mapOf(
+        "set_text" to "setText",
+        "remove_element" to "remove",
+        "set_number" to "set",
+        "page_data" to "nums",
+        "edit_mode" to "on",
+    )
 
     fun spec(): String {
         val builder = StringBuilder()
@@ -33,6 +49,11 @@ object BrowserAiTools {
     fun run(view: WebView?, name: String, args: JSONObject, onResult: (String) -> Unit) {
         if (view == null) {
             onResult("{\"ok\":false,\"error\":\"没有可操作的页面\"}")
+            return
+        }
+        val editOp = editOps[name]
+        if (editOp != null) {
+            runEdit(view, editOp, name, args, onResult)
             return
         }
         val script = when (name) {
@@ -57,6 +78,53 @@ object BrowserAiTools {
             view.evaluateJavascript(script) { raw -> onResult(decode(raw)) }
         }.onFailure {
             onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
+        }
+    }
+
+    private fun runEdit(
+        view: WebView,
+        op: String,
+        tool: String,
+        args: JSONObject,
+        onResult: (String) -> Unit,
+    ) {
+        val editArgs = JSONObject()
+        when (tool) {
+            "set_text" -> {
+                editArgs.put("sel", args.optString("selector"))
+                editArgs.put("text", args.optString("text"))
+                editArgs.put("value", args.optString("value"))
+                editArgs.put("html", args.optBoolean("html", false))
+            }
+            "remove_element" -> {
+                editArgs.put("sel", args.optString("selector"))
+                editArgs.put("text", args.optString("text"))
+            }
+            "set_number" -> {
+                editArgs.put("path", args.optString("path"))
+                editArgs.put("value", args.opt("value") ?: "")
+            }
+            "edit_mode" -> editArgs.put("on", args.optBoolean("on", true))
+            else -> Unit
+        }
+        val context = view.context
+        io.nekohasekai.sagernet.nobody.core.NbWebEdit.inject(view, context) {
+            io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, op, editArgs) { first ->
+                if (tool != "set_number" || !args.optBoolean("lock", false)) {
+                    onResult(first?.toString() ?: "{\"ok\":false,\"error\":\"没有返回内容\"}")
+                    return@call
+                }
+                val lockArgs = JSONObject()
+                lockArgs.put("path", args.optString("path"))
+                lockArgs.put("value", args.opt("value") ?: "")
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "lock", lockArgs) { second ->
+                    val merged = JSONObject()
+                    merged.put("ok", second?.optBoolean("ok") == true)
+                    merged.put("locked", args.optString("path"))
+                    merged.put("set", first?.optBoolean("ok") == true)
+                    onResult(merged.toString())
+                }
+            }
         }
     }
 

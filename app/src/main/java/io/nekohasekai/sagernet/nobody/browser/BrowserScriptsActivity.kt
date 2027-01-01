@@ -37,7 +37,7 @@ class BrowserScriptsActivity : ThemedActivity() {
         empty = io.nekohasekai.sagernet.nobody.ui.NbKit.empty(
             container,
             "还没有脚本",
-            "点右上角「新建」写一个，或从脚本大全装现成的。",
+            "点右上角「新建」写一个，或点「脚本大全」装现成的。",
         )
         val scroll = ScrollView(this)
         scroll.addView(container)
@@ -70,6 +70,13 @@ class BrowserScriptsActivity : ThemedActivity() {
         title.textSize = 19f
         title.setTextColor(NbPalette.textPrimary(this))
         bar.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val lib = MaterialButton(this)
+        lib.text = "脚本大全"
+        lib.textSize = 13f
+        lib.setOnClickListener {
+            runCatching { startActivity(android.content.Intent(this, BrowserScriptLibActivity::class.java)) }
+        }
+        bar.addView(lib)
         val add = MaterialButton(this)
         add.text = "新建"
         add.textSize = 13f

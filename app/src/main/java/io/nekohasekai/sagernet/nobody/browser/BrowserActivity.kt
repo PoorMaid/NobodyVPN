@@ -835,6 +835,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 markMode = false
+                editMode = false
                 if (url != null && url != "about:blank") binding.addrInput.setText(url)
                 spinReload(true)
                 val host = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
@@ -4077,12 +4078,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         })
         items.add(NbSheet.BoardItem("开发者工具", "查看控制台、网络与页面源码", R.drawable.ic_baseline_code_24, "站点与调试") { showDevtools() })
-        items.add(NbSheet.BoardItem("注入脚本", "管理注入当前页面的用户脚本", R.drawable.ic_baseline_code_24, "站点与调试") {
+        items.add(NbSheet.BoardItem("注入脚本", "管理注入脚本，脚本大全在页面右上角一键进入", R.drawable.ic_baseline_code_24, "站点与调试") {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("脚本库", "浏览并安装公共用户脚本", R.drawable.ic_baseline_code_24, "站点与调试") {
-            startActivity(Intent(this, BrowserScriptLibActivity::class.java))
-        })
+        items.add(NbSheet.BoardItem(
+            if (editMode) "关闭编辑模式" else "编辑模式",
+            "点元素直接拖动、改字、缩放、透明、删除；可改数值与锁定",
+            R.drawable.ic_image_edit,
+            "站点与调试",
+            if (editMode) "已开启" else null,
+            active = editMode,
+        ) { showEditPanel() })
         items.add(NbSheet.BoardItem("AI 解读本页", "由模型读取当前页面并执行操作", R.drawable.ic_action_description, "站点与调试") {
             startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
         })
@@ -4123,6 +4129,358 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             headerIcon = R.drawable.ic_baseline_layers_24,
             searchHint = "搜工具：翻译、截图、下载、脚本…",
         )
+    }
+
+    private var editMode = false
+
+    private fun pageEditable(): Boolean {
+        val now = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        return binding.startPage.visibility != View.VISIBLE && now.isNotBlank() && now != "about:blank"
+    }
+
+    private fun withEditApi(after: () -> Unit) {
+        val web = binding.web
+        io.nekohasekai.sagernet.nobody.core.NbWebEdit.inject(web, this) {
+            if (isFinishing || isDestroyed) return@inject
+            after()
+        }
+    }
+
+    private fun toggleEditMode() {
+        if (!pageEditable()) {
+            NbUi.toast(this, "先打开一个网页再开启编辑模式")
+            return
+        }
+        withEditApi {
+            io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "toggle") { result ->
+                val on = result?.optBoolean("mode") == true
+                editMode = on
+                NbUi.toast(this, if (on) "编辑模式已开启 · 点页面元素操作" else "编辑模式已关闭")
+            }
+        }
+    }
+
+    private fun showEditPanel() {
+        if (!pageEditable()) {
+            NbUi.toast(this, "先打开一个网页再使用编辑模式")
+            return
+        }
+        val items = ArrayList<NbSheet.BoardItem>()
+        items.add(
+            NbSheet.BoardItem(
+                if (editMode) "关闭编辑模式" else "开启编辑模式",
+                "页面元素出现虚线框，可拖动、改字、缩放、透明、删除",
+                R.drawable.ic_image_edit,
+                "编辑",
+                if (editMode) "已开启" else null,
+                active = editMode,
+            ) { toggleEditMode() }
+        )
+        items.add(
+            NbSheet.BoardItem("标记全部元素", "给页面所有元素加虚线框，看清哪些能改", R.drawable.ic_baseline_layers_24, "编辑") {
+                withEditApi {
+                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "boxes") { result ->
+                        val count = result?.optInt("count") ?: 0
+                        NbUi.toast(this, "已标记 " + count + " 个元素")
+                    }
+                }
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("选中元素", "按 CSS 选择器或文字内容定位元素", R.drawable.ic_baseline_manage_search_24, "编辑") {
+                NbSheet.showInput(this, "选中元素", "选择器如 #app .card，或直接写页面上的一段文字", "", "输入后回车", onSave = { text ->
+                    if (text.isBlank()) return@showInput
+                    withEditApi {
+                        val args = org.json.JSONObject()
+                        if (text.trim().startsWith("#") || text.trim().startsWith(".") || text.contains(">")) {
+                            args.put("sel", text.trim())
+                        } else {
+                            args.put("text", text.trim())
+                        }
+                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "select", args) { result ->
+                            val desc = result?.optString("desc").orEmpty()
+                            NbUi.toast(this, if (result?.optBoolean("ok") == true) "已选中 " + desc else "没找到这个元素")
+                            if (result?.optBoolean("ok") == true) editMode = true
+                        }
+                    }
+                })
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("文字批量替换", "整页替换文字，广告位、标题、按钮文案都能改", R.drawable.ic_action_description, "编辑") {
+                NbSheet.showInput(this, "替换文字", "先填要查找的文字，下一步填新内容", "", "查找内容", onSave = { find ->
+                    if (find.isEmpty()) return@showInput
+                    withEditApi {
+                        val args = org.json.JSONObject()
+                        args.put("find", find)
+                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "replace", args) { probe ->
+                            val hit = probe?.optInt("count") ?: 0
+                            NbUi.toast(this, "找到 " + hit + " 处，准备替换")
+                            NbSheet.showInput(this, "替换为", "留空表示删除这些文字", "", "新文字", onSave = { repl ->
+                                val args2 = org.json.JSONObject()
+                                args2.put("find", find)
+                                args2.put("repl", repl)
+                                args2.put("scope", "all")
+                                withEditApi {
+                                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "replace", args2) { done ->
+                                        val n = done?.optInt("count") ?: 0
+                                        NbUi.toast(this, "已替换 " + n + " 处")
+                                    }
+                                }
+                            })
+                        }
+                    }
+                })
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("页面数据台", "扫描网页里的数值与字符，改值、锁定值，适用于 H5 游戏", R.drawable.ic_baseline_view_list_24, "数据") {
+                showDataPanel()
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("网络拦截", "记录上下行请求，改包体、改回包、停止发包", R.drawable.nobody_ic_sync, "网络") {
+                showNetPanel()
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("执行 JS", "在页面里直接跑一段脚本", R.drawable.ic_baseline_code_24, "调试") {
+                NbSheet.showInput(this, "执行 JS", "在页面上下文执行，返回结果会显示出来", "", "例如 document.title", multiline = true, onSave = { code ->
+                    if (code.isBlank()) return@showInput
+                    withEditApi {
+                        val args = org.json.JSONObject()
+                        args.put("code", code)
+                        args.put("max", 4000)
+                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "eval", args) { result ->
+                            val ok = result?.optBoolean("ok") == true
+                            val text = if (ok) result?.optString("value").orEmpty() else result?.optString("err").orEmpty()
+                            NbSheet.showDetail(this, "执行结果", if (ok) "成功" else "失败", listOf(text.ifBlank { "（空）" }))
+                        }
+                    }
+                })
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("撤销上一次改动", "回退最近一次元素改动", R.drawable.baseline_undo_24, "调试") {
+                withEditApi {
+                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "undo") { result ->
+                        NbUi.toast(this, if (result?.optBoolean("ok") == true) "已撤销" else "没有可撤销的改动")
+                    }
+                }
+            }
+        )
+        items.add(
+            NbSheet.BoardItem("刷新并清空改动", "重新加载页面，所有改动消失", R.drawable.ic_baseline_refresh_24, "调试") {
+                editMode = false
+                binding.web.reload()
+            }
+        )
+        NbSheet.showBoard(
+            this,
+            "编辑模式",
+            "点页面元素直接改；数据台可改数值与锁定，网络可改包",
+            items,
+            headerIcon = R.drawable.ic_image_edit,
+            searchHint = "搜功能：拖动、改字、数值、锁定、拦截",
+        )
+    }
+
+    private fun showDataPanel() {
+        withEditApi {
+            val args = org.json.JSONObject()
+            args.put("limit", 400)
+            io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "nums", args) { result ->
+                val list = result?.optJSONArray("list")
+                if (list == null || list.length() == 0) {
+                    NbUi.toast(this, "没扫到可改的数据，可先执行 JS 手动定位")
+                    return@call
+                }
+                val all = ArrayList<org.json.JSONObject>()
+                for (i in 0 until list.length()) {
+                    list.optJSONObject(i)?.let { all.add(it) }
+                }
+                val groups = LinkedHashMap<String, MutableList<org.json.JSONObject>>()
+                for (item in all) {
+                    val path = item.optString("path")
+                    val head = when {
+                        path.startsWith("localStorage::") -> "本地存储"
+                        path.startsWith("sessionStorage::") -> "会话存储"
+                        path.contains('.') -> "对象 " + path.substringBefore('.')
+                        else -> "全局变量"
+                    }
+                    groups.getOrPut(head) { ArrayList() }.add(item)
+                }
+                val items = ArrayList<NbSheet.BoardItem>()
+                for ((group, rows) in groups) {
+                    for (item in rows.take(120)) {
+                        val path = item.optString("path")
+                        val value = item.opt("value")
+                        val kind = item.optString("kind")
+                        val isLocked = item.optBoolean("locked")
+                        items.add(
+                            NbSheet.BoardItem(
+                                path,
+                                (if (kind == "str") "字符 · " else "数值 · ") + value.toString(),
+                                if (isLocked) R.drawable.ic_action_lock else R.drawable.ic_nobody_edit_24,
+                                group,
+                                if (isLocked) "已锁定" else null,
+                                active = isLocked,
+                            ) { editDataValue(path, value.toString(), isLocked) }
+                        )
+                    }
+                }
+                if (items.isEmpty()) {
+                    NbUi.toast(this, "没扫到可改的数据")
+                    return@call
+                }
+                NbSheet.showBoard(
+                    this,
+                    "页面数据台",
+                    "共 " + all.size + " 项 · 点一项改值或锁定",
+                    items,
+                    headerIcon = R.drawable.ic_baseline_view_list_24,
+                    searchHint = "搜变量名：金币、等级、hp",
+                )
+            }
+        }
+    }
+
+    private fun editDataValue(path: String, current: String, isLocked: Boolean) {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("改值", detail = "当前：" + current) {
+            NbSheet.showInput(this, path, "输入新值，数字或字符串都行", current, "新值", onSave = { text ->
+                val args = org.json.JSONObject()
+                args.put("path", path)
+                args.put("value", coerceValue(text))
+                withEditApi {
+                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "set", args) { result ->
+                        NbUi.toast(this, if (result?.optBoolean("ok") == true) "已改值并写回页面" else "写入失败，可能变量是只读的")
+                    }
+                }
+            })
+        })
+        actions.add(NbSheet.Action("改值并锁定", detail = "页面自己刷新也改不回去") {
+            NbSheet.showInput(this, path, "锁定后页面赋值会被忽略", current, "锁定值", onSave = { text ->
+                val value = coerceValue(text)
+                val args = org.json.JSONObject()
+                args.put("path", path)
+                args.put("value", value)
+                withEditApi {
+                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "set", args) {
+                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "lock", args) { result ->
+                            NbUi.toast(this, if (result?.optBoolean("ok") == true) "已锁定为 " + text else "锁定失败")
+                        }
+                    }
+                }
+            })
+        })
+        if (isLocked) {
+            actions.add(NbSheet.Action("解除锁定", danger = true) {
+                val args = org.json.JSONObject()
+                args.put("path", path)
+                withEditApi {
+                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "unlock", args) { result ->
+                        NbUi.toast(this, if (result?.optBoolean("ok") == true) "已解除锁定" else "这条不是锁定状态")
+                    }
+                }
+            })
+        }
+        actions.add(NbSheet.Action("复制变量名") {
+            copyText(path)
+            NbUi.toast(this, "已复制")
+        })
+        NbSheet.showMenu(this, path, "数值与字符都能改，锁定后用 set 也会被忽略", actions)
+    }
+
+    private fun coerceValue(text: String): Any {
+        val clean = text.trim()
+        val num = clean.toDoubleOrNull()
+        return if (num != null && clean.matches(Regex("-?\d+(\.\d+)?"))) {
+            if (clean.contains('.')) num else num.toLong()
+        } else {
+            text
+        }
+    }
+
+    private fun showNetPanel() {
+        val items = ArrayList<NbSheet.BoardItem>()
+        items.add(NbSheet.BoardItem("开始记录请求", "打开页面后所有上下行请求都会进日志", R.drawable.nobody_ic_sync, "拦截") {
+            withEditApi {
+                val args = org.json.JSONObject()
+                args.put("on", true)
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "net", args) { result ->
+                    NbUi.toast(this, if (result?.optBoolean("ok") == true) "已开始记录" else "启动失败")
+                }
+            }
+        })
+        items.add(NbSheet.BoardItem("查看请求日志", "看最近的上下行内容，含回包片段", R.drawable.ic_baseline_view_list_24, "拦截") {
+            withEditApi {
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "netlog") { result ->
+                    val list = result?.optJSONArray("list")
+                    if (list == null || list.length() == 0) {
+                        NbUi.toast(this, "还没有记录，先开启记录再刷新页面")
+                        return@call
+                    }
+                    val lines = ArrayList<String>()
+                    for (i in list.length() - 1 downTo 0) {
+                        val o = list.optJSONObject(i) ?: continue
+                        val head = o.optString("method") + " " + o.optString("url")
+                        lines.add(head)
+                        val body = o.optString("body")
+                        if (body.isNotBlank()) lines.add("  上行：" + body.take(300))
+                        val resp = o.optString("resp")
+                        if (resp.isNotBlank()) lines.add("  下行：" + resp.take(300))
+                        val status = o.optString("status")
+                        if (status.isNotBlank()) lines.add("  状态：" + status)
+                    }
+                    NbSheet.showDetail(this, "请求日志", list.length().toString() + " 条", lines.take(240))
+                }
+            }
+        })
+        items.add(NbSheet.BoardItem("停止发包", "开启后所有请求直接被拦下，不发往服务器", R.drawable.ic_baseline_bug_report_24, "拦截") {
+            withEditApi {
+                val args = org.json.JSONObject()
+                args.put("drop", true)
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "netdrop", args) { result ->
+                    NbUi.toast(this, if (result?.optBoolean("drop") == true) "已停止发包" else "操作失败")
+                }
+            }
+        })
+        items.add(NbSheet.BoardItem("恢复发包", "关掉拦截，请求正常发出去", R.drawable.ic_baseline_refresh_24, "拦截") {
+            withEditApi {
+                val args = org.json.JSONObject()
+                args.put("drop", false)
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "netdrop", args) {
+                    NbUi.toast(this, "已恢复发包")
+                }
+            }
+        })
+        items.add(NbSheet.BoardItem("添加改包规则", "按 URL 关键字改上行内容或替换回包里的文字", R.drawable.ic_nobody_edit_24, "改包") {
+            NbSheet.showInput(this, "改包 · URL 关键字", "例如 api/quest 或 /user/info", "", "关键字", onSave = { key ->
+                if (key.isBlank()) return@showInput
+                NbSheet.showInput(this, "改包 · 查找内容", "回包里要替换掉的内容，留空表示只改上行", "", "查找", onSave = { find ->
+                    NbSheet.showInput(this, "改包 · 替换为", "命中后替换成这段；上行会作为新包体发送", "", "替换内容", onSave = { repl ->
+                        val args = org.json.JSONObject()
+                        args.put("key", key)
+                        if (find.isNotBlank()) args.put("find", find)
+                        args.put("replace", repl)
+                        withEditApi {
+                            io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "netrule", args) { result ->
+                                NbUi.toast(this, "规则已生效，共 " + (result?.optInt("rules") ?: 0) + " 条")
+                            }
+                        }
+                    })
+                })
+            })
+        })
+        items.add(NbSheet.BoardItem("清空改包规则", "停用全部规则，回到原始请求", R.drawable.ic_action_delete, "改包", "") {
+            withEditApi {
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "netrulesclear") {
+                    NbUi.toast(this, "规则已清空")
+                }
+            }
+        })
+        NbSheet.showBoard(this, "网络拦截", "改上行、改回包、停止发包，全部在页面内完成", items, headerIcon = R.drawable.nobody_ic_sync)
     }
 
     private var dialogRef: androidx.appcompat.app.AlertDialog? = null
