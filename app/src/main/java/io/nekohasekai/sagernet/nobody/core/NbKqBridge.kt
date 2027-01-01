@@ -28,6 +28,7 @@ class NbKqBridge(
     private val activity: Activity,
     private val item: NbKqStore.App,
     private val onOpenProgram: (String, String) -> Unit,
+    private val onProblem: (String) -> Unit = {},
 ) {
 
     private val kv = NbKqStore.kvPrefs(item.pkg)
@@ -68,10 +69,11 @@ class NbKqBridge(
                 )
             }
         }
-        if ((scope == "shared" || scope == "device") && !NbKqStore.sharedAccessible()) {
-            throw IllegalStateException(
-                "还没有「所有文件访问」权限，读不到手机共享存储。请在快程序页顶部点「开启文件访问」，或到系统设置里给本应用开启所有文件访问权限后重试"
-            )
+        if (scope == "shared" || scope == "device") {
+            val root = NbKqStore.sharedRoot()
+            if (root.dir == null) {
+                throw IllegalStateException(root.reason + "；到快程序页顶部点「去开启」给本应用「所有文件访问」权限后重试")
+            }
         }
     }
 
@@ -93,6 +95,10 @@ class NbKqBridge(
             JSONObject().put("ok", target != null && (!target.exists() || target.deleteRecursively()))
         }
         "file.stat" -> gateFile(input).let { fileStat(input) }
+        "file.probe" -> JSONObject()
+            .put("lines", JSONArray(NbKqStore.storageProbe()))
+            .put("accessible", NbKqStore.sharedAccessible())
+            .put("root", NbKqStore.sharedRoot().path)
         "kv.get" -> JSONObject().put("value", kv.getString(key(input), "") ?: "")
         "kv.set" -> {
             kv.edit().putString(key(input), input.optString("value", "")).apply()
@@ -382,7 +388,9 @@ class NbKqBridge(
     private fun scopeRoot(input: JSONObject): File {
         val scope = input.optString("scope", "app")
         return when (scope) {
-            "shared" -> NbKqStore.storageRoot()
+            "shared" -> NbKqStore.sharedRoot().dir ?: throw IllegalStateException(
+                NbKqStore.sharedRoot().reason.ifBlank { "手机共享存储读不出来" }
+            )
             "store" -> NbKqStore.sharedDir()
             "device" -> File("/")
             else -> NbKqStore.dataDir(item.pkg)
@@ -406,10 +414,17 @@ class NbKqBridge(
     private fun fileList(input: JSONObject): JSONObject {
         val dir = resolve(input) ?: throw IllegalArgumentException("路径不在允许范围内")
         val items = JSONArray()
-        val files = dir.listFiles() ?: throw IllegalStateException(
-            if (dir.exists()) "这个目录读不出来，系统拒绝了访问：" + dir.absolutePath
+        val files = dir.listFiles()
+        if (files == null) {
+            val reason = if (dir.exists()) "这个目录读不出来，系统拒绝了访问：" + dir.absolutePath
             else "目录不存在：" + dir.absolutePath
-        )
+            notice(reason)
+            return JSONObject()
+                .put("path", input.optString("path", ""))
+                .put("root", dir.absolutePath)
+                .put("items", items)
+                .put("warn", reason)
+        }
         for (file in files.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))) {
             items.put(
                 JSONObject()
@@ -419,10 +434,19 @@ class NbKqBridge(
                     .put("time", file.lastModified())
             )
         }
-        return JSONObject()
+        val response = JSONObject()
             .put("path", input.optString("path", ""))
             .put("root", dir.absolutePath)
             .put("items", items)
+        if (items.length() == 0) {
+            response.put("warn", "根目录 " + dir.absolutePath + " 里没有任何条目")
+        }
+        return response
+    }
+
+    private fun notice(text: String) {
+        runCatching { onProblem(text) }
+        runCatching { logWrite("error", "文件访问失败：" + text) }
     }
 
     private fun fileRead(input: JSONObject): JSONObject {

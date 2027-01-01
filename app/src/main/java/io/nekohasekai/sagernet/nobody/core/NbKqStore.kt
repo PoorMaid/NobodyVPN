@@ -189,7 +189,65 @@ object NbKqStore {
         return Fetch(false, lastCode, 0L, lastMessage)
     }
 
-    fun storageRoot(): File = Environment.getExternalStorageDirectory()
+    class SharedRoot(val dir: File?, val path: String, val reason: String)
+
+    fun sharedRootCandidates(): List<File> {
+        val list = ArrayList<File>()
+        runCatching { list.add(Environment.getExternalStorageDirectory()) }
+        list.add(File("/storage/emulated/0"))
+        list.add(File("/sdcard"))
+        runCatching {
+            val external = app.getExternalFilesDir(null)
+            if (external != null) {
+                val volume = external.parentFile?.parentFile?.parentFile
+                if (volume != null) list.add(volume)
+            }
+        }
+        return list.distinctBy { runCatching { it.absolutePath }.getOrDefault(it.path) }
+    }
+
+    fun sharedRoot(): SharedRoot {
+        for (dir in sharedRootCandidates()) {
+            val readable = runCatching { dir.exists() && dir.canRead() && dir.listFiles() != null }.getOrDefault(false)
+            if (readable) return SharedRoot(dir, runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath), "")
+        }
+        return SharedRoot(null, "", "手机共享存储一个都读不出来：系统拒绝了文件访问")
+    }
+
+    fun storageRoot(): File = sharedRoot().dir ?: Environment.getExternalStorageDirectory()
+
+    fun storageProbe(): List<String> {
+        val lines = ArrayList<String>()
+        lines.add("系统版本：Android " + Build.VERSION.RELEASE + "（API " + Build.VERSION.SDK_INT + "）")
+        lines.add("所有文件访问： " + (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            (if (runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)) "已开启" else "未开启")
+        else "API " + Build.VERSION.SDK_INT + " 不需要该权限"))
+        val legacy = if (Build.VERSION.SDK_INT >= 33) {
+            app.checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            app.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        lines.add("存储权限：" + (if (legacy == android.content.pm.PackageManager.PERMISSION_GRANTED) "已授予" else "未授予"))
+        for (dir in sharedRootCandidates()) {
+            val exists = runCatching { dir.exists() }.getOrDefault(false)
+            val canRead = runCatching { dir.canRead() }.getOrDefault(false)
+            val canWrite = runCatching { dir.canWrite() }.getOrDefault(false)
+            val names = runCatching { dir.listFiles()?.take(5)?.joinToString("、") { it.name } }.getOrNull()
+            var count = -1
+            runCatching { dir.listFiles() }.getOrNull()?.let { count = it.size }
+            lines.add(
+                dir.absolutePath + " · 存在 " + (if (exists) "是" else "否") +
+                    " · 可读 " + (if (canRead) "是" else "否") +
+                    " · 可写 " + (if (canWrite) "是" else "否") +
+                    " · 条目 " + (if (count < 0) "读取失败" else count.toString()) +
+                    (if (!names.isNullOrBlank()) " · 示例 " + names else "")
+            )
+        }
+        val root = sharedRoot()
+        lines.add("当前使用的根目录：" + (root.path.ifBlank { "无" }))
+        if (root.reason.isNotBlank()) lines.add("原因：" + root.reason)
+        return lines
+    }
 
     fun sharedAccessible(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

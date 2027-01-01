@@ -113,6 +113,7 @@ class NbKqRunActivity : ThemedActivity() {
         error.setTextColor(NbPalette.danger(this))
         error.setPadding(dp(14), dp(10), dp(14), dp(10))
         error.visibility = View.GONE
+        error.setOnClickListener { error.visibility = View.GONE }
         errorView = error
         root.addView(error, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val view = WebView(this)
@@ -128,7 +129,7 @@ class NbKqRunActivity : ThemedActivity() {
         NbWebHost.configure(view, dark, true)
         val app = NbKqStore.installedApps().firstOrNull { it.pkg == pkg }
             ?: NbKqStore.App(pkg, NbKqStore.title(pkg), NbKqStore.installedVersion(pkg), NbKqStore.installedVcode(pkg), 0, "", "", "", "", emptyList())
-        val js = NbKqBridge(this, app) { target, arg ->
+        val js = NbKqBridge(this, app, { target, arg ->
             if (target.isBlank()) {
                 NbUi.toast(this, "目标程序为空")
             } else if (!NbKqStore.isInstalled(target)) {
@@ -136,7 +137,9 @@ class NbKqRunActivity : ThemedActivity() {
             } else {
                 startActivity(Intent(this, NbKqRunActivity::class.java).putExtra(EXTRA_PKG, target).putExtra(EXTRA_ARG, arg))
             }
-        }
+        }, { message ->
+            runOnUiThread { showProblem(message) }
+        })
         bridge = js
         view.addJavascriptInterface(js, "NbKq")
         view.webViewClient = object : android.webkit.WebViewClient() {
@@ -192,6 +195,21 @@ class NbKqRunActivity : ThemedActivity() {
         }.getOrDefault(false)
     }
 
+    private fun showProblem(message: String) {
+        val view = errorView ?: return
+        view.text = "文件访问出错：" + message
+        view.visibility = View.VISIBLE
+    }
+
+    private fun showStorageProbe() {
+        val lines = NbKqStore.storageProbe()
+        NbSheet.showDetail(this, "文件访问自检", "读到这几行就说明下面的目录能不能读", lines, onCopy = {
+            val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            manager.setPrimaryClip(android.content.ClipData.newPlainText("文件访问自检", lines.joinToString("\n")))
+            NbUi.toast(this, "已复制自检结果")
+        })
+    }
+
     private fun refreshStorageStrip() {
         val strip = storageStrip ?: return
         strip.visibility = if (NbKqStore.sharedAccessible()) View.GONE else View.VISIBLE
@@ -231,6 +249,7 @@ class NbKqRunActivity : ThemedActivity() {
             NbUi.toast(this, result.message)
             if (result.ok) finish()
         })
+        actions.add(NbSheet.Action(label = "检查文件访问", detail = "列出每个候选目录的可读可写与实际条目", emphasized = true) { showStorageProbe() })
         actions.add(NbSheet.Action(label = "查看运行日志", detail = "程序报错与数据保存失败都会记在这里") { showRunLog() })
         actions.add(NbSheet.Action(label = "复制包名", detail = pkg) {
             val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager

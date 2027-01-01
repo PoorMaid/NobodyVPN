@@ -6,9 +6,13 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.NbAppRoute
+import io.nekohasekai.sagernet.nobody.games.NbGameSites
+import io.nekohasekai.sagernet.nobody.music.NbMusicStore
+import io.nekohasekai.sagernet.nobody.vod.NbVodOnline
 import io.nekohasekai.sagernet.database.DataStore
 
 object NbCheckup {
@@ -169,6 +173,94 @@ object NbCheckup {
         )
 
         return items
+    }
+
+    private fun webViewCore(context: Context): String {
+        val pkg = runCatching {
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.webkit.WebView.getCurrentWebViewPackage()
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (pkg != null) return pkg.packageName + " " + pkg.versionName
+        val fallback = runCatching {
+            android.webkit.WebView(context).settings.userAgentString
+        }.getOrNull() ?: return "读取失败"
+        val marker = fallback.indexOf("Chrome/")
+        if (marker < 0) return fallback.take(60)
+        val tail = fallback.substring(marker)
+        val end = tail.indexOfAny(charArrayOf(' ', ')'))
+        return if (end > 0) "内核 " + tail.substring(0, end).replace("Chrome/", "Chromium ") else "未知"
+    }
+
+    fun extras(context: Context): List<Item> {
+        val items = ArrayList<Item>()
+        val core = webViewCore(context)
+        items += Item("浏览器内核", Level.OK, core)
+
+        val overlay = runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
+        items += if (overlay) {
+            Item("悬浮窗权限", Level.OK, "已开启，桌面歌词与悬浮播放卡片可用")
+        } else {
+            Item("悬浮窗权限", Level.WARN, "未开启，桌面歌词与悬浮播放卡片不能显示；到系统设置里允许本应用显示在其他应用上层")
+        }
+
+        val allFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        items += if (allFiles) {
+            Item("共享存储访问", Level.OK, "可读写手机公共目录，快程序与文件管理能直接读文件")
+        } else {
+            Item("共享存储访问", Level.WARN, "缺少所有文件访问，快程序里的文件管家会读不到手机文件")
+        }
+
+        val music = runCatching { NbMusicStore.sources(context).size }.getOrDefault(0)
+        items += Item("音乐音源", if (music > 0) Level.OK else Level.WARN, music.toString() + " 个音源可用")
+
+        val vod = runCatching { NbVodOnline.merged(context).size }.getOrDefault(0)
+        items += Item("影视采集源", if (vod > 0) Level.OK else Level.WARN, vod.toString() + " 个采集源可用")
+
+        val games = runCatching { NbGameSites.total(context) }.getOrDefault(0)
+        items += if (games > 0) {
+            Item("小游戏站点", Level.OK, games.toString() + " 个站点，清单来源：" + (if (NbGameSites.cached(context).isNotBlank()) "在线" else "内置"))
+        } else {
+            Item("小游戏站点", Level.WARN, "站点清单为空，可到小游戏页更新在线清单")
+        }
+        return items
+    }
+
+    private fun probe(url: String): String {
+        val request = runCatching {
+            okhttp3.Request.Builder().url(url).header("User-Agent", "NobodyVPN").build()
+        }.getOrNull() ?: return "地址无效"
+        return runCatching {
+            NbHttp.of(6, 8).newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val length = response.body?.contentLength() ?: -1L
+                    "可用（HTTP " + response.code + (if (length > 0) "，" + length + " 字节" else "") + "）"
+                } else {
+                    "返回 HTTP " + response.code
+                }
+            }
+        }.getOrElse { error ->
+            if (error is java.net.UnknownHostException) "域名解析失败" else "连接失败：" + (error.message ?: error.javaClass.simpleName)
+        }
+    }
+
+    suspend fun online(context: Context): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val items = ArrayList<Item>()
+        val vodUrl = "https://poormaid.github.io/NobodyVPN/data/vod-sources.json"
+        val gameUrl = "https://poormaid.github.io/NobodyVPN/data/games-sites.json"
+        val vodText = probe(vodUrl)
+        items += Item("影视源清单", if (vodText.startsWith("可用")) Level.OK else Level.WARN, vodText)
+        val gameText = probe(gameUrl)
+        items += Item("游戏站点清单", if (gameText.startsWith("可用")) Level.OK else Level.WARN, gameText)
+        items += Item("音源连通", Level.OK, probe("https://search.kuwo.cn/r.s?all=test&ft=music&itemset=web_2013&client=kt&pn=0&rn=1&rformat=json&encoding=utf8"))
+        items
     }
 
     fun render(items: List<Item>): String {

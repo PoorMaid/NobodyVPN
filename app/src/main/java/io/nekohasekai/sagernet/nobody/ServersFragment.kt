@@ -921,7 +921,8 @@ class ServersFragment : androidx.fragment.app.Fragment() {
     private fun showCheckup() {
         viewLifecycleOwner.lifecycleScope.launch {
             val items = try {
-                io.nekohasekai.sagernet.nobody.core.NbCheckup.run(ctx)
+                io.nekohasekai.sagernet.nobody.core.NbCheckup.run(ctx) +
+                    io.nekohasekai.sagernet.nobody.core.NbCheckup.extras(ctx)
             } catch (e: Throwable) {
                 emptyList()
             }
@@ -942,10 +943,32 @@ class ServersFragment : androidx.fragment.app.Fragment() {
                 .setMessage(text)
                 .setNeutralButton(R.string.nobody_copy_all) { _, _ -> copyText(text) }
                 .setPositiveButton(android.R.string.ok, null)
-            if (!io.nekohasekai.sagernet.nobody.core.NbCheckup.isWifi(ctx)) {
-                builder.setNegativeButton(R.string.nobody_checkup_sync_now) { _, _ -> syncAllNow() }
-            }
+            builder.setNegativeButton(R.string.nobody_checkup_online) { _, _ -> showOnlineCheckup() }
             showSafe(builder)
+        }
+    }
+
+    private fun showOnlineCheckup() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val items = try {
+                io.nekohasekai.sagernet.nobody.core.NbCheckup.online(ctx)
+            } catch (e: Throwable) {
+                emptyList()
+            }
+            if (items.isEmpty()) {
+                toast(getString(R.string.nobody_checkup_failed))
+                return@launch
+            }
+            val text = io.nekohasekai.sagernet.nobody.core.NbCheckup.render(items)
+            val attention = io.nekohasekai.sagernet.nobody.core.NbCheckup.needsAttention(items)
+            if (!canShowDialog()) return@launch
+            showSafe(
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle(if (attention == 0) getString(R.string.nobody_checkup_online_ok) else getString(R.string.nobody_checkup_online_bad, attention))
+                    .setMessage(text)
+                    .setNeutralButton(R.string.nobody_copy_all) { _, _ -> copyText(text) }
+                    .setPositiveButton(android.R.string.ok, null)
+            )
         }
     }
 
