@@ -17,6 +17,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbInsets
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -489,11 +490,6 @@ class BrowserNetTapActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
-        refresh()
-    }
-
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
         refresh()
     }
 }
