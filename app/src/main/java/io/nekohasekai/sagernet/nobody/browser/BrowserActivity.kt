@@ -625,7 +625,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             if (binding.web.canGoForward()) binding.web.goForward()
         }
         binding.btnReload.setOnClickListener {
-            if (binding.startPage.visibility == View.VISIBLE) {
+            val now = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+            if (binding.startPage.visibility == View.VISIBLE || now.isBlank() || now == "about:blank") {
                 loadHome()
             } else {
                 binding.web.reload()
@@ -824,7 +825,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 markMode = false
-                if (url != null) binding.addrInput.setText(url)
+                if (url != null && url != "about:blank") binding.addrInput.setText(url)
                 spinReload(true)
                 val host = runCatching { Uri.parse(url ?: "").host ?: "" }.getOrElse { "" }
                 if (host.isNotBlank()) {
@@ -877,6 +878,13 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                if (url == "about:blank" &&
+                    binding.startPage.visibility != View.VISIBLE &&
+                    binding.homeThemeView.visibility != View.VISIBLE
+                ) {
+                    this@BrowserActivity.loadHome()
+                    return
+                }
                 if (url != null && url.startsWith("file://")) maybeFolderFallback(url)
                 spinReload(false)
                 syncFavIcon()
@@ -884,7 +892,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     if (NbPrivacy.shouldRecordHistory()) BrowserStore.lastVisit = url
                     io.nekohasekai.sagernet.nobody.core.NbLog.add("page", "加载完成 " + url)
                 }
-                if (url != null) {
+                if (url != null && url != "about:blank") {
                     binding.addrInput.setText(url)
                     if (NbPrivacy.shouldRecordHistory() && url.startsWith("http")) {
                         BrowserStore.recordHistory(currentTitle.ifBlank { url }, url)
@@ -2044,6 +2052,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     }
 
     private fun openUrl(url: String) {
+        val before = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (before.isBlank() || before == "about:blank") {
+            runCatching { binding.web.clearHistory() }
+        }
         val wwwCandidate = BrowserUrl.withWww(url)
         wwwRetryFrom = if (wwwCandidate != null) url else ""
         wwwRetryTo = wwwCandidate.orEmpty()
@@ -2074,11 +2086,13 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
         binding.web.stopLoading()
         binding.web.loadUrl("about:blank")
+        binding.web.post { runCatching { binding.web.clearHistory() } }
         binding.web.visibility = View.GONE
         binding.webRefresh.visibility = View.GONE
         binding.startPage.visibility = View.VISIBLE
         binding.addrInput.setText("")
         binding.searchInput.setText("")
+        spinReload(false)
         refreshStartPage()
         if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
             binding.startPage.alpha = 0f
@@ -2148,11 +2162,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             finish()
             return
         }
-        if (binding.web.canGoBack()) {
+        val back = runCatching {
+            val list = binding.web.copyBackForwardList()
+            val index = list.currentIndex
+            if (index > 0) list.getItemAtIndex(index - 1)?.url.orEmpty() else ""
+        }.getOrDefault("")
+        if (back.isNotBlank() && back != "about:blank" && binding.web.canGoBack()) {
             binding.web.goBack()
-        } else {
-            loadHome()
+            return
         }
+        runCatching { binding.web.clearHistory() }
+        loadHome()
     }
 
     private fun showEnginePicker() {
