@@ -1,7 +1,7 @@
 {
-  "version": 1,
-  "updated": "2027-01-01",
-  "note": "NobodyVPN 在线音源清单，软件内「音乐 → 在线音源 → 更新在线音源」直接读取本文件，改这里不用重新安装",
+  "version": 2,
+  "updated": "2027-01-02",
+  "note": "NobodyVPN 在线音源清单：软件内「音乐 → 在线音源 → 更新在线音源」读取本文件，改这里不用重装",
   "sources": [
     {
       "id": "kuwo",
@@ -10,7 +10,7 @@
       "enabled": true,
       "search": "https://search.kuwo.cn/r.s?all={kw}&ft=music&itemset=web_2013&client=kt&pn=0&rn={limit}&rformat=json&encoding=utf8",
       "list": "",
-      "note": "搜索、榜单、歌词与直链都走这一套接口"
+      "note": "完整曲目，解析直链后会校验是否只是试听片段"
     },
     {
       "id": "kuwo-plain",
@@ -20,6 +20,15 @@
       "search": "http://search.kuwo.cn/r.s?all={kw}&ft=music&itemset=web_2013&client=kt&pn=0&rn={limit}&rformat=json&encoding=utf8",
       "list": "",
       "note": "https 被劫持或证书异常时的备用通道"
+    },
+    {
+      "id": "wy",
+      "name": "网易曲库",
+      "kind": "wy",
+      "enabled": true,
+      "search": "https://music.163.com/api/search/get?s={kw}&type=1&limit={limit}&offset=0",
+      "list": "",
+      "note": "另一套曲库，覆盖酷我缺歌的场景"
     }
   ]
 }

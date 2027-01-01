@@ -71,6 +71,8 @@ object BrowserMenuConfig {
 
     val PAGE_LEVEL = setOf("add_bookmark", "bookmarks", "history", "downloads")
 
+    val PAGE_LEVEL_ORDER = listOf("add_bookmark", "bookmarks", "history", "downloads")
+
     val DEFAULT_MAIN = emptyList<String>()
 
     val DEFAULT_SECTION = mapOf(

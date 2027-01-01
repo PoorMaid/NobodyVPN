@@ -24,6 +24,9 @@ object NbMusic {
     private const val KUWO_LYRIC = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=%s&httpsStatus=1"
     private const val QQ_SEARCH =
         "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=5&w=%s&format=json&cr=1&new_json=1"
+    private const val WY_SEARCH = "https://music.163.com/api/search/get?s={kw}&type=1&limit={limit}&offset=0"
+    private const val WY_SONG = "https://music.163.com/song/media/outer/url?id=%s.mp3"
+    private const val WY_LYRIC = "https://music.163.com/api/song/lyric?id=%s&lv=1&kv=1&tv=-1"
     private const val QQ_COVER = "https://y.qq.com/music/photo_new/T002R300x300M000%s.jpg"
     private const val ITUNES_SEARCH = "https://itunes.apple.com/search?term=%s&limit=3&media=music&entity=song"
 
@@ -99,11 +102,51 @@ object NbMusic {
         val builder = Request.Builder().url(url).header("User-Agent", UA).header("Accept", accept)
         if (url.contains("kuwo.cn")) builder.header("Referer", "https://www.kuwo.cn/")
         if (url.contains("qq.com")) builder.header("Referer", "https://y.qq.com/")
+        if (url.contains("163.com")) builder.header("Referer", "https://music.163.com/")
         NbHttp.of(9, timeout, 15).newCall(builder.build()).execute().use { response ->
             val body = response.body?.string() ?: throw IllegalStateException("响应为空")
             if (!response.isSuccessful) throw IllegalStateException("HTTP " + response.code + "：" + body.take(100))
             return body
         }
+    }
+
+    private fun normalizeName(text: String): String {
+        val plain = StringBuilder()
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '(', '（', '[', '【' -> depth += 1
+                ')', '）', ']', '】' -> if (depth > 0) depth -= 1
+                else -> if (depth == 0 && (ch.isLetterOrDigit() || ch.code > 0x2E80)) plain.append(ch)
+            }
+        }
+        return plain.toString().lowercase()
+    }
+
+    private fun scoreOf(song: Song, key: String): Int {
+        val target = normalizeName(key)
+        val name = normalizeName(song.name)
+        var score = 0
+        if (name == target) score += 100
+        if (name.contains(target) || target.contains(name)) score += 40
+        if (target.isNotBlank() && normalizeName(song.artist).contains(target)) score += 25
+        if (song.durationSec >= 150) score += 20
+        if (song.durationSec >= 240) score += 10
+        if (song.durationSec in 1..59) score -= 200
+        return score
+    }
+
+    private fun cleanAndRank(list: List<Song>, key: String): List<Song> {
+        val map = LinkedHashMap<String, Song>()
+        for (song in list) {
+            if (song.durationSec in 1..59) continue
+            val slot = normalizeName(song.name) + "|" + normalizeName(song.artist)
+            val old = map[slot]
+            if (old == null || song.durationSec > old.durationSec) map[slot] = song
+        }
+        return map.values.sortedWith(
+            compareByDescending<Song> { scoreOf(it, key) }.thenByDescending { it.durationSec },
+        )
     }
 
     suspend fun search(context: Context, keyword: String, limit: Int = 30): SearchResult {
@@ -133,7 +176,7 @@ object NbMusic {
                 continue
             }
             var added = 0
-            for (song in payload) {
+            for (song in cleanAndRank(payload, key)) {
                 if (seen.add(song.name + "|" + song.artist)) {
                     songs.add(song)
                     added += 1
@@ -160,6 +203,13 @@ object NbMusic {
                         .replace("{limit}", limit.toString()).replace("{n}", limit.toString())
                 }
                 parseKuwoSearch(request(url), source.id).take(limit)
+            }
+            NbMusicStore.KIND_WY -> {
+                val template = source.searchUrl.ifBlank { WY_SEARCH }
+                val url = template.replace("{kw}", encoded).replace("{keyword}", encoded)
+                    .replace("{limit}", limit.toString()).replace("{n}", limit.toString())
+                    .replace("%s", encoded).replace("%d", limit.toString())
+                parseWySearch(request(url), source.id).take(limit)
             }
             NbMusicStore.KIND_JSON -> {
                 val template = source.searchUrl
@@ -196,17 +246,37 @@ object NbMusic {
             if (song.id.startsWith("content://")) return Play(song.id, "", "")
             if (song.id.startsWith("/")) return Play("", song.id, "")
         }
-        val text = runCatching { request(String.format(KUWO_RESOLVE, song.id), 12L, "text/plain, */*") }.getOrElse {
-            return Play("", "", "解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
+        val pair = candidateUrl(song)
+        if (pair.first.isBlank()) {
+            return Play("", "", pair.second.ifBlank { "这首暂时拿不到可播放地址，可能已下架或有版权限制" })
         }
-        val trimmed = text.trim()
-        if (trimmed.startsWith("http")) return Play(trimmed, "", "")
-        return Play("", "", "这首暂时拿不到可播放地址，可能已下架或有版权限制")
+        val issue = qualityIssue(pair.first, song.durationSec)
+        if (issue.isNotEmpty()) return Play("", "", issue)
+        return Play(pair.first, "", "")
+    }
+
+    fun resolveBest(song: Song): Play {
+        val first = resolve(song)
+        if (first.ok) return first
+        val target = normalizeName(song.name)
+        if (target.isBlank()) return first
+        var tried = 0
+        for (other in lastResult) {
+            if (other.key == song.key) continue
+            if (other.durationSec in 1..59) continue
+            if (normalizeName(other.name) != target) continue
+            tried += 1
+            if (tried > 5) break
+            val next = resolve(other)
+            if (next.ok) return next
+        }
+        return first
     }
 
     fun lyric(song: Song): Pair<List<Line>, String> {
         if (song.isLocal) return localLyric(song)
         if (song.id.isBlank()) return emptyList<Line>() to "这首没有可用于取歌词的编号"
+        if (song.sourceId == NbMusicStore.KIND_WY) return wyLyric(song)
         val text = runCatching { request(String.format(KUWO_LYRIC, song.id), 12L) }.getOrElse {
             return emptyList<Line>() to ("歌词获取失败：" + (it.message ?: it.javaClass.simpleName))
         }
@@ -380,6 +450,98 @@ object NbMusic {
         }
         if (songs.isEmpty()) return emptyList<Song>() to "本机没有扫描到音乐文件，把歌曲放进「音乐」文件夹后再刷新"
         return songs to ("本机音乐 " + songs.size + " 首")
+    }
+
+    private fun wyLyric(song: Song): Pair<List<Line>, String> {
+        val text = runCatching { request(String.format(WY_LYRIC, song.id), 12L) }.getOrElse {
+            return emptyList<Line>() to ("歌词获取失败：" + (it.message ?: it.javaClass.simpleName))
+        }
+        val lrc = runCatching { JSONObject(text).optJSONObject("lrc")?.optString("lyric") ?: "" }.getOrDefault("")
+        if (lrc.isBlank()) return emptyList<Line>() to "这个源没有提供歌词，换一首试试"
+        val out = ArrayList<Line>()
+        for (line in lrc.split("\n")) {
+            val body = line.trim()
+            if (body.isEmpty() || !body.startsWith("[")) continue
+            val close = body.indexOf("]")
+            if (close <= 0) continue
+            val stamp = body.substring(1, close)
+            val content = body.substring(close + 1).trim()
+            if (content.isEmpty()) continue
+            val parts = stamp.split(":")
+            if (parts.size < 2) continue
+            val minute = parts[0].toDoubleOrNull() ?: continue
+            val second = parts[1].toDoubleOrNull() ?: continue
+            out.add(Line(((minute * 60 + second) * 1000).toLong(), content))
+        }
+        if (out.isEmpty()) return emptyList<Line>() to "歌词是空行，换一首试试"
+        return out to ""
+    }
+
+    private fun parseWySearch(text: String, sourceId: String): List<Song> {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        val result = root.optJSONObject("result") ?: return emptyList()
+        val songs = result.optJSONArray("songs") ?: return emptyList()
+        val out = ArrayList<Song>()
+        for (index in 0 until songs.length()) {
+            val item = songs.optJSONObject(index) ?: continue
+            val id = item.optLong("id").toString()
+            val name = item.optString("name").trim()
+            if (id == "0" || name.isEmpty()) continue
+            val artists = item.optJSONArray("artists")
+            val names = ArrayList<String>()
+            if (artists != null) {
+                for (i in 0 until artists.length()) {
+                    val one = artists.optJSONObject(i) ?: continue
+                    val artist = one.optString("name").trim()
+                    if (artist.isNotEmpty()) names.add(artist)
+                }
+            }
+            val album = item.optJSONObject("album")
+            out.add(
+                Song(
+                    id = id,
+                    sourceId = sourceId,
+                    name = name,
+                    artist = names.joinToString("/"),
+                    album = album?.optString("name") ?: "",
+                    durationSec = (item.optLong("duration") / 1000L).toInt(),
+                )
+            )
+        }
+        return out
+    }
+
+    private fun candidateUrl(song: Song): Pair<String, String> {
+        return if (song.sourceId == NbMusicStore.KIND_WY) {
+            val url = String.format(WY_SONG, song.id)
+            Pair(url, "")
+        } else {
+            val text = runCatching { request(String.format(KUWO_RESOLVE, song.id), 12L, "text/plain, */*") }.getOrElse {
+                return Pair("", "解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
+            }
+            val trimmed = text.trim()
+            if (trimmed.startsWith("http")) Pair(trimmed, "") else Pair("", "")
+        }
+    }
+
+    private fun qualityIssue(url: String, durationSec: Int): String {
+        if (durationSec in 1..59) return "这首只有 " + durationSec + " 秒，是试听片段，不是完整歌曲"
+        val length = runCatching {
+            val builder = okhttp3.Request.Builder().url(url).head()
+            if (url.contains("kuwo.cn")) builder.header("Referer", "https://www.kuwo.cn/")
+            if (url.contains("163.com")) builder.header("Referer", "https://music.163.com/")
+            builder.header("User-Agent", UA)
+            NbHttp.of(8, 12, 12).newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) -1L else response.body?.contentLength() ?: -1L
+            }
+        }.getOrElse { -1L }
+        if (length <= 0L) return ""
+        if (length < 420000L) return "这个音源只给了 " + (length / 1024) + " KB 的试听片段，不是完整歌曲"
+        if (durationSec >= 60) {
+            val kbps = length * 8 / durationSec / 1000
+            if (kbps < 48) return "这个音源给的是 " + kbps + " kbps 的低码率试听文件，不是完整歌曲"
+        }
+        return ""
     }
 
     private fun parseKuwoSearch(text: String, sourceId: String): List<Song> {

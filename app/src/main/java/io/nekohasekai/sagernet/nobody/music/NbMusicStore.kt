@@ -20,6 +20,7 @@ data class MusicSource(
     val coverKey: String = "cover",
 ) {
     val isKuwo: Boolean get() = kind == "kuwo"
+    val isWy: Boolean get() = kind == "wy"
     val isJson: Boolean get() = kind == "json"
 
     fun toJson(): JSONObject = JSONObject()
@@ -40,6 +41,7 @@ data class MusicSource(
 object NbMusicStore {
 
     const val KIND_KUWO = "kuwo"
+    const val KIND_WY = "wy"
     const val KIND_JSON = "json"
     const val KIND_LOCAL = "local"
 
@@ -62,6 +64,14 @@ object NbMusicStore {
         kind = KIND_KUWO,
         enabled = true,
         searchUrl = NbMusic.KUWO_SEARCH,
+    )
+
+    val builtinWy: MusicSource = MusicSource(
+        id = KIND_WY,
+        name = "网易曲库",
+        kind = KIND_WY,
+        enabled = true,
+        searchUrl = "https://music.163.com/api/search/get?s={kw}&type=1&limit={limit}&offset=0",
     )
 
     fun sources(context: Context): List<MusicSource> {
@@ -95,6 +105,7 @@ object NbMusicStore {
             }
         }
         if (list.none { it.kind == KIND_KUWO }) list.add(0, builtin)
+        if (list.none { it.id == KIND_WY }) list.add(builtinWy)
         list.addAll(NbMusicOnline.extras(context, list))
         return list
     }
@@ -113,7 +124,7 @@ object NbMusicStore {
     }
 
     fun remove(context: Context, id: String) {
-        val list = sources(context).filter { it.id != id || it.kind == KIND_KUWO }
+        val list = sources(context).filter { it.id != id || it.kind == KIND_KUWO || it.kind == KIND_WY }
         save(context, list)
     }
 

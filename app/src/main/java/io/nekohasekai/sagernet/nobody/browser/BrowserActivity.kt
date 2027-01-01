@@ -2787,6 +2787,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             return
         }
         val list = ArrayList<NbSheet.Action>()
+        for (id in BrowserMenuConfig.PAGE_LEVEL_ORDER) {
+            val action = byId[id] ?: continue
+            list.add(action.copy(section = "收藏与下载", emphasized = true))
+        }
         val pinned = BrowserMenuConfig.mainSelected()
             .filter { it !in BrowserMenuConfig.PAGE_LEVEL }
             .mapNotNull { id -> byId[id] }
@@ -2822,7 +2826,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbSheet.showMenu(
             this,
             getString(R.string.nobody_browser_menu),
-            "管理、隐私与设置入口；收藏、书签、历史、下载在页面工具里，这里不再重复",
+            "收藏、书签、历史、下载固定在最上面；下面按分组进入管理、隐私与设置",
             list,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,
@@ -3989,39 +3993,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
         })
         items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_shutter_speed_24, "导航") { showAutoRefresh() })
-
-        items.add(NbSheet.BoardItem(
-            if (runCatching { BrowserStore.bookmarks().any { it.url == binding.web.url } }.getOrDefault(false)) "取消收藏本页" else "收藏本页",
-            "把当前页面加入收藏，再次点击取消",
-            R.drawable.ic_baseline_favorite_24,
-            "内容",
-        ) {
-            val url = binding.web.url ?: return@BoardItem
-            val hit = BrowserStore.bookmarks().firstOrNull { it.url == url }
-            if (hit != null) {
-                BrowserStore.deleteBookmarks(setOf(hit.id))
-                NbUi.toast(this, "已取消收藏")
-            } else {
-                BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
-                NbUi.toast(this, "已收藏")
-            }
-            syncFavIcon()
-        })
-        items.add(NbSheet.BoardItem("书签与收藏", "查看、编辑并打开已收藏的页面", R.drawable.ic_nobody_star, "内容") {
-            startActivity(
-                Intent(this, BrowserLibraryActivity::class.java)
-                    .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
-            )
-        })
-        items.add(NbSheet.BoardItem("历史记录", "按时间回看访问过的页面", R.drawable.ic_action_description, "内容") {
-            startActivity(
-                Intent(this, BrowserLibraryActivity::class.java)
-                    .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
-            )
-        })
-        items.add(NbSheet.BoardItem("下载中心", "进行中与已完成的下载", R.drawable.ic_baseline_download_24, "内容") {
-            startActivity(Intent(this, BrowserDownloadsActivity::class.java))
-        })
 
         items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.baseline_translate_24, "页面增强") { translatePage() })
         items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面增强") {

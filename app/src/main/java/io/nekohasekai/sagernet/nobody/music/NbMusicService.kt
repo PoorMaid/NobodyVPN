@@ -182,7 +182,7 @@ class NbMusicService : Service() {
         loadCover(song)
         loadLyric(song)
         val thread = Thread {
-            val play = NbMusic.resolve(song)
+            val play = NbMusic.resolveBest(song)
             if (!play.ok) {
                 NbMusicState.publish(play.error.ifBlank { "拿不到播放地址" })
                 NbMusicState.playing = false
