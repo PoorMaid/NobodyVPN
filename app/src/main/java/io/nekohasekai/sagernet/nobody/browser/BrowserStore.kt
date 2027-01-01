@@ -215,6 +215,7 @@ object BrowserStore {
     private const val KEY_MOTION = "motion_fx"
     private const val KEY_GESTURE_ENABLED = "gesture_enabled"
     private const val KEY_APK_MODE = "apk_install_mode"
+    private const val KEY_TRASH = "trash_enabled"
     private const val KEY_GESTURE_LEFT = "gesture_left_width"
     private const val KEY_GESTURE_RIGHT = "gesture_right_width"
     private const val KEY_GESTURE_LEFT_ACTION = "gesture_left_action"
@@ -274,6 +275,10 @@ object BrowserStore {
     var apkInstallMode: String
         get() = prefs.getString(KEY_APK_MODE, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_APK_MODE, value).apply()
+
+    var trashEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TRASH, true)
+        set(value) = prefs.edit().putBoolean(KEY_TRASH, value).apply()
 
     var externalDownload: Boolean
         get() = prefs.getBoolean(KEY_EXTERNAL_DL, false)

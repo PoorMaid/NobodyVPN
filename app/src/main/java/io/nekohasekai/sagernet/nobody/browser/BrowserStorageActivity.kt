@@ -68,6 +68,15 @@ class BrowserStorageActivity : ThemedActivity() {
         actions.add(NbSheet.Action("清理空文件夹", R.drawable.ic_action_delete) { confirmEmpty() })
         actions.add(
             NbSheet.Action(
+                "回收站",
+                R.drawable.ic_action_delete,
+                detail = if (BrowserStore.trashEnabled) "已开启 · 删除的文件先进入回收站，可恢复" else "已关闭 · 删除直接清除",
+            ) {
+                startActivity(Intent(this, BrowserTrashActivity::class.java))
+            },
+        )
+        actions.add(
+            NbSheet.Action(
                 "查找重复文件",
                 R.drawable.ic_baseline_compare_arrows_24,
                 detail = "按文件大小 + SHA-256 判重，可一键清理多余副本",
@@ -362,13 +371,19 @@ class BrowserStorageActivity : ThemedActivity() {
             runCatching { NbFiles.openFolder(this, file.parentFile ?: file) }
         })
         actions.add(NbSheet.Action("分享", R.drawable.ic_social_share) { BrowserFs.share(this, listOf(file)) })
+        actions.add(NbSheet.Action("定位到所在位置", R.drawable.ic_baseline_folder_24, detail = "在文件管理中打开并高亮该文件") {
+            startActivity(
+                Intent(this, BrowserFilesActivity::class.java)
+                    .putExtra(BrowserFilesActivity.EXTRA_PATH, file.absolutePath),
+            )
+        })
         actions.add(NbSheet.Action("复制路径") {
             val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("path", file.absolutePath))
             NbUi.toast(this, "路径已复制")
         })
         actions.add(NbSheet.Action("删除", 0, danger = true) {
-            if (NbFiles.delete(file)) {
+            if (BrowserFs.delete(file)) {
                 NbUi.toast(this, "已删除")
                 startScan()
             } else {

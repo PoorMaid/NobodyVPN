@@ -170,22 +170,29 @@ class BrowserDupActivity : ThemedActivity() {
             listView.addView(hint("SHA-256 " + NbHash.short(group.hash, 20)))
             for ((fileIndex, file) in group.files.withIndex()) {
                 val keep = fileIndex == 0
-                listView.addView(
-                    row(
-                        file.absolutePath,
-                        (if (keep) "建议保留" else "可删除") + " · " + NbFmt.size(group.size),
-                        if (keep) "已保留" else "删除",
-                        if (keep) accentColor() else 0xFFE53935.toInt(),
-                    ) {
-                        if (keep) {
-                            NbUi.toast(this, "这一份作为保留副本")
-                        } else {
-                            removeOne(file)
-                        }
-                    },
-                )
+                val card = row(
+                    file.absolutePath,
+                    (if (keep) "建议保留" else "可删除") + " · " + NbFmt.size(group.size),
+                    if (keep) "已保留" else "删除",
+                    if (keep) accentColor() else 0xFFE53935.toInt(),
+                ) {
+                    if (keep) {
+                        NbUi.toast(this, "这一份作为保留副本")
+                    } else {
+                        removeOne(file)
+                    }
+                }
+                card.setOnClickListener { locate(file) }
+                listView.addView(card)
             }
         }
+    }
+
+    private fun locate(file: File) {
+        startActivity(
+            android.content.Intent(this, BrowserFilesActivity::class.java)
+                .putExtra(BrowserFilesActivity.EXTRA_PATH, file.absolutePath),
+        )
     }
 
     private fun removeOne(file: File) {
@@ -197,7 +204,7 @@ class BrowserDupActivity : ThemedActivity() {
             "取消",
             true,
         ) {
-            val ok = runCatching { file.delete() }.getOrDefault(false)
+            val ok = BrowserFs.delete(file)
             if (ok) {
                 NbUi.toast(this, "已删除 " + file.name + " · " + NbFmt.size(runCatching { file.length() }.getOrDefault(0L)))
                 scan()
@@ -237,7 +244,7 @@ class BrowserDupActivity : ThemedActivity() {
                 for (group in data.groups) {
                     for (file in group.files.drop(1)) {
                         val size = runCatching { file.length() }.getOrDefault(0L)
-                        val ok = runCatching { file.delete() }.getOrDefault(false) || NbPrivRemove(file)
+                        val ok = BrowserFs.delete(file)
                         if (ok) {
                             removed++
                             freed += size

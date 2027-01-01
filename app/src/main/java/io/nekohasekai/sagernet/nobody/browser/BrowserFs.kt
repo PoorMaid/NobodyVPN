@@ -349,54 +349,215 @@ object BrowserFs {
 
     fun copyInto(source: File, targetDir: File): File? {
         val target = File(targetDir, uniqueName(targetDir, source.name))
+        return if (copyTree(source, target)) target else null
+    }
+
+    fun copyTree(source: File, target: File): Boolean {
+        if (!source.exists()) return false
+        if (source.absolutePath == target.absolutePath) return true
+        if (source.isDirectory) {
+            val direct = runCatching {
+                target.mkdirs()
+                source.copyRecursively(target, overwrite = true)
+                sameTree(source, target)
+            }.getOrDefault(false)
+            if (direct) return true
+            delete(target)
+            runCatching { target.mkdirs() }
+            io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+                app,
+                "cp -a " + shellQuote(source.absolutePath) + "/. " + shellQuote(target.absolutePath) + "/",
+                600,
+            )
+            return sameTree(source, target)
+        }
         val direct = runCatching {
-            if (source.isDirectory) {
-                source.copyRecursively(target, overwrite = false)
-            } else {
-                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            source.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output, 1 shl 16) }
             }
-            target.exists()
+            target.length() == source.length()
         }.getOrDefault(false)
-        if (direct) return target
-        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
+        if (direct) return true
+        io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
             app,
             "cp -a " + shellQuote(source.absolutePath) + " " + shellQuote(target.absolutePath),
-            120,
+            600,
         )
-        if (result.ok && privilegedExists(target)) return target
-        return null
+        return target.isFile && target.length() == source.length()
     }
 
     fun moveInto(source: File, targetDir: File): File? {
+        if (!source.exists()) return null
         val target = File(targetDir, uniqueName(targetDir, source.name))
         if (source.absolutePath == target.absolutePath) return source
-        val direct = runCatching { source.renameTo(target) }.getOrDefault(false)
-        if (direct) return target
+        val before = treeMap(source)
+        val renamed = runCatching { source.renameTo(target) }.getOrDefault(false)
+        if (renamed && !source.exists() && target.exists() && sameMap(before, treeMap(target))) return target
+        if (renamed && target.exists()) delete(target)
         val moved = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
             app,
             "mv " + shellQuote(source.absolutePath) + " " + shellQuote(target.absolutePath),
-            120,
+            600,
         )
-        if (moved.ok && privilegedExists(target)) return target
-        val copied = copyInto(source, targetDir) ?: return null
-        runCatching { delete(source) }
-        return copied
+        if (moved.ok && !source.exists() && target.exists() && sameMap(before, treeMap(target))) return target
+        if (!copyTree(source, target)) {
+            delete(target)
+            return null
+        }
+        if (!sameMap(before, treeMap(target))) {
+            delete(target)
+            return null
+        }
+        delete(source)
+        return target
+    }
+
+    fun treeMap(root: File): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        if (!root.exists()) return out
+        if (root.isFile) {
+            out["."] = runCatching { root.length() }.getOrDefault(0L)
+            return out
+        }
+        out["."] = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(root)
+        var guard = 0
+        while (stack.isNotEmpty()) {
+            guard++
+            if (guard > 200_000) break
+            val dir = stack.removeLast()
+            val list = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            for (item in list) {
+                val relative = item.absolutePath.removePrefix(root.absolutePath).trimStart('/')
+                val isDir = runCatching { item.isDirectory }.getOrDefault(false)
+                if (isDir) {
+                    out[relative] = 0L
+                    stack.addLast(item)
+                } else {
+                    out[relative] = runCatching { item.length() }.getOrDefault(0L)
+                }
+            }
+        }
+        return out
+    }
+
+    fun sameTree(source: File, target: File): Boolean = sameMap(treeMap(source), treeMap(target))
+
+    fun sameMap(source: Map<String, Long>, target: Map<String, Long>): Boolean {
+        if (source.size != target.size) return false
+        for ((key, value) in source) {
+            if (target[key] != value) return false
+        }
+        return true
     }
 
     fun delete(file: File): Boolean {
+        if (trashEnabled() && !isTrashPath(file)) {
+            if (moveToTrash(file)) return true
+        }
         val ok = runCatching { file.deleteRecursively() }.getOrDefault(false)
         if (ok) return true
-        io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "rm -rf " + shellQuote(file.absolutePath), 60)
+        io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "rm -rf " + shellQuote(file.absolutePath), 120)
         return !file.exists() && !privilegedExists(file)
     }
 
-    fun privilegedExists(file: File): Boolean {
-        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(
-            app,
-            "ls -d " + shellQuote(file.absolutePath),
-            10,
-        )
-        return result.ok && result.output.contains(file.name)
+    fun trashDir(): File = File(Environment.getExternalStorageDirectory(), ".nobody_trash")
+
+    fun trashEnabled(): Boolean = BrowserStore.trashEnabled
+
+    private fun isTrashPath(file: File): Boolean = file.absolutePath.startsWith(trashDir().absolutePath)
+
+    data class TrashEntry(
+        val id: String,
+        val file: File,
+        val origin: String,
+        val time: Long,
+        val size: Long,
+        val folder: Boolean,
+    ) {
+        val name: String get() = file.name.substringAfter('_')
+    }
+
+    fun moveToTrash(file: File): Boolean {
+        val dir = trashDir()
+        if (!dir.isDirectory && !dir.mkdirs()) {
+            io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "mkdir -p " + shellQuote(dir.absolutePath), 30)
+        }
+        if (!dir.isDirectory) return false
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val base = stamp + "_" + file.name
+        var target = File(dir, base)
+        var index = 1
+        while (target.exists()) {
+            target = File(dir, base + "-" + index)
+            index++
+        }
+        if (!copyTree(file, target)) return false
+        if (!sameTree(file, target)) {
+            delete(target)
+            return false
+        }
+        delete(file)
+        if (file.exists()) return false
+        writeTrashMeta(target, file.absolutePath, file.isDirectory)
+        return true
+    }
+
+    private fun writeTrashMeta(target: File, origin: String, folder: Boolean) {
+        runCatching {
+            val meta = File(target.parentFile, target.name + ".nbmeta")
+            meta.writeText(origin + "\n" + (if (folder) "1" else "0") + "\n" + System.currentTimeMillis())
+        }
+    }
+
+    fun trashEntries(): List<TrashEntry> {
+        val dir = trashDir()
+        val list = runCatching { dir.listFiles() }.getOrNull().orEmpty()
+        val out = ArrayList<TrashEntry>()
+        for (item in list) {
+            if (item.name.endsWith(".nbmeta")) continue
+            if (!item.exists()) continue
+            val meta = File(dir, item.name + ".nbmeta")
+            val lines = runCatching { meta.readLines() }.getOrNull().orEmpty()
+            val origin = lines.getOrNull(0).orEmpty()
+            val folder = lines.getOrNull(1) == "1"
+            val time = lines.getOrNull(2)?.toLongOrNull() ?: runCatching { item.lastModified() }.getOrDefault(0L)
+            val size = if (folder) runCatching { io.nekohasekai.sagernet.nobody.core.NbStorage.folderSize(item) }.getOrDefault(0L)
+            else runCatching { item.length() }.getOrDefault(0L)
+            out.add(TrashEntry(item.name, item, origin, time, size, folder))
+        }
+        out.sortByDescending { it.time }
+        return out
+    }
+
+    fun restoreTrash(entry: TrashEntry): Boolean {
+        val origin = entry.origin
+        if (origin.isBlank()) return false
+        val parent = File(origin).parentFile ?: return false
+        if (!parent.isDirectory && !parent.mkdirs()) return false
+        val target = File(parent, File(origin).name)
+        if (target.exists()) return false
+        val moved = runCatching { entry.file.renameTo(target) }.getOrDefault(false)
+        val ok = moved || copyTree(entry.file, target)
+        if (!ok || !target.exists()) return false
+        if (entry.file.exists()) delete(entry.file)
+        runCatching { File(entry.file.parentFile, entry.file.name + ".nbmeta").delete() }
+        return true
+    }
+
+    fun eraseTrash(entry: TrashEntry): Boolean {
+        val ok = delete(entry.file)
+        runCatching { File(entry.file.parentFile, entry.file.name + ".nbmeta").delete() }
+        return ok
+    }
+
+    fun clearTrash(): Int {
+        var count = 0
+        for (entry in trashEntries()) {
+            if (eraseTrash(entry)) count++
+        }
+        return count
     }
 
     fun uniqueName(dir: File, name: String): String {

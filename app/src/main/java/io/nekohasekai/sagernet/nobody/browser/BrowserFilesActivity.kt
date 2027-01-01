@@ -30,6 +30,7 @@ class BrowserFilesActivity : ThemedActivity() {
     private lateinit var adapter: FileAdapter
 
     private var current: File? = null
+    private var focusName = ""
     private var selecting = false
     private var showHidden = false
     private var deepSearch = false
@@ -128,6 +129,7 @@ class BrowserFilesActivity : ThemedActivity() {
         val file = File(clean)
         if (file.isDirectory) {
             current = file
+            focusName = ""
             reload(true)
             return
         }
@@ -137,9 +139,10 @@ class BrowserFilesActivity : ThemedActivity() {
             return
         }
         current = parent
-        query = file.name
-        setQueryText(file.name)
-        binding.fsSearch.visibility = View.VISIBLE
+        query = ""
+        setQueryText("")
+        binding.fsSearch.visibility = View.GONE
+        focusName = file.name
         reload(true)
         if (!file.exists()) NbUi.toast(this, "目标文件已不存在")
     }
@@ -385,7 +388,7 @@ class BrowserFilesActivity : ThemedActivity() {
             )
         }
         entries = rows
-        adapter.submit(rows, emptySet(), false)
+        adapter.submit(rows, emptySet(), false, emptyMap(), 0L, focusName)
         binding.fsEmpty.visibility = View.GONE
         renderActions()
     }
@@ -483,7 +486,14 @@ class BrowserFilesActivity : ThemedActivity() {
                     dirTotal = 0L
                 }
                 entries = sorted
-                adapter.submit(sorted, selected, selecting, childSizes, dirTotal)
+                adapter.submit(sorted, selected, selecting, childSizes, dirTotal, focusName)
+                val focusIndex = if (focusName.isBlank()) -1 else sorted.indexOfFirst { !it.section && it.name == focusName }
+                if (focusIndex >= 0) {
+                    binding.fsList.post {
+                        (binding.fsList.layoutManager as? LinearLayoutManager)
+                            ?.scrollToPositionWithOffset(minOf(focusIndex + 1, sorted.size - 1), 0)
+                    }
+                }
                 binding.fsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
                 binding.fsEmpty.text = if (keyword.isNotBlank()) "没有匹配项目" else "此目录为空"
                 if (scrollTop) binding.fsList.scrollToPosition(0)
@@ -513,7 +523,7 @@ class BrowserFilesActivity : ThemedActivity() {
                 childSizes = sizes
                 dirTotal = total
                 statsPath = dir.absolutePath
-                adapter.submit(entries, selected, selecting, childSizes, dirTotal)
+                adapter.submit(entries, selected, selecting, childSizes, dirTotal, focusName)
                 if (total > 0L) {
                     binding.fsMeta.text = BrowserFs.sizeText(total) + " · " +
                         BrowserFs.sizeText(io.nekohasekai.sagernet.nobody.core.NbStorage.free(dir)) + " 可用"
@@ -669,6 +679,9 @@ class BrowserFilesActivity : ThemedActivity() {
         })
         actions.add(NbSheet.Action("压缩为 ZIP", R.drawable.ic_baseline_save_24, section = "整理", detail = "在当前目录生成压缩包") {
             batchZip(files)
+        })
+        actions.add(NbSheet.Action("回收站", R.drawable.ic_action_delete, section = "数据", detail = if (BrowserStore.trashEnabled) "已开启 · 删除先入回收站" else "已关闭 · 删除直接清除") {
+            startActivity(android.content.Intent(this, BrowserTrashActivity::class.java))
         })
         actions.add(NbSheet.Action("属性合计", R.drawable.ic_baseline_info_24, section = "信息", detail = "查看总大小与数量") {
             val biggest = files.maxByOrNull { if (it.isDirectory) BrowserFs.folderSize(it) else it.length() }
@@ -1525,18 +1538,22 @@ class BrowserFilesActivity : ThemedActivity() {
         private var sizes: Map<String, Long> = emptyMap()
         private var total = 0L
 
+        private var focus = ""
+
         fun submit(
             list: List<BrowserFs.Entry>,
             selected: Set<String>,
             selecting: Boolean,
             sizeMap: Map<String, Long> = emptyMap(),
             sizeTotal: Long = 0L,
+            focusName: String = "",
         ) {
             items = list
             chosen = selected
             this.selecting = selecting
             sizes = sizeMap
             total = sizeTotal
+            focus = focusName
             notifyDataSetChanged()
         }
 
@@ -1627,6 +1644,14 @@ class BrowserFilesActivity : ThemedActivity() {
             } else {
                 androidx.core.content.ContextCompat.getDrawable(holder.itemView.context, R.drawable.nobody_circle_bg_off)
             }
+            val focused = focus.isNotEmpty() && entry.name == focus
+            holder.name.setTextColor(
+                if (focused) NbPalette.accent(holder.itemView.context)
+                else NbPalette.textPrimary(holder.itemView.context),
+            )
+            holder.itemView.setBackgroundColor(
+                if (focused) NbPalette.accentSoft(holder.itemView.context) else 0x00000000,
+            )
             holder.itemView.isClickable = true
             holder.itemView.setOnClickListener { onClick(entry) }
             holder.itemView.setOnLongClickListener {
