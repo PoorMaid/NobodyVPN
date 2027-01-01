@@ -36,11 +36,24 @@ class BrowserMemoryActivity : ThemedActivity() {
     private lateinit var adapter: ProcAdapter
 
     private var withPss = true
+
+    private companion object {
+        const val MODE_DETAIL = 0
+        const val MODE_BRIEF = 1
+        const val MODE_MERGE = 2
+        const val SORT_DEFAULT = 0
+        const val SORT_SIZE = 1
+        const val SORT_NAME = 2
+        const val SORT_PID = 3
+        const val SORT_USER = 4
+    }
     private var snapshot: NbMemStats.Snapshot? = null
     private var rows: List<Row> = emptyList()
     private var token = 0
     private var job: Job? = null
     private var loading = false
+    private var viewMode = MODE_DETAIL
+    private var sortMode = SORT_DEFAULT
     private var stage = "正在读取内存"
     private var startedAt = 0L
     private val icons = android.util.LruCache<String, Drawable>(80)
@@ -66,6 +79,9 @@ class BrowserMemoryActivity : ThemedActivity() {
         binding.btnMmRefresh.setOnClickListener { load(true) }
         binding.btnMmUnit.setOnClickListener { switchUnit() }
         binding.mmTitle.text = "进程与内存"
+        val prefs = getSharedPreferences("nb_mem_guard", android.content.Context.MODE_PRIVATE)
+        viewMode = prefs.getInt("view_mode", MODE_DETAIL)
+        sortMode = prefs.getInt("sort_mode", SORT_DEFAULT)
         selectBar = NbSelect.Bar(this)
         load(false)
     }
@@ -178,36 +194,65 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
     }
 
+    private fun mergeByPkg(procs: List<NbMemStats.Proc>): List<NbMemStats.Proc> {
+        val map = LinkedHashMap<String, NbMemStats.Proc>(procs.size)
+        for (item in procs) {
+            val key = if (item.pkg.isBlank()) "pid:" + item.pid else item.pkg
+            val old = map[key]
+            map[key] = if (old == null) item else old.copy(
+                label = if (old.label.length >= item.label.length) old.label else item.label,
+                pss = old.pss + item.pss,
+                rss = old.rss + item.rss,
+                vsz = old.vsz + item.vsz,
+                service = old.service || item.service,
+                foreground = old.foreground || item.foreground,
+            )
+        }
+        return map.values.toList()
+    }
+
     private fun render(data: NbMemStats.Snapshot) {
         renderRam(data.ram)
         colorSystem = NbPalette.textSecondary(this)
         colorUser = NbPalette.accent(this)
         trackColor = NbPalette.textSecondary(this)
         binding.mmLegend.text = legendText()
-        binding.mmNote.text = data.note + " · 线程 " + NbMemStats.threadCount() + " 条 · " +
+        binding.mmNote.text = "系统内存 共 " + NbMemStats.sizeText(data.ram.total) +
+            " · 已用 " + NbMemStats.sizeText(data.ram.used) +
+            " · 剩余 " + NbMemStats.sizeText(data.ram.available) +
+            "\n" + data.note + " · 线程 " + NbMemStats.threadCount() + " 条 · " +
             NbMemStats.apiHint()
         val list = ArrayList<Row>()
+        var kept = 0
+        for (proc in data.procs) if (proc.protected) kept++
+        val filtered = when (viewMode) {
+            MODE_BRIEF -> data.procs.filter { !it.system }
+            MODE_MERGE -> mergeByPkg(data.procs)
+            else -> data.procs
+        }
+        val sorted = when (sortMode) {
+            SORT_SIZE -> filtered.sortedByDescending { it.size }
+            SORT_NAME -> filtered.sortedBy { it.label.lowercase(Locale.US) }
+            SORT_PID -> filtered.sortedBy { it.pid }
+            SORT_USER -> filtered.sortedBy { it.user }
+            else -> filtered
+        }
+        val grouped = viewMode == MODE_DETAIL
         var fgHead = false
         var bgHead = false
         var sysHead = false
-        var kept = 0
-        for (proc in data.procs) {
-            if (proc.protected) kept++
-            when {
-                proc.foreground -> {
-                    if (!fgHead) {
+        for (proc in sorted) {
+            if (grouped) {
+                when {
+                    proc.foreground -> if (!fgHead) {
                         fgHead = true
                         list.add(Row(HEADER, "前台应用", "", "", 0L, false, "", "前台应用"))
                     }
-                }
-                proc.system -> {
-                    if (!sysHead) {
+                    proc.system -> if (!sysHead) {
                         sysHead = true
-                        list.add(Row(HEADER, "系统组件", "", "", 0L, false, "", "系统组件"))
+                        list.add(Row(HEADER, "系统与内核", "", "", 0L, false, "", "系统与内核"))
                     }
-                }
-                else -> {
-                    if (!bgHead) {
+                    else -> if (!bgHead) {
                         bgHead = true
                         list.add(Row(HEADER, "后台应用", "", "", 0L, false, "", "后台应用"))
                     }
@@ -215,20 +260,26 @@ class BrowserMemoryActivity : ThemedActivity() {
             }
             val share = if (data.ram.total > 0L) proc.size * 100.0 / data.ram.total else 0.0
             val shareText = String.format(Locale.US, "%.1f", share)
-            val rowSub = (if (proc.pkg.isBlank()) "pid " + proc.pid else proc.pkg + " · pid " + proc.pid) +
-                (if (proc.protected) " · 受保护" else "")
+            val sub = buildString {
+                append(if (proc.pkg.isBlank()) "pid " + proc.pid else proc.pkg + " · pid " + proc.pid)
+                append(" · ").append(proc.user)
+                if (proc.vsz > 0L) append(" · VSZ ").append(NbMemStats.sizeText(proc.vsz))
+                if (proc.protected) append(" · 受保护")
+            }
+            val state = NbMemStats.sizeText(proc.size) + " · " + shareText + "%" +
+                (if (proc.pss > 0L) " · PSS" else " · RSS")
             list.add(
                 Row(
                     kind = PROC,
                     title = proc.label,
-                    sub = rowSub,
-                    state = NbMemStats.sizeText(proc.size) + " · " + shareText + "%",
+                    sub = sub,
+                    state = state,
                     size = proc.size,
                     protected = proc.protected,
                     pkg = proc.pkg,
                     group = when {
                         proc.foreground -> "前台应用"
-                        proc.system -> "系统组件"
+                        proc.system -> "系统与内核"
                         else -> "后台应用"
                     },
                     isSystem = proc.system,
@@ -403,6 +454,20 @@ class BrowserMemoryActivity : ThemedActivity() {
                 detail = if (withPss) "PSS 含共享内存按比例分摊，更接近真实占用" else "RSS 为常驻物理内存，会把共享内存重复计入",
             ) { switchUnit() },
         )
+        actions.add(
+            NbSheet.Action(
+                "显示档位：" + viewName(),
+                R.drawable.ic_baseline_view_list_24,
+                detail = "详细列出全部进程，精简只看自装应用，合并进程按应用汇总",
+            ) { chooseViewMode() }
+        )
+        actions.add(
+            NbSheet.Action(
+                "排序：" + sortName(),
+                R.drawable.ic_baseline_swap_horiz_24,
+                detail = "按内存占用、名称、进程号或所属用户排列",
+            ) { chooseSortMode() }
+        )
         actions.add(NbSheet.Action("清理模式说明", R.drawable.ic_baseline_info_24) { showCleanModes() })
         actions.add(
             NbSheet.Action(
@@ -436,6 +501,66 @@ class BrowserMemoryActivity : ThemedActivity() {
                 .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
         })
         NbSheet.showMenu(this, "进程与内存", "共 " + rows.count { it.kind == PROC } + " 个进程", actions)
+    }
+
+    private fun viewName(): String = when (viewMode) {
+        MODE_BRIEF -> "精简"
+        MODE_MERGE -> "合并进程"
+        else -> "详细"
+    }
+
+    private fun sortName(): String = when (sortMode) {
+        SORT_SIZE -> "内存"
+        SORT_NAME -> "名称"
+        SORT_PID -> "进程号"
+        SORT_USER -> "用户"
+        else -> "默认"
+    }
+
+    private fun chooseViewMode() {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("详细", detail = "按前台、后台、系统与内核分组列出全部进程") {
+            viewMode = MODE_DETAIL
+            savePrefs()
+            snapshot?.let { render(it) }
+        })
+        actions.add(NbSheet.Action("精简", detail = "只列出自装应用，一眼看清谁在吃内存") {
+            viewMode = MODE_BRIEF
+            savePrefs()
+            snapshot?.let { render(it) }
+        })
+        actions.add(NbSheet.Action("合并进程", detail = "同一应用的多个进程合并为一条，内存相加") {
+            viewMode = MODE_MERGE
+            savePrefs()
+            snapshot?.let { render(it) }
+        })
+        NbSheet.showMenu(this, "显示档位", "当前 " + viewName(), actions)
+    }
+
+    private fun chooseSortMode() {
+        val items = listOf(
+            "默认" to "前台优先，再按内存从大到小",
+            "内存" to "按占用从大到小",
+            "名称" to "按进程名升序",
+            "进程号" to "按 pid 升序",
+            "用户" to "按所属用户分组排列",
+        )
+        val actions = arrayListOf<NbSheet.Action>()
+        for ((index, pair) in items.withIndex()) {
+            actions.add(NbSheet.Action(pair.first, detail = pair.second) {
+                sortMode = index
+                savePrefs()
+                snapshot?.let { render(it) }
+            })
+        }
+        NbSheet.showMenu(this, "排序方式", "当前 " + sortName(), actions)
+    }
+
+    private fun savePrefs() {
+        getSharedPreferences("nb_mem_guard", android.content.Context.MODE_PRIVATE).edit()
+            .putInt("view_mode", viewMode)
+            .putInt("sort_mode", sortMode)
+            .apply()
     }
 
     private fun showDiag() {

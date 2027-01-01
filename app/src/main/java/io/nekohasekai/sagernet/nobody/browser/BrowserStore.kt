@@ -200,6 +200,7 @@ object BrowserStore {
     private const val KEY_FS_DUAL = "fs_dual"
     private const val KEY_FS_DUAL_TOP = "fs_dual_top"
     private const val KEY_FS_DUAL_BOTTOM = "fs_dual_bottom"
+    private const val KEY_FS_DUAL_AXIS = "fs_dual_axis"
     private const val KEY_FS_FAV = "fs_favourites"
     private const val KEY_FS_HISTORY = "fs_history"
     private const val KEY_FS_TREES = "fs_trees"
@@ -366,6 +367,10 @@ object BrowserStore {
     var fsDualBottom: String
         get() = prefs.getString(KEY_FS_DUAL_BOTTOM, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_FS_DUAL_BOTTOM, value).apply()
+
+    var fsDualAxis: Int
+        get() = prefs.getInt(KEY_FS_DUAL_AXIS, 0)
+        set(value) = prefs.edit().putInt(KEY_FS_DUAL_AXIS, value).apply()
 
     fun fsFavourites(): List<String> {
         val raw = prefs.getString(KEY_FS_FAV, "").orEmpty()

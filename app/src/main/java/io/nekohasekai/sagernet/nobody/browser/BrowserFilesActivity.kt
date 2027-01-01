@@ -62,6 +62,8 @@ class BrowserFilesActivity : ThemedActivity() {
         }
     }
 
+    private var dualPane: BrowserDualPane? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NbPalette.apply(this)
@@ -84,9 +86,19 @@ class BrowserFilesActivity : ThemedActivity() {
         binding.fsSelDelete.setOnClickListener { deleteSelected() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                val pane = dualPane
+                if (pane != null && pane.isVisible()) {
+                    pane.hide()
+                    BrowserStore.fsDual = false
+                    NbUi.toast(this@BrowserFilesActivity, "已退出双栏")
+                    return
+                }
                 if (selecting) exitSelect() else goUp()
             }
         })
+        if (BrowserStore.fsDual) {
+            binding.root.post { openDualInline(if (BrowserStore.fsDualAxis == 1) 1 else 0) }
+        }
         search = io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.fsSearch) { next ->
             query = next
             refreshEntries()
@@ -627,11 +639,7 @@ class BrowserFilesActivity : ThemedActivity() {
                 return
             }
             if (doc == DUAL_LEFT || doc == DUAL_UP) {
-                startActivity(
-                    Intent(this, BrowserDualActivity::class.java)
-                        .putExtra(BrowserDualActivity.EXTRA_AXIS, if (doc == DUAL_UP) 1 else 0)
-                        .putExtra(BrowserDualActivity.EXTRA_TOP, current?.absolutePath.orEmpty()),
-                )
+                openDualInline(if (doc == DUAL_UP) 1 else 0)
                 return
             }
             if (doc == SEARCH_ALL) {
@@ -1154,20 +1162,22 @@ class BrowserFilesActivity : ThemedActivity() {
         actions.add(NbSheet.Action("视图模式 · 单栏", R.drawable.ic_baseline_view_list_24, section = "视图", detail = "当前为单栏浏览") {
             NbUi.toast(this, "当前已是单栏，可在全部位置切换到双链文件")
         })
-        actions.add(NbSheet.Action("视图模式 · 左右双栏", R.drawable.ic_baseline_swap_horiz_24, section = "视图") {
-            startActivity(
-                Intent(this, BrowserDualActivity::class.java)
-                    .putExtra(BrowserDualActivity.EXTRA_AXIS, 0)
-                    .putExtra(BrowserDualActivity.EXTRA_TOP, current?.absolutePath.orEmpty()),
-            )
-        })
-        actions.add(NbSheet.Action("视图模式 · 上下双栏", R.drawable.ic_baseline_compare_arrows_24, section = "视图") {
-            startActivity(
-                Intent(this, BrowserDualActivity::class.java)
-                    .putExtra(BrowserDualActivity.EXTRA_AXIS, 1)
-                    .putExtra(BrowserDualActivity.EXTRA_TOP, current?.absolutePath.orEmpty()),
-            )
-        })
+        actions.add(
+            NbSheet.Action(
+                "视图模式 · 左右双栏",
+                R.drawable.ic_baseline_swap_horiz_24,
+                section = "视图",
+                detail = "就在这个页面分成两列，左侧与右侧各自独立浏览与多选",
+            ) { openDualInline(0) }
+        )
+        actions.add(
+            NbSheet.Action(
+                "视图模式 · 上下双栏",
+                R.drawable.ic_baseline_compare_arrows_24,
+                section = "视图",
+                detail = "就在这个页面分成上下两栏，适合窄屏对拷",
+            ) { openDualInline(1) }
+        )
         actions.add(NbSheet.Action("排序：" + sortLabel(), R.drawable.ic_baseline_view_list_24) { showSort() })
         actions.add(
             NbSheet.Action(
@@ -1201,7 +1211,7 @@ class BrowserFilesActivity : ThemedActivity() {
                 "双链文件模式",
                 R.drawable.ic_baseline_compare_arrows_24,
                 checked = BrowserStore.fsDual,
-                detail = if (BrowserStore.fsDual) "已开启：工具入口直接进双窗格" else "开启后可用上下双窗格对拷",
+                detail = if (BrowserStore.fsDual) "已开启：文件页直接以双栏打开" else "开启后文件页默认以双栏打开，两列各自多选",
                 onToggle = { on ->
                     BrowserStore.fsDual = on
                     NbUi.toast(this, if (on) "双链文件模式已开启" else "双链文件模式已关闭")
@@ -1232,11 +1242,21 @@ class BrowserFilesActivity : ThemedActivity() {
     }
 
     fun openDual() {
-        val dir = current
-        startActivity(
-            Intent(this, BrowserDualActivity::class.java)
-                .putExtra(BrowserDualActivity.EXTRA_TOP, dir?.absolutePath.orEmpty()),
-        )
+        openDualInline(if (BrowserStore.fsDual) 1 else 0)
+    }
+
+    private fun openDualInline(axis: Int) {
+        val pane = dualPane ?: BrowserDualPane(this, binding.fsDualHost).also { dualPane = it }
+        val here = current?.absolutePath.orEmpty()
+        val saved = if (axis == 0) BrowserStore.fsDualTop else BrowserStore.fsDualBottom
+        val otherPath = when {
+            saved.isNotBlank() -> saved
+            here.isNotBlank() -> File(here).parentFile?.absolutePath.orEmpty()
+            else -> ""
+        }
+        pane.show(axis, here, otherPath)
+        BrowserStore.fsDual = true
+        NbUi.toast(this, if (axis == 0) "已切换为左右双栏" else "已切换为上下双栏")
     }
 
     private fun copyToAuthorised(trees: List<Pair<String, String>>) {
