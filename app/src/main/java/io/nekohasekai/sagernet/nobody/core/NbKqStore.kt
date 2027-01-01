@@ -12,13 +12,23 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 object NbKqStore {
 
     const val INDEX_URL = "https://nobady.bbroot.com/kq/index.json"
     const val PKG_BASE = "https://nobady.bbroot.com/kq/pkgs/"
     const val ASSET_INDEX = "kq/index.json"
+
+    private val fallbackUas = listOf(
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    )
+
+    data class Fetch(val ok: Boolean, val code: Int, val bytes: Long, val message: String)
 
     data class App(
         val pkg: String,
@@ -119,6 +129,70 @@ object NbKqStore {
 
     private fun indexCacheFile(): File = File(root(), "index.json")
 
+    private fun workingUa(): String {
+        val saved = prefs.getString("ua", "") ?: ""
+        if (saved.isNotEmpty()) return saved
+        return fallbackUas.first()
+    }
+
+    private fun uaCandidates(): List<String> {
+        val list = ArrayList<String>()
+        list.add(workingUa())
+        for (item in fallbackUas) if (!list.contains(item)) list.add(item)
+        return list
+    }
+
+    fun fetch(url: String, target: File, progress: ((Long) -> Unit)? = null): Fetch {
+        var lastCode = -1
+        var lastMessage = ""
+        for (ua in uaCandidates()) {
+            val attempt = runCatching {
+                val request = Request.Builder().url(url)
+                    .header("User-Agent", ua)
+                    .header("Accept", "*/*")
+                    .header("Cache-Control", "no-cache")
+                    .build()
+                NbHttp.download.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return Fetch(false, response.code, 0L, "服务器返回 HTTP " + response.code)
+                    }
+                    val body = response.body ?: return Fetch(false, response.code, 0L, "服务器没有返回内容")
+                    val total = body.contentLength()
+                    target.delete()
+                    var written = 0L
+                    body.byteStream().use { input ->
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                written += read
+                                if (progress != null && total > 0) progress(written * 100 / total)
+                            }
+                        }
+                    }
+                    if (written == 0L) return Fetch(false, response.code, 0L, "下载内容为空")
+                    return Fetch(true, response.code, written, "")
+                }
+            }.getOrElse { Fetch(false, -2, 0L, it.message ?: it.javaClass.simpleName) }
+            if (attempt.ok) {
+                prefs.edit().putString("ua", ua).apply()
+                return attempt
+            }
+            lastCode = attempt.code
+            lastMessage = attempt.message
+        }
+        return Fetch(false, lastCode, 0L, lastMessage)
+    }
+
+    fun failureHint(code: Int): String = when {
+        code == 403 -> "服务器拒绝了这次请求（HTTP 403）。已自动轮换多种客户端标识仍被拒，通常是当前代理节点或运营商出口被站点限制：关掉代理换网络重试，或用“导入安装包”从本地文件安装。"
+        code == 404 -> "服务器上没有这个文件（HTTP 404），该程序可能已被下架"
+        code < 0 -> "网络没有通，或者证书校验失败：" + "请检查网络与代理"
+        else -> "下载没有成功，HTTP " + code
+    }
+
     fun cachedCatalog(): List<App> {
         val file = indexCacheFile()
         if (file.exists()) {
@@ -137,7 +211,7 @@ object NbKqStore {
         val remote = withContext(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder().url(INDEX_URL)
-                    .header("User-Agent", NbWebHost.UA)
+                    .header("User-Agent", workingUa())
                     .header("Cache-Control", "no-cache")
                     .build()
                 NbHttp.plain.newCall(request).execute().use { response ->
@@ -223,12 +297,9 @@ object NbKqStore {
     suspend fun install(item: App, verify: Boolean = true): Result = withContext(Dispatchers.IO) {
         try {
             val temp = File(app.cacheDir, "kq_" + item.pkg + ".kqpg")
-            val request = Request.Builder().url(item.url).header("User-Agent", NbWebHost.UA).build()
-            NbHttp.download.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IllegalStateException("下载失败，HTTP " + response.code)
-                val body = response.body ?: throw IllegalStateException("下载内容为空")
-                temp.delete()
-                FileOutputStream(temp).use { output -> body.byteStream().copyTo(output) }
+            val fetched = fetch(item.url, temp)
+            if (!fetched.ok) {
+                return@withContext Result(false, "安装失败：下载没有成功", failureHint(fetched.code) + " · " + fetched.message)
             }
             if (verify && item.sha256.isNotBlank()) {
                 val actual = sha256(temp)
@@ -327,6 +398,125 @@ object NbKqStore {
         var total = 0L
         dir.walkTopDown().forEach { if (it.isFile) total += it.length() }
         return total
+    }
+
+
+    fun importFromFile(source: File): Result {
+        return try {
+            if (!source.exists() || source.length() == 0L) return Result(false, "文件不存在或为空", source.absolutePath)
+            val stage = File(root(), ".import_" + System.currentTimeMillis())
+            stage.mkdirs()
+            unzip(source, stage)
+            val manifestFile = File(stage, "manifest.json")
+            if (!manifestFile.exists()) {
+                stage.deleteRecursively()
+                return Result(false, "不是有效的快程序安装包", "压缩包内缺少 manifest.json，请确认选的是 .kqpg 文件")
+            }
+            val manifest = JSONObject(manifestFile.readText())
+            val pkg = manifest.optString("id").trim()
+            if (pkg.isEmpty()) {
+                stage.deleteRecursively()
+                return Result(false, "安装包缺少包名", "manifest.json 里没有 id 字段")
+            }
+            if (!File(stage, "www").exists() || !File(File(stage, "www"), "index.html").exists()) {
+                stage.deleteRecursively()
+                return Result(false, "安装包缺少入口页面", "www/index.html 不存在")
+            }
+            val perms = ArrayList<String>()
+            val array = manifest.optJSONArray("permissions")
+            if (array != null) for (index in 0 until array.length()) perms.add(array.optString(index))
+            val item = App(
+                pkg = pkg,
+                name = manifest.optString("name", pkg),
+                version = manifest.optString("version", "1.0.0"),
+                vcode = manifest.optInt("versionCode", 0),
+                size = source.length(),
+                sha256 = sha256(source),
+                url = manifest.optString("homepage", ""),
+                category = manifest.optString("category", "其他"),
+                desc = manifest.optString("desc", ""),
+                perms = perms,
+            )
+            installStaged(stage, item)
+        } catch (e: Throwable) {
+            Result(false, "导入失败：" + (e.message ?: e.javaClass.simpleName), e.javaClass.name)
+        }
+    }
+
+    private fun installStaged(stage: File, item: App): Result {
+        val target = appDir(item.pkg)
+        target.mkdirs()
+        listOf("www", "res").forEach { name ->
+            val old = File(target, name)
+            if (old.exists()) old.deleteRecursively()
+            val from = File(stage, name)
+            if (from.exists()) from.renameTo(File(target, name))
+        }
+        File(stage, "manifest.json").copyTo(File(target, "manifest.json"), overwrite = true)
+        dataDir(item.pkg)
+        stage.deleteRecursively()
+        markInstalled(item)
+        return Result(true, "已安装 " + item.name + " " + item.version, "来源：本地导入包")
+    }
+
+    fun exportPackage(pkg: String, target: File): Result {
+        return try {
+            val dir = appDir(pkg)
+            if (!dir.exists()) return Result(false, "这个程序还没有安装", pkg)
+            ZipOutputStream(target.outputStream().buffered()).use { zip ->
+                val base = dir.toPath()
+                dir.walkTopDown().forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val relative = base.relativize(file.toPath()).toString().replace('\\', '/')
+                    if (relative.startsWith("data/")) return@forEach
+                    zip.putNextEntry(ZipEntry(relative))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            val size = target.length()
+            if (size == 0L) return Result(false, "导出失败", "生成的文件是空的")
+            Result(true, "已导出 " + title(pkg), NbToolNet.formatBytes(size) + " · " + target.name)
+        } catch (e: Throwable) {
+            Result(false, "导出失败：" + (e.message ?: e.javaClass.simpleName), e.javaClass.name)
+        }
+    }
+
+    fun declaredPermissions(pkg: String): List<String> {
+        val manifest = manifest(pkg) ?: return emptyList()
+        val array = manifest.optJSONArray("permissions") ?: return emptyList()
+        val list = ArrayList<String>()
+        for (index in 0 until array.length()) list.add(array.optString(index))
+        return list
+    }
+
+    fun deniedPermissions(pkg: String): Set<String> {
+        val raw = prefs.getString("deny_" + pkg, "") ?: ""
+        return raw.split(",").filter { it.isNotBlank() }.toSet()
+    }
+
+    fun setPermissionDenied(pkg: String, key: String, denied: Boolean) {
+        val set = deniedPermissions(pkg).toMutableSet()
+        if (denied) set.add(key) else set.remove(key)
+        prefs.edit().putString("deny_" + pkg, set.joinToString(",")).apply()
+    }
+
+    fun strictPermissions(): Boolean = prefs.getBoolean("strict", true)
+
+    fun setStrictPermissions(value: Boolean) {
+        prefs.edit().putBoolean("strict", value).apply()
+    }
+
+    fun gate(pkg: String, key: String): String? {
+        if (key.isEmpty()) return null
+        val declared = declaredPermissions(pkg)
+        if (declared.isEmpty()) return null
+        if (deniedPermissions(pkg).contains(key)) return "权限 " + key + " 已被你在本机关闭"
+        if (!declared.contains(key)) {
+            if (!strictPermissions()) return null
+            return "程序没有声明权限 " + key + "，已被拦截；可在菜单里把权限模式改为宽松"
+        }
+        return null
     }
 
     fun clearCache(): Result {

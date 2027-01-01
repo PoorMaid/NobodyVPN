@@ -1,0 +1,496 @@
+(function () {
+  const app = document.getElementById('app');
+  const tabs = document.getElementById('tabs');
+  const state = { game: 'g2048' };
+  const games = [
+    { id: 'g2048', name: '2048' },
+    { id: 'snake', name: '贪吃蛇' },
+    { id: 'break', name: '打砖块' },
+    { id: 'memory', name: '记忆翻牌' },
+    { id: 'guess', name: '猜数字' }
+  ];
+  let cleanup = null;
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function bar(text) {
+    const box = el('div', 'hud');
+    const label = el('span', 'hud-text', text || '');
+    box.appendChild(label);
+    const again = el('button', 'btn small', '重新开始');
+    again.addEventListener('click', function () { open(state.game); });
+    box.appendChild(again);
+    return box;
+  }
+
+  function grid(cols, rows) {
+    const board = el('div', 'board');
+    board.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+    board.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
+    return board;
+  }
+
+  function arrowPad(onDir) {
+    const wrap = el('div', 'pad');
+    const up = el('button', 'btn pad-btn', '↑');
+    const left = el('button', 'btn pad-btn', '←');
+    const down = el('button', 'btn pad-btn', '↓');
+    const right = el('button', 'btn pad-btn', '→');
+    up.addEventListener('click', function () { onDir(0); });
+    left.addEventListener('click', function () { onDir(3); });
+    down.addEventListener('click', function () { onDir(2); });
+    right.addEventListener('click', function () { onDir(1); });
+    wrap.appendChild(left);
+    wrap.appendChild(up);
+    wrap.appendChild(down);
+    wrap.appendChild(right);
+    return wrap;
+  }
+
+  function swipe(node, onDir) {
+    let sx = 0, sy = 0;
+    node.addEventListener('touchstart', function (e) {
+      const t = e.touches[0];
+      sx = t.clientX; sy = t.clientY;
+    }, { passive: true });
+    node.addEventListener('touchend', function (e) {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;
+      if (Math.abs(dx) > Math.abs(dy)) onDir(dx > 0 ? 1 : 3);
+      else onDir(dy > 0 ? 2 : 0);
+    }, { passive: true });
+  }
+
+  const saves = {
+    read: function (key, fallback) {
+      try {
+        const raw = window.localStorage.getItem('nbgame_' + key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) { return fallback; }
+    },
+    write: function (key, value) {
+      try { window.localStorage.setItem('nbgame_' + key, JSON.stringify(value)); } catch (e) { }
+    }
+  };
+
+  function mount2048() {
+    const size = 4;
+    let cells = saves.read('2048', null);
+    if (!cells || cells.length !== size * size) cells = new Array(size * size).fill(0);
+    let score = saves.read('2048s', 0);
+    let dead = false;
+    const board = grid(size, size);
+    board.className = 'board board-2048';
+    const tiles = [];
+    for (let i = 0; i < size * size; i++) {
+      const tile = el('div', 'tile', '');
+      tiles.push(tile);
+      board.appendChild(tile);
+    }
+    const scoreView = el('div', 'score', '');
+    function paint() {
+      for (let i = 0; i < tiles.length; i++) {
+        const value = cells[i];
+        const tile = tiles[i];
+        tile.textContent = value ? String(value) : '';
+        tile.className = 'tile' + (value ? ' t' + Math.min(11, Math.log2(value)) : '');
+      }
+      scoreView.textContent = '得分 ' + score + (dead ? ' · 已结束' : '');
+    }
+    function spawn() {
+      const empty = [];
+      for (let i = 0; i < cells.length; i++) if (!cells[i]) empty.push(i);
+      if (!empty.length) return false;
+      const at = empty[Math.floor(Math.random() * empty.length)];
+      cells[at] = Math.random() < 0.9 ? 2 : 4;
+      return true;
+    }
+    function lines(dir) {
+      const out = [];
+      for (let i = 0; i < size; i++) {
+        const line = [];
+        for (let j = 0; j < size; j++) {
+          let r, c;
+          if (dir === 0) { r = j; c = i; }
+          else if (dir === 1) { r = i; c = size - 1 - j; }
+          else if (dir === 2) { r = size - 1 - j; c = i; }
+          else { r = i; c = j; }
+          line.push(r * size + c);
+        }
+        out.push(line);
+      }
+      return out;
+    }
+    function move(dir) {
+      if (dead) return;
+      const rows = lines(dir);
+      let moved = false;
+      for (const line of rows) {
+        const values = line.map(function (idx) { return cells[idx]; }).filter(function (v) { return v > 0; });
+        const merged = [];
+        for (let i = 0; i < values.length; i++) {
+          if (i + 1 < values.length && values[i] === values[i + 1]) {
+            merged.push(values[i] * 2);
+            score += values[i] * 2;
+            i++;
+            moved = true;
+          } else {
+            merged.push(values[i]);
+          }
+        }
+        while (merged.length < size) merged.push(0);
+        for (let i = 0; i < size; i++) {
+          const idx = line[i];
+          if (cells[idx] !== merged[i]) moved = true;
+          cells[idx] = merged[i];
+        }
+      }
+      if (moved) {
+        spawn();
+        saves.write('2048', cells);
+        saves.write('2048s', score);
+        paint();
+        if (!canMove()) {
+          dead = true;
+          paint();
+        }
+      }
+    }
+    function canMove() {
+      for (let i = 0; i < cells.length; i++) if (!cells[i]) return true;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const v = cells[r * size + c];
+          if (c + 1 < size && cells[r * size + c + 1] === v) return true;
+          if (r + 1 < size && cells[(r + 1) * size + c] === v) return true;
+        }
+      }
+      return false;
+    }
+    if (!cells.some(function (v) { return v > 0; })) spawn();
+    paint();
+    app.appendChild(scoreView);
+    app.appendChild(board);
+    app.appendChild(arrowPad(move));
+    swipe(board, move);
+    const onKey = function (e) {
+      const map = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 };
+      if (map[e.key] != null) { e.preventDefault(); move(map[e.key]); }
+    };
+    document.addEventListener('keydown', onKey);
+    cleanup = function () { document.removeEventListener('keydown', onKey); };
+  }
+
+  function mountSnake() {
+    const cols = 16, rows = 16;
+    let snake = [{ x: 4, y: 8 }, { x: 3, y: 8 }, { x: 2, y: 8 }];
+    let dir = 1, food = { x: 10, y: 8 }, timer = null, score = 0, over = false;
+    const board = grid(cols, rows);
+    board.className = 'board board-snake';
+    const view = el('canvas', 'canvas');
+    board.appendChild(view);
+    const scoreView = el('div', 'score', '');
+    function paint() {
+      const width = board.clientWidth || 320;
+      const cell = Math.floor(width / cols);
+      view.width = cell * cols;
+      view.height = cell * rows;
+      const ctx = view.getContext('2d');
+      ctx.fillStyle = '#12161d';
+      ctx.fillRect(0, 0, view.width, view.height);
+      ctx.fillStyle = '#2b3440';
+      for (let i = 0; i < snake.length; i++) {
+        ctx.fillRect(snake[i].x * cell + 1, snake[i].y * cell + 1, cell - 2, cell - 2);
+      }
+      ctx.fillStyle = '#e6a23c';
+      ctx.fillRect(food.x * cell + 1, food.y * cell + 1, cell - 2, cell - 2);
+      scoreView.textContent = '长度 ' + snake.length + ' · 得分 ' + score + (over ? ' · 已结束' : '');
+    }
+    function place() {
+      let x, y, tries = 0;
+      do {
+        x = Math.floor(Math.random() * cols);
+        y = Math.floor(Math.random() * rows);
+        tries++;
+      } while (tries < 400 && snake.some(function (p) { return p.x === x && p.y === y; }));
+      food = { x: x, y: y };
+    }
+    function step() {
+      if (over) return;
+      const head = { x: snake[0].x, y: snake[0].y };
+      if (dir === 0) head.y--;
+      if (dir === 1) head.x++;
+      if (dir === 2) head.y++;
+      if (dir === 3) head.x--;
+      if (head.x < 0 || head.y < 0 || head.x >= cols || head.y >= rows ||
+        snake.some(function (p) { return p.x === head.x && p.y === head.y; })) {
+        over = true;
+        paint();
+        return;
+      }
+      snake.unshift(head);
+      if (head.x === food.x && head.y === food.y) {
+        score += 10;
+        place();
+      } else {
+        snake.pop();
+      }
+      paint();
+    }
+    function turn(next) {
+      if ((dir + 2) % 4 === next) return;
+      if (over) return;
+      dir = next;
+    }
+    paint();
+    app.appendChild(scoreView);
+    app.appendChild(board);
+    app.appendChild(arrowPad(turn));
+    swipe(board, turn);
+    timer = setInterval(step, 150);
+    cleanup = function () { clearInterval(timer); };
+    window.addEventListener('resize', paint);
+  }
+
+  function mountBreak() {
+    const board = el('div', 'board board-break');
+    const view = el('canvas', 'canvas');
+    board.appendChild(view);
+    const scoreView = el('div', 'score', '');
+    let paddle = 0.42, ball = { x: 0.5, y: 0.8, vx: 0.005, vy: -0.007 };
+    let bricks = [], score = 0, over = false, win = false, raf = 0;
+    function reset() {
+      bricks = [];
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 6; c++) {
+          bricks.push({ x: c / 6, y: 0.06 + r * 0.045, w: 1 / 6 - 0.008, h: 0.032, alive: true, row: r });
+        }
+      }
+    }
+    function paint() {
+      const width = board.clientWidth || 320;
+      view.width = width;
+      view.height = Math.floor(width * 0.75);
+      const ctx = view.getContext('2d');
+      const w = view.width, h = view.height;
+      ctx.fillStyle = '#12161d';
+      ctx.fillRect(0, 0, w, h);
+      const colors = ['#3a4250', '#4d6a8a', '#7f9ec4', '#b3c9e6', '#e6c46a'];
+      for (const brick of bricks) {
+        if (!brick.alive) continue;
+        ctx.fillStyle = colors[brick.row % colors.length];
+        ctx.fillRect(brick.x * w, brick.y * h, brick.w * w, brick.h * h);
+      }
+      ctx.fillStyle = '#e8eaed';
+      ctx.fillRect(paddle * w, h - 16, 64, 8);
+      ctx.beginPath();
+      ctx.arc(ball.x * w, ball.y * h, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f2a03d';
+      ctx.fill();
+      scoreView.textContent = '得分 ' + score + (win ? ' · 通关' : over ? ' · 已结束' : '');
+    }
+    function loop() {
+      if (over || win) return;
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+      if (ball.x < 0.01) { ball.x = 0.01; ball.vx = Math.abs(ball.vx); }
+      if (ball.x > 0.99) { ball.x = 0.99; ball.vx = -Math.abs(ball.vx); }
+      if (ball.y < 0.01) { ball.y = 0.01; ball.vy = Math.abs(ball.vy); }
+      if (ball.y > 0.93 && ball.y < 0.97 && ball.x > paddle - 0.02 && ball.x < paddle + 0.22) {
+        ball.vy = -Math.abs(ball.vy);
+        ball.vx += (ball.x - (paddle + 0.1)) * 0.02;
+        score += 1;
+      }
+      if (ball.y > 1.02) {
+        over = true;
+        paint();
+        return;
+      }
+      for (const brick of bricks) {
+        if (!brick.alive) continue;
+        if (ball.x > brick.x && ball.x < brick.x + brick.w && ball.y > brick.y && ball.y < brick.y + brick.h) {
+          brick.alive = false;
+          score += 5;
+          ball.vy = -ball.vy;
+          break;
+        }
+      }
+      if (!bricks.some(function (b) { return b.alive; })) {
+        win = true;
+        paint();
+        return;
+      }
+      paint();
+      raf = requestAnimationFrame(loop);
+    }
+    board.addEventListener('touchmove', function (e) {
+      const rect = board.getBoundingClientRect();
+      const ratio = (e.touches[0].clientX - rect.left) / rect.width;
+      paddle = Math.max(0, Math.min(0.78, ratio - 0.1));
+      e.preventDefault();
+    }, { passive: false });
+    board.addEventListener('click', function (e) {
+      const rect = board.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      paddle = Math.max(0, Math.min(0.78, ratio - 0.1));
+    });
+    reset();
+    paint();
+    app.appendChild(scoreView);
+    app.appendChild(board);
+    const tip = el('div', 'tip', '手指在画板左右滑动控制挡板');
+    app.appendChild(tip);
+    raf = requestAnimationFrame(loop);
+    cleanup = function () { cancelAnimationFrame(raf); };
+  }
+
+  function mountMemory() {
+    const symbols = ['🦎', '🍀', '🌙', '⚡', '🎧', '🎲', '🪐', '🔥'];
+    const cards = symbols.concat(symbols).map(function (s) { return { s: s, open: false, done: false }; });
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = cards[i]; cards[i] = cards[j]; cards[j] = t;
+    }
+    let first = -1, lock = false, pairs = 0, moves = 0;
+    const board = grid(4, 4);
+    board.className = 'board board-memory';
+    const scoreView = el('div', 'score', '');
+    const views = [];
+    for (let i = 0; i < cards.length; i++) {
+      const face = el('div', 'memo', '?');
+      face.addEventListener('click', function () { flip(i); });
+      views.push(face);
+      board.appendChild(face);
+    }
+    function paint() {
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const face = views[i];
+        face.textContent = card.open || card.done ? card.s : '?';
+        face.className = 'memo' + (card.done ? ' done' : card.open ? ' open' : '');
+      }
+      scoreView.textContent = '配对 ' + pairs + '/8 · 步数 ' + moves;
+    }
+    function flip(index) {
+      if (lock) return;
+      const card = cards[index];
+      if (card.open || card.done) return;
+      card.open = true;
+      paint();
+      if (first < 0) {
+        first = index;
+        return;
+      }
+      moves++;
+      if (cards[first].s === card.s) {
+        cards[first].done = true;
+        card.done = true;
+        first = -1;
+        pairs++;
+        paint();
+        return;
+      }
+      lock = true;
+      setTimeout(function () {
+        cards[first].open = false;
+        card.open = false;
+        first = -1;
+        lock = false;
+        paint();
+      }, 620);
+    }
+    paint();
+    app.appendChild(scoreView);
+    app.appendChild(board);
+  }
+
+  function mountGuess() {
+    const saved = saves.read('guess', null);
+    let answer = saved && saved.answer ? saved.answer : Math.floor(Math.random() * 900) + 100;
+    let tries = saved && saved.tries ? saved.tries : 0;
+    let history = saved && saved.history ? saved.history : [];
+    const scoreView = el('div', 'score', '');
+    const input = el('input', 'input');
+    input.type = 'number';
+    input.placeholder = '输入 100 到 999 之间的数';
+    const go = el('button', 'btn', '猜一下');
+    const list = el('div', 'history', '');
+    function paint() {
+      scoreView.textContent = '已经猜了 ' + tries + ' 次' + (history.length ? ' · 最近：' + history.slice(-3).join(' / ') : '');
+      list.textContent = history.join('　');
+    }
+    function submit() {
+      const value = parseInt(input.value, 10);
+      if (!value || value < 100 || value > 999) {
+        scoreView.textContent = '请输入 100 到 999 的整数';
+        return;
+      }
+      tries++;
+      if (value === answer) {
+        history.push(value + ' 中了');
+        scoreView.textContent = '第 ' + tries + ' 次猜中，答案就是 ' + answer + '。已换新题';
+        saves.write('guess', { answer: 0, tries: 0, history: [] });
+        answer = Math.floor(Math.random() * 900) + 100;
+        tries = 0;
+        history = [];
+      } else {
+        history.push(value + (value > answer ? ' 偏大' : ' 偏小'));
+        saves.write('guess', { answer: answer, tries: tries, history: history.slice(-12) });
+        scoreView.textContent = (value > answer ? '偏大' : '偏小') + '，再试试';
+      }
+      input.value = '';
+      paint();
+    }
+    go.addEventListener('click', submit);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    paint();
+    app.appendChild(scoreView);
+    app.appendChild(input);
+    app.appendChild(go);
+    app.appendChild(list);
+  }
+
+  const registry = {
+    'g2048': mount2048,
+    snake: mountSnake,
+    break: mountBreak,
+    memory: mountMemory,
+    guess: mountGuess
+  };
+
+  const titles = {
+    'g2048': '2048 · 滑动合并方块，保存最高分',
+    snake: '贪吃蛇 · 吃满整块屏为止',
+    break: '打砖块 · 挡板接住球，打光砖块',
+    memory: '记忆翻牌 · 找出全部 8 对',
+    guess: '猜数字 · 100 到 999 里猜出答案'
+  };
+
+  function open(id) {
+    state.game = id;
+    if (cleanup) { cleanup(); cleanup = null; }
+    app.innerHTML = '';
+    for (const tab of tabs.children) {
+      tab.className = tab.dataset.id === id ? 'tab active' : 'tab';
+    }
+    const title = el('div', 'tip', titles[id] || '');
+    app.appendChild(title);
+    app.appendChild(bar(''));
+    registry[id]();
+  }
+
+  for (const game of games) {
+    const tab = el('button', 'tab', game.name);
+    tab.dataset.id = game.id;
+    tab.addEventListener('click', function () { open(game.id); });
+    tabs.appendChild(tab);
+  }
+
+  open('g2048');
+})();

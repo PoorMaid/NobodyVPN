@@ -96,7 +96,7 @@ class BrowserMenuActivity : BrowserPageActivity() {
     private fun buildMain() {
         mainBox.removeAllViews()
         val selected = BrowserMenuConfig.mainSelected()
-        val all = BrowserMenuConfig.mainItems
+        val all = BrowserMenuConfig.mainItems.filter { it.id !in BrowserMenuConfig.PAGE_LEVEL }
         val chosen = selected.mapNotNull { id -> all.firstOrNull { it.id == id } }
         val rest = all.filter { it.id !in selected }
 

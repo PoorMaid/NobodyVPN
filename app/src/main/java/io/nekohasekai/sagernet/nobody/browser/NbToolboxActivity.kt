@@ -38,6 +38,9 @@ class NbToolboxActivity : BrowserPageActivity() {
         NbB.row(kqCard, "快程序运行时", "云端官方程序集，安装后在本机离线运行，支持检查更新", "进入") {
             NbKqActivity.open(this)
         }
+        NbB.row(kqCard, "蜥蜴小游戏", "五个离线小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字", "开玩") {
+            NbGameActivity.open(this)
+        }
         val search = NbKit.input(this, "搜索功能名或用途", "")
         search.setSingleLine(true)
         val searchCard = NbKit.card(pageBody)

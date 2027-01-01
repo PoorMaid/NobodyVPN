@@ -41,22 +41,33 @@ class NbKqBridge(
         }
     }
 
+    private fun gate(key: String) {
+        val reason = NbKqStore.gate(item.pkg, key) ?: return
+        throw IllegalStateException(reason)
+    }
+
+    private fun gateFile(input: JSONObject) {
+        gate(if (input.optString("scope", "app") == "shared") "cap.file_shared" else "cap.file_app")
+    }
+
     private fun handle(name: String, input: JSONObject): Any? = when (name) {
         "app.info" -> appInfo()
         "app.arg" -> item.pkg
-        "file.list" -> fileList(input)
-        "file.read" -> fileRead(input)
-        "file.write" -> fileWrite(input)
-        "file.exists" -> JSONObject().put("exists", resolve(input, true)?.exists() == true)
+        "file.list" -> gateFile(input).let { fileList(input) }
+        "file.read" -> gateFile(input).let { fileRead(input) }
+        "file.write" -> gateFile(input).let { fileWrite(input) }
+        "file.exists" -> gateFile(input).let { JSONObject().put("exists", resolve(input, true)?.exists() == true) }
         "file.mkdir" -> {
+            gateFile(input)
             val target = resolve(input, true)
             JSONObject().put("ok", target?.let { it.exists() || it.mkdirs() } == true)
         }
         "file.delete" -> {
+            gateFile(input)
             val target = resolve(input, true)
             JSONObject().put("ok", target != null && (!target.exists() || target.deleteRecursively()))
         }
-        "file.stat" -> fileStat(input)
+        "file.stat" -> gateFile(input).let { fileStat(input) }
         "kv.get" -> JSONObject().put("value", kv.getString(key(input), "") ?: "")
         "kv.set" -> {
             kv.edit().putString(key(input), input.optString("value", "")).apply()
@@ -78,11 +89,14 @@ class NbKqBridge(
         }
         "kv.size" -> JSONObject().put("bytes", kv.all.keys.sumOf { (kv.all[it] as? String)?.length ?: 0 })
         "ui.toast" -> {
+            gate("cap.ui")
             val text = input.optString("text")
             ui { io.nekohasekai.sagernet.nobody.NbUi.toast(activity, text) }
             JSONObject().put("ok", true)
         }
         "ui.vibrate" -> {
+            gate("cap.ui")
+            gate("cap.vibrate")
             val ms = input.optLong("ms", 18L).coerceIn(1L, 2000L)
             runCatching {
                 val vibrator = activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
@@ -95,25 +109,35 @@ class NbKqBridge(
             }
             JSONObject().put("ok", true)
         }
-        "ui.clip.get" -> JSONObject().put("text", clipGet())
+        "ui.clip.get" -> {
+            gate("cap.clip_read")
+            JSONObject().put("text", clipGet())
+        }
         "ui.clip.set" -> {
+            gate("cap.clip_write")
             val text = input.optString("text")
             ui { clipSet(text) }
             JSONObject().put("ok", true)
         }
         "ui.notify" -> {
+            gate("cap.ui")
             val title = input.optString("title", item.name)
             val text = input.optString("text")
-            ui { io.nekohasekai.sagernet.nobody.NbUi.toast(activity, if (title.isBlank()) text else title + " · " + text) }
-            JSONObject().put("ok", true)
+            val shown = NbKqNotify.notify(activity, title, text)
+            if (!shown) ui { io.nekohasekai.sagernet.nobody.NbUi.toast(activity, if (title.isBlank()) text else title + " · " + text) }
+            JSONObject().put("ok", true).put("system", shown)
         }
         "ui.notify.pending" -> JSONObject().put("event", null)
         "sys.info" -> sysInfo()
         "sys.open" -> {
+            gate("sys.open")
             val target = input.optString("target")
             JSONObject().put("ok", openSetting(target))
         }
-        "store.usage" -> storeUsage()
+        "store.usage" -> {
+            gate("sys.storage")
+            storeUsage()
+        }
         "dev.screen" -> screen()
         "dev.net_state" -> netState()
         "dev.settings" -> {
@@ -121,22 +145,33 @@ class NbKqBridge(
             JSONObject().put("ok", true)
         }
         "dev.settings_get" -> JSONObject().put("value", kv.getString("setting_" + input.optString("key"), "") ?: "")
-        "app.list" -> appList(input.optString("filter"))
-        "program.list" -> programList()
+        "app.list" -> {
+            gate("cap.app_list")
+            appList(input.optString("filter"))
+        }
+        "program.list" -> {
+            gate("cap.program")
+            programList()
+        }
         "program.open" -> {
+            gate("cap.program")
             val id = input.optString("id")
             val arg = input.optString("arg")
             ui { onOpenProgram(id, arg) }
             JSONObject().put("ok", true)
         }
         "program.link" -> {
+            gate("cap.program")
             val target = input.optString("target")
             val arg = input.optString("arg")
             ui { onOpenProgram(target, arg) }
             JSONObject().put("ok", true)
         }
         "hash.sha256" -> JSONObject().put("hex", sha256(input.optString("text")))
-        "net.http" -> http(input)
+        "net.http" -> {
+            gate("cap.http")
+            http(input)
+        }
         "app.exit" -> {
             ui { activity.finish() }
             JSONObject().put("ok", true)
@@ -176,6 +211,8 @@ class NbKqBridge(
             .put("host", "NobodyVPN " + hostVersion())
             .put("arg", "")
             .put("perms", perms)
+            .put("strict", NbKqStore.strictPermissions())
+            .put("denied", JSONArray(NbKqStore.deniedPermissions(item.pkg).toList()))
     }
 
     private fun hostVersion(): String = runCatching {

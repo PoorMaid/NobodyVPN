@@ -359,6 +359,33 @@ object NbToolkit {
         web("w-huoche", "火车票查询", "铁路 12306 官方入口，查车次与余票", "https://www.12306.cn/", listOf("火车", "高铁", "余票")),
         web("w-hangban", "航班动态", "航旅纵横网页版，查航班动态与延误", "https://www.umetrip.com/", listOf("航班", "机票")),
 
+        web("w-music163", "网易云音乐", "在线听歌、看歌单与排行榜，登录后可同步收藏", "https://music.163.com/", listOf("音乐", "听歌", "歌单")),
+        web("w-qqmusic", "QQ 音乐", "曲库全，支持歌单、排行榜与在线试听", "https://y.qq.com/", listOf("音乐", "听歌", "qq")),
+        web("w-kugou", "酷狗音乐", "在线听歌与 MV，搜索歌手与歌名即播", "https://www.kugou.com/", listOf("音乐", "听歌", "酷狗")),
+        web("w-migu", "咪咕音乐", "移动旗下曲库，正版音乐在线听", "https://music.migu.cn/", listOf("音乐", "听歌")),
+        web("w-vqq", "腾讯视频", "免费剧集、综艺与动漫在线看", "https://v.qq.com/", listOf("视频", "看剧", "电视剧")),
+        web("w-iqiyi", "爱奇艺", "热门剧集与电影在线看，部分免费", "https://www.iqiyi.com/", listOf("视频", "看剧", "电影")),
+        web("w-youku", "优酷", "剧集、电影、纪录片在线看", "https://www.youku.com/", listOf("视频", "看剧", "电影")),
+        web("w-mgtv", "芒果 TV", "综艺与剧集为主，多数可免费看", "https://www.mgtv.com/", listOf("视频", "综艺", "看剧")),
+        web("w-bili", "哔哩哔哩", "番剧、纪录片与知识区视频，免登录也能看", "https://www.bilibili.com/", listOf("视频", "番剧", "b站")),
+        web("w-douyin", "抖音网页版", "网页刷短视频，不装客户端也能看", "https://www.douyin.com/", listOf("视频", "短视频", "抖音")),
+        web("w-4399", "4399 小游戏", "免登录网页小游戏合集，直接点开就玩", "https://www.4399.com/", listOf("游戏", "小游戏", "网页游戏")),
+        web("w-7k7k", "7k7k 小游戏", "经典网页小游戏站，品类多、免登录", "https://www.7k7k.com/", listOf("游戏", "小游戏")),
+        web("w-poki", "Poki 游戏站", "海外免费网页游戏聚合，免安装免登录", "https://poki.com/", listOf("游戏", "小游戏", "海外")),
+        web("w-crazygames", "CrazyGames", "上千款免费网页游戏，分类齐全", "https://www.crazygames.com/", listOf("游戏", "小游戏", "海外")),
+        web("w-github", "GitHub", "全球开源项目主页，搜项目、看源码与发行版", "https://github.com/", listOf("github", "开源", "代码")),
+        web("w-trending", "GitHub 趋势榜", "按语言看当日热门开源项目，找工具与源码", "https://github.com/trending", listOf("github", "趋势", "热门")),
+        web("w-gitee", "Gitee 码云", "国内代码托管，找国内开源项目与镜像", "https://gitee.com/", listOf("gitee", "开源", "代码")),
+        web("w-zhihu", "知乎", "问答与专栏，查经验与评测", "https://www.zhihu.com/", listOf("问答", "经验")),
+        web("w-weibo", "微博", "热搜与实时话题", "https://weibo.com/", listOf("热搜", "话题")),
+        web("w-douban", "豆瓣", "电影评分、书评与榜单，挑片先看分", "https://www.douban.com/", listOf("电影", "评分", "书评")),
+        web("w-toutiao", "今日头条", "资讯聚合，看新闻与热点", "https://www.toutiao.com/", listOf("新闻", "资讯")),
+        web("w-xiachufang", "下厨房", "家常菜谱与做法，按食材搜", "https://www.xiachufang.com/", listOf("菜谱", "做饭")),
+        web("w-pan", "网盘网页版", "百度网盘网页入口，取分享链接与文件", "https://pan.baidu.com/", listOf("网盘", "分享")),
+        web("w-koutu", "在线抠图", "网页端一键去背景，导出透明底图片", "https://www.huitu.com/", listOf("抠图", "去背景")),
+
+        Tool("game", "蜥蜴小游戏", CAT_FUN, "内置五个离线小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字", page = NbToolPages.GAME, aliases = listOf("游戏", "小游戏", "2048", "贪吃蛇")),
+
         Tool("periodic", "元素周期表", CAT_FUN, "118 种元素的中文名、符号、原子量与分类", page = NbToolPages.PERIODIC, aliases = listOf("元素", "化学")),
         Tool("formula", "理科公式速查", CAT_FUN, "代数、几何、三角、物理与化学常用公式", listOf(
             Field("group", "分类", FieldType.SELECT, "代数", NbToolFun.groups()),
@@ -461,5 +488,6 @@ object NbToolPages {
     val NOTE: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbNoteActivity")
     val LAN: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbLanActivity")
     val KQ: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbKqActivity")
+    val GAME: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbGameActivity")
     val WEB: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbWebToolActivity")
 }

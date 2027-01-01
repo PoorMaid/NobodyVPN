@@ -2771,9 +2771,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             return
         }
         val list = ArrayList<NbSheet.Action>()
-        val pinned = BrowserMenuConfig.mainSelected().mapNotNull { id -> byId[id] }
+        val pinned = BrowserMenuConfig.mainSelected()
+            .filter { it !in BrowserMenuConfig.PAGE_LEVEL }
+            .mapNotNull { id -> byId[id] }
         for (action in pinned) {
-            list.add(action.copy(section = "内容", emphasized = true))
+            list.add(action.copy(section = "常用", emphasized = true))
         }
         list.add(
             NbSheet.Action(
