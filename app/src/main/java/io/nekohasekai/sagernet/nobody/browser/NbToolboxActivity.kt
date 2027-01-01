@@ -147,7 +147,7 @@ class NbToolboxActivity : BrowserPageActivity() {
         val page = tool.page
         if (page != null) {
             try {
-                startActivity(Intent(this, page))
+                startActivity(Intent(this, page).putExtra("tool_id", tool.id))
             } catch (e: Throwable) {
                 NbUi.toast(this, "无法打开该功能：" + (e.message ?: e.javaClass.simpleName))
             }

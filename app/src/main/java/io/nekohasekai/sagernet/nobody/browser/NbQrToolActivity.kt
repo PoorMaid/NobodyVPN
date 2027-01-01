@@ -33,6 +33,7 @@ class NbQrToolActivity : BrowserPageActivity() {
     }
 
     override fun onPageCreate() {
+        if (intent?.getStringExtra("tool_id") == "qrscan") mode = "识别"
         section("二维码", "本机生成与识别，图片不会上传")
         val scroll = HorizontalScrollView(this)
         scroll.isHorizontalScrollBarEnabled = false

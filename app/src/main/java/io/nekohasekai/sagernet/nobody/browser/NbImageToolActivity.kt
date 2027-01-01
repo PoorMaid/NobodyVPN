@@ -46,6 +46,7 @@ class NbImageToolActivity : BrowserPageActivity() {
     }
 
     override fun onPageCreate() {
+        if (intent?.getStringExtra("tool_id") == "watermark") mode = "水印"
         section("图片处理", "压缩与水印都在本机完成，原图不会被修改")
         val scroll = HorizontalScrollView(this)
         scroll.isHorizontalScrollBarEnabled = false
