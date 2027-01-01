@@ -464,7 +464,7 @@ class BrowserAppPermActivity : ThemedActivity() {
             val blocked = NbComps.ifwWrite(this, pkg, list)
             var disabled = 0
             if (blocked.ok && disable) {
-                val outcome = NbComps.setMany(this, pkg, list.filter { it.enabled }, false, 120)
+                val outcome = NbComps.setMany(this, pkg, list.filter { it.enabled }, false)
                 disabled = outcome.first
             }
             NbUi.postAlive(this) {

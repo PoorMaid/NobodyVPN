@@ -8,9 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.IInterface
 import android.os.Process
-import android.os.ServiceManager
 import com.rosan.dhizuku.api.Dhizuku
-import com.rosan.dhizuku.api.DhizukuRequestPermissionListener
 import io.nekohasekai.sagernet.nobody.NbUi
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
@@ -50,26 +48,14 @@ object NbDhizukuInstall {
         if (!serviceReady(context)) "服务未就绪" else "服务版本 " + Dhizuku.getVersionCode()
     }.getOrDefault("服务未就绪")
 
-    fun request(context: Context, onResult: (Boolean) -> Unit) {
-        if (!installed(context)) {
-            onResult(false)
-            return
-        }
-        val inited = runCatching { Dhizuku.init(context) }.getOrDefault(false)
-        if (!inited) {
-            onResult(false)
-            return
-        }
-        runCatching {
-            Dhizuku.requestPermission(object : DhizukuRequestPermissionListener() {
-                override fun onRequestPermission(granted: Boolean) {
-                    NbUi.post { onResult(granted) }
-                }
-            })
-        }.onFailure {
-            NbUi.post { onResult(false) }
-        }
-    }
+    fun openManager(context: Context): Boolean = runCatching {
+        val intent = context.packageManager.getLaunchIntentForPackage(PKG)
+            ?: Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(android.net.Uri.parse("package:" + PKG))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
 
     fun install(context: Context, file: File): NbApkInstall.Outcome {
         if (!file.isFile || file.length() < 1024L) {
@@ -120,12 +106,18 @@ object NbDhizukuInstall {
         runCatching { HiddenApiBypass.addHiddenApiExemptions("Landroid/app/") }
     }
 
+    private fun systemService(name: String): IBinder? = runCatching {
+        Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java)
+            .invoke(null, name) as IBinder?
+    }.getOrNull()
+
     private fun stub(name: String): Class<*> = wrappers.getOrPut(name) {
         Class.forName(name).also { it.declaredMethods.forEach { method -> method.isAccessible = true } }
     }
 
     private fun newInstaller(installerPackage: String): PackageInstaller {
-        val packageBinder = ServiceManager.getService("package")
+        val packageBinder = systemService("package")
             ?: throw IllegalStateException("取不到 package 服务")
         val wrappedPackage = Dhizuku.binderWrapper(packageBinder)
         val managerStub = stub("android.content.pm.IPackageManager\$Stub")

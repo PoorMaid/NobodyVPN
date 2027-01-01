@@ -182,7 +182,7 @@ object NbComps {
     fun ifwBlockedCount(context: Context, pkg: String): Int =
         Regex("<component-filter").findAll(ifwRules(context, pkg)).count()
 
-    fun ifwWrite(context: Context, pkg: String, comps: List<Comp>): NbPriv.Result {
+    fun ifwWrite(context: Context, pkg: String, comps: List<NbAppPerms.Comp>): NbPriv.Result {
         if (!ifwSupported()) return NbPriv.Result(false, -1, "IFW 规则需要 Root 通道", NbPriv.ROOT)
         val usable = comps.filter { it.kind != "内容提供器" }
         if (usable.isEmpty()) return NbPriv.Result(false, -1, "内容提供器不支持 IFW，请改用禁用组件", NbPriv.ROOT)
@@ -198,7 +198,7 @@ object NbComps {
         return NbPriv.exec(context, "rm -f " + ifwFile(pkg) + "; echo cleared", NbPriv.ROOT, 30)
     }
 
-    fun ifwXml(pkg: String, comps: List<Comp>): String {
+    fun ifwXml(pkg: String, comps: List<NbAppPerms.Comp>): String {
         val activities = StringBuilder()
         val services = StringBuilder()
         val receivers = StringBuilder()

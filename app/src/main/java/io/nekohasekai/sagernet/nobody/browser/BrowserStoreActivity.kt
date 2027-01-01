@@ -186,7 +186,7 @@ class BrowserStoreActivity : ThemedActivity() {
             val note = when (key) {
                 "auto" -> "有 Root、Shizuku 走 pm 会话静默；否则用 Dhizuku 会话；再不行交给 InstallerX；最后系统安装器"
                 "silent" -> "只走 Root、Shizuku 的 pm 会话，失败才转交其它通道"
-                "dhizuku" -> NbDhizukuInstall.status(this) + "，" + NbDhizukuInstall.stage(this)
+                "dhizuku" -> if (!NbDhizukuInstall.installed(this)) "本机没有检测到 Dhizuku" else NbDhizukuInstall.status(this) + "，" + NbDhizukuInstall.stage(this) + "，点按可打开 Dhizuku 授权"
                 "installerx" -> if (NbApkInstall.installerX(this) == null) "本机没有检测到 InstallerX" else "交给 " + NbApkInstall.installerX(this)
                 else -> "系统包安装界面，需要手动确认"
             }
@@ -198,6 +198,7 @@ class BrowserStoreActivity : ThemedActivity() {
                     checked = checked,
                 ) {
                     BrowserStore.apkInstallMode = key
+                    if (key == "dhizuku" && !NbDhizukuInstall.granted(this)) NbDhizukuInstall.openManager(this)
                     NbUi.toast(this, "安装方式已切换为" + labels[i])
                 },
             )
