@@ -105,7 +105,7 @@ object NbMusic {
         }
     }
 
-    fun search(context: Context, keyword: String, limit: Int = 30): SearchResult {
+    suspend fun search(context: Context, keyword: String, limit: Int = 30): SearchResult {
         val key = keyword.trim()
         if (key.isEmpty()) return SearchResult(emptyList(), "请输入歌名、歌手或专辑", 0L)
         val sources = NbMusicStore.active(context).filter { it.kind != NbMusicStore.KIND_LOCAL }
