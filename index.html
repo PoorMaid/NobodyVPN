@@ -48,10 +48,10 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
 
   <div class="card" id="latest">
     <span class="tag ok">当前版本</span>
-    <div class="ver"><b>1.95.13</b><span>2027-01-01 · arm64-v8a · 单包直装</span></div>
-    <div class="mono">NobodyVPN-1.95.13/NobodyVPN-1.95.13-arm64-v8a.apk · 19,818,397 字节</div>
-    <div class="mono">zip SHA256 8985d31366460d6fe8b6919745ee8b507d4ebb71023bf174803238a0a6ebdbf8</div>
-    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.13-256/NobodyVPN-1.95.13-arm64-v8a.zip">下载 1.95.13 压缩包</a>
+    <div class="ver"><b>1.95.14</b><span>2027-01-01 · arm64-v8a · 单包直装</span></div>
+    <div class="mono">NobodyVPN-1.95.14/NobodyVPN-1.95.14-arm64-v8a.apk · 19,848,516 字节</div>
+    <div class="mono">zip SHA256 c11e524cca6b0a8b44e45442eeaad19e4828412322c38bf2cbc95c95089a1f0b</div>
+    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.14-258/NobodyVPN-1.95.14-arm64-v8a.zip">下载 1.95.14 压缩包</a>
     <a class="btn ghost" href="https://github.com/PoorMaid/NobodyVPN/releases">全部版本</a>
   </div>
 
@@ -60,6 +60,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
     <table>
       <thead><tr><th>版本</th><th>内容</th><th>下载</th></tr></thead>
       <tbody>
+        <tr><td>1.95.14</td><td>进程与内存根因修复：改为直读 /proc 列进程，不再依赖系统进程清单；提权通道探测全部加硬超时与缓存（反射调用 600–1500ms 上限），任何通道卡住都不再拖死页面；进程页两段式渲染（先出内存数字再出进程）、20 秒看门狗、状态行显示通道/条数/耗时、新增读取诊断可一键复制全链路日志；提权中心新增 11 项全链路自检（执行身份、进程目录、进程内存、应用清单、应用详情、私有目录、系统设置、强制停止、安装器、临时目录、内核信息）逐项给出通道/耗时/失败原因与建议；文件管理读取失败不再静默返回空列表；execAny 改为单一通道执行 + 应用身份兜底，不再逐通道重试</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.14-258/NobodyVPN-1.95.14-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.95.13</td><td>组件管理对标 App Manager：组件完整属性（启动模式、屏幕方向、软键盘、任务栈、进程、权限、Direct Boot、Provider 授权名与 URI 路径与读写权限、服务前台类型）、运行状态探测、进程视图与按进程筛选、导出无权限限制风险筛选、组件统计总览、Manifest 片段、组件 JSON 导出、CSV 扩列</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.13-256/NobodyVPN-1.95.13-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.95.12</td><td>浏览器内抓包与改包（全量记录、重放看回包、改方法头体、回包查找替换、拦截与全部停发、HAR 导入导出）、网页编辑模式（拖动/改字/缩放/透明/删除/数据台改值与锁定/网络拦截）、脚本库并入脚本注入、AI 助手可改页面文字与数值</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.12-254/NobodyVPN-1.95.12-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.95.10</td><td>修复返回与刷新停在 about:blank 白屏：下拉刷新首页分支、主页地址可用性校验、about:blank 页面兜底强制回首页</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.10-241/NobodyVPN-1.95.10-arm64-v8a.zip">zip</a></td></tr>
