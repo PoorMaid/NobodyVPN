@@ -467,6 +467,7 @@ object NbAppPerms {
             val first = text.lines().firstOrNull { it.isNotBlank() }.orEmpty().trim()
             if (first.isNotEmpty()) return first.take(180)
         }
+        if (result.code == 124) return "命令超时（" + NbPriv.label(result.channel) + "），换通道重试"
         if (result.code == 0) return "命令已执行"
         return "退出码 " + result.code + "（" + NbPriv.label(result.channel) + "）"
     }

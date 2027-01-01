@@ -107,19 +107,73 @@ object NbPriv {
         c.getMethod("isPermissionGranted").invoke(null) as Boolean
     }.getOrDefault(false)
 
+    @Volatile
+    private var statusAt = 0L
+    @Volatile
+    private var statusCache: Status? = null
+
+    private fun <T> timed(ms: Long, block: () -> T?): T? {
+        val ref = java.util.concurrent.atomic.AtomicReference<T?>()
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val worker = Thread {
+            runCatching { ref.set(block()) }
+            done.set(true)
+        }
+        worker.isDaemon = true
+        worker.start()
+        runCatching { worker.join(ms) }
+        if (!done.get()) {
+            runCatching { worker.interrupt() }
+            return null
+        }
+        return ref.get()
+    }
+
     fun status(context: Context): Status {
+        val now = System.currentTimeMillis()
+        if (now - statusAt < 4000L) statusCache?.let { return it }
+        val fresh = timed(3200) { computeStatus(context) } ?: Status(
+            rootAvailable(),
+            isInstalled(context, PKG_SHIZUKU) || isInstalled(context, PKG_SHEVERY),
+            NbSzDirect.connected(),
+            false,
+            isInstalled(context, PKG_DHIZUKU) || NbDzDirect.available(),
+            false,
+            false,
+            "",
+            "",
+        )
+        statusCache = fresh
+        statusAt = now
+        return fresh
+    }
+
+    fun invalidateStatus() {
+        statusAt = 0L
+        statusCache = null
+        firstCache = -1
+        firstCacheAt = 0L
+        procCache = -1
+        procCacheAt = 0L
+        probeCache.clear()
+        runCatching { NbSzDirect.drop() }
+        runCatching { NbProbeLog.add("status", "刷新通道", 0L, true, "缓存已失效") }
+    }
+
+    private fun computeStatus(context: Context): Status {
         val root = rootAvailable()
         val szInstalled = isInstalled(context, PKG_SHIZUKU) || isInstalled(context, PKG_SHEVERY)
-        val official = shizukuPing()
-        val direct = NbSzDirect.connected()
+        val official = timed(600) { shizukuPing() } ?: false
+        val direct = timed(600) { NbSzDirect.connected() } ?: false
         val szAlive = official || direct
-        val szGranted = (official && shizukuGranted()) || (direct && NbSzDirect.granted())
-        val dzDirect = NbDzDirect.available()
-        val dzOfficial = dhizukuInit(context)
+        val szGranted = (official && (timed(600) { shizukuGranted() } ?: false)) ||
+            (direct && (timed(600) { NbSzDirect.granted() } ?: false))
+        val dzDirect = timed(600) { NbDzDirect.available() } ?: false
+        val dzOfficial = timed(600) { dhizukuInit(context) } ?: false
         val dzInstalled = isInstalled(context, PKG_DHIZUKU) || dzDirect
         val dzReady = dzOfficial || dzDirect
-        val dzGranted = (dzOfficial && cls(CLS_DHIZUKU)?.let { dhizukuGranted(it) } == true) ||
-            (dzDirect && NbDzDirect.granted())
+        val dzGranted = (dzOfficial && (cls(CLS_DHIZUKU)?.let { dhizukuGranted(it) } == true)) ||
+            (dzDirect && (timed(600) { NbDzDirect.granted() } ?: false))
         val szRoute = when {
             official && direct -> "官方 binder + 直连"
             official -> "官方 binder"
@@ -150,16 +204,34 @@ object NbPriv {
 
     fun rootAvailable(): Boolean {
         val now = System.currentTimeMillis()
-        if (now - rootCacheAt < 30_000L) return rootCache
+        val ttl = if (rootCache) 60_000L else 20_000L
+        if (now - rootCacheAt < ttl) return rootCache
         val result = runCatching {
             val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
-            val text = p.inputStream.bufferedReader().use { it.readText() }
-            val finished = waitExit(p, 4)
+            val reader = p.inputStream.bufferedReader()
+            val text = StringBuilder()
+            val collect = Thread {
+                runCatching {
+                    reader.use { r ->
+                        val buf = CharArray(256)
+                        while (true) {
+                            val n = r.read(buf)
+                            if (n <= 0) break
+                            synchronized(text) { if (text.length < 4096) text.append(buf, 0, n) }
+                        }
+                    }
+                }
+            }
+            collect.isDaemon = true
+            collect.start()
+            val finished = waitExit(p, 3)
             if (!finished) runCatching { p.destroy() }
-            finished && text.contains("uid=0")
+            runCatching { collect.join(400) }
+            finished && synchronized(text) { text.contains("uid=0") }
         }.getOrDefault(false)
         rootCache = result
         rootCacheAt = now
+        NbProbeLog.add("root", "su -c id", 0L, result, if (result) "uid=0" else "无 root 权限")
         return result
     }
 
@@ -218,23 +290,27 @@ object NbPriv {
                 ProcessBuilder("su", "-c", joined.toString()).redirectErrorStream(true).start()
             }.getOrNull()
 
-            SHIZUKU -> runCatching {
-                val m = szNewProcess()
-                if (m != null) {
-                    val p = m.invoke(null, argv, ENV + env, dir) as? Process
-                    if (p != null) return p
+            SHIZUKU -> {
+                val viaOfficial = timed(1500) {
+                    val m = szNewProcess()
+                    if (m == null) null else runCatching {
+                        m.invoke(null, argv, ENV + env, dir) as? Process
+                    }.getOrNull()
                 }
-                NbSzDirect.process(argv, dir, env)
-            }.getOrNull() ?: NbRish.process(context, argv, dir, env)
+                viaOfficial
+                    ?: timed(1500) { NbSzDirect.process(argv, dir, env) }
+                    ?: runCatching { NbRish.process(context, argv, dir, env) }.getOrNull()
+            }
 
-            DHIZUKU -> runCatching {
-                val m = dzNewProcess()
-                if (m != null) {
-                    val p = m.invoke(null, argv, ENV + env, File(dir)) as? Process
-                    if (p != null) return p
+            DHIZUKU -> {
+                val viaOfficial = timed(1500) {
+                    val m = dzNewProcess()
+                    if (m == null) null else runCatching {
+                        m.invoke(null, argv, ENV + env, File(dir)) as? Process
+                    }.getOrNull()
                 }
-                NbDzDirect.process(argv, dir, env)
-            }.getOrNull()
+                viaOfficial ?: timed(1500) { NbDzDirect.process(argv, dir, env) }
+            }
 
             else -> runCatching {
                 val builder = ProcessBuilder(*argv).directory(File(dir)).redirectErrorStream(true)
@@ -305,9 +381,18 @@ object NbPriv {
         timeoutSeconds: Int = 25,
         workDir: String = "/",
     ): Result {
+        val started = System.currentTimeMillis()
         val p = process(context, arrayOf("/system/bin/sh", "-c", command), channel, workDir)
-            ?: return Result(false, -1, "无法通过" + label(channel) + "启动进程", channel)
+        if (p == null) {
+            NbProbeLog.add("exec", label(channel), System.currentTimeMillis() - started, false, "启动进程失败")
+            return Result(false, -1, "无法通过" + label(channel) + "启动进程", channel)
+        }
         val r = drain(p, timeoutSeconds)
+        val cost = System.currentTimeMillis() - started
+        if (!r.ok || cost > 800L) {
+            val first = r.output.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+            NbProbeLog.add("exec", label(channel), cost, r.ok, if (r.ok) "exit 0" else "exit " + r.code + " · " + first)
+        }
         return Result(r.ok, r.code, r.output, channel)
     }
 
@@ -317,15 +402,16 @@ object NbPriv {
         timeoutSeconds: Int = 25,
         workDir: String = "/",
     ): Result {
-        val order = intArrayOf(ROOT, SHIZUKU, DHIZUKU, APP)
-        var last = Result(false, -1, "没有可用的执行通道", APP)
-        for (channel in order) {
-            if (channel != APP && !channelReady(context, channel)) continue
-            val r = exec(context, command, channel, timeoutSeconds, workDir)
-            if (r.ok) return r
-            last = r
+        val channel = firstProcessChannel(context)
+        if (channel == APP) return exec(context, command, APP, timeoutSeconds, workDir)
+        val result = exec(context, command, channel, timeoutSeconds, workDir)
+        if (result.ok) return result
+        val retry = exec(context, command, APP, timeoutSeconds, workDir)
+        if (retry.ok) {
+            NbProbeLog.add("fallback", label(channel), 0L, true, "改走应用身份成功")
+            return retry
         }
-        return last
+        return result
     }
 
     fun channelReady(context: Context, channel: Int): Boolean = when (channel) {
@@ -336,10 +422,30 @@ object NbPriv {
         else -> true
     }
 
+    @Volatile
+    private var firstCache = -1
+    @Volatile
+    private var firstCacheAt = 0L
+    @Volatile
+    private var procCache = -1
+    @Volatile
+    private var procCacheAt = 0L
+
     fun firstReady(context: Context): Int {
+        val now = System.currentTimeMillis()
+        if (firstCache >= 0 && now - firstCacheAt < 6000L) return firstCache
         val order = intArrayOf(ROOT, SHIZUKU, DHIZUKU)
-        for (channel in order) if (channelReady(context, channel)) return channel
-        return APP
+        var found = APP
+        for (channel in order) {
+            if (timed(1200) { channelReady(context, channel) } == true) {
+                found = channel
+                break
+            }
+        }
+        firstCache = found
+        firstCacheAt = now
+        NbProbeLog.add("ready", label(found), 0L, found != APP, if (found == APP) "全部通道不可用，改用应用身份" else "选用该通道")
+        return found
     }
 
     fun channelNote(channel: Int): String = when (channel) {
@@ -364,12 +470,26 @@ object NbPriv {
         return ok
     }
 
-    fun clearProbe() = probeCache.clear()
+    fun clearProbe() {
+        probeCache.clear()
+        procCache = -1
+        procCacheAt = 0L
+    }
 
     fun firstProcessChannel(context: Context): Int {
+        val now = System.currentTimeMillis()
+        if (procCache >= 0 && now - procCacheAt < 6000L) return procCache
         val order = intArrayOf(ROOT, SHIZUKU, DHIZUKU)
-        for (channel in order) if (probeProcess(context, channel)) return channel
-        return APP
+        var found = APP
+        for (channel in order) {
+            if (timed(2500) { probeProcess(context, channel) } == true) {
+                found = channel
+                break
+            }
+        }
+        procCache = found
+        procCacheAt = now
+        return found
     }
 
     fun fallbackNote(context: Context, channel: Int): String = when (channel) {

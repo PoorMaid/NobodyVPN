@@ -531,9 +531,11 @@ class BrowserFilesActivity : ThemedActivity() {
                 BrowserFs.list(dir, hidden, keyword)
             }
             val sorted = sortEntries(list)
+            val fsError = BrowserFs.takeError()
             NbUi.post {
                 stopRefresh()
                 if (isFinishing) return@post
+                if (sorted.isEmpty() && fsError.isNotBlank()) NbUi.toast(this, fsError)
                 val now = current
                 if (now == null || now.absolutePath != dir.absolutePath) return@post
                 if (dir.absolutePath != statsPath) {

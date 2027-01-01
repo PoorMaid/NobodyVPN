@@ -7,6 +7,8 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbPriv
+import io.nekohasekai.sagernet.nobody.core.NbPrivCheck
+import io.nekohasekai.sagernet.nobody.core.NbProbeLog
 import io.nekohasekai.sagernet.nobody.core.NbStable
 import io.nekohasekai.sagernet.nobody.core.NbTask
 
@@ -129,9 +131,73 @@ class BrowserPrivilegeActivity : BrowserPageActivity() {
         hint("应用管理：停用、启用、卸载、清除数据等操作不再依赖系统的应用管理权限")
         hint("终端：以 Root、Shizuku 或 Dhizuku 身份执行命令，并运行 Linux 环境")
 
+        section("全链路自检", "一次跑完全部依赖提权的读取与写入，逐项给出通道、耗时与失败原因")
+        button("开始自检（" + NbPrivCheck.names().size + " 项）") {
+            if (busy) {
+                toast("上一次自检还在跑，请稍等")
+                return@button
+            }
+            busy = true
+            NbTask.launchHeavy {
+                val items = NbPrivCheck.run(this@BrowserPrivilegeActivity)
+                NbUi.postAlive(this@BrowserPrivilegeActivity) {
+                    busy = false
+                    if (isFinishing || isDestroyed) return@postAlive
+                    val lines = ArrayList<String>(items.size * 5 + 3)
+                    lines.add(NbPrivCheck.summary(items))
+                    lines.add("")
+                    for (item in items) {
+                        lines.add("[" + (if (item.ok) "通过" else "失败") + "] " + item.name)
+                        lines.add("    用途 " + item.purpose)
+                        lines.add("    通道 " + NbPriv.label(item.channel) + " · " + item.cost + "ms")
+                        lines.add("    结果 " + item.detail)
+                        val advice = item.advice()
+                        if (advice.isNotBlank()) lines.add("    建议 " + advice)
+                    }
+                    val body = lines.joinToString("\n")
+                    NbSheet.showDetail(
+                        this,
+                        "提权自检",
+                        NbPrivCheck.summary(items),
+                        lines,
+                        onCopy = { BrowserClip.copy(this, body, "提权自检") },
+                    )
+                    load()
+                }
+            }
+        }
+        hint("自检只读取信息，不会修改任何设置；失败项的建议会直接告诉你要启用哪个通道")
+
         section("诊断")
         button("查看诊断信息") {
-            NbSheet.showDetail(this, "诊断信息", NbPriv.label(status.best), diag)
+            val lines = ArrayList<String>(diag.size + 30)
+            lines.addAll(diag)
+            lines.add("")
+            lines.add("通道与线程")
+            lines.add(NbProbeLog.channels(this))
+            lines.add("")
+            lines.add("最近调用")
+            val log = NbProbeLog.list()
+            if (log.isEmpty()) lines.add("（还没有记录）") else {
+                for (i in log.indices.reversed()) {
+                    if (lines.size > 110) break
+                    lines.add(log[i])
+                }
+            }
+            val body = lines.joinToString("\n")
+            NbSheet.showDetail(
+                this,
+                "诊断信息",
+                NbPriv.label(status.best),
+                lines,
+                onCopy = { BrowserClip.copy(this, body, "诊断信息") },
+            )
+        }
+        button("清空调用记录") {
+            NbProbeLog.clear()
+            NbPriv.invalidateStatus()
+            toast("已清空，并让通道缓存重新检测")
+            load()
         }
     }
 

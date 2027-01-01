@@ -819,9 +819,11 @@ class BrowserDualActivity : ThemedActivity() {
             job = NbTask.io {
                 val list = BrowserFs.list(base, BrowserStore.fsShowHidden, "")
                 val sorted = sortOf(list)
+                val fsError = BrowserFs.takeError()
                 NbUi.postAlive(this@BrowserDualActivity) {
                     if (isFinishing || isDestroyed) return@postAlive
                     if (local != token) return@postAlive
+                    if (sorted.isEmpty() && fsError.isNotBlank()) NbUi.toast(this@BrowserDualActivity, fsError)
                     entries = sorted
                     adapter.submit(sorted, sizes, total)
                     paths(sizes, total)

@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.nobody.core.NbAppPerms
 import io.nekohasekai.sagernet.nobody.core.NbErr
 import io.nekohasekai.sagernet.nobody.core.NbMem
 import io.nekohasekai.sagernet.nobody.core.NbMemStats
+import io.nekohasekai.sagernet.nobody.core.NbProbeLog
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbSelect
 import io.nekohasekai.sagernet.nobody.core.NbTask
@@ -40,6 +41,8 @@ class BrowserMemoryActivity : ThemedActivity() {
     private var token = 0
     private var job: Job? = null
     private var loading = false
+    private var stage = "正在读取内存"
+    private var startedAt = 0L
     private val icons = android.util.LruCache<String, Drawable>(80)
     private var colorSystem = 0xFF9E9E9E.toInt()
     private var colorUser = 0xFF42A5F5.toInt()
@@ -90,18 +93,34 @@ class BrowserMemoryActivity : ThemedActivity() {
         token++
         val current = token
         job?.cancel()
-        binding.mmState.text = "正在读取进程…"
         binding.btnMmUnit.text = if (withPss) "PSS" else "RSS"
+        stage = "正在读取内存"
+        startedAt = System.currentTimeMillis()
+        binding.mmState.text = stage + "…"
+        tick(current)
         job = NbTask.launchHeavy {
+            val context = this@BrowserMemoryActivity.applicationContext
+            val quick = runCatching { NbMemStats.ramOf(context) }.getOrNull()
+            if (quick != null) {
+                NbUi.postAlive(this@BrowserMemoryActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    if (current != token) return@postAlive
+                    stage = "正在读取进程"
+                    renderRam(quick)
+                }
+            }
             val fallback = NbMemStats.Snapshot(
-                NbMemStats.ramOf(this@BrowserMemoryActivity),
+                quick ?: NbMemStats.ramOf(context),
                 emptyList(),
                 false,
-                NbPriv.best(this@BrowserMemoryActivity),
+                NbPriv.best(context),
                 "",
             )
-            val data = runCatching { NbMemStats.snapshot(this@BrowserMemoryActivity, withPss) }.getOrElse {
-                fallback.copy(note = "读取进程失败：" + (it.message ?: it.javaClass.simpleName))
+            val data = runCatching { NbMemStats.snapshot(context, withPss) }.getOrElse {
+                fallback.copy(
+                    note = "读取进程失败：" + (it.message ?: it.javaClass.simpleName),
+                    diag = listOf("异常 · " + it.javaClass.simpleName + " · " + (it.message ?: "")),
+                )
             }
             NbUi.postAlive(this@BrowserMemoryActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
@@ -113,8 +132,24 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
     }
 
-    private fun render(data: NbMemStats.Snapshot) {
-        val ram = data.ram
+    private fun tick(target: Int) {
+        val view = binding.mmState
+        view.postDelayed(object : Runnable {
+            override fun run() {
+                if (target != token || !loading) return
+                val sec = (System.currentTimeMillis() - startedAt) / 1000L
+                if (sec >= 20L) {
+                    loading = false
+                    view.text = "读取超时 20 秒 · 停在「" + stage + "」，点右上角菜单里的「读取诊断」看每一步结果"
+                    return
+                }
+                view.text = stage + "… 已用 " + sec + " 秒"
+                view.postDelayed(this, 500)
+            }
+        }, 300)
+    }
+
+    private fun renderRam(ram: NbMemStats.Ram) {
         val accent = NbPalette.accent(this)
         val track = NbPalette.textSecondary(this)
         binding.mmRamText.text = buildString {
@@ -141,8 +176,12 @@ class BrowserMemoryActivity : ThemedActivity() {
             binding.mmBarSwap.clear()
             binding.mmBarSwap.visibility = View.GONE
         }
+    }
+
+    private fun render(data: NbMemStats.Snapshot) {
+        renderRam(data.ram)
         colorSystem = NbPalette.textSecondary(this)
-        colorUser = accent
+        colorUser = NbPalette.accent(this)
         trackColor = NbPalette.textSecondary(this)
         binding.mmLegend.text = legendText()
         binding.mmNote.text = data.note + " · 线程 " + NbMemStats.threadCount() + " 条 · " +
@@ -208,11 +247,11 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
         val sysCount = data.procs.count { it.system }
         val userCount = data.procs.count { !it.system }
+        val cost = if (data.elapsed > 0L) " · 耗时 " + (data.elapsed / 100 / 10.0) + " 秒" else ""
         binding.mmState.text = "共 " + data.procs.size + " 个进程 · 应用 " + userCount + " · 系统 " + sysCount +
-            " · 保留 " + kept + " 个受保护进程" + killedHint
-        if (channel == NbPriv.APP && data.procs.size <= 1) {
-            binding.mmState.text = "仅 " + data.procs.size + " 个可见进程 · " + data.note +
-                " · 在提权中心启用 Shizuku 可列出整机进程"
+            " · 保留 " + kept + " 个受保护进程" + killedHint + cost
+        if (data.procs.size <= 1) {
+            binding.mmState.text = "仅 " + data.procs.size + " 个可见进程 · " + data.note
         }
     }
 
@@ -367,6 +406,13 @@ class BrowserMemoryActivity : ThemedActivity() {
         actions.add(NbSheet.Action("清理模式说明", R.drawable.ic_baseline_info_24) { showCleanModes() })
         actions.add(
             NbSheet.Action(
+                "读取诊断",
+                R.drawable.ic_baseline_bug_report_24,
+                detail = "看每一步通道探测的耗时与结果，失败时会写清原因",
+            ) { showDiag() }
+        )
+        actions.add(
+            NbSheet.Action(
                 "提权通道",
                 R.drawable.ic_baseline_security_24,
                 detail = "结束进程依赖 Root / Shizuku，Dhizuku 只提供系统 API 权限",
@@ -390,6 +436,40 @@ class BrowserMemoryActivity : ThemedActivity() {
                 .onFailure { NbUi.toast(this, "打开失败：" + NbErr.text(it)) }
         })
         NbSheet.showMenu(this, "进程与内存", "共 " + rows.count { it.kind == PROC } + " 个进程", actions)
+    }
+
+    private fun showDiag() {
+        val data = snapshot
+        val lines = ArrayList<String>(40)
+        if (data != null) {
+            lines.add("快照 · 耗时 " + (data.elapsed / 100 / 10.0) + " 秒 · 进程 " + data.procs.size + " 个")
+            lines.add("通道 · " + NbPriv.label(data.channel) + " · " + data.note)
+            lines.add("")
+            lines.add("阶段明细")
+            if (data.diag.isEmpty()) lines.add("（无）") else lines.addAll(data.diag)
+            lines.add("")
+        }
+        lines.add("通道状态")
+        lines.add(NbProbeLog.channels(this))
+        lines.add("")
+        lines.add("最近调用（新→旧 500 条内）")
+        val log = NbProbeLog.list()
+        if (log.isEmpty()) {
+            lines.add("（还没有记录）")
+        } else {
+            for (i in log.indices.reversed()) {
+                if (lines.size > 90) break
+                lines.add(log[i])
+            }
+        }
+        val body = lines.joinToString("\n")
+        NbSheet.showDetail(
+            this,
+            "读取诊断",
+            "把这一段整段复制发出去，就能直接定位卡在哪一步",
+            lines,
+            onCopy = { BrowserClip.copy(this, body, "诊断记录") },
+        )
     }
 
     private fun showWhiteList() {

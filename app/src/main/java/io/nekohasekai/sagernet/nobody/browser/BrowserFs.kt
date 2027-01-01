@@ -105,6 +105,15 @@ object BrowserFs {
         else -> "*/*"
     }
 
+    @Volatile
+    var lastError = ""
+
+    fun takeError(): String {
+        val text = lastError
+        lastError = ""
+        return text
+    }
+
     fun list(dir: File, showHidden: Boolean, query: String): List<Entry> {
         val rule = io.nekohasekai.sagernet.nobody.core.NbQuery.parse(query)
         var entries = directEntries(dir)
@@ -143,7 +152,12 @@ object BrowserFs {
     private fun privilegedEntries(dir: File): List<Entry> {
         val path = shellQuote(dir.absolutePath)
         val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(app, "ls -1Ap " + path, 20)
-        if (!result.ok && result.output.isBlank()) return emptyList()
+        if (!result.ok && result.output.isBlank()) {
+            lastError = "读取 " + dir.absolutePath + " 失败 · " + io.nekohasekai.sagernet.nobody.core.NbPriv.label(result.channel) +
+                " 通道退出码 " + result.code + " · 需要提权或该目录无访问权限"
+            return emptyList()
+        }
+        lastError = ""
         val base = dir.absolutePath
         val out = ArrayList<Entry>()
         for (line in result.output.lineSequence()) {

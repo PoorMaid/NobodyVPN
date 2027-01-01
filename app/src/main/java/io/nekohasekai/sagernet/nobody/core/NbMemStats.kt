@@ -44,6 +44,8 @@ object NbMemStats {
         val withPss: Boolean,
         val channel: Int,
         val note: String,
+        val diag: List<String> = emptyList(),
+        val elapsed: Long = 0L,
     )
 
     data class CleanReport(
@@ -169,77 +171,177 @@ object NbMemStats {
     }
 
     fun snapshot(context: Context, withPss: Boolean): Snapshot {
+        val started = System.currentTimeMillis()
+        val diag = ArrayList<String>(10)
         val ram = ramOf(context)
+        diag.add("内存 · " + sizeText(ram.total) + "（可用 " + sizeText(ram.available) + "）· " +
+            (System.currentTimeMillis() - started) + "ms")
         val channel = NbPriv.firstReady(context)
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return Snapshot(ram, emptyList(), false, channel, "取不到进程服务")
-        val running = runCatching { manager.runningAppProcesses }.getOrNull().orEmpty()
+        diag.add("通道 · " + NbPriv.label(channel))
         val self = context.packageName
-        if (running.isEmpty()) {
-            val limited = Build.VERSION.SDK_INT >= 24
-            val sole = selfProc(context, ram)
-            val note = if (limited) {
-                "系统只允许看到应用自身进程（Android 7 起收紧了进程清单接口）"
-            } else {
-                "系统没有返回其它应用的进程清单"
-            }
-            return Snapshot(ram, listOf(sole), false, channel, note + hintOf(channel))
-        }
         val white = whitelist(context)
-        val flags = SystemFlag(context)
-        val raw = ArrayList<Proc>(running.size)
-        val pids = ArrayList<Int>(running.size)
-        for (info in running) {
-            val name = info.processName.orEmpty()
-            if (name.isEmpty()) continue
-            val pkg = info.pkgList?.firstOrNull().orEmpty()
-            raw.add(
-                Proc(
-                    pid = info.pid,
-                    pkg = pkg,
-                    label = name,
-                    pss = 0L,
-                    rss = 0L,
-                    system = flags.of(pkg),
-                    foreground = info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND,
-                    service = info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE,
-                    protected = isProtected(pkg, name, self, white),
-                ),
+        val native = scanNative(self, white, diag)
+        val running = runCatching {
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.runningAppProcesses
+        }.getOrNull().orEmpty()
+        diag.add("系统接口 · " + running.size + " 条 · 直读 /proc · " + native.size + " 条")
+        val merged = mergeProcs(native, running, self, white)
+        if (merged.isEmpty()) {
+            val sole = selfProc(context, ram)
+            val reason = if (native.isEmpty() && running.isEmpty()) {
+                "这台设备把 /proc 与进程清单都收紧了，当前身份看不到任何进程条目"
+            } else {
+                "系统没有返回可识别的进程"
+            }
+            diag.add("结果 · 0 条")
+            return Snapshot(
+                ram, listOf(sole), false, channel,
+                reason + " · 点右上角诊断可看每一步结果", diag,
+                System.currentTimeMillis() - started,
             )
-            pids.add(info.pid)
         }
-        val readable = channel != NbPriv.APP && withPss
-        val sizes = if (readable) readSizes(context, pids) else emptyMap()
-        val note = when {
-            readable && sizes.isNotEmpty() -> "PSS 口径，已读取 " + sizes.size + " 个进程"
-            readable -> "提权通道读不到进程内存，可切换 RSS 口径再看"
-            else -> "读取其他进程内存需要 Root、Shizuku 或 Dhizuku 通道"
-        }
-        val out = ArrayList<Proc>(raw.size)
-        for (item in raw) {
+        val pids = ArrayList<Int>(merged.size)
+        for (item in merged) if (!item.protected || item.pkg == self) pids.add(item.pid)
+        val wanted = if (withPss) pids.take(160) else emptyList()
+        val sizes = if (wanted.isEmpty()) emptyMap() else readSizes(context, wanted, channel, diag)
+        val readable = sizes.isNotEmpty()
+        val out = ArrayList<Proc>(merged.size)
+        for (item in merged) {
             val pair = sizes[item.pid]
-            out.add(item.copy(pss = pair?.first ?: 0L, rss = pair?.second ?: 0L))
-        }
-        val known = HashSet<Int>(out.size)
-        for (item in out) known.add(item.pid)
-        val execChannel = NbPriv.firstProcessChannel(context)
-        val extra = if (execChannel == NbPriv.APP) emptyList() else procScan(context)
-        for (item in extra) {
-            if (known.contains(item.pid)) continue
-            known.add(item.pid)
-            out.add(item)
+            val pss = pair?.first ?: 0L
+            val rss = pair?.second ?: item.rss
+            out.add(item.copy(pss = pss, rss = if (pss > 0L) rss else item.rss.coerceAtLeast(rss)))
         }
         out.sortWith(
             compareBy<Proc> { if (it.foreground) 0 else if (!it.system) 1 else 2 }
                 .thenByDescending { it.size }
                 .thenBy { it.label },
         )
-        val merged = when {
-            extra.isNotEmpty() -> note + " · /proc 补全 " + extra.size + " 个系统进程"
-            execChannel == NbPriv.APP -> note + " · 系统进程清单需要 Root 或 Shizuku 通道才能完整列出"
-            else -> note
+        val note = when {
+            readable -> "PSS 口径 · 读到 " + sizes.size + " 个进程内存"
+            withPss && channel == NbPriv.APP -> "RSS 口径（PSS 需要提权通道）· 共 " + out.size + " 个进程"
+            else -> "共 " + out.size + " 个进程"
         }
-        return Snapshot(ram, out, readable && sizes.isNotEmpty(), channel, merged)
+        val tail = if (channel == NbPriv.APP) {
+            " · 当前为应用身份，结束进程需要 Root 或 Shizuku"
+        } else {
+            " · " + NbPriv.label(channel) + " 通道就绪"
+        }
+        return Snapshot(
+            ram, out, readable, channel, note + tail, diag,
+            System.currentTimeMillis() - started,
+        )
+    }
+
+    private fun readCmdline(pid: Int): String {
+        return runCatching {
+            val file = File("/proc/" + pid + "/cmdline")
+            if (!file.canRead()) return@runCatching ""
+            val bytes = file.readBytes()
+            if (bytes.isEmpty()) return@runCatching ""
+            var end = 0
+            while (end < bytes.size && bytes[end] != 0.toByte()) end++
+            String(bytes, 0, end, Charsets.UTF_8).trim()
+        }.getOrDefault("")
+    }
+
+    private fun scanNative(self: String, white: Set<String>, diag: MutableList<String>): List<Proc> {
+        val started = System.currentTimeMillis()
+        val dirs = runCatching { File("/proc").listFiles() }.getOrNull().orEmpty()
+        var total = 0
+        var denied = 0
+        val out = ArrayList<Proc>(192)
+        for (dir in dirs) {
+            if (!dir.isDirectory) continue
+            val pid = dir.name.toIntOrNull() ?: continue
+            if (pid <= 0) continue
+            total++
+            val raw = readCmdline(pid)
+            if (raw.isBlank()) {
+                denied++
+                continue
+            }
+            val label = raw.replace('\u0000', ' ').trim().take(72)
+            val head = label.substringBefore(' ')
+            val system = head.startsWith("/") || SYS_NAMES.contains(head) ||
+                head.startsWith("android.hardware.") || head.startsWith("kworker") ||
+                head.startsWith("irq/") || head.startsWith("jbd2")
+            val pkg = if (system || !head.contains('.')) "" else head.substringBefore(':')
+            val rss = runCatching {
+                val text = File("/proc/" + pid + "/statm").readText().trim()
+                (text.split(' ').getOrNull(1)?.toLongOrNull() ?: 0L) * 4096L
+            }.getOrDefault(0L)
+            out.add(
+                Proc(
+                    pid = pid,
+                    pkg = pkg,
+                    label = label,
+                    pss = 0L,
+                    rss = rss,
+                    system = system,
+                    foreground = pkg == self,
+                    service = false,
+                    protected = isProtected(pkg, head, self, white),
+                ),
+            )
+        }
+        diag.add(
+            "直读 /proc · 目录 " + total + " · 可读 " + out.size + " · 无权限 " + denied +
+                " · " + (System.currentTimeMillis() - started) + "ms"
+        )
+        NbProbeLog.add("scan", "直读 /proc", System.currentTimeMillis() - started, out.isNotEmpty(), "读到 " + out.size + " 个进程，受限 " + denied)
+        return out
+    }
+
+    private fun mergeProcs(
+        native: List<Proc>,
+        running: List<ActivityManager.RunningAppProcessInfo>,
+        self: String,
+        white: Set<String>,
+    ): List<Proc> {
+        val flags = SystemFlag(running.associateBy { it.pid })
+        val map = LinkedHashMap<Int, Proc>(native.size + running.size)
+        for (item in native) map[item.pid] = item
+        for (info in running) {
+            val name = info.processName.orEmpty()
+            if (name.isEmpty()) continue
+            val pkg = info.pkgList?.firstOrNull().orEmpty().ifBlank { name.substringBefore(':') }
+            val base = map[info.pid]
+            val foreground = info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            val service = info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE
+            if (base == null) {
+                map[info.pid] = Proc(
+                    pid = info.pid,
+                    pkg = pkg,
+                    label = name,
+                    pss = 0L,
+                    rss = 0L,
+                    system = flags.of(pkg),
+                    foreground = foreground,
+                    service = service,
+                    protected = isProtected(pkg, name, self, white),
+                )
+            } else {
+                map[info.pid] = base.copy(
+                    pkg = if (base.pkg.isBlank()) pkg else base.pkg,
+                    foreground = foreground || base.foreground,
+                    service = service,
+                    protected = isProtected(pkg, name, self, white),
+                )
+            }
+        }
+        return map.values.toList()
+    }
+
+    private class SystemFlag(private val map: Map<Int, ActivityManager.RunningAppProcessInfo>) {
+        fun of(pkg: String): Boolean {
+            if (pkg.startsWith("android") || pkg.startsWith("com.android.")) return true
+            for (info in map.values) {
+                val list = info.pkgList ?: continue
+                for (name in list) if (name == pkg) return false
+            }
+            return false
+        }
     }
 
     fun selfProc(context: Context, ram: Ram): Proc {
@@ -270,12 +372,38 @@ object NbMemStats {
         else -> " · 在提权中心启用 Shizuku 即可列出整机进程"
     }
 
-    fun readSizes(context: Context, pids: List<Int>): Map<Int, Pair<Long, Long>> {
+    fun readSizes(context: Context, pids: List<Int>): Map<Int, Pair<Long, Long>> =
+        readSizes(context, pids, NbPriv.firstProcessChannel(context), ArrayList())
+
+    fun readSizes(
+        context: Context,
+        pids: List<Int>,
+        channel: Int,
+        diag: MutableList<String>,
+    ): Map<Int, Pair<Long, Long>> {
         if (pids.isEmpty()) return emptyMap()
+        val started = System.currentTimeMillis()
         val out = HashMap<Int, Pair<Long, Long>>(pids.size)
-        val chunk = 60
+        if (channel == NbPriv.APP) {
+            for (pid in pids) {
+                if (pid != android.os.Process.myPid()) continue
+                val pss = runCatching {
+                    val text = File("/proc/self/smaps_rollup").readText()
+                    text.lineSequence().firstOrNull { it.startsWith("Pss:") }
+                        ?.removePrefix("Pss:")?.trim()?.split(' ')?.firstOrNull()?.toLongOrNull() ?: 0L
+                }.getOrDefault(0L)
+                if (pss > 0L) out[pid] = Pair(pss, 0L)
+            }
+            diag.add("PSS · 应用身份只能读自身 · " + (System.currentTimeMillis() - started) + "ms")
+            return out
+        }
+        val chunk = 40
         var index = 0
         while (index < pids.size) {
+            if (System.currentTimeMillis() - started > 9000L) {
+                diag.add("PSS · 读取超时，已读 " + out.size + " 个")
+                break
+            }
             val part = pids.subList(index, minOf(index + chunk, pids.size))
             index += chunk
             val script = StringBuilder()
@@ -285,8 +413,11 @@ object NbMemStats {
                 script.append("b=\$(awk '{print \$2; exit}' /proc/").append(pid).append("/statm 2>/dev/null); ")
                 script.append("echo \"").append(pid).append("=\${a:-0}:\${b:-0}\"; ")
             }
-            val result = runCatching { NbPriv.execAny(context, script.toString(), 30) }.getOrNull()
-            if (result == null || result.output.isBlank()) continue
+            val result = NbPriv.exec(context, script.toString(), channel, 12)
+            if (!result.ok && result.output.isBlank()) {
+                diag.add("PSS · " + NbPriv.label(channel) + " 返回空（exit " + result.code + "）")
+                break
+            }
             for (line in result.output.lines()) {
                 val text = line.trim()
                 val eq = text.indexOf('=')
@@ -297,24 +428,11 @@ object NbMemStats {
                 if (colon < 0) continue
                 val pssKb = body.substring(0, colon).trim().toLongOrNull() ?: 0L
                 val pages = body.substring(colon + 1).trim().toLongOrNull() ?: 0L
-                out[pid] = Pair(pssKb, pages * 4L)
+                out[pid] = Pair(pssKb * 1024L, pages * 4096L)
             }
         }
+        diag.add("PSS · 读到 " + out.size + " 个 · " + (System.currentTimeMillis() - started) + "ms")
         return out
-    }
-
-    private class SystemFlag(private val context: Context) {
-        private val cache = HashMap<String, Boolean>(64)
-
-        fun of(pkg: String): Boolean {
-            if (pkg.isBlank()) return true
-            val known = cache[pkg]
-            if (known != null) return known
-            val info = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
-            val system = info == null || (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            cache[pkg] = system
-            return system
-        }
     }
 
     private fun isProtected(pkg: String, name: String, self: String, white: Set<String>): Boolean {
@@ -371,47 +489,6 @@ object NbMemStats {
         "drmserver", "gatekeeperd", "mediaserver", "storaged", "thermalservice",
         "traced", "tombstoned", "wificond", "bpfloader", "console", "adbd", "debuggerd",
     )
-
-    private fun procScan(context: Context): List<Proc> {
-        val script = StringBuilder()
-        script.append("for d in /proc/[0-9]*; do p=\${d##*/}; ")
-        script.append("n=\$(tr '\\0' ' ' < \$d/cmdline 2>/dev/null | cut -c1-48); ")
-        script.append("r=\$(cat \$d/statm 2>/dev/null | cut -d' ' -f2); ")
-        script.append("echo \"P:\$p|\${r:-0}|\${n:-}\" 2>/dev/null; done")
-        val result = runCatching { NbPriv.execAny(context, script.toString(), 30) }.getOrNull() ?: return emptyList()
-        if (!result.ok && result.output.isBlank()) return emptyList()
-        val out = ArrayList<Proc>(128)
-        for (line in result.output.lineSequence()) {
-            val text = line.trim()
-            if (!text.startsWith("P:")) continue
-            val body = text.substring(2)
-            val parts = body.split('|')
-            if (parts.size < 2) continue
-            val pid = parts[0].toIntOrNull() ?: continue
-            if (pid <= 0) continue
-            val pages = parts[1].toLongOrNull() ?: 0L
-            val name = if (parts.size > 2) parts[2].trim() else ""
-            val label = name.ifBlank { "pid " + pid }
-            val head = label.substringBefore(' ')
-            val system = head.startsWith("/") || SYS_NAMES.contains(head) || head.startsWith("android.hardware.")
-            val pkg = if (system) "" else head.takeIf { it.contains('.') && !it.contains('/') }.orEmpty()
-            val guarded = isProtected(pkg, head, context.packageName, emptySet())
-            out.add(
-                Proc(
-                    pid = pid,
-                    pkg = pkg,
-                    label = label,
-                    pss = 0L,
-                    rss = pages * 4096L,
-                    system = system,
-                    foreground = false,
-                    service = false,
-                    protected = guarded,
-                ),
-            )
-        }
-        return out
-    }
 
     fun killPid(context: Context, pid: Int): NbPriv.Result {
         if (pid <= 0) return NbPriv.Result(false, -1, "进程号无效", NbPriv.APP)
