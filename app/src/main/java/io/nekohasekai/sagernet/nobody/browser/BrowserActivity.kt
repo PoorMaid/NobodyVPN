@@ -2804,7 +2804,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbSheet.showMenu(
             this,
             getString(R.string.nobody_browser_menu),
-            "收藏、书签、历史与下载统一在页面工具的内容区；这里是管理入口",
+            "管理、隐私与设置入口；收藏、书签、历史、下载在页面工具里，这里不再重复",
             list,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,

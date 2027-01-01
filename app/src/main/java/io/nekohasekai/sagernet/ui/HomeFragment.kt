@@ -106,6 +106,14 @@ class HomeFragment : Fragment() {
                 )
             )
         }
+        b.cardToolkit.setOnClickListener {
+            startActivity(
+                Intent(
+                    requireContext(),
+                    io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity::class.java,
+                )
+            )
+        }
         b.rowBrowser.setOnClickListener {
             io.nekohasekai.sagernet.nobody.browser.BrowserActivity.open(requireContext())
         }
