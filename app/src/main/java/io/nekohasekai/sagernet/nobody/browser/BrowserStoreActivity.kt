@@ -185,7 +185,7 @@ class BrowserStoreActivity : ThemedActivity() {
             actions.add(
                 NbSheet.Action(
                     labels[i],
-                    if (checked) R.drawable.ic_baseline_check_circle_24 else R.drawable.ic_baseline_security_24,
+                    if (checked) R.drawable.ic_nobody_verified else R.drawable.ic_baseline_security_24,
                     detail = note,
                     checked = checked,
                 ) {
