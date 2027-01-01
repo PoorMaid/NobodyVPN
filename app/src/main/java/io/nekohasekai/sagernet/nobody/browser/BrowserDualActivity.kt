@@ -76,6 +76,8 @@ class BrowserDualActivity : ThemedActivity() {
         binding.btnDlTbNew.setOnClickListener { newMenu(currentPane()) }
         binding.btnDlTbAll.setOnClickListener { selectAllIn(currentPane()) }
         binding.btnDlTbSort.setOnClickListener { showSort() }
+        binding.btnDlTbRefreshA.setOnClickListener { refreshPane(top) }
+        binding.btnDlTbRefreshB.setOnClickListener { refreshPane(bottom) }
         markActive(top)
         if (!NbPerm.storageGranted(this)) NbPerm.requestStorage(this)
         val presetTop = intent?.getStringExtra(EXTRA_TOP).orEmpty()
@@ -132,6 +134,17 @@ class BrowserDualActivity : ThemedActivity() {
         top.setActive(pane === top)
         bottom.setActive(pane === bottom)
         binding.dlTbHint.text = "活动：" + (if (pane === top) (if (axis == 0) "左栏" else "上栏") else (if (axis == 0) "右栏" else "下栏"))
+    }
+
+    private fun refreshPane(pane: Pane) {
+        markActive(pane)
+        pane.refreshNow()
+        val label = if (pane === top) {
+            if (axis == 0) "左栏" else "上栏"
+        } else {
+            if (axis == 0) "右栏" else "下栏"
+        }
+        NbUi.toast(this, "正在刷新" + label)
     }
 
     private fun goHome(pane: Pane) {
@@ -308,6 +321,8 @@ class BrowserDualActivity : ThemedActivity() {
             bottomPane.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             divider.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
         }
+        binding.dlTbRefreshA.text = if (axis == 0) "↻左" else "↻上"
+        binding.dlTbRefreshB.text = if (axis == 0) "↻右" else "↻下"
         binding.dlTopTag.text = if (axis == 0) "左" else "上"
         binding.dlBottomTag.text = if (axis == 0) "右" else "下"
     }
@@ -762,8 +777,18 @@ class BrowserDualActivity : ThemedActivity() {
             reload()
         }
 
+        fun refreshNow() {
+            if (dir == null) return
+            refresh.isRefreshing = true
+            reload()
+        }
+
         fun reload() {
-            val base = dir ?: return
+            val base = dir
+            if (base == null) {
+                refresh.isRefreshing = false
+                return
+            }
             token++
             val local = token
             job?.cancel()

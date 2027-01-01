@@ -40,6 +40,7 @@ class BrowserStorageActivity : ThemedActivity() {
         io.nekohasekai.sagernet.nobody.NbInsets.apply(binding.root, top = true, bottom = true)
         binding.btnStBack.setOnClickListener { finish() }
         binding.btnStClose.setOnClickListener { finish() }
+        binding.btnStRefresh.setOnClickListener { startScan() }
         binding.btnStMore.setOnClickListener { showMenu() }
         binding.stRefresh.setOnRefreshListener { startScan() }
         root = resolveRoot()

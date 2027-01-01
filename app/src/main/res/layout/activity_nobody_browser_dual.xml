@@ -266,6 +266,32 @@
             android:src="@drawable/ic_nobody_verified"
             android:tint="?android:attr/textColorPrimary" />
 
+        <TextView
+            android:id="@+id/btn_dl_tb_refresh_a"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="刷新左栏或上栏"
+            android:gravity="center"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:text="↻左"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btn_dl_tb_refresh_b"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="刷新右栏或下栏"
+            android:gravity="center"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:text="↻右"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp" />
+
         <ImageButton
             android:id="@+id/btn_dl_tb_sort"
             android:layout_width="0dp"
