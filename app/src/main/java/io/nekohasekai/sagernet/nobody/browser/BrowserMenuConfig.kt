@@ -66,13 +66,11 @@ object BrowserMenuConfig {
         Entry("set_home", "设为主页", R.drawable.ic_baseline_home_24),
     )
 
-    val PINNED = setOf("bookmarks", "history", "downloads")
+    val PINNED = emptySet<String>()
 
-    val DEFAULT_MAIN = listOf(
-        "bookmarks",
-        "history",
-        "downloads",
-    )
+    val PAGE_LEVEL = setOf("add_bookmark", "bookmarks", "history", "downloads")
+
+    val DEFAULT_MAIN = emptyList<String>()
 
     val DEFAULT_SECTION = mapOf(
         "bookmarks" to "收藏与下载",
@@ -94,7 +92,7 @@ object BrowserMenuConfig {
         "settings" to "设置",
     )
 
-    private const val MAIN_VERSION = 6
+    private const val MAIN_VERSION = 7
 
     private val LEGACY_MAIN = listOf(
         "add_bookmark", "bookmarks", "history", "downloads", "site", "tabs", "new_tab",
@@ -116,16 +114,15 @@ object BrowserMenuConfig {
     )
 
     fun migrate() {
-        if (BrowserStore.menuMainVersion >= MAIN_VERSION) return
         val saved = parse(BrowserStore.menuMain)
         val stale = saved.isNotEmpty() && saved.contains("capture") && !saved.contains("bookmarks")
-        if (saved.isEmpty() || stale || saved.toSet() == LEGACY_MAIN.toSet() ||
+        val legacy = saved.isEmpty() || stale || saved.toSet() == LEGACY_MAIN.toSet() ||
             saved.toSet() == LEGACY_MAIN_V2.toSet() || saved.toSet() == LEGACY_MAIN_V3.toSet() ||
             saved.toSet() == LEGACY_MAIN_V4.toSet()
-        ) {
-            BrowserStore.menuMain = ""
-        }
-        BrowserStore.menuMainVersion = MAIN_VERSION
+        val trimmed = if (legacy) emptyList() else saved.filter { it !in PAGE_LEVEL }
+        val next = trimmed.joinToString(",")
+        if (next != BrowserStore.menuMain) BrowserStore.menuMain = next
+        if (BrowserStore.menuMainVersion < MAIN_VERSION) BrowserStore.menuMainVersion = MAIN_VERSION
     }
 
     fun isCustomized(): Boolean = parse(BrowserStore.menuMain).isNotEmpty()
