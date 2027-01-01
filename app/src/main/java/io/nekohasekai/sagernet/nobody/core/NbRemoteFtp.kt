@@ -15,7 +15,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
-import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 
 class NbRemoteFtp(
     private val config: NbRemote.Config,

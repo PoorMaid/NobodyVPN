@@ -11,7 +11,6 @@ import java.io.File
 import java.net.URLDecoder
 import java.text.SimpleDateFormat
 import java.util.Locale
-import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 
 class NbRemoteDav(private val config: NbRemote.Config) : NbRemote.Client {
 

@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserPaths
-
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build

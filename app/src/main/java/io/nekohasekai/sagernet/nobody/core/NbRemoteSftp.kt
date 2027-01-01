@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.nobody.core
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
-import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 import java.io.File
 import java.util.Properties
 

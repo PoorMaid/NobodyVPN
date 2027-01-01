@@ -1,5 +1,4 @@
   package io.nekohasekai.sagernet.ktx
-
 import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabColorSchemeParams

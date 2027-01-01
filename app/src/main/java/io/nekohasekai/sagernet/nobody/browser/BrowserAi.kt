@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import okhttp3.MediaType.Companion.toMediaType
 import io.nekohasekai.sagernet.nobody.core.NbHttp
 import okhttp3.OkHttpClient

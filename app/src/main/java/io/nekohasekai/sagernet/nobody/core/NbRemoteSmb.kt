@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.nobody.core
 
-import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 import jcifs.CIFSContext
 import jcifs.config.PropertyConfiguration
 import jcifs.context.BaseContext

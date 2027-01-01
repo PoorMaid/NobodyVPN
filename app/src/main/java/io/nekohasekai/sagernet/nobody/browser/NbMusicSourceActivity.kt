@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.music.MusicSource
-
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.Gravity
@@ -11,7 +10,6 @@ import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
-import io.nekohasekai.sagernet.nobody.core.MusicSource
 import io.nekohasekai.sagernet.nobody.music.NbMusicStore
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit

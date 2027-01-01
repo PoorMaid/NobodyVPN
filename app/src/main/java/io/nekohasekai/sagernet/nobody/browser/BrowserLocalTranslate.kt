@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import io.nekohasekai.sagernet.SagerNet
 import java.io.File
 

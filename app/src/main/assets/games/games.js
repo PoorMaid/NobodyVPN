@@ -39,11 +39,15 @@
 
   function arrowPad(onDir) {
     const wrap = el('div', 'pad');
-    const up = el('button', 'btn pad-btn pad-up', '↑');
-    const left = el('button', 'btn pad-btn pad-left', '←');
-    const right = el('button', 'btn pad-btn pad-right', '→');
-    const down = el('button', 'btn pad-btn pad-down', '↓');
+    const up = el('button', 'btn pad-btn pad-up', '▲');
+    const left = el('button', 'btn pad-btn pad-left', '◀');
+    const right = el('button', 'btn pad-btn pad-right', '▶');
+    const down = el('button', 'btn pad-btn pad-down', '▼');
     const hole = el('div', 'pad-hole', '');
+    up.setAttribute('aria-label', '上');
+    left.setAttribute('aria-label', '左');
+    right.setAttribute('aria-label', '右');
+    down.setAttribute('aria-label', '下');
     up.addEventListener('click', function () { onDir(0); });
     left.addEventListener('click', function () { onDir(3); });
     down.addEventListener('click', function () { onDir(2); });

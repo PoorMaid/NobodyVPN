@@ -10,7 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.core.NbHttp
 import io.nekohasekai.sagernet.nobody.core.NbTask
-import io.nekohasekai.sagernet.nobody.core.NbUi
+import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.data.BrowserPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent

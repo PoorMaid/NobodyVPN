@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.data
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.content.Context
 import android.os.Environment
 import io.nekohasekai.sagernet.nobody.core.NbPerm

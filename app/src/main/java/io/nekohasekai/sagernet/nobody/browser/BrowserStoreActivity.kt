@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View

@@ -1,9 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserFs
-
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent

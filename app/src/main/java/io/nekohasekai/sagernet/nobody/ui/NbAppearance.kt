@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.ui
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.content.Context
 object NbAppearance {
 

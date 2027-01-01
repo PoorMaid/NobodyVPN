@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.core
 
 import io.nekohasekai.sagernet.nobody.data.BrowserFs
-
 import android.app.Activity
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.NbSheet

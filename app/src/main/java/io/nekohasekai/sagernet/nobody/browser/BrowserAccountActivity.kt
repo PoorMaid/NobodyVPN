@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType

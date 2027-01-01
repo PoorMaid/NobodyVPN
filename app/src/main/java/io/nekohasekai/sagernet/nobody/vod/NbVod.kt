@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.vod
 
 import io.nekohasekai.sagernet.nobody.core.NbHttp
-
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

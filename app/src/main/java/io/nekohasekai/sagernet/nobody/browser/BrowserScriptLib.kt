@@ -1,9 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import io.nekohasekai.sagernet.nobody.core.NbPools
-
 import io.nekohasekai.sagernet.ktx.app
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream

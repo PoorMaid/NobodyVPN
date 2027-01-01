@@ -2,9 +2,7 @@ package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.HistoryEntry
 import io.nekohasekai.sagernet.nobody.data.AiHistoryEntry
-
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.content.Intent
 import android.graphics.Typeface
 import android.text.InputType

@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.music.NbFloat
 import io.nekohasekai.sagernet.nobody.music.NbFloatService
-
 import android.Manifest
 import android.content.Context
 import android.content.Intent

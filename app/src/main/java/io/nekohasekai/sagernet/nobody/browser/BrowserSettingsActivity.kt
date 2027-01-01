@@ -2,11 +2,8 @@ package io.nekohasekai.sagernet.nobody.browser
 
 import io.nekohasekai.sagernet.nobody.data.SearchEngine
 import io.nekohasekai.sagernet.nobody.data.BrowserDefaults
-
 import io.nekohasekai.sagernet.nobody.data.BrowserPaths
-
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
-
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle

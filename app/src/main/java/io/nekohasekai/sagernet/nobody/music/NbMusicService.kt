@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.nobody.music
 
 import io.nekohasekai.sagernet.nobody.core.NbTask
-
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent

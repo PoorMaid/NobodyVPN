@@ -54,12 +54,31 @@ object NbCat {
         return "https://api.thecatapi.com/v1/images/search?limit=" + limit + "&breed_ids=" + breed.apiId
     }
 
+    class ImageSource(val name: String, val url: String)
+
+    fun imageSources(breed: CatBreed): List<ImageSource> {
+        val list = ArrayList<ImageSource>()
+        if (breed.apiId.isNotBlank()) {
+            list.add(ImageSource("品种图库", "https://api.thecatapi.com/v1/images/search?limit=6&breed_ids=" + breed.apiId))
+        }
+        list.add(ImageSource("随机图库", "https://api.thecatapi.com/v1/images/search?limit=6"))
+        list.add(ImageSource("备用图库", "https://cataas.com/cat?json=true"))
+        return list
+    }
+
     fun pickImage(json: String): String {
-        val array = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return ""
+        val text = json.trim()
+        if (text.startsWith("{")) {
+            val single = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return ""
+            val url = single.optString("url")
+            if (url.isBlank()) return ""
+            return if (url.startsWith("http")) url else "https://cataas.com" + url
+        }
+        val array = runCatching { org.json.JSONArray(text) }.getOrNull() ?: return ""
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
             val url = item.optString("url")
-            if (url.isNotBlank()) return url
+            if (url.isNotBlank()) return if (url.startsWith("http")) url else "https://cataas.com" + url
         }
         return ""
     }
