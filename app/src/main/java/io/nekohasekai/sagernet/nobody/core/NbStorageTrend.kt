@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.nobody.core
 
+import android.content.Context
 import android.content.SharedPreferences
 import io.nekohasekai.sagernet.ktx.app
 import org.json.JSONArray
@@ -57,7 +58,7 @@ object NbStorageTrend {
 
     fun record(used: Long, total: Long, path: String) {
         if (total <= 0L) return
-        val list = load()
+        val list = ArrayList(load())
         val now = System.currentTimeMillis()
         val last = list.lastOrNull()
         if (last != null && now - last.at < MIN_GAP && Math.abs(last.used - used) < 32L * 1024 * 1024) return
