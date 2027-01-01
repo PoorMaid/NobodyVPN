@@ -5,6 +5,7 @@ import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
 import java.io.File
 import java.util.Properties
+import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 
 class NbRemoteSftp(private val config: NbRemote.Config) : NbRemote.Client {
 

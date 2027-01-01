@@ -7,6 +7,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.xmlpull.v1.XmlPullParser
+import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 import java.io.File
 import java.net.URLDecoder
 import java.text.SimpleDateFormat

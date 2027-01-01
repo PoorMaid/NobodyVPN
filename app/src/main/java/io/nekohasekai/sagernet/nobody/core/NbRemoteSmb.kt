@@ -7,6 +7,7 @@ import jcifs.smb.NtlmPasswordAuthenticator
 import jcifs.smb.SmbFile
 import java.io.File
 import java.util.Properties
+import io.nekohasekai.sagernet.nobody.core.NbRemote.Entry
 
 class NbRemoteSmb(private val config: NbRemote.Config) : NbRemote.Client {
 

@@ -33,6 +33,28 @@ def top_level_symbols(text):
     return names
 
 
+def nested_symbols(text):
+    names = set()
+    depth = 0
+    container = ""
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if depth == 0:
+            match = DECL.match(stripped)
+            if match and re.match(r"^(?:(?:public|internal|open|abstract|sealed|data|inner)\s+)*(?:class|interface|object)\b", stripped):
+                container = match.group(1)
+            elif match:
+                container = ""
+        elif depth == 1 and container:
+            match = DECL.match(stripped)
+            if match:
+                names.add(container + "." + match.group(1))
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            depth = 0
+    return names
+
+
 def scan_index():
     index = {}
     for folder, _, files in os.walk(SRC):
@@ -46,6 +68,7 @@ def scan_index():
                 continue
             entry = index.setdefault(pkg, set())
             entry.update(top_level_symbols(text))
+            entry.update(nested_symbols(text))
             entry.add(name[:-3])
     return index
 
@@ -79,6 +102,12 @@ def main():
                         owner = ".".join(parts[:-1])
                         symbol = parts[-1]
                         known = index.get(owner)
+                        if known is None:
+                            head, _, holder = owner.rpartition(".")
+                            parent = index.get(head)
+                            if parent is not None and (holder + "." + symbol) in parent:
+                                output.append(line)
+                                continue
                         if known is None or symbol not in known:
                             candidates = owners.get(symbol)
                             if candidates and len(candidates) == 1:
