@@ -2,12 +2,15 @@ package io.nekohasekai.sagernet.nobody.browser
 
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.CatBreed
 import io.nekohasekai.sagernet.nobody.core.NbCat
+import io.nekohasekai.sagernet.nobody.core.NbImg
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 import io.nekohasekai.sagernet.nobody.NbSheet
 
@@ -18,8 +21,77 @@ class NbCatActivity : BrowserPageActivity() {
     private var keyword = ""
     private var listHost: LinearLayout? = null
     private var countView: TextView? = null
+    private val images = HashMap<String, String>()
+    private val loading = HashSet<String>()
+
+    private fun prefs() = getSharedPreferences("nb_cat", MODE_PRIVATE)
+
+    private fun readImages() {
+        val raw = prefs().getString("images", "") ?: ""
+        if (raw.isBlank()) return
+        runCatching {
+            val json = org.json.JSONObject(raw)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = json.optString(key)
+                if (value.isNotBlank()) images[key] = value
+            }
+        }
+    }
+
+    private fun saveImage(name: String, url: String) {
+        images[name] = url
+        val json = org.json.JSONObject()
+        for ((key, value) in images) json.put(key, value)
+        prefs().edit().putString("images", json.toString()).apply()
+    }
+
+    private fun resolveImage(breed: CatBreed, slot: (String) -> Unit) {
+        val known = images[breed.name]
+        if (!known.isNullOrBlank()) {
+            slot(known)
+            return
+        }
+        if (!loading.add(breed.name)) return
+        NbTask.io {
+            val url = runCatching {
+                val text = BrowserMedia.fetchText(NbCat.imageApi(breed), 12000)
+                NbCat.pickImage(text)
+            }.getOrElse { "" }
+            NbUi.postAlive(this) {
+                loading.remove(breed.name)
+                if (url.isBlank()) {
+                    slot("")
+                    return@postAlive
+                }
+                saveImage(breed.name, url)
+                slot(url)
+            }
+        }
+    }
+
+    private fun refreshImage(breed: CatBreed, slot: (String) -> Unit) {
+        if (!loading.add(breed.name)) return
+        NbTask.io {
+            val url = runCatching {
+                val text = BrowserMedia.fetchText(NbCat.imageApi(breed), 12000)
+                NbCat.pickImage(text)
+            }.getOrElse { "" }
+            NbUi.postAlive(this) {
+                loading.remove(breed.name)
+                if (url.isBlank()) {
+                    NbUi.toast(this, "图片接口没有返回内容，请检查网络后重试")
+                    return@postAlive
+                }
+                saveImage(breed.name, url)
+                slot(url)
+            }
+        }
+    }
 
     override fun onPageCreate() {
+        readImages()
         section("猫咪图鉴", "常见品种的体重、寿命、被毛、性格与饲养要点，另有年龄换算与喂食量计算")
         val input = NbKit.input(this, "搜索品种、别名、产地或性格关键词", "例如 布偶 / 短毛 / 亲人")
         pageBody.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -73,10 +145,20 @@ class NbCatActivity : BrowserPageActivity() {
         }
         for (breed in list) {
             val card = NbKit.card(host)
+            val cover = ImageView(this)
+            cover.scaleType = ImageView.ScaleType.CENTER_CROP
+            card.addView(cover, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(168)))
+            val caption = TextView(this)
+            caption.text = "图片来自在线猫咪图库，点「换一张」可刷新"
+            caption.textSize = 10.5f
+            caption.setTextColor(NbPalette.textSecondary(this))
+            caption.setPadding(0, dp(5), 0, 0)
+            card.addView(caption)
             val title = TextView(this)
             title.text = breed.name
             title.textSize = 17f
             title.setTextColor(NbPalette.textPrimary(this))
+            title.setPadding(0, dp(8), 0, 0)
             card.addView(title)
             val meta = TextView(this)
             meta.text = "别名 " + breed.alias + " · 原产 " + breed.origin + " · " + breed.weight + " · 寿命 " + breed.lifespan
@@ -90,8 +172,28 @@ class NbCatActivity : BrowserPageActivity() {
             character.setTextColor(NbPalette.textPrimary(this))
             character.setPadding(0, dp(6), 0, 0)
             card.addView(character)
+            val actions = LinearLayout(this)
+            actions.orientation = LinearLayout.HORIZONTAL
+            actions.setPadding(0, dp(8), 0, 0)
+            val change = NbKit.button(actions, "换一张") { refreshImage(breed) { url -> showCover(cover, url) } }
+            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            params.rightMargin = dp(8)
+            NbKit.attach(actions, change, params)
+            val detail = NbKit.button(actions, "完整资料") { showDetail(breed) }
+            NbKit.attach(actions, detail, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             card.setOnClickListener { showDetail(breed) }
+            resolveImage(breed) { url -> showCover(cover, url) }
         }
+    }
+
+    private fun showCover(view: ImageView, url: String) {
+        if (url.isBlank()) {
+            view.setImageDrawable(null)
+            view.setBackgroundColor(NbPalette.accentSoft(this))
+            return
+        }
+        NbImg.into(this, view, url, 14, false, NbPalette.accentSoft(this))
     }
 
     private fun showDetail(breed: CatBreed) {

@@ -33,6 +33,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
     <uses-permission
@@ -374,6 +377,11 @@
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.NbMusicSourceActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbMusicActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.NbRssActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
@@ -385,6 +393,14 @@
             android:name="io.nekohasekai.sagernet.nobody.browser.NbBatteryActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.NbToolboxActivity" />
+        <service
+            android:name="io.nekohasekai.sagernet.nobody.core.NbFloatService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="desktop_lyric_overlay" />
+        </service>
         <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.NbVodActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"

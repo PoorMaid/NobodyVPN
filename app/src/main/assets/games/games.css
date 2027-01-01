@@ -39,8 +39,16 @@ html, body {
 .t4 { background: #3f7f6b; } .t5 { background: #5c8f4a; } .t6 { background: #8a9a3c; }
 .t7 { background: #b0902f; } .t8 { background: #c07a2c; } .t9 { background: #c25f2c; }
 .t10 { background: #c14330; } .t11 { background: #a8323f; }
-.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-.pad-btn { padding: 14px 0; font-size: 18px; }
+.pad {
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  gap: 8px; margin: 14px auto 0; max-width: 262px;
+}
+.pad-btn { padding: 15px 0; font-size: 20px; line-height: 1.1; }
+.pad-up { grid-column: 2; grid-row: 1; }
+.pad-left { grid-column: 1; grid-row: 2; }
+.pad-right { grid-column: 3; grid-row: 2; }
+.pad-down { grid-column: 2; grid-row: 3; }
+.pad-hole { grid-column: 2; grid-row: 2; border-radius: 12px; border: 1px dashed #2c343f; }
 .board-snake { aspect-ratio: 1 / 1; background: #151a21; border-radius: 14px; display: block; touch-action: none; padding: 6px; }
 .board-snake .canvas, .board-break .canvas { width: 100%; display: block; border-radius: 10px; }
 .board-break { display: block; background: #151a21; padding: 6px; border-radius: 14px; touch-action: none; }

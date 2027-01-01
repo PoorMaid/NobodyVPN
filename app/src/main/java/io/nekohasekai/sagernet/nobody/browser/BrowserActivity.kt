@@ -804,6 +804,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 val url = request.url
                 val host = url.host ?: return null
                 if (!SiteOptions.adblock(this@BrowserActivity, host)) return null
+                val pageHost = runCatching { android.net.Uri.parse(view.url.orEmpty()).host.orEmpty() }.getOrDefault("")
+                if (sameSite(host, pageHost)) return null
                 if (BrowserStore.sniffEnabled) BrowserSniff.record(request.url.toString(), null)
                 if (BrowserAdBlock.shouldBlock(host, url.path ?: "")) {
                     AdBlockStats.hit(AdBlockStats.weightOf(request.url.toString()))
@@ -860,6 +862,15 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     view.settings.javaScriptEnabled = SiteOptions.script(this@BrowserActivity, host)
                     view.settings.domStorageEnabled = SiteOptions.script(this@BrowserActivity, host)
                     view.settings.javaScriptCanOpenWindowsAutomatically = SiteOptions.popup(this@BrowserActivity, host)
+                    view.settings.mixedContentMode = if (SiteOptions.bool(this@BrowserActivity, host, "mixed", false)) {
+                        WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    } else {
+                        when (BrowserStore.mixedContent) {
+                            1 -> WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            2 -> WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            else -> WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        }
+                    }
                     view.settings.setSupportMultipleWindows(SiteOptions.popup(this@BrowserActivity, host))
                     CookieManager.getInstance().setAcceptCookie(SiteOptions.cookies(this@BrowserActivity, host))
                 }
@@ -4168,6 +4179,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             R.drawable.ic_baseline_layers_24,
             "站点与调试",
         ) { toggleGameMode() })
+        items.add(NbSheet.BoardItem(
+            "网页排版异常？修复显示",
+            "样式丢失、图片全裂时，把当前站点的图片、脚本、拦截与混合内容恢复默认并重新加载",
+            R.drawable.ic_baseline_refresh_24,
+            "站点与调试",
+        ) { repairSite() })
 
         NbSheet.showBoard(
             this,
@@ -4700,6 +4717,70 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             manager.print(currentTitle.ifBlank { "网页" }, adapter, attrs)
             NbUi.toast(this, "已打开打印面板，可另存为 PDF")
         }.onFailure { NbUi.toast(this, "当前页面不支持打印") }
+    }
+
+    private fun sameSite(a: String, b: String): Boolean {
+        if (a.isBlank() || b.isBlank()) return false
+        val left = a.lowercase()
+        val right = b.lowercase()
+        if (left == right) return true
+        return domainOf(left) == domainOf(right)
+    }
+
+    private fun domainOf(host: String): String {
+        val parts = host.split('.')
+        if (parts.size <= 2) return host
+        val tail = parts[parts.size - 2]
+        val last = parts[parts.size - 1]
+        if (tail.length <= 3 && last.length == 2) return parts.drop(parts.size - 3).joinToString(".")
+        return tail + "." + last
+    }
+
+    private fun repairSite() {
+        val raw = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        val host = runCatching { android.net.Uri.parse(raw).host.orEmpty() }.getOrDefault("")
+        if (host.isBlank() || raw.startsWith("file:") || raw == "about:blank") {
+            NbUi.toast(this, "先打开一个网页，再修复显示")
+            return
+        }
+        val before = listOf(
+            "图片 " + if (SiteOptions.images(this, host)) "加载" else "拦截",
+            "脚本 " + if (SiteOptions.script(this, host)) "允许" else "禁止",
+            "本站拦截 " + if (SiteOptions.adblock(this, host)) "开启" else "关闭",
+            "全局无图 " + if (BrowserStore.noImage) "开启" else "关闭",
+            "混合内容 " + when (BrowserStore.mixedContent) {
+                1 -> "禁止"
+                2 -> "全部允许"
+                else -> "兼容模式"
+            },
+        )
+        SiteOptions.setImages(this, host, true)
+        SiteOptions.setScript(this, host, true)
+        SiteOptions.setAdblock(this, host, false)
+        SiteOptions.setBool(this, host, "mixed", true)
+        SiteOptions.setDesktop(this, host, false)
+        SiteOptions.setUa(this, host, "")
+        SiteOptions.setZoom(this, host, 0)
+        val settings = binding.web.settings
+        settings.blockNetworkImage = false
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.loadsImagesAutomatically = true
+        settings.userAgentString = currentUserAgent()
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        runCatching { binding.web.clearCache(true) }
+        binding.web.reload()
+        NbSheet.showDetail(
+            this,
+            "已修复显示",
+            host,
+            before + listOf(
+                "已改为：图片加载、脚本允许、本站拦截关闭、混合内容全部允许、默认手机标识",
+                "已清空网页缓存并按不读缓存重新加载，加载完若仍错乱，再点一次或长按刷新",
+                "若依旧错乱，说明是该站对当前网页内核不兼容，与设备内核版本有关",
+            ),
+        )
     }
 
     private fun toggleGameMode() {

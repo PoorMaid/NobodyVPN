@@ -59,7 +59,7 @@ class NbGuaActivity : BrowserPageActivity() {
     }
 
     private fun addLine(value: Int) {
-        val base = current?.lines ?: emptyList()
+        val base = current?.lines ?: pending
         if (base.size >= 6) {
             NbUi.toast(this, "六爻已满，请先清空再重新起卦")
             return
@@ -67,6 +67,7 @@ class NbGuaActivity : BrowserPageActivity() {
         val lines = base + GuaLine(value)
         if (lines.size == 6) {
             current = NbGua.build(lines)
+            pending = emptyList()
         } else {
             current = null
             pending = lines

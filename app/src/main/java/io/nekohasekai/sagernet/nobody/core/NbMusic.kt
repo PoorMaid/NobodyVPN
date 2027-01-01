@@ -1,23 +1,92 @@
 package io.nekohasekai.sagernet.nobody.core
 
-import io.nekohasekai.sagernet.nobody.browser.BrowserMedia
+import android.content.ContentUris
+import android.content.Context
+import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 
 object NbMusic {
 
+    const val KUWO_SEARCH =
+        "https://search.kuwo.cn/r.s?all=%s&ft=music&itemset=web_2013&client=kt&pn=0&rn=%d&rformat=json&encoding=utf8"
+    private const val KUWO_CHART =
+        "https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=%d&type=bang&data=content&id=%s&show_copyright_off=1&pcmp4=1&isbang=1"
+    private const val KUWO_RESOLVE =
+        "https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_%s"
+    private const val KUWO_LYRIC = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=%s&httpsStatus=1"
+    private const val QQ_SEARCH =
+        "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=5&w=%s&format=json&cr=1&new_json=1"
+    private const val QQ_COVER = "https://y.qq.com/music/photo_new/T002R300x300M000%s.jpg"
+    private const val ITUNES_SEARCH = "https://itunes.apple.com/search?term=%s&limit=3&media=music&entity=song"
+
+    private const val UA =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+
     data class Song(
-        val rid: String,
+        val id: String,
+        val sourceId: String,
         val name: String,
         val artist: String,
         val album: String,
-        val duration: Int,
+        val durationSec: Int,
+        val cover: String = "",
+        val directUrl: String = "",
+        val localPath: String = "",
     ) {
-        val subtitle: String get() = if (artist.isBlank()) album else artist + (if (album.isBlank()) "" else " · " + album)
+        val subtitle: String
+            get() = when {
+                artist.isBlank() && album.isBlank() -> if (localPath.isNotBlank()) "本地文件" else "未知来源"
+                artist.isBlank() -> album
+                album.isBlank() -> artist
+                else -> artist + " · " + album
+            }
+
+        val isLocal: Boolean get() = localPath.isNotBlank() || sourceId == "local"
+
+        val key: String get() = sourceId + "::" + id
+
+        fun toJson(): JSONObject = JSONObject()
+            .put("id", id)
+            .put("src", sourceId)
+            .put("name", name)
+            .put("artist", artist)
+            .put("album", album)
+            .put("dur", durationSec)
+            .put("cover", cover)
+            .put("url", directUrl)
+            .put("path", localPath)
+
+        companion object {
+            fun fromJson(json: JSONObject): Song = Song(
+                id = json.optString("id"),
+                sourceId = json.optString("src"),
+                name = json.optString("name"),
+                artist = json.optString("artist"),
+                album = json.optString("album"),
+                durationSec = json.optInt("dur"),
+                cover = json.optString("cover"),
+                directUrl = json.optString("url"),
+                localPath = json.optString("path"),
+            )
+        }
     }
 
     data class Chart(val id: String, val name: String)
 
     data class Line(val timeMs: Long, val text: String)
+
+    data class SearchResult(val songs: List<Song>, val message: String, val costMs: Long)
+
+    data class Play(val url: String, val path: String, val error: String) {
+        val ok: Boolean get() = error.isBlank() && (url.isNotBlank() || path.isNotBlank())
+    }
 
     val charts: List<Chart> = listOf(
         Chart("16", "热歌榜"),
@@ -25,65 +94,294 @@ object NbMusic {
         Chart("93", "飙升榜"),
     )
 
-    private const val SEARCH = "https://search.kuwo.cn/r.s?all=%s&ft=music&itemset=web_2013&client=kt&pn=0&rn=%d&rformat=json&encoding=utf8"
-    private const val CHART = "https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=%d&type=bang&data=content&id=%s&show_copyright_off=1&pcmp4=1&isbang=1"
-    private const val RESOLVE = "https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_%s"
-    private const val LYRIC = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=%s&httpsStatus=1"
-
-    fun search(keyword: String, limit: Int = 30): Pair<Boolean, String> {
-        val key = keyword.trim()
-        if (key.isEmpty()) return false to "请输入歌名、歌手或专辑"
-        val url = String.format(SEARCH, java.net.URLEncoder.encode(key, "UTF-8"), limit)
-        val text = runCatching { BrowserMedia.fetchText(url, 15000) }.getOrElse {
-            return false to "搜索失败：" + (it.message ?: it.javaClass.simpleName)
+    private fun request(url: String, timeout: Long = 15L, accept: String = "application/json, text/plain, */*"): String {
+        val builder = Request.Builder().url(url).header("User-Agent", UA).header("Accept", accept)
+        if (url.contains("kuwo.cn")) builder.header("Referer", "https://www.kuwo.cn/")
+        if (url.contains("qq.com")) builder.header("Referer", "https://y.qq.com/")
+        NbHttp.of(9, timeout, 15).newCall(builder.build()).execute().use { response ->
+            val body = response.body?.string() ?: throw IllegalStateException("响应为空")
+            if (!response.isSuccessful) throw IllegalStateException("HTTP " + response.code + "：" + body.take(100))
+            return body
         }
-        val songs = parseAbslist(text)
+    }
+
+    fun search(context: Context, keyword: String, limit: Int = 30): SearchResult {
+        val key = keyword.trim()
+        if (key.isEmpty()) return SearchResult(emptyList(), "请输入歌名、歌手或专辑", 0L)
+        val sources = NbMusicStore.active(context).filter { it.kind != NbMusicStore.KIND_LOCAL }
+        if (sources.isEmpty()) return SearchResult(emptyList(), "没有启用的音乐源，去「音乐源管理」里打开或导入一个", 0L)
+        val started = System.currentTimeMillis()
+        val results = runCatching {
+            coroutineScope {
+                sources.map { source ->
+                    async(Dispatchers.IO) { runCatching { searchOne(source, key, limit) } }
+                }.awaitAll()
+            }
+        }.getOrElse { emptyList() }
+        val songs = ArrayList<Song>()
+        val seen = HashSet<String>()
+        val problems = ArrayList<String>()
+        val names = ArrayList<String>()
+        for (index in sources.indices) {
+            val source = sources[index]
+            val outcome = results.getOrNull(index)
+            val payload = outcome?.getOrNull()
+            if (payload == null) {
+                val reason = outcome?.exceptionOrNull()?.message ?: "请求失败"
+                problems.add(source.name + "：" + reason)
+                continue
+            }
+            var added = 0
+            for (song in payload) {
+                if (seen.add(song.name + "|" + song.artist)) {
+                    songs.add(song)
+                    added += 1
+                }
+            }
+            names.add(source.name + " " + added + " 首")
+        }
         lastResult = songs
-        if (songs.isEmpty()) return false to "没有搜到结果，换一个关键词再试"
-        return true to "找到 " + songs.size + " 首"
+        val cost = System.currentTimeMillis() - started
+        val head = if (songs.isEmpty()) "没有搜到「" + key + "」" else "找到 " + songs.size + " 首"
+        val detail = (names + problems).joinToString("；")
+        return SearchResult(songs, (head + "，来自 " + sources.size + " 个源：" + detail).trim(), cost)
+    }
+
+    private fun searchOne(source: MusicSource, keyword: String, limit: Int): List<Song> {
+        val encoded = URLEncoder.encode(keyword, "UTF-8")
+        return when (source.kind) {
+            NbMusicStore.KIND_KUWO -> {
+                val template = source.searchUrl.ifBlank { KUWO_SEARCH }
+                val url = if (template.contains("%s")) {
+                    String.format(template, encoded, limit)
+                } else {
+                    template.replace("{kw}", encoded).replace("{keyword}", encoded)
+                        .replace("{limit}", limit.toString()).replace("{n}", limit.toString())
+                }
+                parseKuwoSearch(request(url), source.id).take(limit)
+            }
+            NbMusicStore.KIND_JSON -> {
+                val template = source.searchUrl
+                if (template.isBlank()) return emptyList()
+                val url = template.replace("{kw}", encoded).replace("{keyword}", encoded)
+                    .replace("{limit}", limit.toString()).replace("{n}", limit.toString())
+                parseGeneric(request(url), source).take(limit)
+            }
+            else -> emptyList()
+        }
     }
 
     private var lastResult: List<Song> = emptyList()
 
     fun results(): List<Song> = lastResult
 
-    fun loadChart(id: String, limit: Int = 50): Pair<Boolean, String> {
-        val url = String.format(CHART, limit, id)
-        val text = runCatching { BrowserMedia.fetchText(url, 15000) }.getOrElse {
-            return false to "榜单加载失败：" + (it.message ?: it.javaClass.simpleName)
+    fun loadChart(id: String, limit: Int = 50): Pair<List<Song>, String> {
+        val url = String.format(KUWO_CHART, limit, id)
+        val text = runCatching { request(url) }.getOrElse {
+            return emptyList<Song>() to ("榜单加载失败：" + (it.message ?: it.javaClass.simpleName))
         }
-        val songs = parseChart(text)
+        val songs = parseKuwoChart(text)
         lastResult = songs
-        if (songs.isEmpty()) return false to "这个榜单暂时没有返回内容"
-        return true to "已加载 " + songs.size + " 首"
+        if (songs.isEmpty()) return emptyList<Song>() to "这个榜单暂时没有返回内容"
+        return songs to ("已加载 " + songs.size + " 首")
     }
 
-    fun resolve(rid: String): Pair<String, String> {
-        val text = runCatching { BrowserMedia.fetchText(String.format(RESOLVE, rid), 15000) }.getOrElse {
-            return "" to ("解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
+    fun resolve(song: Song): Play {
+        if (song.localPath.isNotBlank()) return Play("", song.localPath, "")
+        if (song.directUrl.startsWith("http") || song.directUrl.startsWith("content://")) {
+            return Play(song.directUrl, "", "")
+        }
+        if (song.sourceId == "local") {
+            if (song.id.startsWith("content://")) return Play(song.id, "", "")
+            if (song.id.startsWith("/")) return Play("", song.id, "")
+        }
+        val text = runCatching { request(String.format(KUWO_RESOLVE, song.id), 12L, "text/plain, */*") }.getOrElse {
+            return Play("", "", "解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
         }
         val trimmed = text.trim()
-        if (trimmed.startsWith("http")) return trimmed to ""
-        return "" to "这首暂时拿不到可播放地址，可能已下架或有版权限制"
+        if (trimmed.startsWith("http")) return Play(trimmed, "", "")
+        return Play("", "", "这首暂时拿不到可播放地址，可能已下架或有版权限制")
     }
 
-    fun lyric(rid: String): List<Line> {
-        val text = runCatching { BrowserMedia.fetchText(String.format(LYRIC, rid), 12000) }.getOrNull() ?: return emptyList()
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
-        val data = json.optJSONObject("data") ?: return emptyList()
-        val list = data.optJSONArray("lrclist") ?: return emptyList()
-        val lines = ArrayList<Line>()
+    fun lyric(song: Song): Pair<List<Line>, String> {
+        if (song.isLocal) return localLyric(song)
+        if (song.id.isBlank()) return emptyList<Line>() to "这首没有可用于取歌词的编号"
+        val text = runCatching { request(String.format(KUWO_LYRIC, song.id), 12L) }.getOrElse {
+            return emptyList<Line>() to ("歌词获取失败：" + (it.message ?: it.javaClass.simpleName))
+        }
+        val lines = runCatching {
+            val json = JSONObject(text)
+            val data = json.optJSONObject("data") ?: return emptyList<Line>() to "这个源没有提供歌词"
+            val list = data.optJSONArray("lrclist") ?: return emptyList<Line>() to "这个源没有提供歌词"
+            val out = ArrayList<Line>()
+            for (index in 0 until list.length()) {
+                val item = list.optJSONObject(index) ?: continue
+                val time = item.optString("time").toDoubleOrNull() ?: continue
+                val body = item.optString("lineLyric").trim()
+                if (body.isEmpty()) continue
+                out.add(Line((time * 1000).toLong(), body))
+            }
+            out
+        }.getOrElse { emptyList<Line>() }
+        if (lines.isEmpty()) return emptyList<Line>() to "这首没有返回歌词，换一首试试"
+        return lines to ""
+    }
+
+    private fun localLyric(song: Song): Pair<List<Line>, String> {
+        val audio = java.io.File(song.localPath)
+        val folder = audio.parentFile ?: return emptyList<Line>() to "没有找到本地歌词文件"
+        val base = audio.name.substringBeforeLast('.')
+        val file = listOf(java.io.File(folder, base + ".lrc"), java.io.File(folder, base + ".LRC"))
+            .firstOrNull { it.isFile } ?: return emptyList<Line>() to "同目录下没有同名 .lrc 歌词"
+        val text = runCatching { file.readText() }.getOrNull() ?: return emptyList<Line>() to "本地歌词文件读取失败"
+        val out = ArrayList<Line>()
+        val regex = Regex("\\[(\\d{1,2}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\](.*)")
+        for (raw in text.lines()) {
+            val match = regex.find(raw) ?: continue
+            val minute = match.groupValues[1].toLongOrNull() ?: 0L
+            val second = match.groupValues[2].toLongOrNull() ?: 0L
+            val fraction = match.groupValues[3]
+            val milli = when {
+                fraction.isEmpty() -> 0L
+                fraction.length == 1 -> fraction.toLong() * 100
+                fraction.length == 2 -> fraction.toLong() * 10
+                else -> fraction.take(3).toLong()
+            }
+            val body = match.groupValues[4].trim()
+            if (body.isEmpty()) continue
+            out.add(Line(minute * 60000 + second * 1000 + milli, body))
+        }
+        out.sortBy { it.timeMs }
+        return if (out.isEmpty()) emptyList<Line>() to "本地歌词文件里没有时间轴" else out to ""
+    }
+
+    private val coverCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun cover(song: Song): Pair<String, String> {
+        if (song.cover.startsWith("http") || song.cover.startsWith("content://")) return song.cover to ""
+        val cacheKey = song.name + "|" + song.artist
+        coverCache[cacheKey]?.let { if (it.isNotBlank()) return it to "" else return "" to "没有找到这一首的专辑封面" }
+        val keyword = (song.name + " " + song.artist).trim()
+        if (keyword.isEmpty()) return "" to "缺少歌名，无法查找封面"
+        val text = runCatching { request(String.format(QQ_SEARCH, URLEncoder.encode(keyword, "UTF-8")), 10L) }
+            .getOrElse { return "" to ("封面查找失败：" + (it.message ?: it.javaClass.simpleName)) }
+        val mid = runCatching {
+            val json = JSONObject(text)
+            val list = json.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
+                ?: return "" to "封面接口没有返回内容"
+            if (list.length() == 0) return "" to "没有找到这一首的专辑封面"
+            var best = ""
+            val target = song.name.replace(" ", "").lowercase()
+            for (index in 0 until list.length()) {
+                val item = list.optJSONObject(index) ?: continue
+                val title = item.optString("title", item.optString("name")).replace(" ", "").lowercase()
+                val album = item.optJSONObject("album") ?: continue
+                val candidate = album.optString("mid")
+                if (candidate.isBlank()) continue
+                if (best.isBlank()) best = candidate
+                if (title.contains(target) || target.contains(title)) {
+                    best = candidate
+                    break
+                }
+            }
+            best
+        }.getOrElse { "" }
+        if (mid.isNotBlank()) {
+            val url = String.format(QQ_COVER, mid)
+            coverCache[cacheKey] = url
+            return url to ""
+        }
+        val fallback = itunesCover(song, keyword)
+        coverCache[cacheKey] = fallback
+        if (fallback.isBlank()) return "" to "曲库和备用图库都没有这一首的封面"
+        return fallback to ""
+    }
+
+    private fun itunesCover(song: NbMusic.Song, keyword: String): String {
+        val text = runCatching { request(String.format(ITUNES_SEARCH, URLEncoder.encode(keyword, "UTF-8")), 10L) }
+            .getOrElse { return "" }
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: return ""
+        val list = json.optJSONArray("results") ?: return ""
+        if (list.length() == 0) return ""
+        val target = song.name.replace(" ", "").lowercase()
         for (index in 0 until list.length()) {
             val item = list.optJSONObject(index) ?: continue
-            val raw = item.optString("time").toDoubleOrNull() ?: continue
-            val text2 = item.optString("lineLyric").trim()
-            if (text2.isEmpty()) continue
-            lines.add(Line((raw * 1000).toLong(), text2))
+            val art = item.optString("artworkUrl100").ifBlank { item.optString("artworkUrl60") }
+            if (art.isBlank()) continue
+            val name = item.optString("trackName").replace(" ", "").lowercase()
+            if (name.contains(target) || target.contains(name)) return art.replace("100x100", "600x600")
+            if (index == 0) return art.replace("100x100", "600x600")
         }
-        return lines
+        return ""
     }
 
-    private fun parseAbslist(text: String): List<Song> {
+    fun localSongs(context: Context, limit: Int = 600): Pair<List<Song>, String> {
+        val collection = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.ALBUM_ID,
+        )
+        val songs = ArrayList<Song>()
+        try {
+            context.contentResolver.query(
+                collection,
+                projection,
+                MediaStore.Audio.Media.IS_MUSIC + " != 0",
+                null,
+                MediaStore.Audio.Media.TITLE + " ASC",
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                val titleIndex = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                val artistIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                val albumIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                val durationIndex = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                val dataIndex = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val albumIdIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                while (cursor.moveToNext() && songs.size < limit) {
+                    val id = if (idIndex >= 0) cursor.getLong(idIndex) else 0L
+                    val path = if (dataIndex >= 0) cursor.getString(dataIndex).orEmpty() else ""
+                    val title = (if (titleIndex >= 0) cursor.getString(titleIndex) else "").orEmpty()
+                        .ifBlank { java.io.File(path).nameWithoutExtension }
+                    val artist = (if (artistIndex >= 0) cursor.getString(artistIndex) else "").orEmpty()
+                        .replace("<unknown>", "未知歌手")
+                    val album = (if (albumIndex >= 0) cursor.getString(albumIndex) else "").orEmpty()
+                    val duration = if (durationIndex >= 0) cursor.getLong(durationIndex) else 0L
+                    val albumId = if (albumIdIndex >= 0) cursor.getLong(albumIdIndex) else 0L
+                    val uri = ContentUris.withAppendedId(collection, id).toString()
+                    val cover = if (albumId > 0) "content://media/external/audio/albumart/" + albumId else ""
+                    songs.add(
+                        Song(
+                            id = uri,
+                            sourceId = "local",
+                            name = title,
+                            artist = artist,
+                            album = album,
+                            durationSec = (duration / 1000).toInt(),
+                            cover = cover,
+                            localPath = path,
+                        )
+                    )
+                }
+            }
+        } catch (e: SecurityException) {
+            return emptyList<Song>() to "还没有读取音频的权限，去系统设置里给本应用「音乐和音频」权限后再试"
+        } catch (e: Throwable) {
+            return emptyList<Song>() to ("本地音乐读取失败：" + (e.message ?: e.javaClass.simpleName))
+        }
+        if (songs.isEmpty()) return emptyList<Song>() to "本机没有扫描到音乐文件，把歌曲放进「音乐」文件夹后再刷新"
+        return songs to ("本机音乐 " + songs.size + " 首")
+    }
+
+    private fun parseKuwoSearch(text: String, sourceId: String): List<Song> {
         val marker = "'abslist':["
         val start = text.indexOf(marker)
         if (start < 0) return emptyList()
@@ -98,18 +396,19 @@ object NbMusic {
             if (name.isEmpty()) continue
             out.add(
                 Song(
-                    rid,
-                    name,
-                    field(chunk, "ARTIST"),
-                    field(chunk, "ALBUM"),
-                    field(chunk, "DURATION").toIntOrNull() ?: 0,
+                    id = rid,
+                    sourceId = sourceId,
+                    name = name,
+                    artist = field(chunk, "ARTIST"),
+                    album = field(chunk, "ALBUM"),
+                    durationSec = field(chunk, "DURATION").toIntOrNull() ?: 0,
                 )
             )
         }
         return out
     }
 
-    private fun parseChart(text: String): List<Song> {
+    private fun parseKuwoChart(text: String): List<Song> {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
         val list = json.optJSONArray("musiclist") ?: return emptyList()
         val out = ArrayList<Song>()
@@ -122,15 +421,78 @@ object NbMusic {
             if (name.isEmpty()) continue
             out.add(
                 Song(
-                    rid,
-                    name,
-                    item.optString("artist"),
-                    item.optString("album"),
-                    item.optString("duration").toIntOrNull() ?: 0,
+                    id = rid,
+                    sourceId = "kuwo",
+                    name = name,
+                    artist = item.optString("artist"),
+                    album = item.optString("album"),
+                    durationSec = item.optString("duration").toIntOrNull() ?: 0,
                 )
             )
         }
         return out
+    }
+
+    private fun parseGeneric(text: String, source: MusicSource): List<Song> {
+        val trimmed = text.trim()
+        val root = when {
+            trimmed.startsWith("[") -> runCatching { JSONObject().put("list", JSONArray(trimmed)) }.getOrNull()
+            else -> runCatching { JSONObject(trimmed) }.getOrNull()
+        } ?: return emptyList()
+        val container: JSONArray? = when {
+            source.listPath.isBlank() -> root.optJSONArray("list") ?: root.optJSONArray("data")
+            else -> walk(root, source.listPath) as? JSONArray
+        }
+        if (container == null) return emptyList()
+        val out = ArrayList<Song>()
+        for (index in 0 until container.length()) {
+            val item = container.optJSONObject(index) ?: continue
+            val name = read(item, source.nameKey)
+            val url = read(item, source.urlKey)
+            if (name.isBlank() && url.isBlank()) continue
+            out.add(
+                Song(
+                    id = url.ifBlank { source.id + "_" + index },
+                    sourceId = source.id,
+                    name = name.ifBlank { "未命名" },
+                    artist = read(item, source.artistKey),
+                    album = read(item, source.albumKey),
+                    durationSec = read(item, source.durationKey).toIntOrNull() ?: 0,
+                    cover = read(item, source.coverKey),
+                    directUrl = url,
+                )
+            )
+        }
+        return out
+    }
+
+    private fun walk(node: Any?, path: String): Any? {
+        var current: Any? = node
+        for (part in path.split('.')) {
+            if (part.isBlank()) continue
+            current = when (val value = current) {
+                is JSONObject -> value.opt(part)
+                is JSONArray -> part.toIntOrNull()?.let { index -> if (index in 0 until value.length()) value.opt(index) else null }
+                else -> null
+            }
+            if (current == null) return null
+        }
+        return current
+    }
+
+    private fun read(item: JSONObject, key: String): String {
+        if (key.isBlank()) return ""
+        val direct = item.opt(key)
+        if (direct != null && direct !is JSONObject && direct !is JSONArray) {
+            val text = direct.toString()
+            if (text.isNotBlank() && text != "null") return text
+        }
+        if (key.contains('.')) {
+            val nested = walk(item, key)
+            if (nested is String && nested.isNotBlank()) return nested
+            if (nested != null && nested !is JSONObject && nested !is JSONArray) return nested.toString()
+        }
+        return ""
     }
 
     private fun field(chunk: String, key: String): String {
@@ -138,7 +500,7 @@ object NbMusic {
         val start = chunk.indexOf(head)
         if (start < 0) return ""
         val from = start + head.length
-        val end = chunk.indexOf("'", from)
+        val end = chunk.indexOf('\'', from)
         if (end < 0) return ""
         return clean(chunk.substring(from, end))
     }
@@ -150,7 +512,7 @@ object NbMusic {
             text = text.replace("\\\\", "\\")
             guard += 1
         }
-        text = text.replace("\\u0026", "&").replace("&nbsp;", " ")
+        text = text.replace("\\u0026", "&").replace("&nbsp;", " ").replace("\\/", "/")
         val regex = Regex("\\\\u([0-9a-fA-F]{4})")
         text = regex.replace(text) { match ->
             runCatching { match.groupValues[1].toInt(16).toChar().toString() }.getOrDefault("")
@@ -163,5 +525,25 @@ object NbMusic {
         val minute = seconds / 60
         val second = seconds % 60
         return String.format(java.util.Locale.US, "%d:%02d", minute, second)
+    }
+
+    fun formatMs(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
+    }
+
+    fun lineIndex(lines: List<Line>, positionMs: Long): Int {
+        if (lines.isEmpty()) return -1
+        var result = -1
+        for (index in lines.indices) {
+            if (lines[index].timeMs <= positionMs + 150) result = index else break
+        }
+        return result
+    }
+
+    fun openable(context: Context, path: String): Boolean {
+        if (path.isBlank()) return false
+        if (path.startsWith("content://")) return true
+        return java.io.File(path).isFile
     }
 }

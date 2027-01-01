@@ -1,19 +1,33 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbFloat
+import io.nekohasekai.sagernet.nobody.core.NbImg
 import io.nekohasekai.sagernet.nobody.core.NbMusic
 import io.nekohasekai.sagernet.nobody.core.NbMusicService
 import io.nekohasekai.sagernet.nobody.core.NbMusicState
+import io.nekohasekai.sagernet.nobody.core.NbMusicStore
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 
@@ -21,96 +35,142 @@ class NbMusicActivity : BrowserPageActivity() {
 
     override val pageTitle: String = "音乐播放器"
 
-    private var listHost: LinearLayout? = null
-    private var nowTitle: TextView? = null
-    private var nowSub: TextView? = null
-    private var nowState: TextView? = null
+    private var hero: FrameLayout? = null
+    private var heroCover: ImageView? = null
+    private var heroTitle: TextView? = null
+    private var heroArtist: TextView? = null
+    private var heroBadge: TextView? = null
+    private var stateLabel: TextView? = null
+    private var heroLyric: TextView? = null
     private var seek: SeekBar? = null
     private var timeLabel: TextView? = null
     private var playButton: TextView? = null
+    private var floatChip: TextView? = null
+    private var lyricChip: TextView? = null
+    private var listHost: LinearLayout? = null
+    private var statusLabel: TextView? = null
+    private var chipsHost: LinearLayout? = null
+    private var keywordInput: EditText? = null
     private var songs: List<NbMusic.Song> = emptyList()
     private var source = "热歌榜"
     private var loading = false
-    private var sourceChips: List<TextView> = emptyList()
+    private var heroCoverKey = ""
+    private var localBusy = false
+
+    private val listener: (String) -> Unit = { refreshHero() }
 
     override fun onBarExtra(bar: LinearLayout) {
-        val more = TextView(this)
-        more.text = "说明"
-        more.textSize = 13f
-        more.setTextColor(NbPalette.textSecondary(this))
-        more.setPadding(dp(8), dp(2), dp(4), dp(2))
-        more.setOnClickListener {
-            NbSheet.showDetail(
-                this,
-                "音乐播放器",
-                "在线曲库 · 后台播放",
-                listOf(
-                    "曲库来自公开在线接口，搜索与榜单都能直接播，不需要登录。",
-                    "播放走系统播放器，切到后台仍在播，通知栏可上一首、暂停、下一首、停止。",
-                    "歌词来自同一曲库，点「歌词」可看逐行时间轴。",
-                    "拿不到播放地址时说明这首有版权或地区限制，会直接写明原因，不会静默失败。",
-                    "音频只在播放时实时取流，不落盘缓存。",
-                    "进度条可拖动定位；切歌会沿用当前榜单或搜索结果作为播放队列。",
-                ),
-            )
-        }
-        bar.addView(more)
+        val manage = TextView(this)
+        manage.text = "音源"
+        manage.textSize = 13f
+        manage.setTextColor(NbPalette.textSecondary(this))
+        manage.setPadding(dp(8), dp(2), dp(4), dp(2))
+        manage.setOnClickListener { openSources() }
+        bar.addView(manage)
+        val help = TextView(this)
+        help.text = "说明"
+        help.textSize = 13f
+        help.setTextColor(NbPalette.textSecondary(this))
+        help.setPadding(dp(8), dp(2), dp(4), dp(2))
+        help.setOnClickListener { showHelp() }
+        bar.addView(help)
     }
 
     override fun onPageCreate() {
-        section("音乐播放器", "搜索歌名、歌手或直接听榜单；后台播放，通知栏可控制")
-        buildNow()
-        buildSearch()
-        val chipsScroll = HorizontalScrollView(this)
-        chipsScroll.isHorizontalScrollBarEnabled = false
-        val chips = LinearLayout(this)
-        chips.orientation = LinearLayout.HORIZONTAL
-        chipsScroll.addView(chips)
-        pageBody.addView(chipsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val names = listOf("正在播放") + NbMusic.charts.map { it.name } + listOf("搜索结果")
-        val built = ArrayList<TextView>()
-        for (name in names) {
-            val chip = TextView(this)
-            chip.text = name
-            chip.textSize = 13f
-            chip.setPadding(dp(12), dp(7), dp(12), dp(7))
-            chip.gravity = Gravity.CENTER
-            chip.setTextColor(NbPalette.textPrimary(this))
-            chip.background = NbKit.tintedBackground(this, NbPalette.accentSoft(this), 12)
-            chip.setOnClickListener { selectSource(name) }
-            built.add(chip)
-            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            params.rightMargin = dp(8)
-            chips.addView(chip, params)
-        }
-        sourceChips = built
+        buildHero()
+        buildTools()
+        buildChips()
+        val label = TextView(this)
+        label.textSize = 12.5f
+        label.setTextColor(NbPalette.textSecondary(this))
+        label.setPadding(dp(2), dp(8), dp(2), dp(6))
+        pageBody.addView(label)
+        statusLabel = label
         val host = LinearLayout(this)
         host.orientation = LinearLayout.VERTICAL
-        listHost = host
         pageBody.addView(host, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        NbMusicState.listener = { refreshNow() }
-        refreshNow()
-        paintSourceChips()
-        hint("音频实时取流不落盘；拿不到播放地址时会写明版权或地区限制的原因")
-        loadChart("16", "热歌榜")
+        listHost = host
+        NbMusicState.subscribe(listener)
+        paintChips()
+        refreshHero()
         tick()
+        restoreLast()
+        loadChart("16", "热歌榜")
+        hint("在线曲库实时取流不落盘；本地音乐直接读本机文件；歌词与封面按需联网取，取不到会写明原因")
     }
 
-    private fun buildNow() {
-        val card = NbKit.card(pageBody)
+    private fun buildHero() {
+        val frame = FrameLayout(this)
+        frame.setPadding(0, 0, 0, 0)
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = dp(10)
+        pageBody.addView(frame, params)
+        hero = frame
+
+        val inner = LinearLayout(this)
+        inner.orientation = LinearLayout.VERTICAL
+        inner.setPadding(dp(16), dp(16), dp(16), dp(14))
+        val scrim = GradientDrawable()
+        scrim.cornerRadius = dp(20).toFloat()
+        scrim.setColor(Color.argb(205, 12, 14, 18))
+        inner.background = scrim
+        frame.addView(inner, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val cover = ImageView(this)
+        cover.scaleType = ImageView.ScaleType.CENTER_CROP
+        val coverBg = GradientDrawable()
+        coverBg.cornerRadius = dp(14).toFloat()
+        coverBg.setColor(Color.argb(255, 40, 44, 52))
+        cover.background = coverBg
+        head.addView(cover, LinearLayout.LayoutParams(dp(64), dp(64)))
+        heroCover = cover
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(dp(12), 0, 0, 0)
         val title = TextView(this)
         title.text = "还没有开始播放"
-        title.textSize = 15f
-        title.setTextColor(NbPalette.textPrimary(this))
-        card.addView(title)
-        nowTitle = title
-        val sub = TextView(this)
-        sub.text = "点下面的榜单或搜索后选一首"
-        sub.textSize = 12f
-        sub.setTextColor(NbPalette.textSecondary(this))
-        sub.setPadding(0, dp(4), 0, dp(6))
-        card.addView(sub)
-        nowSub = sub
+        title.textSize = 17f
+        title.maxLines = 2
+        title.setTextColor(Color.WHITE)
+        texts.addView(title)
+        heroTitle = title
+        val artist = TextView(this)
+        artist.text = "搜一首歌，或从榜单里点一首"
+        artist.textSize = 12f
+        artist.maxLines = 1
+        artist.setTextColor(Color.argb(190, 255, 255, 255))
+        artist.setPadding(0, dp(4), 0, 0)
+        texts.addView(artist)
+        heroArtist = artist
+        head.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val badge = TextView(this)
+        badge.textSize = 10.5f
+        badge.setTextColor(Color.argb(220, 255, 255, 255))
+        badge.gravity = Gravity.CENTER
+        badge.setPadding(dp(8), dp(4), dp(8), dp(4))
+        val badgeBg = GradientDrawable()
+        badgeBg.cornerRadius = dp(8).toFloat()
+        badgeBg.setColor(Color.argb(60, 255, 255, 255))
+        badge.background = badgeBg
+        head.addView(badge)
+        heroBadge = badge
+        inner.addView(head)
+
+        val lyric = TextView(this)
+        lyric.text = "歌词会在这里跟着进度滚动"
+        lyric.textSize = 14f
+        lyric.gravity = Gravity.CENTER
+        lyric.maxLines = 3
+        lyric.setTextColor(Color.argb(235, 255, 255, 255))
+        lyric.setPadding(0, dp(14), 0, dp(6))
+        lyric.minHeight = dp(58)
+        lyric.setOnClickListener { showLyricSheet() }
+        inner.addView(lyric)
+        heroLyric = lyric
+
         val bar = SeekBar(this)
         bar.max = 1000
         bar.progress = 0
@@ -124,66 +184,152 @@ class NbMusicActivity : BrowserPageActivity() {
             }
         })
         seek = bar
-        card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        val prev = NbKit.solidButton(row, "上一首") { NbMusicService.prev(this) }
-        val play = NbKit.solidButton(row, "播放") { toggle() }
-        playButton = play
-        val next = NbKit.solidButton(row, "下一首") { NbMusicService.next(this) }
-        val stop = NbKit.solidButton(row, "停止") { NbMusicService.stop(this) }
-        NbKit.attachAt(row, prev, 1f, 6)
-        NbKit.attachAt(row, play, 1f, 6)
-        NbKit.attachAt(row, next, 1f, 6)
-        NbKit.attachAt(row, stop, 1f, 0)
-        card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val second = LinearLayout(this)
-        second.orientation = LinearLayout.HORIZONTAL
-        val time = TextView(this)
-        time.text = "0:00 / 0:00"
-        time.textSize = 11.5f
-        time.setTextColor(NbPalette.textSecondary(this))
-        timeLabel = time
-        second.addView(time, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val lyric = NbKit.solidButton(second, "歌词") { showLyric() }
-        NbKit.attachAt(second, lyric, 0.5f, 0)
-        card.addView(second, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        inner.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val times = LinearLayout(this)
+        times.orientation = LinearLayout.HORIZONTAL
+        val position = TextView(this)
+        position.text = "0:00 / 0:00"
+        position.textSize = 11f
+        position.setTextColor(Color.argb(170, 255, 255, 255))
+        times.addView(position, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        timeLabel = position
         val state = TextView(this)
         state.text = "就绪"
-        state.textSize = 11.5f
-        state.setTextColor(NbPalette.textSecondary(this))
-        state.setPadding(0, dp(6), 0, 0)
-        nowState = state
-        card.addView(state)
+        state.textSize = 11f
+        state.setTextColor(Color.argb(170, 255, 255, 255))
+        times.addView(state)
+        inner.addView(times)
+        stateLabel = state
+
+        val controls = LinearLayout(this)
+        controls.orientation = LinearLayout.HORIZONTAL
+        controls.setPadding(0, dp(12), 0, 0)
+        val prev = ghostChip("上一首")
+        val play = accentChip("播放")
+        playButton = play
+        val next = ghostChip("下一首")
+        val stop = ghostChip("停止")
+        prev.setOnClickListener { NbMusicService.prev(this) }
+        play.setOnClickListener { toggle() }
+        next.setOnClickListener { NbMusicService.next(this) }
+        stop.setOnClickListener { NbMusicService.stop(this) }
+        controls.addView(prev, weightParams(0))
+        controls.addView(play, weightParams(8))
+        controls.addView(next, weightParams(8))
+        controls.addView(stop, weightParams(0))
+        inner.addView(controls)
+
+        val extras = LinearLayout(this)
+        extras.orientation = LinearLayout.HORIZONTAL
+        extras.setPadding(0, dp(8), 0, 0)
+        val lyricButton = ghostChip("歌词")
+        val desktop = ghostChip("桌面歌词")
+        lyricChip = desktop
+        val floatButton = ghostChip("悬浮卡片")
+        floatChip = floatButton
+        val sources = ghostChip("音源管理")
+        lyricButton.setOnClickListener { showLyricSheet() }
+        desktop.setOnClickListener { toggleDesktopLyric() }
+        floatButton.setOnClickListener { toggleFloatCard() }
+        sources.setOnClickListener { openSources() }
+        extras.addView(lyricButton, weightParams(0))
+        extras.addView(desktop, weightParams(8))
+        extras.addView(floatButton, weightParams(8))
+        extras.addView(sources, weightParams(8))
+        inner.addView(extras)
     }
 
-    private fun buildSearch() {
+    private fun weightParams(right: Int): LinearLayout.LayoutParams {
+        val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        params.rightMargin = dp(right)
+        return params
+    }
+
+    private fun ghostChip(label: String): TextView {
+        val view = TextView(this)
+        view.text = label
+        view.textSize = 12.5f
+        view.gravity = Gravity.CENTER
+        view.setTextColor(Color.WHITE)
+        view.setPadding(dp(6), dp(10), dp(6), dp(10))
+        val background = GradientDrawable()
+        background.cornerRadius = dp(12).toFloat()
+        background.setColor(Color.argb(46, 255, 255, 255))
+        view.background = background
+        return view
+    }
+
+    private fun accentChip(label: String): TextView {
+        val view = TextView(this)
+        view.text = label
+        view.textSize = 13f
+        view.gravity = Gravity.CENTER
+        view.setTextColor(NbPalette.onAccent(this))
+        view.setPadding(dp(6), dp(10), dp(6), dp(10))
+        val background = GradientDrawable()
+        background.cornerRadius = dp(12).toFloat()
+        background.setColor(NbPalette.accent(this))
+        view.background = background
+        return view
+    }
+
+    private fun buildTools() {
         val card = NbKit.card(pageBody)
         val input = NbKit.input(this, "搜歌名、歌手或专辑", "")
         input.setSingleLine(true)
-        card.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        keywordInput = input
+        card.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
+        row.setPadding(0, dp(8), 0, 0)
         val go = NbKit.solidButton(row, "搜索") {
             val keyword = input.text.toString().trim()
             if (keyword.isEmpty()) NbUi.toast(this, "先输入关键词") else doSearch(keyword)
         }
-        val hot = NbKit.solidButton(row, "热门榜单") { loadChart("16", "热歌榜") }
-        NbKit.attachAt(row, go, 1f, 8)
-        NbKit.attachAt(row, hot, 0.8f, 0)
-        card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        NbKit.attach(row, go, weightParams(8))
+        val local = NbKit.button(row, "本地音乐") { loadLocal() }
+        NbKit.attach(row, local, weightParams(8))
+        val more = NbKit.button(row, "更多") { moreMenu() }
+        NbKit.attach(row, more, weightParams(0))
+        card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
-    private fun paintSourceChips() {
-        for (chip in sourceChips) {
-            val active = chip.text.toString() == source
+    private fun buildChips() {
+        val scroll = HorizontalScrollView(this)
+        scroll.isHorizontalScrollBarEnabled = false
+        scroll.setPadding(0, dp(6), 0, dp(2))
+        val chips = LinearLayout(this)
+        chips.orientation = LinearLayout.HORIZONTAL
+        scroll.addView(chips)
+        chipsHost = chips
+        pageBody.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun sourceNames(): List<String> =
+        listOf("正在播放", "搜索结果", "热歌榜", "新歌榜", "飙升榜", "本地音乐")
+
+    private fun paintChips() {
+        val host = chipsHost ?: return
+        host.removeAllViews()
+        for (name in sourceNames()) {
+            val chip = TextView(this)
+            chip.text = name
+            chip.textSize = 12.5f
+            chip.gravity = Gravity.CENTER
+            chip.setPadding(dp(13), dp(7), dp(13), dp(7))
+            val active = name == source
             chip.setTextColor(if (active) NbPalette.onAccent(this) else NbPalette.textPrimary(this))
-            chip.background = if (active) {
-                NbKit.tintedBackground(this, NbPalette.accent(this), 12)
-            } else {
-                NbKit.tintedBackground(this, NbPalette.accentSoft(this), 12)
-            }
-            chip.alpha = if (active) 1f else 0.72f
+            chip.background = NbKit.tintedBackground(
+                this,
+                if (active) NbPalette.accent(this) else NbPalette.accentSoft(this),
+                12,
+            )
+            chip.alpha = if (active) 1f else 0.78f
+            chip.setOnClickListener { selectSource(name) }
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.rightMargin = dp(8)
+            host.addView(chip, params)
         }
     }
 
@@ -191,35 +337,74 @@ class NbMusicActivity : BrowserPageActivity() {
         when (name) {
             "正在播放" -> {
                 source = name
-                paintSourceChips()
+                paintChips()
                 render()
             }
             "搜索结果" -> {
                 source = name
                 songs = NbMusic.results()
-                paintSourceChips()
+                paintChips()
                 render()
             }
+            "本地音乐" -> loadLocal()
             else -> {
-                val chart = NbMusic.charts.firstOrNull { it.name == name }
-                if (chart != null) loadChart(chart.id, chart.name)
+                val chart = NbMusic.charts.firstOrNull { it.name == name } ?: return
+                loadChart(chart.id, chart.name)
             }
         }
+    }
+
+    private fun moreMenu() {
+        val actions = ArrayList<NbSheet.Action>()
+        for (chart in NbMusic.charts) {
+            actions.add(NbSheet.Action(label = chart.name, detail = "在线榜单 50 首") {
+                loadChart(chart.id, chart.name)
+            })
+        }
+        actions.add(NbSheet.Action(label = "本地音乐", detail = "扫描本机音频文件") { loadLocal() })
+        actions.add(NbSheet.Action(label = "音源管理", detail = "启用、导入、导出音乐源") { openSources() })
+        actions.add(NbSheet.Action(label = "桌面歌词", detail = "需要悬浮窗权限，跟随进度逐句显示") { toggleDesktopLyric() })
+        actions.add(NbSheet.Action(label = "悬浮播放卡片", detail = "桌面小卡片，可拖动、可暂停切歌") { toggleFloatCard() })
+        actions.add(NbSheet.Action(label = "显示专辑封面", detail = if (NbMusicStore.coverEnabled) "已开启" else "已关闭", checked = NbMusicStore.coverEnabled) {
+            NbMusicStore.coverEnabled = !NbMusicStore.coverEnabled
+            heroCover?.setImageDrawable(null)
+            heroCoverKey = ""
+            refreshHero()
+            NbUi.toast(this, if (NbMusicStore.coverEnabled) "已开启封面" else "已关闭封面，节省流量")
+        })
+        actions.add(NbSheet.Action(label = "歌词字号", detail = NbMusicStore.lyricSize.toString() + " 号") { chooseLyricSize() })
+        actions.add(NbSheet.Action(label = "清理封面缓存", detail = NbImg.describe(this)) {
+            NbImg.clear(this)
+            NbUi.toast(this, "封面缓存已清理")
+        })
+        NbSheet.showMenu(this, "音乐播放器", "功能与设置", actions, searchable = false)
+    }
+
+    private fun chooseLyricSize() {
+        val sizes = listOf(13, 15, 16, 18, 20, 22, 25)
+        val actions = sizes.map { size ->
+            NbSheet.Action(label = size.toString() + " 号", detail = if (size == NbMusicStore.lyricSize) "当前" else "桌面歌词与播放页同步", checked = size == NbMusicStore.lyricSize) {
+                NbMusicStore.lyricSize = size
+                refreshHero()
+                if (NbMusicStore.desktopLyric) NbFloat.start(this)
+                NbUi.toast(this, "歌词字号已设为 " + size)
+            }
+        }
+        NbSheet.showMenu(this, "歌词字号", "只影响歌词显示，不影响其它界面", actions, searchable = false)
     }
 
     private fun loadChart(id: String, name: String) {
         if (loading) return
         loading = true
         source = name
-        paintSourceChips()
-        setState("正在加载" + name + "…")
+        paintChips()
+        setStatus("正在加载" + name + "…")
         NbTask.io {
             val result = NbMusic.loadChart(id)
-            val list = NbMusic.results()
             NbUi.postAlive(this) {
                 loading = false
-                songs = list
-                setState(result.second)
+                songs = result.first
+                setStatus(result.second)
                 render()
             }
         }
@@ -229,22 +414,97 @@ class NbMusicActivity : BrowserPageActivity() {
         if (loading) return
         loading = true
         source = "搜索结果"
-        paintSourceChips()
-        setState("正在搜索「" + keyword + "」…")
+        paintChips()
+        setStatus("正在搜「" + keyword + "」…")
         NbTask.io {
-            val result = NbMusic.search(keyword)
-            val list = NbMusic.results()
+            val result = NbMusic.search(this, keyword)
             NbUi.postAlive(this) {
                 loading = false
-                songs = list
-                setState(result.second)
+                songs = result.songs
+                setStatus(result.message)
                 render()
             }
         }
     }
 
-    private fun setState(text: String) {
-        nowState?.text = text
+    private fun loadLocal() {
+        if (localBusy) return
+        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(permission), REQ_AUDIO)
+            NbUi.toast(this, "先允许读取音频，再点一次「本地音乐」")
+            return
+        }
+        localBusy = true
+        source = "本地音乐"
+        paintChips()
+        setStatus("正在扫描本机音乐…")
+        NbTask.io {
+            val result = NbMusic.localSongs(this)
+            NbUi.postAlive(this) {
+                localBusy = false
+                songs = result.first
+                setStatus(result.second)
+                render()
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_AUDIO) return
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            loadLocal()
+        } else {
+            setStatus("没有音频读取权限，本地音乐列不出来；可以去系统设置里补授权")
+        }
+    }
+
+    private fun setStatus(text: String) {
+        statusLabel?.text = text
+    }
+
+    private fun restoreLast() {
+        val saved = NbMusicStore.loadQueue()
+        if (saved.first.isEmpty()) return
+        NbMusicState.queue = saved.first
+        NbMusicState.index = saved.second.coerceIn(0, saved.first.size - 1)
+        NbMusicState.song = saved.first[NbMusicState.index]
+        NbMusicState.durationMs = (NbMusicState.song?.durationSec ?: 0) * 1000L
+        NbMusicState.positionMs = saved.third
+        NbMusicState.message = "上次听到这里，点播放继续"
+        refreshHero()
+        heroCoverKey = ""
+        setStatus("上次播放：" + (NbMusicState.song?.name ?: "") + "，点播放继续")
+        render()
+    }
+
+    private fun toggle() {
+        if (NbMusicState.song == null) {
+            val first = songs.firstOrNull()
+            if (first == null) {
+                NbUi.toast(this, "先选一首歌")
+                return
+            }
+            playAt(0)
+            return
+        }
+        if (NbMusicState.prepared) {
+            NbMusicService.toggle(this)
+        } else {
+            NbMusicService.resume(this, NbMusicState.positionMs)
+        }
+        refreshHero()
+    }
+
+    private fun playAt(index: Int) {
+        val target = songs.getOrNull(index) ?: return
+        NbMusicState.queue = songs
+        NbMusicState.index = index
+        NbMusicService.play(this, target, songs, index)
+        setStatus("正在解析 " + target.name + " …")
+        refreshHero()
     }
 
     private fun render() {
@@ -255,13 +515,18 @@ class NbMusicActivity : BrowserPageActivity() {
             if (current == null) {
                 NbB.empty(host, "还没有开始播放", "在「热歌榜」里点一首，或先搜索关键词")
             } else {
-                NbB.section(host, "正在播放", if (NbMusicState.message.isBlank()) "就绪" else NbMusicState.message)
+                NbB.section(host, "正在播放", NbMusicState.message.ifBlank { "就绪" })
                 addRow(host, current, -1)
             }
             return
         }
         if (songs.isEmpty()) {
-            NbB.empty(host, "这里还没有内容", "换个关键词，或点上面的榜单")
+            val keyword = when (source) {
+                "本地音乐" -> "把歌曲放进手机的「音乐」文件夹，再点一次「本地音乐」"
+                "搜索结果" -> "换个关键词试试，或在音源管理里多开一个源"
+                else -> "点上面的榜单，或直接搜索"
+            }
+            NbB.empty(host, "这里还没有内容", keyword)
             return
         }
         NbB.section(host, source, songs.size.toString() + " 首，点一下即播")
@@ -270,144 +535,326 @@ class NbMusicActivity : BrowserPageActivity() {
 
     private fun addRow(host: LinearLayout, song: NbMusic.Song, index: Int) {
         val card = NbKit.card(host)
-        val head = LinearLayout(this)
-        head.orientation = LinearLayout.HORIZONTAL
-        head.gravity = Gravity.CENTER_VERTICAL
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val cover = ImageView(this)
+        cover.scaleType = ImageView.ScaleType.CENTER_CROP
+        val coverBg = GradientDrawable()
+        coverBg.cornerRadius = dp(12).toFloat()
+        coverBg.setColor(NbPalette.accentSoft(this))
+        cover.background = coverBg
+        row.addView(cover, LinearLayout.LayoutParams(dp(46), dp(46)))
+        if (NbMusicStore.coverEnabled) {
+            if (song.cover.startsWith("content://")) {
+                runCatching { cover.setImageURI(android.net.Uri.parse(song.cover)) }
+            }
+        }
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.setPadding(dp(12), 0, dp(8), 0)
         val title = TextView(this)
         title.text = song.name
         title.textSize = 14.5f
-        title.setTextColor(NbPalette.textPrimary(this))
-        head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val duration = TextView(this)
-        duration.text = NbMusic.formatDuration(song.duration)
-        duration.textSize = 11.5f
-        duration.setTextColor(NbPalette.textSecondary(this))
-        head.addView(duration)
-        card.addView(head)
+        title.maxLines = 1
+        title.setTextColor(if (index >= 0 && index == NbMusicState.index && song.key == NbMusicState.song?.key) NbPalette.accent(this) else NbPalette.textPrimary(this))
+        texts.addView(title)
         val sub = TextView(this)
         sub.text = song.subtitle
         sub.textSize = 11.5f
+        sub.maxLines = 1
         sub.setTextColor(NbPalette.textSecondary(this))
-        sub.setPadding(0, dp(4), 0, 0)
-        card.addView(sub)
+        sub.setPadding(0, dp(3), 0, 0)
+        texts.addView(sub)
+        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val duration = TextView(this)
+        duration.text = NbMusic.formatDuration(song.durationSec)
+        duration.textSize = 11.5f
+        duration.setTextColor(NbPalette.textSecondary(this))
+        row.addView(duration)
+        card.addView(row)
         card.setOnClickListener {
-            if (source == "正在播放") {
+            if (index >= 0) {
+                playAt(index)
+            } else if (NbMusicState.prepared) {
                 toggle()
             } else {
-                NbMusicState.queue = songs
-                NbMusicService.play(this, song, songs, index)
-                setState("正在解析 " + song.name + " …")
-                refreshNow()
+                NbMusicService.resume(this, NbMusicState.positionMs)
             }
         }
         card.setOnLongClickListener {
             val actions = ArrayList<NbSheet.Action>()
-            actions.add(NbSheet.Action(label = "立即播放", emphasized = true) {
-                NbMusicState.queue = songs
-                NbMusicService.play(this, song, songs, index)
-            })
-            actions.add(NbSheet.Action(label = "查看歌词") {
-                NbUi.toast(this, "正在取歌词…")
-                NbTask.io {
-                    val data = NbMusic.lyric(song.rid)
-                    NbUi.postAlive(this) { showLyricLines(data) }
+            actions.add(
+                NbSheet.Action(label = "立即播放", emphasized = true) {
+                    if (index >= 0) playAt(index) else NbMusicService.resume(this, 0L)
                 }
-            })
-            actions.add(NbSheet.Action(label = "复制歌名", detail = song.name + " - " + song.artist) {
-                val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                manager.setPrimaryClip(android.content.ClipData.newPlainText("song", song.name + " " + song.artist))
-                NbUi.toast(this, "已复制")
-            })
+            )
+            actions.add(
+                NbSheet.Action(label = "查看歌词") {
+                    NbUi.toast(this, "正在取歌词…")
+                    NbTask.io {
+                        val result = NbMusic.lyric(song)
+                        NbUi.postAlive(this) { showLyricLines(song, result.first, result.second) }
+                    }
+                }
+            )
+            actions.add(
+                NbSheet.Action(label = "加入播放队列") {
+                    val queue = NbMusicState.queue.toMutableList()
+                    if (queue.none { it.key == song.key }) {
+                        queue.add(song)
+                        NbMusicState.queue = queue
+                        NbMusicService.sendQueue(this, queue)
+                        NbUi.toast(this, "已加入队列，共 " + queue.size + " 首")
+                    } else {
+                        NbUi.toast(this, "队列里已经有这首")
+                    }
+                }
+            )
+            actions.add(
+                NbSheet.Action(label = "复制歌名", detail = song.name + " - " + song.artist) {
+                    copyText(song.name + " " + song.artist)
+                }
+            )
+            if (song.isLocal) {
+                actions.add(
+                    NbSheet.Action(label = "复制文件路径", detail = song.localPath.take(60)) {
+                        copyText(song.localPath)
+                    }
+                )
+            }
             NbSheet.showMenu(this, song.name, song.subtitle, actions, searchable = false)
             true
         }
     }
 
-    private fun toggle() {
-        if (NbMusicState.song == null) {
-            val first = songs.firstOrNull()
-            if (first == null) {
-                NbUi.toast(this, "先选一首歌")
-                return
-            }
-            NbMusicState.queue = songs
-            NbMusicService.play(this, first, songs, 0)
-        } else {
-            NbMusicService.toggle(this)
-        }
-        refreshNow()
+    private fun copyText(text: String) {
+        val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        manager.setPrimaryClip(android.content.ClipData.newPlainText("music", text))
+        NbUi.toast(this, "已复制")
     }
 
-    private fun showLyric() {
-        val current = NbMusicState.song
-        if (current == null) {
-            NbUi.toast(this, "还没有播放歌曲")
-            return
+    private fun refreshHero() {
+        val song = NbMusicState.song
+        heroTitle?.text = song?.name ?: "还没有开始播放"
+        heroArtist?.text = when {
+            song == null -> "搜一首歌，或从榜单里点一首"
+            else -> song.subtitle
         }
-        NbUi.toast(this, "正在取歌词…")
-        NbTask.io {
-            val data = NbMusic.lyric(current.rid)
-            NbUi.postAlive(this) { showLyricLines(data) }
+        heroBadge?.text = when {
+            song == null -> "空闲"
+            song.isLocal -> "本地"
+            else -> "在线"
         }
-    }
-
-    private fun showLyricLines(data: List<NbMusic.Line>) {
-        if (data.isEmpty()) {
-            NbSheet.showDetail(this, "歌词", "这首没有返回歌词", listOf("曲库对这首没有提供歌词，换一首试试", "也可以点歌曲长按菜单里的「查看歌词」再看一次"))
-            return
-        }
-        val lines = data.map { line ->
-            val minute = line.timeMs / 60000
-            val second = (line.timeMs % 60000) / 1000
-            String.format(java.util.Locale.US, "%d:%02d  %s", minute, second, line.text)
-        }
-        NbSheet.showDetail(this, "歌词", data.size.toString() + " 行 · 按时间轴排列", lines)
-    }
-
-    private fun refreshNow() {
-        val current = NbMusicState.song
-        nowTitle?.text = current?.name ?: "还没有开始播放"
-        nowSub?.text = current?.subtitle ?: "点下面的榜单或搜索后选一首"
-        nowState?.text = if (NbMusicState.message.isBlank()) "就绪" else NbMusicState.message
+        stateLabel?.text = if (NbMusicState.message.isBlank()) "就绪" else NbMusicState.message
         playButton?.text = if (NbMusicState.playing) "暂停" else "播放"
+        lyricChip?.alpha = if (NbMusicStore.desktopLyric) 1f else 0.75f
+        floatChip?.alpha = if (NbMusicStore.floatCard) 1f else 0.75f
         paintProgress()
+        paintLyric()
+        paintCover(song)
+        paintHeroBackground()
+    }
+
+    private fun paintCover(song: NbMusic.Song?) {
+        val view = heroCover ?: return
+        if (!NbMusicStore.coverEnabled) {
+            view.setImageDrawable(null)
+            return
+        }
+        val bitmap = NbMusicState.coverBitmap
+        if (bitmap != null && !bitmap.isRecycled) {
+            view.setImageDrawable(NbImg.rounded(this, bitmap, 14, false))
+            return
+        }
+        val url = when {
+            song == null -> ""
+            song.cover.isNotBlank() -> song.cover
+            else -> NbMusicState.coverUrl
+        }
+        if (url.isBlank()) {
+            view.setImageDrawable(null)
+            return
+        }
+        if (song != null && song.isLocal && song.cover.startsWith("content://")) {
+            runCatching { view.setImageURI(android.net.Uri.parse(song.cover)) }
+            return
+        }
+        if (heroCoverKey != url) {
+            heroCoverKey = url
+            NbImg.into(this, view, url, 14, false, NbPalette.accentSoft(this))
+        }
+    }
+
+    private fun paintHeroBackground() {
+        val frame = hero ?: return
+        val bitmap = NbMusicState.coverBitmap
+        val fallback = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(NbPalette.accentSoft(this), NbPalette.accent(this)),
+        )
+        fallback.cornerRadius = dp(20).toFloat()
+        if (bitmap == null || bitmap.isRecycled || !NbMusicStore.coverEnabled) {
+            frame.background = fallback
+            return
+        }
+        val blurred = runCatching { NbImg.blurred(bitmap, 12) }.getOrNull()
+        if (blurred == null) {
+            frame.background = fallback
+            return
+        }
+        frame.background = NbImg.rounded(this, blurred, 20, false)
+    }
+
+    private fun paintLyric() {
+        val view = heroLyric ?: return
+        val lines = NbMusicState.lines
+        if (lines.isEmpty()) {
+            view.text = when {
+                NbMusicState.song == null -> "歌词会在这里跟着进度滚动"
+                NbMusicState.lyricBusy -> "歌词加载中…"
+                NbMusicState.lyricError.isNotBlank() -> "没有歌词：" + NbMusicState.lyricError.take(26)
+                else -> "这首暂时没有歌词"
+            }
+            return
+        }
+        val index = NbMusicState.lineIndex
+        val current = if (index in lines.indices) lines[index].text else ""
+        val next = if (index + 1 in lines.indices) lines[index + 1].text else ""
+        view.text = if (next.isBlank()) current else current + "\n" + next
+        view.alpha = 1f
     }
 
     private fun paintProgress() {
         val duration = NbMusicState.durationMs
         if (duration > 0) {
-            seek?.progress = (NbMusicState.positionMs * 1000 / duration).toInt().coerceIn(0, 1000)
-            timeLabel?.text = format(NbMusicState.positionMs) + " / " + format(duration)
+            val ratio = (NbMusicState.positionMs * 1000 / duration).toInt().coerceIn(0, 1000)
+            val bar = seek ?: return
+            if (bar.isPressed) return
+            bar.progress = ratio
+            timeLabel?.text = NbMusic.formatMs(NbMusicState.positionMs) + " / " + NbMusic.formatMs(duration)
         } else {
             timeLabel?.text = "0:00 / 0:00"
         }
     }
 
+    private var ticker: Runnable? = null
+    private val tickHandler = Handler(Looper.getMainLooper())
+
     private fun tick() {
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
         val runnable = object : Runnable {
             override fun run() {
                 paintProgress()
-                if (playButton?.text != (if (NbMusicState.playing) "暂停" else "播放")) {
-                    playButton?.text = if (NbMusicState.playing) "暂停" else "播放"
-                }
-                handler.postDelayed(this, 500L)
+                paintLyric()
+                tickHandler.postDelayed(this, 500L)
             }
         }
-        handler.postDelayed(runnable, 500L)
+        ticker = runnable
+        tickHandler.postDelayed(runnable, 500L)
     }
 
-    private fun format(ms: Long): String {
-        val total = ms / 1000
-        return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
+    private fun toggleDesktopLyric() {
+        val target = !NbMusicStore.desktopLyric
+        if (target && !NbFloat.canDraw(this)) {
+            NbFloat.request(this)
+            NbUi.toast(this, "桌面歌词要「显示在其他应用上层」权限，授权后回来再点一次")
+            return
+        }
+        NbMusicStore.desktopLyric = target
+        NbFloat.sync(this)
+        refreshHero()
+        NbUi.toast(this, if (target) "桌面歌词已开启，可以拖动，点一下关闭" else "桌面歌词已关闭")
+    }
+
+    private fun toggleFloatCard() {
+        val target = !NbMusicStore.floatCard
+        if (target && !NbFloat.canDraw(this)) {
+            NbFloat.request(this)
+            NbUi.toast(this, "悬浮卡片要「显示在其他应用上层」权限，授权后回来再点一次")
+            return
+        }
+        NbMusicStore.floatCard = target
+        NbFloat.sync(this)
+        refreshHero()
+        NbUi.toast(this, if (target) "悬浮播放卡片已开启，可拖动、可切歌" else "悬浮播放卡片已关闭")
+    }
+
+    private fun showLyricSheet() {
+        val song = NbMusicState.song
+        if (song == null) {
+            NbUi.toast(this, "还没有播放歌曲")
+            return
+        }
+        if (NbMusicState.lines.isNotEmpty()) {
+            showLyricLines(song, NbMusicState.lines, NbMusicState.lyricError)
+            return
+        }
+        NbUi.toast(this, "正在取歌词…")
+        NbTask.io {
+            val result = NbMusic.lyric(song)
+            NbUi.postAlive(this) {
+                NbMusicState.lines = result.first
+                NbMusicState.lyricError = result.second
+                showLyricLines(song, result.first, result.second)
+            }
+        }
+    }
+
+    private fun showLyricLines(song: NbMusic.Song, lines: List<NbMusic.Line>, error: String) {
+        if (lines.isEmpty()) {
+            NbSheet.showDetail(
+                this,
+                "歌词",
+                song.name,
+                listOf(error.ifBlank { "这首没有提供歌词，换一首试试" }, "本地音乐可以放一份同名 .lrc，会自动读取"),
+            )
+            return
+        }
+        val rows = lines.map { line ->
+            String.format(java.util.Locale.US, "%d:%02d  %s", line.timeMs / 60000, (line.timeMs % 60000) / 1000, line.text)
+        }
+        NbSheet.showDetail(this, "歌词", song.name + " · " + lines.size + " 行", rows, onCopy = {
+            copyText(lines.joinToString("\n") { it.text })
+        })
+    }
+
+    private fun openSources() {
+        runCatching { startActivity(Intent(this, NbMusicSourceActivity::class.java)) }
+            .onFailure { NbUi.toast(this, "打不开音源管理：" + (it.message ?: "未知原因")) }
+    }
+
+    private fun showHelp() {
+        NbSheet.showDetail(
+            this,
+            "音乐播放器",
+            "在线曲库 + 本地音乐 + 自定义音源",
+            listOf(
+                "在线搜索会同时并发查询你启用的每个音源，结果按歌名去重合并，状态行会写明每个源各出了几首、哪个源出错。",
+                "播放走系统播放器，切到后台仍在播，通知栏可上一首、暂停、下一首、停止，通知里会带专辑封面。",
+                "专辑封面按歌名去别的公开曲库匹配，匹配不到会如实写明，不占本地体积；不要封面可在「更多」里关掉。",
+                "歌词逐句跟随进度显示在播放卡片里；桌面歌词要「显示在其他应用上层」权限，授权后可以拖动、点一下关闭。",
+                "悬浮播放卡片是桌面小窗，可拖动、上一首、暂停、下一首、开关桌面歌词与关闭。",
+                "本地音乐直接读取手机里的音频文件，同目录放一份同名 .lrc 就能显示歌词。",
+                "音源管理里可以启用、停用、导入、导出音乐源；自定义源按 JSON 模板接入，接口返回直链音频即可播放。",
+                "音频只在播放时实时取流，不落盘缓存，只有封面会缓存在本机，占用可以在「更多」里看到并清理。",
+            ),
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshHero()
     }
 
     override fun onDestroy() {
-        NbMusicState.listener = null
+        NbMusicState.unsubscribe(listener)
+        ticker?.let { tickHandler.removeCallbacks(it) }
         super.onDestroy()
     }
 
     companion object {
+        private const val REQ_AUDIO = 0x4D55
+
         fun open(context: Context) {
             runCatching { context.startActivity(Intent(context, NbMusicActivity::class.java)) }
                 .onFailure { NbUi.toast(context, "无法打开音乐播放器") }
