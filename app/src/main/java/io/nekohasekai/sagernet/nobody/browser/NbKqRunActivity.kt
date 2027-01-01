@@ -29,6 +29,7 @@ import java.io.File
 class NbKqRunActivity : ThemedActivity() {
 
     private var storageStrip: LinearLayout? = null
+    private var storageStripText: TextView? = null
 
     private var web: WebView? = null
     private var progress: ProgressBar? = null
@@ -107,6 +108,7 @@ class NbKqRunActivity : ThemedActivity() {
         grant.setOnClickListener { BrowserFs.requestAll(this) }
         storage.addView(grant)
         storageStrip = storage
+        storageStripText = storageText
         root.addView(storage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val error = TextView(this)
         error.textSize = 12.5f
@@ -212,7 +214,13 @@ class NbKqRunActivity : ThemedActivity() {
 
     private fun refreshStorageStrip() {
         val strip = storageStrip ?: return
-        strip.visibility = if (NbKqStore.sharedAccessible()) View.GONE else View.VISIBLE
+        val root = NbKqStore.sharedRoot()
+        if (root.dir != null) {
+            strip.visibility = View.GONE
+            return
+        }
+        storageStripText?.text = "读不到手机共享存储：" + root.reason
+        strip.visibility = View.VISIBLE
     }
 
     private fun showError(message: String) {
