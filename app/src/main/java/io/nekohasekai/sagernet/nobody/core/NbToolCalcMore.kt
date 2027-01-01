@@ -259,7 +259,7 @@ object NbToolCalcMore {
         }
         val diff = next.timeInMillis - now.timeInMillis
         val toNext = diff / 86400000L
-        val totalDays = (now.timeInMillis - birth.timeInMillis) / 86400000L
+        val totalDays = (now.timeInMillis - birth.time) / 86400000L
         val zodiac = NbToolCalc.zodiac(birthday).lineSequence()
             .firstOrNull { it.startsWith("星座：") }
             ?.removePrefix("星座：")
@@ -399,7 +399,7 @@ object NbToolCalcMore {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val days = (target.timeInMillis - today.timeInMillis) / 86400000L
+        val days = (target.time - today.timeInMillis) / 86400000L
         val name = if (label.isBlank()) "目标日" else label
         val phrase = when {
             days > 0 -> "还有 " + days + " 天"

@@ -225,7 +225,7 @@ class NbKqBridge(
             return JSONObject().put("total", total).put("cap", READ_CAP).put("big", total > READ_CAP)
         }
         val offset = input.optLong("offset", 0L).coerceAtLeast(0L)
-        val length = input.optLong("length", READ_CAP).coerceAtMost(READ_CAP)
+        val length = input.optLong("length", READ_CAP.toLong()).coerceAtMost(READ_CAP.toLong())
         val bytes = file.inputStream().use { stream ->
             stream.skip(offset)
             val buffer = ByteArray(length.toInt().coerceAtLeast(0))

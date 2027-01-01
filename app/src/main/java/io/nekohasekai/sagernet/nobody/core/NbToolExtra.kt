@@ -133,7 +133,7 @@ object NbToolExtra {
     private fun decodeSegment(segment: String): String {
         var text = segment.replace('-', '+').replace('_', '/')
         while (text.length % 4 != 0) text += "="
-        return String(java.util.Base64.decode(text, java.util.Base64.DEFAULT), Charsets.UTF_8)
+        return String(android.util.Base64.decode(text, android.util.Base64.DEFAULT), Charsets.UTF_8)
     }
 
     private fun formatJson(text: String): String = runCatching {
