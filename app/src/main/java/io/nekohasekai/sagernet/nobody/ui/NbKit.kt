@@ -19,6 +19,18 @@ object NbKit {
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
+    fun attach(parent: LinearLayout, child: View, params: LinearLayout.LayoutParams? = null) {
+        val holder = child.parent
+        if (holder is ViewGroup) holder.removeView(child)
+        if (params == null) parent.addView(child) else parent.addView(child, params)
+    }
+
+    fun attachAt(parent: LinearLayout, child: View, weight: Float, marginRightDp: Int = 0) {
+        val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight)
+        params.rightMargin = dp(parent.context, marginRightDp)
+        attach(parent, child, params)
+    }
+
     fun cardBackground(context: Context, radiusDp: Int = NbAppearance.cardRadius()): GradientDrawable {
         val base = NbGlass.fill(context)
         val alpha = NbAppearance.glassAlpha() * 255 / 100

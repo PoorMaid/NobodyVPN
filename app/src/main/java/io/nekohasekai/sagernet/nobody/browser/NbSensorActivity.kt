@@ -208,7 +208,7 @@ class NbSensorActivity : BrowserPageActivity() {
         val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f)
         params.rightMargin = dp(8)
         rowView.addView(startButton, params)
-        rowView.addView(resetButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(rowView, resetButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(rowView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         section("分贝区间参考", null)
         val reference = NbKit.card(body)
@@ -238,11 +238,11 @@ class NbSensorActivity : BrowserPageActivity() {
         }
         val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         params.rightMargin = dp(8)
-        rowView.addView(minus, params)
+        NbKit.attach(rowView, minus, params)
         rowView.addView(startButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f))
         val params2 = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         params2.leftMargin = dp(8)
-        rowView.addView(plus, params2)
+        NbKit.attach(rowView, plus, params2)
         form.addView(rowView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val pick = LinearLayout(this)
         pick.orientation = LinearLayout.HORIZONTAL

@@ -62,7 +62,7 @@ class NbLanActivity : BrowserPageActivity() {
         val p1 = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f)
         p1.rightMargin = dp(8)
         actions.addView(toggle, p1)
-        actions.addView(refresh, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(actions, refresh, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val addresses = NbToolNet.localAddressList()
         section("本机地址", if (addresses.isEmpty()) "没有检测到局域网地址，请确认已连接 Wi-Fi" else null)
@@ -107,7 +107,7 @@ class NbLanActivity : BrowserPageActivity() {
                 deleteFile(file)
             }
             val p = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            row.addView(del, p)
+            NbKit.attach(row, del, p)
             card.addView(row)
         }
     }

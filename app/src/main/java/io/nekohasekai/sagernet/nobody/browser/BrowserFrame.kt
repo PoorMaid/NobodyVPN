@@ -74,6 +74,12 @@ object NbB {
     fun divider(parent: LinearLayout, inset: Int = 16) =
         io.nekohasekai.sagernet.nobody.ui.NbKit.divider(parent, inset)
 
+    fun attach(parent: LinearLayout, child: View, params: LinearLayout.LayoutParams? = null) =
+        io.nekohasekai.sagernet.nobody.ui.NbKit.attach(parent, child, params)
+
+    fun attachAt(parent: LinearLayout, child: View, weight: Float, marginRightDp: Int = 0) =
+        io.nekohasekai.sagernet.nobody.ui.NbKit.attachAt(parent, child, weight, marginRightDp)
+
     fun empty(parent: LinearLayout, title: String, desc: String? = null) =
         io.nekohasekai.sagernet.nobody.ui.NbKit.empty(parent, title, desc)
 
@@ -128,7 +134,11 @@ abstract class BrowserPageActivity : ThemedActivity() {
         val scroll = ScrollView(this)
         scroll.addView(pageBody)
         pageRoot.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        onPageCreate()
+        try {
+            onPageCreate()
+        } catch (e: Throwable) {
+            showPageFailure(e)
+        }
         scroll.post { runCatching { scroll.scrollTo(0, 0) } }
         if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
             scroll.alpha = 0f
@@ -138,6 +148,44 @@ abstract class BrowserPageActivity : ThemedActivity() {
     }
 
     protected open fun onBarExtra(bar: LinearLayout) = Unit
+
+    private fun showPageFailure(e: Throwable) {
+        runCatching { android.util.Log.e("NbPage", "onPageCreate failed: " + pageTitle, e) }
+        runCatching {
+            pageBody.removeAllViews()
+            val card = NbB.card(pageBody)
+            val title = TextView(this)
+            title.text = "页面打开失败"
+            title.textSize = 15f
+            title.setTextColor(NbPalette.danger(this))
+            card.addView(title)
+            val reason = TextView(this)
+            reason.text = e.javaClass.name + "\n" + (e.message ?: "没有更多信息")
+            reason.textSize = 12.5f
+            reason.setTextColor(NbPalette.textPrimary(this))
+            reason.setPadding(0, dp(8), 0, dp(4))
+            reason.setTextIsSelectable(true)
+            card.addView(reason)
+            val trace = e.stackTrace.take(6).joinToString("\n") { "· " + it.toString() }
+            val frame = TextView(this)
+            frame.text = trace
+            frame.textSize = 11.5f
+            frame.setTextColor(NbPalette.textSecondary(this))
+            frame.setTextIsSelectable(true)
+            card.addView(frame)
+            val diag = "页面：" + pageTitle + "\n异常：" + e.javaClass.name + "\n信息：" + (e.message ?: "") + "\n调用栈：\n" + e.stackTrace.take(12).joinToString("\n")
+            NbB.button(pageBody, "复制诊断信息") {
+                runCatching {
+                    val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("diagnose", diag))
+                    NbUi.toast(this, "已复制，可直接发给我定位")
+                }
+            }
+            NbB.button(pageBody, "重新打开该页面") {
+                runCatching { recreate() }
+            }
+        }
+    }
 
     fun dp(value: Int): Int = NbB.dp(this, value)
 

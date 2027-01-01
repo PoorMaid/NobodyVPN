@@ -136,8 +136,8 @@ class NbTimerActivity : BrowserPageActivity() {
         val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         params.rightMargin = dp(8)
         row.addView(start, params)
-        row.addView(lap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(reset, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(row, lap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(row, reset, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (laps.isNotEmpty()) {
             section("计次记录", "共 " + laps.size + " 条，最新的在最上面")
@@ -189,7 +189,7 @@ class NbTimerActivity : BrowserPageActivity() {
         val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f)
         params.rightMargin = dp(8)
         row.addView(start, params)
-        row.addView(reset, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(row, reset, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         form.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hint("倒计时结束时会有提示音与震动，需要保持页面在前台")
         refreshReadout = { view.text = clock(remaining()) }
@@ -219,7 +219,7 @@ class NbTimerActivity : BrowserPageActivity() {
         val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f)
         params.rightMargin = dp(8)
         row.addView(start, params)
-        row.addView(skip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(row, skip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hint("专注 25 分钟、休息 5 分钟，每 4 轮后进入 15 分钟长休息")
         refreshReadout = { view.text = clock(remaining()) }

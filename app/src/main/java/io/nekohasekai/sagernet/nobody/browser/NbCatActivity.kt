@@ -40,8 +40,8 @@ class NbCatActivity : BrowserPageActivity() {
         val food = NbKit.button(row, "喂食量估算") { foodPanel() }
         val p1 = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         p1.rightMargin = dp(8)
-        row.addView(age, p1)
-        row.addView(food, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(row, age, p1)
+        NbKit.attach(row, food, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         tools.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val count = TextView(this)
         count.textSize = 13f

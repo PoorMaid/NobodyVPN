@@ -33,7 +33,11 @@ class NbToolboxActivity : BrowserPageActivity() {
     }
 
     override fun onPageCreate() {
-        section("蜥蜴工具箱", "共 " + NbToolkit.tools.size + " 个功能，全部在本机运算，不需要登录，不上传任何内容")
+        section("蜥蜴工具箱", "共 " + NbToolkit.tools.size + " 个功能，分为 " + NbToolkit.cats.size + " 类；本机运算为主，联网项单独标注")
+        val kqCard = NbKit.card(pageBody)
+        NbB.row(kqCard, "快程序运行时", "云端官方程序集，安装后在本机离线运行，支持检查更新", "进入") {
+            NbKqActivity.open(this)
+        }
         val search = NbKit.input(this, "搜索功能名或用途", "")
         search.setSingleLine(true)
         val searchCard = NbKit.card(pageBody)
@@ -93,9 +97,7 @@ class NbToolboxActivity : BrowserPageActivity() {
     private fun matched(list: List<NbToolkit.Tool>): List<NbToolkit.Tool> {
         if (query.isBlank()) return list
         val key = query.lowercase()
-        return list.filter {
-            it.title.lowercase().contains(key) || it.desc.lowercase().contains(key) || it.cat.contains(key) || it.id.contains(key)
-        }
+        return list.filter { it.keywords.lowercase().contains(key) }
     }
 
     private fun renderList() {
@@ -144,6 +146,10 @@ class NbToolboxActivity : BrowserPageActivity() {
 
     private fun open(tool: NbToolkit.Tool) {
         NbToolkit.touch(tool.id)
+        if (tool.isWeb) {
+            NbWebToolActivity.open(this, tool.title, tool.url)
+            return
+        }
         val page = tool.page
         if (page != null) {
             try {
@@ -164,7 +170,9 @@ class NbToolboxActivity : BrowserPageActivity() {
             listOf(
                 "功能总数：" + NbToolkit.tools.size + " 个，分为 " + NbToolkit.cats.size + " 个分类",
                 "数据来源：编码、加密、进制、单位、历法与图像算法均在本机执行，不经过服务器",
-                "联网项：汇率换算与 IP 诊断会访问公开接口，其余功能完全离线",
+                "联网项：汇率、IP 诊断、连通性、DNS、HTTP 调试与网速测试会访问公开接口，其余功能完全离线",
+                "网页服务：网页服务类功能以官方站点为准，本页只负责打开，不在本地改写页面内容",
+                "快程序：来自云端官方程序集的网页型程序，安装到本机后由内置运行环境加载，数据保存在本机目录",
                 "隐私：不收集任何输入内容，笔记与待办只存在本机",
                 "农历与节气：农历由系统 ICU 中国历法换算，节气采用常用近似算法",
                 "星座与随机：娱乐向内容，不构成任何建议",

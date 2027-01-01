@@ -137,8 +137,8 @@ class NbImageToolActivity : BrowserPageActivity() {
         val webp = NbKit.button(formatRow, "导出 WebP") { compress(quality.text.toString(), edge.text.toString(), true) }
         val p1 = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         p1.rightMargin = dp(8)
-        formatRow.addView(jpeg, p1)
-        formatRow.addView(webp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        NbKit.attach(formatRow, jpeg, p1)
+        NbKit.attach(formatRow, webp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         form.addView(formatRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hint("压缩后会保存到相册，同时显示压缩前后体积；图片过大时会先按最长边缩放再编码")
     }
