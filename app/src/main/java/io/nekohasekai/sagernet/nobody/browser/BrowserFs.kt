@@ -284,7 +284,25 @@ object BrowserFs {
                 }.getOrDefault(false)
             }
         }
-        return false
+        val missing = ArrayList<String>()
+        if (activity.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            missing.add(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            missing.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        if (missing.isEmpty()) {
+            io.nekohasekai.sagernet.nobody.NbUi.toast(activity, "存储权限已经给了，仍然读不到就说明系统版本受限")
+            return false
+        }
+        return runCatching {
+            activity.requestPermissions(missing.toTypedArray(), 0x4b51)
+            true
+        }.getOrDefault(false)
     }
 
     fun roots(context: Context): List<Pair<String, File>> {

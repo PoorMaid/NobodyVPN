@@ -47,7 +47,31 @@ class NbKqBridge(
     }
 
     private fun gateFile(input: JSONObject) {
-        gate(if (input.optString("scope", "app") == "shared") "cap.file_shared" else "cap.file_app")
+        val scope = input.optString("scope", "app")
+        if (scope == "app") {
+            gate("cap.file_app")
+            return
+        }
+        val declared = NbKqStore.declaredPermissions(item.pkg)
+        if (declared.isNotEmpty()) {
+            if (NbKqStore.deniedPermissions(item.pkg).contains("cap.file_shared")) {
+                throw IllegalStateException("你在本机关掉了这个程序的共享存储权限，到快程序菜单里可以重新打开")
+            }
+            val allowed = declared.contains("cap.file_shared") ||
+                declared.contains("sys.storage") ||
+                declared.contains("cap.file_app") ||
+                !NbKqStore.strictPermissions()
+            if (!allowed) {
+                throw IllegalStateException(
+                    "这个程序只申请了应用内文件权限（cap.file_app / sys.storage 都没有），不能读手机共享存储；可在快程序菜单里把权限模式改成宽松"
+                )
+            }
+        }
+        if ((scope == "shared" || scope == "device") && !NbKqStore.storageAccessible()) {
+            throw IllegalStateException(
+                "还没有「所有文件访问」权限，读不到手机共享存储。请在快程序页顶部点「开启文件访问」，或到系统设置里给本应用开启所有文件访问权限后重试"
+            )
+        }
     }
 
     private fun handle(name: String, input: JSONObject): Any? = when (name) {
@@ -129,6 +153,7 @@ class NbKqBridge(
         }
         "ui.notify.pending" -> JSONObject().put("event", null)
         "sys.info" -> sysInfo()
+        "sys.storage" -> storageInfo()
         "sys.open" -> {
             gate("sys.open")
             val target = input.optString("target")
@@ -215,13 +240,30 @@ class NbKqBridge(
             .put("denied", JSONArray(NbKqStore.deniedPermissions(item.pkg).toList()))
     }
 
+    private fun storageInfo(): JSONObject {
+        val roots = JSONArray()
+        roots.put(JSONObject().put("label", "内部存储").put("path", NbKqStore.storageRoot().absolutePath).put("scope", "shared"))
+        roots.put(JSONObject().put("label", "程序目录").put("path", NbKqStore.sharedDir().absolutePath).put("scope", "store"))
+        roots.put(JSONObject().put("label", "程序私有").put("path", NbKqStore.dataDir(item.pkg).absolutePath).put("scope", "app"))
+        return JSONObject()
+            .put("allowed", NbKqStore.storageAccessible())
+            .put("roots", roots)
+            .put("free", NbKqStore.storageRoot().usableSpace)
+            .put("total", NbKqStore.storageRoot().totalSpace)
+    }
+
     private fun hostVersion(): String = runCatching {
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
     }.getOrDefault("")
 
     private fun scopeRoot(input: JSONObject): File {
         val scope = input.optString("scope", "app")
-        return if (scope == "shared") NbKqStore.sharedDir() else NbKqStore.dataDir(item.pkg)
+        return when (scope) {
+            "shared" -> NbKqStore.storageRoot()
+            "store" -> NbKqStore.sharedDir()
+            "device" -> File("/")
+            else -> NbKqStore.dataDir(item.pkg)
+        }
     }
 
     private fun resolve(input: JSONObject, createParent: Boolean = false): File? {
@@ -241,7 +283,10 @@ class NbKqBridge(
     private fun fileList(input: JSONObject): JSONObject {
         val dir = resolve(input) ?: throw IllegalArgumentException("路径不在允许范围内")
         val items = JSONArray()
-        val files = dir.listFiles() ?: emptyArray()
+        val files = dir.listFiles() ?: throw IllegalStateException(
+            if (dir.exists()) "这个目录读不出来，系统拒绝了访问：" + dir.absolutePath
+            else "目录不存在：" + dir.absolutePath
+        )
         for (file in files.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))) {
             items.put(
                 JSONObject()
@@ -251,7 +296,10 @@ class NbKqBridge(
                     .put("time", file.lastModified())
             )
         }
-        return JSONObject().put("path", input.optString("path", "")).put("items", items)
+        return JSONObject()
+            .put("path", input.optString("path", ""))
+            .put("root", dir.absolutePath)
+            .put("items", items)
     }
 
     private fun fileRead(input: JSONObject): JSONObject {

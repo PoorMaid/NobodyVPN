@@ -32,6 +32,7 @@ class NbKqActivity : BrowserPageActivity() {
     private var statusText = ""
     private var loading = false
     private var pendingExport = ""
+    private var storageStrip: LinearLayout? = null
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importFrom(uri)
@@ -60,9 +61,39 @@ class NbKqActivity : BrowserPageActivity() {
         bar.addView(refresh)
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStorageStrip()
+    }
+
+    private fun refreshStorageStrip() {
+        val strip = storageStrip ?: return
+        strip.visibility = if (NbKqStore.storageAccessible()) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
     override fun onPageCreate() {
         section("蜥蜴快程序", "云端官方程序集，装好后在本机离线运行；每个程序有独立数据目录，每张卡片下面就是安装入口")
         val head = NbKit.card(pageBody)
+        val storage = LinearLayout(this)
+        storage.orientation = LinearLayout.HORIZONTAL
+        storage.gravity = Gravity.CENTER_VERTICAL
+        storage.setPadding(dp(12), dp(8), dp(12), dp(8))
+        storage.background = NbKit.tintedBackground(this, NbPalette.accentSoft(this), 12)
+        val storageText = TextView(this)
+        storageText.textSize = 11.5f
+        storageText.setTextColor(NbPalette.textPrimary(this))
+        storageText.text = "程序里的「文件管家」读不到手机文件？点右边打开「所有文件访问」权限即可"
+        storage.addView(storageText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val grant = TextView(this)
+        grant.text = "去开启"
+        grant.textSize = 12.5f
+        grant.setTextColor(NbPalette.accent(this))
+        grant.setPadding(dp(10), dp(4), dp(4), dp(4))
+        grant.setOnClickListener { BrowserFs.requestAll(this) }
+        storage.addView(grant)
+        storageStrip = storage
+        head.addView(storage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        refreshStorageStrip()
         statusText = "正在读取云端目录…"
         val status = TextView(this)
         status.text = statusText

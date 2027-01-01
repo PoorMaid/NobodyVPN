@@ -8,7 +8,8 @@
     { id: 'break', name: '打砖块' },
     { id: 'memory', name: '记忆翻牌' },
     { id: 'guess', name: '猜数字' },
-    { id: 'onestroke', name: '一笔画' }
+    { id: 'onestroke', name: '一笔画' },
+    { id: 'sites', name: '在线站点' }
   ];
   let cleanup = null;
 
@@ -645,13 +646,51 @@
     size();
   }
 
+  function openSite(url) {
+    try {
+      if (window.NBApps && window.NBApps.open) { window.NBApps.open(url); return; }
+    } catch (e) { }
+    try { window.open(url, '_blank'); } catch (e) { }
+  }
+
+  function mountSites() {
+    const wrap = el('div', 'wrap');
+    app.appendChild(wrap);
+    const tip = el('div', 'tip', '这些都是别人家的免费网页游戏站，免登录直接玩；点一下由本应用的内置浏览器打开，游戏本身在对方站点运行');
+    wrap.appendChild(tip);
+    const list = el('div', 'sites');
+    wrap.appendChild(list);
+    const loading = el('div', 'tip', '正在读取内置站点…');
+    wrap.appendChild(loading);
+    fetch('sites.json').then(function (r) { return r.json(); }).then(function (data) {
+      if (loading.parentNode) loading.remove();
+      const groups = data.groups || [];
+      for (let i = 0; i < groups.length; i++) {
+        const group = groups[i];
+        list.appendChild(el('div', 'site-group', group.name));
+        const items = group.sites || [];
+        for (let j = 0; j < items.length; j++) {
+          const site = items[j];
+          const card = el('button', 'site-card');
+          card.appendChild(el('div', 'site-name', site.name));
+          card.appendChild(el('div', 'site-desc', (site.desc || '') + '\n' + site.url));
+          card.addEventListener('click', function () { openSite(site.url); });
+          list.appendChild(card);
+        }
+      }
+    }).catch(function (e) {
+      loading.textContent = '读取内置站点失败：' + (e && e.message ? e.message : e);
+    });
+  }
+
   const registry = {
     'g2048': mount2048,
     snake: mountSnake,
     break: mountBreak,
     memory: mountMemory,
     guess: mountGuess,
-    onestroke: mountOnestroke
+    onestroke: mountOnestroke,
+    sites: mountSites
   };
 
   const titles = {
@@ -660,7 +699,8 @@
     break: '打砖块 · 挡板接住球，打光砖块',
     memory: '记忆翻牌 · 找出全部 8 对',
     guess: '猜数字 · 100 到 999 里猜出答案',
-    onestroke: '一笔画 · 每条边只走一次，画完即通关'
+    onestroke: '一笔画 · 每条边只走一次，画完即通关',
+    sites: '在线站点 · 免登录网页游戏站，点开即玩'
   };
 
   function open(id) {

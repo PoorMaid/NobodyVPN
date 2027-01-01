@@ -26,6 +26,8 @@ import java.io.File
 
 class NbKqRunActivity : ThemedActivity() {
 
+    private var storageStrip: LinearLayout? = null
+
     private var web: WebView? = null
     private var progress: ProgressBar? = null
     private var titleView: TextView? = null
@@ -81,6 +83,29 @@ class NbKqRunActivity : ThemedActivity() {
         barProgress.visibility = View.GONE
         progress = barProgress
         root.addView(barProgress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)))
+        val storage = LinearLayout(this)
+        storage.orientation = LinearLayout.HORIZONTAL
+        storage.gravity = Gravity.CENTER_VERTICAL
+        storage.setPadding(dp(14), dp(8), dp(14), dp(8))
+        storage.background = io.nekohasekai.sagernet.nobody.ui.NbKit.tintedBackground(
+            this,
+            if (dark) 0xFF2A2118.toInt() else 0xFFFFF4E5.toInt(),
+            12,
+        )
+        val storageText = TextView(this)
+        storageText.textSize = 12f
+        storageText.setTextColor(NbPalette.textPrimary(this))
+        storageText.text = "这个程序读不到手机文件：还缺「所有文件访问」权限"
+        storage.addView(storageText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val grant = TextView(this)
+        grant.text = "去开启"
+        grant.textSize = 12.5f
+        grant.setTextColor(NbPalette.accent(this))
+        grant.setPadding(dp(10), dp(4), dp(4), dp(4))
+        grant.setOnClickListener { BrowserFs.requestAll(this) }
+        storage.addView(grant)
+        storageStrip = storage
+        root.addView(storage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val error = TextView(this)
         error.textSize = 12.5f
         error.setTextColor(NbPalette.danger(this))
@@ -165,6 +190,11 @@ class NbKqRunActivity : ThemedActivity() {
         }.getOrDefault(false)
     }
 
+    private fun refreshStorageStrip() {
+        val strip = storageStrip ?: return
+        strip.visibility = if (NbKqStore.storageAccessible()) View.GONE else View.VISIBLE
+    }
+
     private fun showError(message: String) {
         errorView?.text = message
         errorView?.visibility = View.VISIBLE
@@ -196,6 +226,11 @@ class NbKqRunActivity : ThemedActivity() {
         })
         actions.add(NbSheet.Action(label = "数据目录占用", detail = NbKqStore.sizeOnDisk(pkg).toString() + " 字节") { })
         NbSheet.showMenu(this, NbKqStore.title(pkg), "版本 " + (app?.version ?: "-") + " · 运行在蜥蜴工具箱内置运行时", actions, searchable = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStorageStrip()
     }
 
     override fun onBackPressed() {

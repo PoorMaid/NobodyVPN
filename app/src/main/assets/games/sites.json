@@ -1,0 +1,51 @@
+{
+  "note": "全部为公开免登录网页游戏站，点开在本应用内置浏览器里打开，游戏本身在对方站点运行",
+  "groups": [
+    {
+      "name": "中文小游戏站",
+      "sites": [
+        { "name": "4399 小游戏", "url": "https://www.4399.com/", "desc": "老牌免登录小游戏站，品类最全" },
+        { "name": "7k7k 小游戏", "url": "https://www.7k7k.com/", "desc": "经典小游戏站，动作与休闲多" },
+        { "name": "2144 小游戏", "url": "https://www.2144.cn/", "desc": "Flash 与 H5 混合，免登录" },
+        { "name": "87g 小游戏", "url": "https://www.87g.com/", "desc": "H5 手游与小游戏，点开即玩" },
+        { "name": "17173 游戏站", "url": "https://game.17173.com/", "desc": "资讯加网页试玩" }
+      ]
+    },
+    {
+      "name": "海外免登录",
+      "sites": [
+        { "name": "Poki", "url": "https://poki.com/", "desc": "上千款 H5 游戏，免安装免账号" },
+        { "name": "CrazyGames", "url": "https://www.crazygames.com/", "desc": "分类齐全，加载快" },
+        { "name": "Y8", "url": "https://www.y8.com/", "desc": "老牌 Flash/H5 站，量大" },
+        { "name": "Miniclip", "url": "https://www.miniclip.com/", "desc": "体育与休闲类见长" },
+        { "name": "Kongregate", "url": "https://www.kongregate.com/", "desc": "独立游戏社区，免登录可玩" },
+        { "name": "Armor Games", "url": "https://armorgames.com/", "desc": "策略与塔防强项" },
+        { "name": "Silvergames", "url": "https://www.silvergames.com/", "desc": "多品类 H5，直接开玩" },
+        { "name": "Friv", "url": "https://www.friv.com/", "desc": "极简入口，免登录" },
+        { "name": "Play-Games", "url": "https://www.play-games.com/", "desc": "老站，休闲小游戏多" },
+        { "name": "FreeOnlineGames", "url": "https://www.freeonlinegames.com/", "desc": "免登录，分类清晰" }
+      ]
+    },
+    {
+      "name": "复古与模拟器",
+      "sites": [
+        { "name": "PlayClassic", "url": "https://playclassic.games/", "desc": "红白机、街机、GBA 经典游戏在线玩" },
+        { "name": "RetroGames.cc", "url": "https://www.retrogames.cc/", "desc": "街机与家用机模拟器合集，免登录" },
+        { "name": "RetroGames.onl", "url": "https://www.retrogames.onl/", "desc": "轻量在线模拟器" },
+        { "name": "MyAbandonware", "url": "https://www.myabandonware.com/", "desc": "老 DOS 游戏资料与在线试玩" },
+        { "name": "DOS.zone", "url": "https://dos.zone/", "desc": "DOS 游戏在线运行，量大" },
+        { "name": "js-dos 游戏库", "url": "https://js-dos.com/games/", "desc": "开源 js-dos 官方游戏库" },
+        { "name": "copy.sh 在线系统", "url": "https://copy.sh/v86/", "desc": "浏览器里跑老系统与 DOS 游戏" }
+      ]
+    },
+    {
+      "name": "单机与益智",
+      "sites": [
+        { "name": "2048 官方版", "url": "https://play2048.co/", "desc": "原版 2048，免登录" },
+        { "name": "2048 开源版", "url": "https://gabrielecirulli.github.io/2048/", "desc": "GitHub 上的原作页面" },
+        { "name": "HoodaMath", "url": "https://www.hoodamath.com/", "desc": "数学益智类小游戏" },
+        { "name": "MathPlayground", "url": "https://www.mathplayground.com/", "desc": "逻辑与数学游戏，适合练脑" }
+      ]
+    }
+  ]
+}

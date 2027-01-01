@@ -392,7 +392,8 @@ object NbToolkit {
         web("w-pan", "网盘网页版", "百度网盘网页入口，取分享链接与文件", "https://pan.baidu.com/", listOf("网盘", "分享")),
         web("w-koutu", "在线抠图", "网页端一键去背景，导出透明底图片", "https://www.huitu.com/", listOf("抠图", "去背景")),
 
-        Tool("game", "蜥蜴小游戏", CAT_FUN, "内置六个离线小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字、一笔画", page = NbToolPages.GAME, aliases = listOf("游戏", "小游戏", "2048", "贪吃蛇")),
+        Tool("game", "蜥蜴小游戏", CAT_FUN, "六个离线小游戏加三十多个免登录网页游戏站（4399、7k7k、Poki、复古街机、DOS 游戏等），站内游戏由内置浏览器打开", page = NbToolPages.GAME, net = true, aliases = listOf("游戏", "小游戏", "2048", "贪吃蛇", "4399", "7k7k", "街机", "复古")),
+        Tool("vod", "免费影视", CAT_MEDIA, "内置六个公开采集源，搜片名后选集直连播放，支持自定义源与换源换线路", page = NbToolPages.VOD, net = true, aliases = listOf("影视", "电影", "电视剧", "看剧", "追剧", "TVBox", "免费影视")),
         Tool("music", "在线音乐播放器", CAT_MEDIA, "搜索与榜单直接播放，支持后台播放、通知栏控制与时间轴歌词", page = NbToolPages.MUSIC, net = true, aliases = listOf("音乐", "听歌", "播放器", "榜单", "歌词")),
         Tool("rss", "RSS 阅读", CAT_MEDIA, "内置两百多个公开订阅源，按分类筛选，也能自己添加源", page = NbToolPages.RSS, net = true, aliases = listOf("订阅", "阅读", "资讯", "RSS")),
         Tool("darkroom", "暗房调色", CAT_IMAGE, "选图后套滤镜、调亮度对比饱和度、旋转镜像，导出到相册", page = NbToolPages.DARKROOM, aliases = listOf("修图", "调色", "滤镜", "暗房")),
@@ -505,5 +506,6 @@ object NbToolPages {
     val RSS: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbRssActivity")
     val DARKROOM: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbPhotoLabActivity")
     val BATTERY: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbBatteryActivity")
+    val VOD: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbVodActivity")
     val WEB: Class<*> get() = Class.forName("io.nekohasekai.sagernet.nobody.browser.NbWebToolActivity")
 }

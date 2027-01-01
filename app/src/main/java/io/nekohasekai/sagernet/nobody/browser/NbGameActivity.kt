@@ -77,6 +77,7 @@ class NbGameActivity : ThemedActivity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
         NbWebHost.configure(view, dark, true)
+        view.addJavascriptInterface(SiteBridge(), "NBApps")
         view.webViewClient = object : android.webkit.WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 if (request == null) return null
@@ -98,6 +99,51 @@ class NbGameActivity : ThemedActivity() {
         view.loadUrl("https://appassets.androidplatform.net/assets/games/index.html")
     }
 
+    private inner class SiteBridge {
+        @android.webkit.JavascriptInterface
+        fun open(url: String) {
+            val target = url.trim()
+            if (!target.startsWith("http://") && !target.startsWith("https://")) return
+            runOnUiThread { BrowserActivity.open(this@NbGameActivity, target) }
+        }
+    }
+
+    private fun onlineSites() {
+        val actions = ArrayList<NbSheet.Action>()
+        val text = runCatching {
+            assets.open("games/sites.json").bufferedReader().use { it.readText() }
+        }.getOrNull()
+        if (text.isNullOrBlank()) {
+            NbUi.toast(this, "内置站点清单缺失，请重新安装")
+            return
+        }
+        runCatching {
+            val root = org.json.JSONObject(text)
+            val groups = root.optJSONArray("groups") ?: org.json.JSONArray()
+            for (i in 0 until groups.length()) {
+                val group = groups.optJSONObject(i) ?: continue
+                val sites = group.optJSONArray("sites") ?: continue
+                for (j in 0 until sites.length()) {
+                    val site = sites.optJSONObject(j) ?: continue
+                    val url = site.optString("url")
+                    if (url.isBlank()) continue
+                    actions.add(
+                        NbSheet.Action(
+                            label = site.optString("name", url),
+                            detail = site.optString("desc", ""),
+                            section = group.optString("name", ""),
+                        ) { BrowserActivity.open(this, url) },
+                    )
+                }
+            }
+        }.onFailure { NbUi.toast(this, "站点清单解析失败：" + (it.message ?: "")) }
+        if (actions.isEmpty()) {
+            NbUi.toast(this, "站点清单是空的")
+            return
+        }
+        NbSheet.showMenu(this, "在线游戏站", "免登录网页游戏，点开用内置浏览器打开", actions, searchable = true)
+    }
+
     private fun showError(message: String) {
         errorView?.text = message
         errorView?.visibility = View.VISIBLE
@@ -114,13 +160,15 @@ class NbGameActivity : ThemedActivity() {
                 web?.reload()
             }
         })
+        actions.add(NbSheet.Action(label = "在线游戏站", detail = "别人家的免登录网页游戏，内置浏览器打开") { onlineSites() })
         actions.add(NbSheet.Action(label = "关于小游戏", detail = "离线内置，不联网") {
             NbSheet.showDetail(
                 this,
                 "关于小游戏",
                 "离线内置 · 不联网不弹广告",
                 listOf(
-                    "内置五个小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字",
+                    "离线内置六个小游戏：2048、贪吃蛇、打砖块、记忆翻牌、猜数字、一笔画",
+                "另内置「在线站点」：4399、7k7k、Poki、CrazyGames、Y8、复古街机、DOS 游戏等免登录站点，点开由内置浏览器打开",
                     "全部在本机运行，不请求网络、不加载广告、不读取任何个人数据",
                     "2048 与猜数字的进度保存在本机，清空进度会一起删除",
                     "更多游戏可以继续加，也可以从网页服务里打开在线小游戏站",

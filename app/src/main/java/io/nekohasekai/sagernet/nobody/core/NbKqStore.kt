@@ -189,6 +189,16 @@ object NbKqStore {
         return Fetch(false, lastCode, 0L, lastMessage)
     }
 
+    fun storageRoot(): File = Environment.getExternalStorageDirectory()
+
+    fun sharedAccessible(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+        }
+        return app.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
     fun catalogUrl(): String {
         val saved = prefs.getString("index_url", "") ?: ""
         return if (saved.startsWith("http")) saved else INDEX_URL
