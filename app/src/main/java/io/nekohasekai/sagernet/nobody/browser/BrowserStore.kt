@@ -214,6 +214,7 @@ object BrowserStore {
     private const val KEY_AURORA = "aurora_bg"
     private const val KEY_MOTION = "motion_fx"
     private const val KEY_GESTURE_ENABLED = "gesture_enabled"
+    private const val KEY_APK_MODE = "apk_install_mode"
     private const val KEY_GESTURE_LEFT = "gesture_left_width"
     private const val KEY_GESTURE_RIGHT = "gesture_right_width"
     private const val KEY_GESTURE_LEFT_ACTION = "gesture_left_action"
@@ -269,6 +270,10 @@ object BrowserStore {
     var autoOpenPdf: Boolean
         get() = prefs.getBoolean(KEY_AUTO_PDF, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_PDF, value).apply()
+
+    var apkInstallMode: String
+        get() = prefs.getString(KEY_APK_MODE, "auto") ?: "auto"
+        set(value) = prefs.edit().putString(KEY_APK_MODE, value).apply()
 
     var externalDownload: Boolean
         get() = prefs.getBoolean(KEY_EXTERNAL_DL, false)

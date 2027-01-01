@@ -153,11 +153,48 @@ class BrowserStoreActivity : ThemedActivity() {
         actions.add(NbSheet.Action("填写 GitHub 访问令牌", R.drawable.ic_baseline_lock_24, detail = "只提高接口限额，不填也能用") {
             editToken()
         })
+        actions.add(
+            NbSheet.Action(
+                "安装方式",
+                R.drawable.ic_baseline_security_24,
+                detail = NbApkInstall.describe(this),
+            ) {
+                chooseInstallMode()
+            },
+        )
         actions.add(NbSheet.Action("刷新发布列表", R.drawable.ic_baseline_refresh_24) { load(true) })
         actions.add(NbSheet.Action("应用管理", R.drawable.ic_baseline_apps_24) {
             startActivity(android.content.Intent(this, BrowserAppsActivity::class.java))
         })
-        NbSheet.showMenu(this, "应用商店", "按仓库聚合最新发布，下载后交给系统安装器", actions)
+        NbSheet.showMenu(this, "应用商店", "按仓库聚合最新发布 · 安装方式：" + NbApkInstall.describe(this), actions)
+    }
+
+    private fun chooseInstallMode() {
+        val labels = arrayOf("自动（提权优先，其次 InstallerX，最后系统）", "只用静默安装", "只用 InstallerX", "只用系统安装器")
+        val keys = arrayOf("auto", "silent", "installerx", "system")
+        val actions = ArrayList<NbSheet.Action>()
+        for (i in labels.indices) {
+            val key = keys[i]
+            val checked = NbApkInstall.mode() == key
+            val note = when (key) {
+                "auto" -> "有 Root、Shizuku 走 pm 会话静默；否则交给 InstallerX；都没有再用系统安装器"
+                "silent" -> "只走 Root、Shizuku 的 pm 会话，失败才转交其它通道"
+                "installerx" -> if (NbApkInstall.installerX(this) == null) "本机没有检测到 InstallerX" else "交给 " + NbApkInstall.installerX(this)
+                else -> "系统包安装界面，需要手动确认"
+            }
+            actions.add(
+                NbSheet.Action(
+                    labels[i],
+                    if (checked) R.drawable.ic_baseline_check_circle_24 else R.drawable.ic_baseline_security_24,
+                    detail = note,
+                    checked = checked,
+                ) {
+                    BrowserStore.apkInstallMode = key
+                    NbUi.toast(this, "安装方式已切换为" + labels[i])
+                },
+            )
+        }
+        NbSheet.showMenu(this, "安装方式", "当前：" + NbApkInstall.describe(this), actions)
     }
 
     private fun addSource() {
@@ -212,10 +249,30 @@ class BrowserStoreActivity : ThemedActivity() {
     private fun showItem(item: NbAppStore.Item) {
         val actions = ArrayList<NbSheet.Action>()
         val installed = NbAppStore.versionOf(this, item.repo)
-        actions.add(NbSheet.Action("下载并安装", R.drawable.ic_baseline_download_24, detail = NbFmt.size(item.size) + " · " + item.abi) {
-            download(item)
-        })
-        actions.add(NbSheet.Action("复制下载链接", R.drawable.ic_baseline_link_24) {
+        val variants = if (item.variants.isEmpty()) {
+            listOf(NbAppStore.Variant(item.asset, item.size, item.url, item.abi))
+        } else {
+            item.variants
+        }
+        if (variants.size == 1) {
+            val only = variants.first()
+            actions.add(NbSheet.Action("下载并安装", R.drawable.ic_baseline_download_24, detail = NbFmt.size(only.size) + " · " + only.abi) {
+                download(item, only)
+            })
+        } else {
+            for (variant in variants) {
+                actions.add(
+                    NbSheet.Action(
+                        variant.abi + " 变体",
+                        R.drawable.ic_baseline_download_24,
+                        detail = variant.asset + " · " + NbFmt.size(variant.size),
+                    ) {
+                        download(item, variant)
+                    },
+                )
+            }
+        }
+        actions.add(NbSheet.Action("复制主包链接", R.drawable.ic_baseline_link_24, detail = "共 " + variants.size + " 个可用资产") {
             BrowserClip.copy(this, item.url, item.asset)
             NbUi.toast(this, "下载链接已复制")
         })
@@ -238,12 +295,14 @@ class BrowserStoreActivity : ThemedActivity() {
                 )
             })
         }
-        val head = item.repoLabel + " · " + item.tag + (if (installed.isNotEmpty()) " · 已装 " + installed else "")
+        val head = item.repoLabel + " · " + item.tag +
+            (if (variants.size > 1) " · " + variants.size + " 个资产" else " · 单包") +
+            (if (installed.isNotEmpty()) " · 已装 " + installed else "")
         NbSheet.showMenu(this, item.name, head, actions)
     }
 
-    private fun download(item: NbAppStore.Item) {
-        val key = item.url
+    private fun download(item: NbAppStore.Item, variant: NbAppStore.Variant) {
+        val key = variant.url
         if (states[key]?.startsWith("下载") == true) {
             NbUi.toast(this, "这个安装包正在下载")
             return
@@ -253,8 +312,8 @@ class BrowserStoreActivity : ThemedActivity() {
         NbTask.io {
             val dir = File(this@BrowserStoreActivity.cacheDir, "store")
             dir.mkdirs()
-            val target = File(dir, item.asset)
-            val request = Request.Builder().url(item.url).header("User-Agent", "NobodyVPN-Store").build()
+            val target = File(dir, variant.asset)
+            val request = Request.Builder().url(variant.url).header("User-Agent", "NobodyVPN-Store").build()
             val failure = runCatching {
                 NbHttp.download.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use "服务器返回 " + response.code
@@ -309,11 +368,8 @@ class BrowserStoreActivity : ThemedActivity() {
                             }
                             refreshRow(key)
                         }
-                        val channel = NbApkInstall.best(this@BrowserStoreActivity)
-                        if (channel != NbPriv.APP) {
-                            states[key] = "安装中 · " + NbApkInstall.channelName(channel) + " 静默安装"
-                            refreshRow(key)
-                        }
+                        states[key] = "安装中 · " + NbApkInstall.describe(this@BrowserStoreActivity)
+                        refreshRow(key)
                         NbApkInstall.install(this@BrowserStoreActivity, target) { outcome ->
                             states[key] = if (outcome.ok) "已安装 · " + outcome.channel else "安装失败 · 点开重试"
                             refreshRow(key)

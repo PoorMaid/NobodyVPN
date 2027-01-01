@@ -174,10 +174,17 @@ object NbMemStats {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             ?: return Snapshot(ram, emptyList(), false, channel, "取不到进程服务")
         val running = runCatching { manager.runningAppProcesses }.getOrNull().orEmpty()
-        if (running.isEmpty()) {
-            return Snapshot(ram, emptyList(), false, channel, "系统没有返回运行中的进程")
-        }
         val self = context.packageName
+        if (running.isEmpty()) {
+            val limited = Build.VERSION.SDK_INT >= 24
+            val sole = selfProc(context, ram)
+            val note = if (limited) {
+                "系统只允许看到应用自身进程（Android 7 起收紧了进程清单接口）"
+            } else {
+                "系统没有返回其它应用的进程清单"
+            }
+            return Snapshot(ram, listOf(sole), false, channel, note + hintOf(channel))
+        }
         val white = whitelist(context)
         val flags = SystemFlag(context)
         val raw = ArrayList<Proc>(running.size)
@@ -235,7 +242,35 @@ object NbMemStats {
         return Snapshot(ram, out, readable && sizes.isNotEmpty(), channel, merged)
     }
 
-    private fun readSizes(context: Context, pids: List<Int>): Map<Int, Pair<Long, Long>> {
+    fun selfProc(context: Context, ram: Ram): Proc {
+        val pid = android.os.Process.myPid()
+        val rss = runCatching {
+            val statm = File("/proc/self/statm")
+            if (!statm.canRead()) return@runCatching 0L
+            val pages = statm.readText().trim().split(' ').getOrNull(1)?.toLongOrNull() ?: 0L
+            pages * 4096L
+        }.getOrDefault(0L)
+        return Proc(
+            pid = pid,
+            pkg = context.packageName,
+            label = context.packageName + "（当前应用）",
+            pss = rss,
+            rss = rss,
+            system = false,
+            foreground = true,
+            service = false,
+            protected = true,
+        )
+    }
+
+    fun hintOf(channel: Int): String = when (channel) {
+        NbPriv.ROOT -> " · Root 通道已就绪，完整清单在提权中心重新检测后再看"
+        NbPriv.SHIZUKU -> " · Shizuku 通道已就绪，完整清单在提权中心重新检测后再看"
+        NbPriv.DHIZUKU -> " · Dhizuku 授权不覆盖进程清单接口，需要在提权中心启用 Shizuku"
+        else -> " · 在提权中心启用 Shizuku 即可列出整机进程"
+    }
+
+    fun readSizes(context: Context, pids: List<Int>): Map<Int, Pair<Long, Long>> {
         if (pids.isEmpty()) return emptyMap()
         val out = HashMap<Int, Pair<Long, Long>>(pids.size)
         val chunk = 60

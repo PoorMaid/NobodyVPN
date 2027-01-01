@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.nobody.core.NbLinux
 import io.nekohasekai.sagernet.nobody.core.NbPerm
 import io.nekohasekai.sagernet.nobody.core.NbPriv
 import io.nekohasekai.sagernet.nobody.core.NbShell
+import io.nekohasekai.sagernet.nobody.core.NbHash
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import java.io.File
@@ -1382,6 +1383,10 @@ class BrowserFilesActivity : ThemedActivity() {
                 lines.add("大小：" + BrowserFs.sizeText(runCatching { file.length() }.getOrDefault(0L)))
             }
             lines.add("修改时间：" + BrowserFs.timeText(runCatching { file.lastModified() }.getOrDefault(0L)))
+            if (!file.isDirectory) {
+                lines.add("SHA-256：" + NbHash.sha256(file).ifBlank { "不可读" })
+                lines.add("MD5：" + NbHash.md5(file).ifBlank { "不可读" })
+            }
             lines.add("可读：" + (if (file.canRead()) "是" else "否") + "　可写：" + (if (file.canWrite()) "是" else "否"))
             NbUi.post {
                 NbSheet.showDetail(this, file.name, "属性", lines)

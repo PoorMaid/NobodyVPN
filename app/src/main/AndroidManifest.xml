@@ -196,6 +196,10 @@
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.BrowserDupActivity"
+            android:configChanges="uiMode"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserStorageActivity" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserSearchActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"

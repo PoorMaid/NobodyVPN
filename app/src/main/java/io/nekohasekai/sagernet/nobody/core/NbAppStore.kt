@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.nobody.core
 
 import android.content.Context
+import android.os.Build
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,6 +22,13 @@ object NbAppStore {
 
     data class Source(val repo: String, val label: String)
 
+    data class Variant(
+        val asset: String,
+        val size: Long,
+        val url: String,
+        val abi: String,
+    )
+
     data class Item(
         val repo: String,
         val repoLabel: String,
@@ -36,6 +44,7 @@ object NbAppStore {
         val prerelease: Boolean,
         val abi: String,
         val notes: String,
+        val variants: List<Variant> = emptyList(),
     )
 
     data class Result(val ok: Boolean, val items: List<Item>, val message: String)
@@ -321,32 +330,15 @@ object NbAppStore {
             val published = time(release.optString("publishedAt", release.optString("published_at", "")))
             val notes = release.optString("markdown", "").trim()
             val assets = release.optJSONArray("assets") ?: continue
-            val items = ArrayList<Item>()
+            val pool = ArrayList<Asset>()
             for (a in 0 until assets.length()) {
                 val asset = assets.optJSONObject(a) ?: continue
                 val url = asset.optString("downloadUrl", asset.optString("url", ""))
-                if (!url.lowercase().contains(".apk")) continue
-                val name = url.substringAfterLast('/')
-                items.add(
-                    Item(
-                        repo = source.repo,
-                        repoLabel = source.label,
-                        owner = ownerOf(source.repo),
-                        icon = iconOf(source.repo),
-                        pkg = guessPackage(source.repo).orEmpty(),
-                        name = title,
-                        tag = tag,
-                        asset = name,
-                        size = asset.optLong("size", 0L),
-                        url = url,
-                        publishedAt = published,
-                        prerelease = release.optBoolean("prerelease"),
-                        abi = abiOf(name),
-                        notes = notes,
-                    ),
-                )
+                if (url.isEmpty()) continue
+                pool.add(Asset(url.substringAfterLast('/'), asset.optLong("size", 0L), url))
             }
-            if (items.isNotEmpty()) return Result(true, items, "")
+            val item = releaseItem(source, tag, title, published, release.optBoolean("prerelease"), notes, pool)
+            if (item != null) return Result(true, listOf(item), "")
         }
         return Result(false, emptyList(), "该仓库暂无安装包发布")
     }
@@ -374,38 +366,98 @@ object NbAppStore {
             NbHttp.api.newCall(assets).execute().use { response ->
                 if (!response.isSuccessful) return Result(false, emptyList(), "资产列表返回 " + response.code)
                 val html = response.body?.string().orEmpty()
-                val items = ArrayList<Item>()
+                val pool = ArrayList<Asset>()
                 for (match in Regex("href=\"(/[^\"]*releases/download/[^\"]+)\"").findAll(html)) {
                     val url = "https://github.com" + match.groupValues[1]
-                    if (!url.lowercase().endsWith(".apk")) continue
                     val name = url.substringAfterLast('/')
-                    items.add(webItem(source, tag, name, url))
+                    if (!usableAsset(name)) continue
+                    pool.add(Asset(name, 0L, url))
                 }
-                if (items.isEmpty()) {
+                val item = releaseItem(source, tag, tag, 0L, false, "", pool)
+                if (item == null) {
                     Result(false, emptyList(), "这一版没有可直接下载的安装包")
                 } else {
-                    Result(true, items, "")
+                    Result(true, listOf(item), "")
                 }
             }
         }.getOrElse { Result(false, emptyList(), "资产列表不可用：" + (it.message ?: "未知错误")) }
     }
 
-    private fun webItem(source: Source, tag: String, name: String, url: String): Item = Item(
-        repo = source.repo,
-        repoLabel = source.label,
-        owner = ownerOf(source.repo),
-        icon = iconOf(source.repo),
-        pkg = guessPackage(source.repo).orEmpty(),
-        name = tag,
-        tag = tag,
-        asset = name,
-        size = 0L,
-        url = url,
-        publishedAt = 0L,
-        prerelease = false,
-        abi = abiOf(name),
-        notes = "",
-    )
+    private data class Asset(val name: String, val size: Long, val url: String)
+
+    private fun usableAsset(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk")
+    }
+
+    private fun extRank(name: String): Int {
+        val lower = name.lowercase()
+        return when {
+            lower.endsWith(".apk") -> 3
+            lower.endsWith(".xapk") -> 2
+            lower.endsWith(".apks") -> 1
+            else -> 0
+        }
+    }
+
+    private fun archRank(name: String): Int {
+        val lower = name.lowercase()
+        val abis = Build.SUPPORTED_ABIS.map { it.lowercase() }
+        val hit = when {
+            lower.contains("arm64") || lower.contains("aarch64") -> "arm64"
+            lower.contains("armeabi") || lower.contains("armv7") || lower.contains("arm32") -> "arm32"
+            lower.contains("x86_64") || lower.contains("x64") -> "x86_64"
+            lower.contains("x86") || lower.contains("i686") -> "x86"
+            else -> ""
+        }
+        if (hit.isEmpty()) return 1
+        val match = abis.any { abi ->
+            when (hit) {
+                "arm64" -> abi.contains("arm64") || abi.contains("aarch64")
+                "arm32" -> abi.contains("armeabi") || abi.contains("armv7")
+                else -> abi == hit
+            }
+        }
+        return if (match) 3 else 0
+    }
+
+    private fun releaseItem(
+        source: Source,
+        tag: String,
+        title: String,
+        published: Long,
+        prerelease: Boolean,
+        notes: String,
+        assets: List<Asset>,
+    ): Item? {
+        val usable = assets.filter { it.url.isNotEmpty() && usableAsset(it.name) }
+        if (usable.isEmpty()) return null
+        val variants = usable.map { Variant(it.name, it.size, it.url, abiOf(it.name)) }
+        val ordered = usable.sortedWith(
+            compareByDescending<Asset> { extRank(it.name) }
+                .thenByDescending { archRank(it.name) }
+                .thenByDescending { it.size }
+                .thenBy { it.name },
+        )
+        val main = ordered.first()
+        return Item(
+            repo = source.repo,
+            repoLabel = source.label,
+            owner = ownerOf(source.repo),
+            icon = iconOf(source.repo),
+            pkg = guessPackage(source.repo).orEmpty(),
+            name = title,
+            tag = tag,
+            asset = main.name,
+            size = main.size,
+            url = main.url,
+            publishedAt = published,
+            prerelease = prerelease,
+            abi = abiOf(main.name),
+            notes = notes,
+            variants = variants,
+        )
+    }
 
     private fun fetchDirect(source: Source, token: String): Result {
         val request = Request.Builder()
@@ -450,35 +502,21 @@ object NbAppStore {
             val published = time(release.optString("published_at", ""))
             val notes = release.optString("body", "").trim()
             val prerelease = release.optBoolean("prerelease")
-            var added = 0
+            val pool = ArrayList<Asset>()
             for (a in 0 until assets.length()) {
                 val asset = assets.optJSONObject(a) ?: continue
                 val name = asset.optString("name", "")
-                if (!name.endsWith(".apk", true)) continue
+                if (!usableAsset(name)) continue
                 val url = asset.optString("browser_download_url", "")
                 if (url.isEmpty()) continue
-                items.add(
-                    Item(
-                        repo = source.repo,
-                        repoLabel = source.label,
-                        owner = ownerOf(source.repo),
-                        icon = iconOf(source.repo),
-                        pkg = guessPackage(source.repo).orEmpty(),
-                        name = title,
-                        tag = tag,
-                        asset = name,
-                        size = asset.optLong("size", 0L),
-                        url = url,
-                        publishedAt = published,
-                        prerelease = prerelease,
-                        abi = abiOf(name),
-                        notes = notes,
-                    ),
-                )
-                added++
+                pool.add(Asset(name, asset.optLong("size", 0L), url))
             }
-            if (added == 0 && note.isEmpty()) note = "最新版本没有安装包资产"
-            if (added > 0) break
+            val item = releaseItem(source, tag, title, published, prerelease, notes, pool)
+            if (item != null) {
+                items.add(item)
+                break
+            }
+            if (note.isEmpty()) note = "最新版本没有安装包资产"
         }
         val message = if (items.isEmpty()) note.ifBlank { "该仓库暂无安装包发布" } else ""
         return Result(items.isNotEmpty(), items, message)
@@ -511,7 +549,8 @@ object NbAppStore {
             item.name.lowercase().contains(text) ||
                 item.repo.lowercase().contains(text) ||
                 item.repoLabel.lowercase().contains(text) ||
-                item.asset.lowercase().contains(text)
+                item.asset.lowercase().contains(text) ||
+                item.variants.any { it.asset.lowercase().contains(text) }
         }
     }
 

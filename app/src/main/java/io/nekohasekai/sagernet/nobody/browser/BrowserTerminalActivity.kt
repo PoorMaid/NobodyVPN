@@ -220,6 +220,7 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun refreshState() {
+        binding.termState.text = "正在准备终端会话…"
         NbTask.io {
             val ready = NbLinux.installed(this)
             val version = if (ready) NbLinux.version(this) else ""
@@ -237,7 +238,18 @@ class BrowserTerminalActivity : ThemedActivity() {
                 if (NbTermSessions.active() == null) {
                     channel = best
                     updateChannelButton()
-                    startSession()
+                    binding.termState.text = "正在启动 " + (if (ready) "Alpine Linux" else "基础 Shell") + " 会话…"
+                    NbTask.io {
+                        val started = startSession()
+                        NbUi.post {
+                            if (isFinishing || isDestroyed) return@post
+                            binding.termState.text = if (started) {
+                                "终端已就绪 · 可在下方输入命令"
+                            } else {
+                                "会话启动失败，可点安装 Linux 环境或查看自检"
+                            }
+                        }
+                    }
                 } else {
                     renderActive()
                 }
@@ -250,13 +262,16 @@ class BrowserTerminalActivity : ThemedActivity() {
         renderHints(binding.termInput.text.toString())
     }
 
-    private fun startSession() {
+    private fun startSession(): Boolean {
         val app = if (linux) NbPriv.APP else channel
         val title = if (linux) "alpine" else "android · " + NbPriv.label(app)
         val error = NbTermSessions.open(this, app, linux, title)
         if (error.isNotEmpty()) {
-            append(error + System.lineSeparator())
-            append("[已触发自动自检，下面是对照信息]" + System.lineSeparator())
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                append(error + System.lineSeparator())
+                append("[已触发自动自检，下面是对照信息]" + System.lineSeparator())
+            }
             NbTask.io {
                 val detail = NbLinux.diagnose(this)
                 NbUi.post {
@@ -265,16 +280,20 @@ class BrowserTerminalActivity : ThemedActivity() {
                     append("点右上角「诊断」可一键重建依赖并重连" + System.lineSeparator())
                 }
             }
-            return
+            return false
         }
-        renderActive()
-        if (linux) {
-            append(welcomeText())
-        } else {
-            append("输入命令后点击执行，交互式程序请先安装 Linux 环境" + System.lineSeparator())
-            append("输 help 看中文帮助，下方会给出补全候选" + System.lineSeparator())
-            append("右上角「终端」菜单里有会话管理，可同时开多个会话" + System.lineSeparator())
+        NbUi.post {
+            if (isFinishing || isDestroyed) return@post
+            renderActive()
+            if (linux) {
+                append(welcomeText())
+            } else {
+                append("输入命令后点击执行，交互式程序请先安装 Linux 环境" + System.lineSeparator())
+                append("输 help 看中文帮助，下方会给出补全候选" + System.lineSeparator())
+                append("右上角「终端」菜单里有会话管理，可同时开多个会话" + System.lineSeparator())
+            }
         }
+        return true
     }
 
     private fun renderActive() {

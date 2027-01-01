@@ -93,7 +93,16 @@ class BrowserMemoryActivity : ThemedActivity() {
         binding.mmState.text = "正在读取进程…"
         binding.btnMmUnit.text = if (withPss) "PSS" else "RSS"
         job = NbTask.launchHeavy {
-            val data = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+            val fallback = NbMemStats.Snapshot(
+                NbMemStats.ramOf(this@BrowserMemoryActivity),
+                emptyList(),
+                false,
+                NbPriv.best(this@BrowserMemoryActivity),
+                "",
+            )
+            val data = runCatching { NbMemStats.snapshot(this@BrowserMemoryActivity, withPss) }.getOrElse {
+                fallback.copy(note = "读取进程失败：" + (it.message ?: it.javaClass.simpleName))
+            }
             NbUi.postAlive(this@BrowserMemoryActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
                 if (current != token) return@postAlive
@@ -201,6 +210,10 @@ class BrowserMemoryActivity : ThemedActivity() {
         val userCount = data.procs.count { !it.system }
         binding.mmState.text = "共 " + data.procs.size + " 个进程 · 应用 " + userCount + " · 系统 " + sysCount +
             " · 保留 " + kept + " 个受保护进程" + killedHint
+        if (channel == NbPriv.APP && data.procs.size <= 1) {
+            binding.mmState.text = "仅 " + data.procs.size + " 个可见进程 · " + data.note +
+                " · 在提权中心启用 Shizuku 可列出整机进程"
+        }
     }
 
     private fun legendText(): CharSequence {

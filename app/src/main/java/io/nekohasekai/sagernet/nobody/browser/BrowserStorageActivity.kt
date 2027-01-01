@@ -66,6 +66,23 @@ class BrowserStorageActivity : ThemedActivity() {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(NbSheet.Action("重新扫描", R.drawable.ic_baseline_refresh_24) { startScan() })
         actions.add(NbSheet.Action("清理空文件夹", R.drawable.ic_action_delete) { confirmEmpty() })
+        actions.add(
+            NbSheet.Action(
+                "查找重复文件",
+                R.drawable.ic_baseline_compare_arrows_24,
+                detail = "按文件大小 + SHA-256 判重，可一键清理多余副本",
+            ) {
+                val base = root
+                if (base == null) {
+                    NbUi.toast(this, "还没有确定扫描目录")
+                } else {
+                    startActivity(
+                        Intent(this, BrowserDupActivity::class.java)
+                            .putExtra(BrowserDupActivity.EXTRA_ROOT, base.absolutePath),
+                    )
+                }
+            },
+        )
         actions.add(NbSheet.Action("按类型浏览", R.drawable.ic_baseline_folder_24) {
             startActivity(Intent(this, BrowserSearchActivity::class.java))
         })
