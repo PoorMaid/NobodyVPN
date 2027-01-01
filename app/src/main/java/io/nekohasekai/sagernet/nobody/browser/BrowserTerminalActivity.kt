@@ -220,45 +220,198 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun refreshState() {
-        binding.termState.text = "正在准备终端会话…"
+        binding.termState.text = "正在检测终端环境…"
         NbTask.io {
             val ready = NbLinux.installed(this)
-            val version = if (ready) NbLinux.version(this) else ""
-            val best = NbPriv.firstReady(this)
             NbUi.post {
                 if (isFinishing || isDestroyed) return@post
-                linux = ready
-                binding.termInstall.visibility = if (ready) View.GONE else View.VISIBLE
-                binding.termState.text = if (ready) {
-                    "Alpine Linux " + version + " · 本机身份运行 · 无需提权"
-                } else {
-                    "基础 Shell · " + NbPriv.label(best) + " · 可安装 Linux 环境"
-                }
-                renderQuick()
-                if (NbTermSessions.active() == null) {
-                    channel = best
-                    updateChannelButton()
-                    binding.termState.text = "正在启动 " + (if (ready) "Alpine Linux" else "基础 Shell") + " 会话…"
-                    NbTask.io {
-                        val started = startSession()
-                        NbUi.post {
-                            if (isFinishing || isDestroyed) return@post
-                            binding.termState.text = if (started) {
-                                "终端已就绪 · 可在下方输入命令"
-                            } else {
-                                "会话启动失败，可点安装 Linux 环境或查看自检"
-                            }
-                        }
-                    }
-                } else {
+                val active = NbTermSessions.active()
+                if (active != null) {
+                    linux = active.linux
+                    channel = active.channel
+                    binding.termInstall.visibility = View.GONE
                     renderActive()
+                    binding.termState.text = "终端已就绪 · " + envTitle()
+                    return@post
+                }
+                binding.termInstall.visibility = if (ready) View.GONE else View.VISIBLE
+                renderQuick()
+                val saved = NbPrefs.termEnv
+                if (saved.isEmpty()) {
+                    binding.termState.text = "未选择环境 · 请选择终端环境"
+                    pickEnvironment(true)
+                    return@post
+                }
+                applyEnv(saved, true)
+            }
+        }
+    }
+
+    private fun envTitle(): String = when {
+        linux -> "Linux 环境"
+        channel == NbPriv.ROOT -> "本机 Shell · Root"
+        channel == NbPriv.SHIZUKU -> "本机 Shell · Shizuku"
+        channel == NbPriv.DHIZUKU -> "本机 Shell · Dhizuku"
+        else -> "本机 Shell · 普通"
+    }
+
+    private fun envNote(): String = when {
+        linux -> "Alpine Linux，以本机身份运行，不需要提权"
+        channel == NbPriv.ROOT -> "root 身份，可读写系统目录"
+        channel == NbPriv.SHIZUKU -> "shell 身份，经 Shizuku 服务执行"
+        channel == NbPriv.DHIZUKU -> "设备所有者 API，不能创建子进程"
+        else -> "应用沙箱身份，无需授权"
+    }
+
+    private fun pickEnvironment(first: Boolean) {
+        NbTask.io {
+            NbPriv.warmUp(this)
+            val status = NbPriv.status(this)
+            val readyLinux = NbLinux.installed(this)
+            val version = if (readyLinux) NbLinux.version(this) else ""
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                val active = NbTermSessions.active()
+                val currentLinux = active?.linux ?: linux
+                val currentChannel = active?.channel ?: channel
+                val actions = ArrayList<NbSheet.Action>()
+                actions.add(NbSheet.Action(
+                    if (readyLinux) "Linux 环境" else "Linux 环境 · 未安装",
+                    R.drawable.ic_baseline_folder_24,
+                    section = "系统环境",
+                    detail = if (readyLinux) {
+                        "Alpine Linux " + version.ifBlank { "3.20" } + " · 文件、包管理与脚本都在这里"
+                    } else {
+                        "选它会先安装 Alpine（约 12 MB），以本机身份运行"
+                    },
+                    emphasized = true,
+                    checked = currentLinux,
+                ) { applyEnv("linux", false) })
+                actions.add(NbSheet.Action(
+                    "普通身份",
+                    R.drawable.ic_baseline_code_24,
+                    section = "本机 Shell",
+                    detail = "应用沙箱内执行，无需任何授权",
+                    checked = !currentLinux && currentChannel == NbPriv.APP,
+                ) { applyEnv("app", false) })
+                actions.add(NbSheet.Action(
+                    "Shizuku 身份",
+                    R.drawable.ic_baseline_code_24,
+                    section = "本机 Shell",
+                    detail = when {
+                        !status.shizukuInstalled -> "未安装 Shizuku，点按去授权页查看指引"
+                        !status.shizukuAlive -> "Shizuku 服务未运行，点按去授权页启动"
+                        !status.shizukuGranted -> "尚未授权本应用，点按去授权"
+                        else -> "shell 身份，可管理应用与系统设置"
+                    },
+                    checked = !currentLinux && currentChannel == NbPriv.SHIZUKU,
+                ) { applyEnv("shizuku", false) })
+                actions.add(NbSheet.Action(
+                    "Root 身份",
+                    R.drawable.ic_baseline_code_24,
+                    section = "本机 Shell",
+                    detail = if (status.root) "root 身份，可读写系统目录" else "当前设备未取得 root，点按查看原因",
+                    checked = !currentLinux && currentChannel == NbPriv.ROOT,
+                ) { applyEnv("root", false) })
+                NbSheet.showMenu(
+                    this,
+                    if (first) "选择终端环境" else "切换终端环境",
+                    "Linux 与本机 Shell 是两套环境；权限不足的身份会先引导授权",
+                    actions,
+                )
+            }
+        }
+    }
+
+    private fun applyEnv(env: String, quiet: Boolean) {
+        when (env) {
+            "linux" -> {
+                if (!NbLinux.installed(this)) {
+                    linux = true
+                    NbPrefs.termEnv = "linux"
+                    updateChannelButton()
+                    binding.termState.text = "Linux 环境尚未安装"
+                    NbUi.toast(this, "先安装 Alpine 环境")
+                    installEnvironment()
+                    return
+                }
+                linux = true
+                channel = NbPriv.APP
+                NbPrefs.termEnv = "linux"
+                updateChannelButton()
+                launch()
+            }
+            "shizuku" -> escalate(NbPriv.SHIZUKU, "shizuku")
+            "root" -> escalate(NbPriv.ROOT, "root")
+            else -> {
+                linux = false
+                channel = NbPriv.APP
+                NbPrefs.termEnv = "app"
+                updateChannelButton()
+                launch()
+            }
+        }
+    }
+
+    private fun escalate(target: Int, key: String) {
+        if (!NbPriv.channelReady(this, target)) {
+            NbUi.toast(this, NbPriv.label(target) + " 尚未就绪，先完成授权")
+            BrowserPrivilegeActivity.start(this)
+            return
+        }
+        append(System.lineSeparator() + "[切换环境：" + NbPriv.label(target) + "]" + System.lineSeparator())
+        append("[校验中…]" + System.lineSeparator())
+        NbTask.io {
+            val usable = NbPriv.probeProcess(this, target)
+            val fallback = NbPriv.firstProcessChannel(this)
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                linux = false
+                if (usable) {
+                    channel = target
+                    NbPrefs.termEnv = key
+                } else {
+                    channel = fallback
+                    NbPrefs.termEnv = "app"
+                    val note = NbPriv.label(target) + " 无法启动子进程，已改用" + NbPriv.label(fallback)
+                    append("[未切换] " + note + System.lineSeparator())
+                    NbUi.toast(this, note)
+                }
+                updateChannelButton()
+                launch()
+            }
+        }
+    }
+
+    private fun launch() {
+        binding.termState.text = "正在启动 " + envTitle() + "…"
+        NbTask.io {
+            val started = startSession()
+            NbUi.post {
+                if (isFinishing || isDestroyed) return@post
+                binding.termState.text = if (started) {
+                    "终端已就绪 · " + envTitle() + " · " + envNote()
+                } else {
+                    "会话启动失败，可点安装 Linux 环境或查看自检"
                 }
             }
         }
     }
 
     private fun updateChannelButton() {
-        binding.btnTermChannel.text = if (NbTermSessions.active()?.linux == true) "本机 · Linux" else NbPriv.label(channel)
+        val tab = NbTermSessions.active()
+        val linuxNow = tab?.linux ?: linux
+        val channelNow = tab?.channel ?: channel
+        binding.btnTermChannel.text = if (linuxNow) {
+            "Linux · Alpine"
+        } else {
+            "本机 · " + when (channelNow) {
+                NbPriv.ROOT -> "Root"
+                NbPriv.SHIZUKU -> "Shizuku"
+                NbPriv.DHIZUKU -> "Dhizuku"
+                else -> "普通"
+            }
+        }
         renderHints(binding.termInput.text.toString())
     }
 
@@ -533,96 +686,7 @@ class BrowserTerminalActivity : ThemedActivity() {
     }
 
     private fun showChannelMenu() {
-        if (linux) {
-            NbUi.toast(this, "Linux 会话始终以本机身份运行，不需要提权")
-            return
-        }
-        NbTask.io {
-            NbPriv.warmUp(this)
-            val status = NbPriv.status(this)
-            NbUi.post {
-                val actions = ArrayList<NbSheet.Action>()
-                actions.add(NbSheet.Action("应用权限", detail = "无需授权，受系统沙箱限制") {
-                    switchChannel(NbPriv.APP)
-                })
-                actions.add(NbSheet.Action(
-                    "Root",
-                    detail = if (status.root) "可用" else "不可用",
-                    emphasized = status.root,
-                ) {
-                    switchChannel(NbPriv.ROOT)
-                })
-                actions.add(NbSheet.Action(
-                    "Shizuku",
-                    detail = when {
-                        !status.shizukuInstalled -> "未安装"
-                        !status.shizukuAlive -> "服务未运行"
-                        !status.shizukuGranted -> "未授权"
-                        else -> "可用"
-                    },
-                    emphasized = status.shizukuGranted,
-                ) {
-                    switchChannel(NbPriv.SHIZUKU)
-                })
-                actions.add(NbSheet.Action(
-                    "Dhizuku",
-                    detail = when {
-                        !status.dhizukuInstalled -> "未安装"
-                        !status.dhizukuReady -> "未初始化"
-                        !status.dhizukuGranted -> "未授权"
-                        else -> "可用"
-                    },
-                    emphasized = status.dhizukuGranted,
-                ) {
-                    switchChannel(NbPriv.DHIZUKU)
-                })
-                actions.add(NbSheet.Action("提权与权限设置") {
-                    BrowserPrivilegeActivity.start(this)
-                })
-                NbSheet.showMenu(this, "执行身份", NbPriv.label(channel), actions)
-            }
-        }
-    }
-
-    private fun switchChannel(target: Int) {
-        if (target == channel) return
-        if (target != NbPriv.APP && !NbPriv.channelReady(this, target)) {
-            NbUi.toast(this, NbPriv.label(target) + " 当前不可用，先完成授权或启动服务")
-            return
-        }
-        if (target != NbPriv.APP) {
-            append(System.lineSeparator() + "[切换身份：" + NbPriv.label(target) + "]" + System.lineSeparator())
-            append("[校验中…]" + System.lineSeparator())
-            NbTask.io {
-                val usable = NbPriv.probeProcess(this, target)
-                NbUi.post {
-                    if (isFinishing || isDestroyed) return@post
-                    if (usable) {
-                        channel = target
-                        updateChannelButton()
-                        startSession()
-                    } else {
-                        val note = if (target == NbPriv.DHIZUKU) {
-                            "Dhizuku 只提供设备管理 API 权限，不能创建子进程，改用" + NbPriv.label(NbPriv.firstProcessChannel(this))
-                        } else {
-                            NbPriv.label(target) + " 无法启动子进程，改用" + NbPriv.label(NbPriv.firstProcessChannel(this))
-                        }
-                        append("[未切换] " + note + System.lineSeparator())
-                        NbUi.toast(this, note)
-                        channel = NbPriv.firstProcessChannel(this)
-                        updateChannelButton()
-                        startSession()
-                    }
-                }
-            }
-            return
-        }
-        channel = target
-        linux = false
-        NbTermSessions.close(NbTermSessions.activeId)
-        updateChannelButton()
-        append(System.lineSeparator() + "[切换身份：" + NbPriv.label(target) + "]" + System.lineSeparator())
-        startSession()
+        pickEnvironment(NbTermSessions.active() == null)
     }
 
     private fun showSessions() {

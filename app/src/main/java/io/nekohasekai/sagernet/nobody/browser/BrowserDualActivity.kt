@@ -136,6 +136,12 @@ class BrowserDualActivity : ThemedActivity() {
         binding.dlTbHint.text = "活动：" + (if (pane === top) (if (axis == 0) "左栏" else "上栏") else (if (axis == 0) "右栏" else "下栏"))
     }
 
+    private fun axisName(index: Int): String = if (axis == 0) {
+        if (index == 0) "左列" else "右列"
+    } else {
+        if (index == 0) "上列" else "下列"
+    }
+
     private fun refreshPane(pane: Pane) {
         markActive(pane)
         pane.refreshNow()
@@ -277,6 +283,24 @@ class BrowserDualActivity : ThemedActivity() {
         }
         actions.add(NbSheet.Action("输入目录路径", R.drawable.ic_baseline_link_24, section = "其它", detail = "手动输入绝对路径") {
             askPath(pane)
+        })
+        actions.add(NbSheet.Action(
+            "刷新本窗格",
+            R.drawable.ic_baseline_refresh_24,
+            section = "刷新",
+            detail = "只重新扫描当前窗格所在目录",
+        ) { refreshPane(pane) })
+        val other = if (pane === top) bottom else top
+        val otherName = if (other === top) axisName(0) else axisName(1)
+        actions.add(NbSheet.Action(
+            "刷新" + otherName,
+            R.drawable.ic_baseline_refresh_24,
+            section = "刷新",
+            detail = other.dir?.absolutePath ?: "另一窗格未选择目录",
+        ) { refreshPane(other) })
+        actions.add(NbSheet.Action("同时刷新两窗格", R.drawable.ic_baseline_refresh_24, section = "刷新") {
+            refreshPane(top)
+            refreshPane(bottom)
         })
         actions.add(NbSheet.Action("与另一窗格交换", R.drawable.ic_baseline_swap_horiz_24, section = "其它") { swapPanes() })
         NbSheet.showMenu(this, title, "当前：" + (current.ifBlank { "未选择" }), actions, searchable = true)

@@ -225,7 +225,7 @@ object NbPriv {
                     if (p != null) return p
                 }
                 NbSzDirect.process(argv, dir, env)
-            }.getOrNull()
+            }.getOrNull() ?: NbRish.process(context, argv, dir, env)
 
             DHIZUKU -> runCatching {
                 val m = dzNewProcess()

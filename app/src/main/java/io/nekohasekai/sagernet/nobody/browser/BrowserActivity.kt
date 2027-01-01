@@ -2462,14 +2462,34 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         "forward", "settings", "otherapp", "print", "game", "tts", "set_home",
     )
 
-    private val MORE_GROUPS: List<Pair<String, List<String>>> = listOf(
-        "标签与导航" to listOf("new_tab", "tabs", "recent", "a11y"),
-        "账号与数据" to listOf("autofill", "password", "backup", "account"),
-        "界面与定制" to listOf("bottombar", "home_custom", "immersive", "game"),
-        "站点与增强" to listOf("site", "shortcut", "archive", "quick", "video_enhance", "privacy_toggle"),
-        "关于" to listOf("about"),
-    )
+    private data class MenuPage(val title: String, val icon: Int, val detail: String, val ids: List<String>)
 
+    private val MENU_PAGES = listOf(
+        MenuPage(
+            "账号与数据",
+            R.drawable.ic_action_lock,
+            "自动填充、密码、导入导出与云同步",
+            listOf("autofill", "password", "backup", "account"),
+        ),
+        MenuPage(
+            "界面与显示",
+            R.drawable.ic_baseline_layers_24,
+            "底部栏、首页、沉浸模式、无图模式与无障碍",
+            listOf("bottombar", "home_custom", "immersive", "no_image", "a11y"),
+        ),
+        MenuPage(
+            "站点与增强",
+            R.drawable.ic_action_settings,
+            "网站设定、桌面快捷方式、广告拦截与窗口",
+            listOf("site", "shortcut", "adblock", "window"),
+        ),
+        MenuPage(
+            "更多功能",
+            R.drawable.ic_baseline_apps_24,
+            "工具箱、标签页、新标签与关于",
+            listOf("workbench", "tabs", "new_tab", "about"),
+        ),
+    )
     private fun menuActionList(): List<NbSheet.Action> {
         return arrayListOf(
             NbSheet.Action("页面工具", R.drawable.ic_baseline_layers_24) {
@@ -2708,92 +2728,78 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         return map
     }
 
-    private fun showMorePanel() {
-        val map = menuById()
+    private fun showMenuPage(page: MenuPage) {
+        val byId = menuById()
         val items = ArrayList<NbSheet.BoardItem>()
-        for ((group, ids) in MORE_GROUPS) {
-            for (id in ids) {
-                val action = map[id] ?: continue
-                items.add(
-                    NbSheet.BoardItem(
-                        action.label,
-                        action.detail,
-                        action.icon,
-                        group,
-                        action.badge ?: if (action.checked == true) "已启用" else null,
-                        active = action.checked == true,
-                    ) { action.onClick() }
-                )
-            }
+        for (id in page.ids) {
+            val action = byId[id] ?: continue
+            items.add(
+                NbSheet.BoardItem(
+                    action.label,
+                    action.detail,
+                    action.icon,
+                    page.title,
+                    action.badge ?: if (action.checked == true) "已启用" else null,
+                    active = action.checked == true,
+                ) { action.onClick() }
+            )
         }
         if (items.isEmpty()) {
-            NbUi.toast(this, "菜单项尚未就绪，请稍后再试")
+            NbUi.toast(this, "这个分组暂无可用项")
             return
         }
-        NbSheet.showBoard(
-            this,
-            "更多功能",
-            "页面级操作在「页面工具」里，这里只放管理类入口",
-            items,
-            searchHint = "搜索功能",
-        )
+        NbSheet.showBoard(this, page.title, page.detail, items, searchHint = "搜索功能")
     }
 
     private fun showMenu() {
         BrowserMenuConfig.migrate()
-        val ordered = if (menuById().isNotEmpty()) {
-            val byId = menuById()
-            val picked = BrowserMenuConfig.mainSelected().mapNotNull { id -> byId[id]?.let { id to it } }
-            val source = if (picked.isEmpty()) {
-                BrowserMenuConfig.DEFAULT_MAIN.mapNotNull { id -> byId[id]?.let { id to it } }
-            } else {
-                picked
-            }
-            val list = ArrayList<NbSheet.Action>()
-            for ((id, action) in source) {
-                if (id == "settings") continue
-                list.add(
-                    action.copy(
-                        section = BrowserMenuConfig.DEFAULT_SECTION[id] ?: "其它",
-                        emphasized = id in BrowserMenuConfig.PINNED,
-                    )
-                )
-            }
-            val anchor = (list.indexOfLast { it.emphasized } + 1).coerceAtLeast(0)
-            list.add(
-                anchor,
-                NbSheet.Action(
-                    "隐私",
-                    R.drawable.ic_action_lock,
-                    section = "隐私",
-                    detail = if (NbPrivacy.isActive()) {
-                        "隐私浏览已开启 · 清除数据与记录集中在此"
-                    } else {
-                        "隐私浏览、清除数据、清除记录与隐私设置"
-                    },
-                ) {
-                    showPrivacyPanel()
-                }
+        val byId = menuById()
+        if (byId.isEmpty()) {
+            NbSheet.showMenu(
+                this,
+                getString(R.string.nobody_browser_menu),
+                "菜单项尚未就绪，请稍后再试",
+                menuActionList(),
+                searchable = true,
             )
-            list.add(
-                NbSheet.Action("更多功能", R.drawable.ic_baseline_apps_24, section = "更多") {
-                    showMorePanel()
-                }
-            )
-            list.add(
-                NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
-                    openBrowserSettings()
-                }
-            )
-            list
-        } else {
-            menuActionList()
+            return
         }
+        val list = ArrayList<NbSheet.Action>()
+        val pinned = BrowserMenuConfig.mainSelected().mapNotNull { id -> byId[id] }
+        for (action in pinned) {
+            list.add(action.copy(section = "内容", emphasized = true))
+        }
+        list.add(
+            NbSheet.Action(
+                "隐私",
+                R.drawable.ic_action_lock,
+                section = "隐私",
+                detail = if (NbPrivacy.isActive()) {
+                    "隐私浏览已开启 · 清除数据与记录集中在此"
+                } else {
+                    "隐私浏览、清除数据、清除记录与隐私设置"
+                },
+            ) {
+                showPrivacyPanel()
+            }
+        )
+        for (page in MENU_PAGES) {
+            list.add(
+                NbSheet.Action(page.title, page.icon, section = "管理", detail = page.detail) {
+                    showMenuPage(page)
+                }
+            )
+        }
+        list.add(
+            NbSheet.Action("浏览器设置", R.drawable.ic_action_settings, section = "设置") {
+                openBrowserSettings()
+            }
+        )
         NbSheet.showMenu(
             this,
             getString(R.string.nobody_browser_menu),
-            "收藏、历史、下载与隐私；页面级操作请使用页面工具",
-            ordered,
+            "内容、管理与隐私分区；页面级操作在页面工具里，这里不重复",
+            list,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,
             headerAction = {

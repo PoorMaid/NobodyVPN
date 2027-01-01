@@ -30,22 +30,22 @@ object NbSources {
         NbSource(
             "snakem-v2ray2", "snakem982 proxypool · v2ray-2",
             "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
-            true, true, "56 节点 · 抽样 TCP 可达 100%，保留率最高"
+            true, true, "53 节点 · 2027-01 实测抽样可达 100%，最稳的小池"
         ),
         NbSource(
             "ripaojiedian", "ripaojiedian · freenode",
             "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
-            true, true, "19 节点 · base64，抽样可达 100%"
+            true, true, "19 节点 · base64，实测抽样可达 100%"
         ),
         NbSource(
             "pawdroid", "Pawdroid Free-servers",
             "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-            true, true, "20 节点 · base64，抽样可达 100%，日更"
+            true, true, "10 节点 · base64，实测抽样可达 100%，日更"
         ),
         NbSource(
-            "v2rayfree", "aiboboxx · v2rayfree",
-            "https://raw.githubusercontent.com/aiboboxx/v2rayfree/main/sub",
-            true, true, "19 节点 · 抽样可达 89%，亚洲节点多"
+            "nomorewalls", "Peasoft · NoMoreWalls",
+            "https://raw.githubusercontent.com/Peasoft/NoMoreWalls/master/list.txt",
+            true, true, "285 节点 · 实测抽样可达 83%，社区日更"
         ),
         NbSource(
             "freefq", "freefq · free（已停更）",
@@ -60,42 +60,42 @@ object NbSources {
         NbSource(
             "ermaozi01", "ermaozi01 · free_clash_vpn",
             "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/v2ray.txt",
-            true, true, "约 20 节点 · 明文，日更小池"
+            true, true, "16 节点 · 实测抽样可达 100%，日更小池"
         ),
         NbSource(
             "cnnews-endgfw", "hello-world-1989 · end-gfw-free",
             "https://raw.githubusercontent.com/hello-world-1989/cn-news/main/end-gfw-free",
-            false, false, "约 3 节点 · 备用小池"
+            false, false, "4 节点 · 实测抽样可达 100%，备用小池"
         ),
         NbSource(
             "ermaozi", "ermaozi · get_subscribe",
             "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-            false, false, "387 节点 · 抽样可达 88%，大池测速慢"
+            false, false, "338 节点 · 实测抽样可达 83%，大池测速慢"
         ),
         NbSource(
             "tssffly", "ts-sf · fly",
             "https://raw.githubusercontent.com/ts-sf/fly/main/v2",
-            false, false, "约 200 节点 · 日更大池"
+            false, false, "201 节点 · 实测抽样可达 75%，日更大池"
         ),
         NbSource(
-            "mahdibland", "mahdibland · ShadowsocksAggregator",
-            "https://raw.githubusercontent.com/mahdibland/ShadowsocksAggregator/master/Eternity.txt",
-            false, false, "约 200 节点 · ss 聚合"
+            "mahdibland", "mahdibland · V2RayAggregator 合并池",
+            "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
+            true, true, "4293 节点 · 实测抽样可达 100%，多协议合并，测速偏慢"
         ),
         NbSource(
             "roosterkid", "roosterkid · openproxylist",
             "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_BASE64.txt",
-            false, false, "约 150 节点 · base64 聚合"
+            true, true, "150 节点 · 实测抽样可达 100%，base64 聚合"
         ),
         NbSource(
             "barryfar", "barry-far · V2ray-Config",
             "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
-            false, false, "近 2MB 超大池，协议杂，测速很慢"
+            false, false, "7267 节点 · 实测抽样可达 100%，超大池测速很慢"
         ),
         NbSource(
             "aliilapro", "ALIILAPRO · v2rayNG-Config",
             "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt",
-            false, false, "2800 节点大池 · 抽样可达 92%"
+            false, false, "2869 节点 · 实测抽样可达 98%，大池测速慢"
         ),
         NbSource(
             "proxy-clashmeta2", "snakem982 proxypool · clash-meta-2",
@@ -120,7 +120,7 @@ object NbSources {
         NbSource(
             "wlget", "WLget V2Ray_configs_64",
             "https://raw.githubusercontent.com/WLget/V2Ray_configs_64/refs/heads/master/ConfigSub_list.txt",
-            false, false, "旧内置源，实测仍可下载，可手动开启"
+            false, false, "49 节点 · 实测抽样可达 100%，旧源仍可用"
         ),
     )
 
@@ -128,6 +128,7 @@ object NbSources {
         runCatching { migrateDefaults() }
         runCatching { migrateDefaultsV4() }
         runCatching { migrateDefaultsV5() }
+        runCatching { migrateDefaultsV6() }
     }
 
     private fun migrateDefaults() {
@@ -146,6 +147,16 @@ object NbSources {
         listOf("wh352187", "wh352187", "352187").forEach { set.remove(it) }
         saveEnabled(set)
         prefs.edit().putBoolean("merged_defaults_v5", true).apply()
+    }
+
+    private fun migrateDefaultsV6() {
+        if (prefs.getBoolean("merged_defaults_v6", false)) return
+        val set = enabled()
+        set.remove("v2rayfree")
+        listOf("snakem-v2ray2", "ripaojiedian", "pawdroid", "ermaozi01", "roosterkid", "mahdibland", "nomorewalls")
+            .forEach { set.add(it) }
+        saveEnabled(set)
+        prefs.edit().putBoolean("merged_defaults_v6", true).apply()
     }
 
     private fun migrateDefaultsV4() {

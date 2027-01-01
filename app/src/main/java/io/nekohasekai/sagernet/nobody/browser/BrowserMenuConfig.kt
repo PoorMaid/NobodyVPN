@@ -69,7 +69,6 @@ object BrowserMenuConfig {
     val PINNED = setOf("bookmarks", "history", "downloads")
 
     val DEFAULT_MAIN = listOf(
-        "add_bookmark",
         "bookmarks",
         "history",
         "downloads",
@@ -95,7 +94,7 @@ object BrowserMenuConfig {
         "settings" to "设置",
     )
 
-    private const val MAIN_VERSION = 5
+    private const val MAIN_VERSION = 6
 
     private val LEGACY_MAIN = listOf(
         "add_bookmark", "bookmarks", "history", "downloads", "site", "tabs", "new_tab",
@@ -105,6 +104,10 @@ object BrowserMenuConfig {
     private val LEGACY_MAIN_V2 = listOf(
         "add_bookmark", "bookmarks", "history", "downloads", "site", "shortcut", "tabs",
         "new_tab", "incognito", "adblock_toggle", "no_image", "clear", "clear_history",
+    )
+
+    private val LEGACY_MAIN_V4 = listOf(
+        "add_bookmark", "bookmarks", "history", "downloads",
     )
 
     private val LEGACY_MAIN_V3 = listOf(
@@ -117,7 +120,8 @@ object BrowserMenuConfig {
         val saved = parse(BrowserStore.menuMain)
         val stale = saved.isNotEmpty() && saved.contains("capture") && !saved.contains("bookmarks")
         if (saved.isEmpty() || stale || saved.toSet() == LEGACY_MAIN.toSet() ||
-            saved.toSet() == LEGACY_MAIN_V2.toSet() || saved.toSet() == LEGACY_MAIN_V3.toSet()
+            saved.toSet() == LEGACY_MAIN_V2.toSet() || saved.toSet() == LEGACY_MAIN_V3.toSet() ||
+            saved.toSet() == LEGACY_MAIN_V4.toSet()
         ) {
             BrowserStore.menuMain = ""
         }

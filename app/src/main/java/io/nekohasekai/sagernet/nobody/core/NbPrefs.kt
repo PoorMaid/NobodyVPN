@@ -188,4 +188,8 @@ object NbPrefs {
     var termChannel: Int
         get() = prefs.getInt(KEY_TERM_CHANNEL_BROWSER, 0)
         set(value) = prefs.edit().putInt(KEY_TERM_CHANNEL_BROWSER, value).apply()
+
+    var termEnv: String
+        get() = prefs.getString("nb_term_env", "") ?: ""
+        set(value) = prefs.edit().putString("nb_term_env", value).apply()
 }
