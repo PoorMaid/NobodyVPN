@@ -65,6 +65,10 @@ class BrowserMemoryActivity : ThemedActivity() {
     private var colorUser = 0xFF42A5F5.toInt()
     private val iconLoading = HashSet<String>()
     private var selectBar: NbSelect.Bar? = null
+    private var query = ""
+    private var filterMode = 0
+    private val collapsed = HashSet<String>()
+    private var systemPss = false
     private val select = NbSelect.State { onSelectChanged() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +91,19 @@ class BrowserMemoryActivity : ThemedActivity() {
         viewMode = prefs.getInt("view_mode", MODE_DETAIL)
         sortMode = prefs.getInt("sort_mode", SORT_DEFAULT)
         selectBar = NbSelect.Bar(this)
+        io.nekohasekai.sagernet.nobody.core.NbTextGuard.attach(binding.mmSearch) { next ->
+            query = next
+            snapshot?.let { render(it) }
+        }
+        binding.mmFilter.setOnClickListener { cycleFilter() }
+        binding.mmBatch.setOnClickListener {
+            if (select.active) {
+                select.clear()
+            } else {
+                val first = procRows().firstOrNull()
+                if (first == null) NbUi.toast(this, "还没有可选进程") else select.enter(first.pid.toString())
+            }
+        }
         load(false)
     }
 
@@ -99,6 +116,21 @@ class BrowserMemoryActivity : ThemedActivity() {
         job?.cancel()
         selectBar?.hide()
         super.onDestroy()
+    }
+
+    private fun cycleFilter() {
+        filterMode = (filterMode + 1) % 3
+        binding.mmFilter.text = when (filterMode) {
+            1 -> "应用"
+            2 -> "系统"
+            else -> "全部"
+        }
+        snapshot?.let { render(it) }
+    }
+
+    private fun toggleGroup(name: String) {
+        if (!collapsed.add(name)) collapsed.remove(name)
+        snapshot?.let { render(it) }
     }
 
     private fun switchUnit() {
@@ -136,7 +168,7 @@ class BrowserMemoryActivity : ThemedActivity() {
                 NbPriv.best(context),
                 "",
             )
-            val data = runCatching { NbMemStats.snapshot(context, withPss) }.getOrElse {
+            val data = runCatching { NbMemStats.snapshot(context, withPss, systemPss) }.getOrElse {
                 fallback.copy(
                     note = "读取进程失败：" + (it.message ?: it.javaClass.simpleName),
                     diag = listOf("异常 · " + it.javaClass.simpleName + " · " + (it.message ?: "")),
@@ -229,10 +261,24 @@ class BrowserMemoryActivity : ThemedActivity() {
         val list = ArrayList<Row>()
         var kept = 0
         for (proc in data.procs) if (proc.protected) kept++
-        val filtered = when (viewMode) {
+        val keyword = query.trim().lowercase(Locale.US)
+        val slice = when (viewMode) {
             MODE_BRIEF -> data.procs.filter { !it.system }
             MODE_MERGE -> mergeByPkg(data.procs)
             else -> data.procs
+        }
+        val filtered = slice.filter { proc ->
+            val modeOk = when (filterMode) {
+                1 -> !proc.system
+                2 -> proc.system
+                else -> true
+            }
+            if (!modeOk) return@filter false
+            if (keyword.isBlank()) return@filter true
+            proc.label.lowercase(Locale.US).contains(keyword) ||
+                proc.pkg.lowercase(Locale.US).contains(keyword) ||
+                proc.pid.toString() == keyword ||
+                proc.user.lowercase(Locale.US) == keyword
         }
         val sorted = when (sortMode) {
             SORT_SIZE -> filtered.sortedByDescending { it.size }
@@ -242,25 +288,19 @@ class BrowserMemoryActivity : ThemedActivity() {
             else -> filtered
         }
         val grouped = viewMode == MODE_DETAIL
-        var fgHead = false
-        var bgHead = false
-        var sysHead = false
+        val seen = HashSet<String>()
         for (proc in sorted) {
+            val group = when {
+                proc.foreground -> "前台应用"
+                proc.system -> "系统与内核"
+                else -> "后台应用"
+            }
             if (grouped) {
-                when {
-                    proc.foreground -> if (!fgHead) {
-                        fgHead = true
-                        list.add(Row(HEADER, "前台应用", "", "", 0L, false, "", "前台应用"))
-                    }
-                    proc.system -> if (!sysHead) {
-                        sysHead = true
-                        list.add(Row(HEADER, "系统与内核", "", "", 0L, false, "", "系统与内核"))
-                    }
-                    else -> if (!bgHead) {
-                        bgHead = true
-                        list.add(Row(HEADER, "后台应用", "", "", 0L, false, "", "后台应用"))
-                    }
+                if (seen.add(group)) {
+                    val folded = collapsed.contains(group)
+                    list.add(Row(HEADER, if (folded) group + "（已折叠，点开）" else group, "", "", 0L, false, "", group))
                 }
+                if (collapsed.contains(group)) continue
             }
             val share = if (data.ram.total > 0L) proc.size * 100.0 / data.ram.total else 0.0
             val shareText = String.format(Locale.US, "%.1f", share)
@@ -293,7 +333,7 @@ class BrowserMemoryActivity : ThemedActivity() {
         }
         rows = list
         adapter.submit(list)
-        binding.mmEmpty.visibility = if (data.procs.isEmpty()) View.VISIBLE else View.GONE
+        binding.mmEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
         val channel = NbPriv.best(this)
         val killedHint = if (channel == NbPriv.APP) {
             " · 通道 应用沙箱，结束进程需授权"
@@ -377,7 +417,7 @@ class BrowserMemoryActivity : ThemedActivity() {
         binding.btnMmClean.alpha = 0.5f
         job = NbTask.launchHeavy {
             val report = NbMemStats.clean(this@BrowserMemoryActivity, mode, procs)
-            val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+            val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss, systemPss)
             NbUi.postAlive(this@BrowserMemoryActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
                 binding.btnMmClean.isEnabled = true
@@ -471,6 +511,33 @@ class BrowserMemoryActivity : ThemedActivity() {
                 R.drawable.ic_baseline_swap_horiz_24,
                 detail = "按内存占用、名称、进程号或所属用户排列",
             ) { chooseSortMode() }
+        )
+        actions.add(
+            NbSheet.Action(
+                "系统进程内存：" + (if (systemPss) "已加载" else "按需加载"),
+                R.drawable.ic_av_playlist_add,
+                detail = "加载后会给系统与内核进程也算 PSS，耗时更长；默认只算应用进程",
+            ) {
+                systemPss = !systemPss
+                NbUi.toast(this, if (systemPss) "将读取系统进程内存，扫描会久一些" else "系统进程不再计算 PSS，扫描更快")
+                load(true)
+            },
+        )
+        actions.add(
+            NbSheet.Action(
+                "分组：" + if (collapsed.isEmpty()) "全部展开" else "已折叠 " + collapsed.size + " 组",
+                R.drawable.ic_baseline_layers_24,
+                detail = "点分组标题也能折叠，减少滚动距离",
+            ) {
+                if (collapsed.isEmpty()) {
+                    collapsed.add("前台应用")
+                    collapsed.add("后台应用")
+                    collapsed.add("系统与内核")
+                } else {
+                    collapsed.clear()
+                }
+                snapshot?.let { render(it) }
+            },
         )
         actions.add(NbSheet.Action("清理模式说明", R.drawable.ic_baseline_info_24) { showCleanModes() })
         actions.add(
@@ -620,6 +687,27 @@ class BrowserMemoryActivity : ThemedActivity() {
         NbSheet.showMenu(this, "白名单", white.size.toString() + " 个应用", actions)
     }
 
+    private fun showProcDetail(row: Row) {
+        NbUi.toast(this, "正在读取进程详情…")
+        NbTask.io {
+            val channel = NbPriv.firstProcessChannel(this)
+            val detail = NbMemStats.detail(this, row.pid, channel)
+            NbUi.postAlive(this@BrowserMemoryActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                val lines = ArrayList<String>(detail.lines.size + 6)
+                lines.add("进程：" + row.title)
+                lines.add("PID：" + row.pid)
+                if (row.pkg.isNotBlank()) lines.add("包名：" + row.pkg)
+                lines.add("用户：" + row.user + " · 类别：" + (if (row.isSystem) "系统" else "应用") +
+                    (if (row.protected) " · 受保护" else ""))
+                lines.add("当前口径：" + (if (withPss) "PSS " else "RSS ") + NbMemStats.sizeText(row.size))
+                lines.addAll(detail.lines)
+                lines.add("读取通道：" + NbPriv.label(channel))
+                NbSheet.showDetail(this@BrowserMemoryActivity, "进程详情", row.title, lines, onCopy = {})
+            }
+        }
+    }
+
     private fun showProcMenu(row: Row) {
         val actions = arrayListOf<NbSheet.Action>()
         actions.add(
@@ -627,6 +715,34 @@ class BrowserMemoryActivity : ThemedActivity() {
                 stopProc(row)
             },
         )
+        actions.add(
+            NbSheet.Action("进程详情", R.drawable.ic_baseline_info_24, section = "查看", detail = "线程数、PSS 明细、回收优先级、CPU 时间") {
+                showProcDetail(row)
+            },
+        )
+        actions.add(
+            NbSheet.Action("强制停止应用", R.drawable.ic_action_delete, section = "结束方式", detail = "am force-stop，按包名停掉整组进程") {
+                forceStopPkg(row)
+            },
+        )
+        if (row.pkg.isNotBlank()) {
+            val same = procRows().filter { it.pkg == row.pkg && it.pid != row.pid }
+            if (same.isNotEmpty()) {
+                actions.add(
+                    NbSheet.Action("结束同包全部进程", R.drawable.ic_baseline_layers_24, section = "结束方式", detail = "同包还有 " + same.size + " 个进程") {
+                        batchStop(procRows().filter { it.pkg == row.pkg }, true)
+                    },
+                )
+            }
+        }
+        actions.add(
+            NbSheet.Action("调整优先级", R.drawable.ic_action_settings, section = "高级", detail = "renice：数值越大越晚被回收") {
+                choosePriority(row)
+            },
+        )
+        actions.add(NbSheet.Action("复制 PID", R.drawable.ic_nobody_copy, section = "高级") {
+            BrowserClip.copy(this, row.pid.toString(), "PID")
+        })
         actions.add(
             NbSheet.Action("强制结束（kill -9）", R.drawable.ic_action_delete, danger = true, detail = "立即杀掉进程，系统组件可能引起界面重启") {
                 NbSheet.showConfirm(
@@ -688,6 +804,59 @@ class BrowserMemoryActivity : ThemedActivity() {
         NbSheet.showMenu(this, row.title, row.sub, actions)
     }
 
+    private fun forceStopPkg(row: Row) {
+        if (row.pkg.isBlank()) {
+            NbUi.toast(this, "这个进程没有包名，只能用 kill 结束")
+            return
+        }
+        NbSheet.showConfirm(
+            this,
+            "强制停止 " + row.pkg,
+            "会通过 am force-stop 停掉该应用的全部进程，比单个 kill 更彻底，应用下次打开会重新启动。",
+            "强制停止",
+            "取消",
+            true,
+        ) {
+            binding.mmState.text = "正在强制停止 " + row.pkg + "…"
+            job = NbTask.launchHeavy {
+                val channel = NbPriv.firstProcessChannel(this@BrowserMemoryActivity)
+                val ok = NbMemStats.forceStopPackage(this@BrowserMemoryActivity, row.pkg, channel)
+                val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss, systemPss)
+                NbUi.postAlive(this@BrowserMemoryActivity) {
+                    if (isFinishing || isDestroyed) return@postAlive
+                    snapshot = after
+                    render(after)
+                    NbUi.toast(this@BrowserMemoryActivity, if (ok) "已强制停止 " + row.pkg else "强制停止失败 · 需要 Root 或 Shizuku 通道")
+                }
+            }
+        }
+    }
+
+    private fun choosePriority(row: Row) {
+        val actions = arrayListOf<NbSheet.Action>()
+        actions.add(NbSheet.Action("降低优先级（renice 19）", 0, detail = "更容易被系统回收，适合后台常驻进程") {
+            applyPriority(row, 19)
+        })
+        actions.add(NbSheet.Action("默认优先级（renice 0）", 0, detail = "恢复系统默认") {
+            applyPriority(row, 0)
+        })
+        actions.add(NbSheet.Action("提高优先级（renice -10）", 0, danger = true, detail = "更常驻，过度使用会增加耗电") {
+            applyPriority(row, -10)
+        })
+        NbSheet.showMenu(this, "调整 " + row.title + " 的优先级", "renice", actions)
+    }
+
+    private fun applyPriority(row: Row, value: Int) {
+        NbTask.io {
+            val channel = NbPriv.firstProcessChannel(this)
+            val ok = NbMemStats.renice(this, row.pid, value, channel)
+            NbUi.postAlive(this@BrowserMemoryActivity) {
+                if (isFinishing || isDestroyed) return@postAlive
+                NbUi.toast(this@BrowserMemoryActivity, if (ok) "优先级已调整为 " + value else "调整失败 · 需要 Root 或 Shizuku 通道")
+            }
+        }
+    }
+
     private fun stopProc(row: Row) {
         if (row.pkg == packageName) {
             NbUi.toast(this, "不能结束当前应用自身")
@@ -733,7 +902,7 @@ class BrowserMemoryActivity : ThemedActivity() {
                     if (!ok) fail = hard.output.trim()
                 }
             }
-            val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss)
+            val after = NbMemStats.snapshot(this@BrowserMemoryActivity, withPss, systemPss)
             NbUi.postAlive(this@BrowserMemoryActivity) {
                 if (isFinishing || isDestroyed) return@postAlive
                 snapshot = after
@@ -883,7 +1052,8 @@ class BrowserMemoryActivity : ThemedActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val row = data[position]
             if (row.kind == HEADER) {
-                holder.bindHeader(row.title, data.count { it.kind == PROC && it.group == row.title })
+                holder.bindHeader(row.title, data.count { it.kind == PROC && it.group == row.group })
+                holder.itemView.setOnClickListener { toggleGroup(row.group) }
                 return
             }
             holder.dot?.setBackgroundColor(if (row.kind == HEADER) colorSystem else if (row.isSystem) colorSystem else colorUser)

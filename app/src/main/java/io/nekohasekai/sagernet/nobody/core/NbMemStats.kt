@@ -182,7 +182,22 @@ object NbMemStats {
         }.getOrDefault(0L)
     }
 
-    fun snapshot(context: Context, withPss: Boolean): Snapshot {
+    private var cacheAt = 0L
+    private var cachePss = false
+    private var cacheSys = false
+    private var cacheSnap: Snapshot? = null
+
+    fun invalidate() {
+        cacheSnap = null
+    }
+
+    fun snapshot(context: Context, withPss: Boolean, includeSystem: Boolean = false): Snapshot {
+        val hit = cacheSnap
+        if (hit != null && cachePss == withPss && cacheSys == includeSystem &&
+            System.currentTimeMillis() - cacheAt < 5000L
+        ) {
+            return hit.copy(note = hit.note + " · 5 秒内缓存")
+        }
         val started = System.currentTimeMillis()
         val diag = ArrayList<String>(12)
         val ram = ramOf(context)
@@ -192,7 +207,9 @@ object NbMemStats {
         diag.add("通道 · " + NbPriv.label(channel))
         val self = context.packageName
         val white = whitelist(context)
-        val shell = if (channel == NbPriv.APP) emptyList() else scanShell(context, channel, diag)
+        val shell = if (channel == NbPriv.APP) emptyList() else scanPs(context, channel, diag).ifEmpty {
+            scanShell(context, channel, diag)
+        }
         val native = if (shell.isEmpty()) scanNative(self, white, diag) else emptyList()
         val running = runCatching {
             (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.runningAppProcesses
@@ -215,8 +232,17 @@ object NbMemStats {
             )
         }
         val pids = ArrayList<Int>(merged.size)
-        for (item in merged) if (item.uid >= 10000 || item.pkg == self) pids.add(item.pid)
-        val wanted = if (withPss) pids.take(200) else emptyList()
+        for (item in merged) {
+            if (item.pkg == self) {
+                pids.add(item.pid)
+                continue
+            }
+            if (item.uid >= 10000 && !item.system) pids.add(item.pid)
+        }
+        if (includeSystem) {
+            for (item in merged) if (item.uid > 0 && item.system && !pids.contains(item.pid)) pids.add(item.pid)
+        }
+        val wanted = if (withPss) pids.take(if (includeSystem) 260 else 80) else emptyList()
         val sizes = if (wanted.isEmpty()) emptyMap() else readSizes(context, wanted, channel, diag)
         val readable = sizes.isNotEmpty()
         val out = ArrayList<Proc>(merged.size)
@@ -231,7 +257,8 @@ object NbMemStats {
                 .thenBy { it.label },
         )
         val note = when {
-            readable -> "PSS 口径 · 读到 " + sizes.size + " 个进程内存"
+            readable -> "PSS 口径 · 读到 " + sizes.size + " 个进程内存" +
+                (if (includeSystem) "" else " · 系统进程未计 PSS")
             withPss && channel == NbPriv.APP -> "RSS 口径（PSS 需要提权通道）· 共 " + out.size + " 个进程"
             else -> "共 " + out.size + " 个进程"
         }
@@ -241,10 +268,15 @@ object NbMemStats {
             else -> " · 系统进程接口"
         }
         val tail = if (channel == NbPriv.APP) " · 结束进程需要 Root 或 Shizuku" else " · " + NbPriv.label(channel) + " 通道就绪"
-        return Snapshot(
+        val snap = Snapshot(
             ram, out, readable, channel, note + source + tail, diag,
             System.currentTimeMillis() - started,
         )
+        cacheSnap = snap
+        cacheAt = System.currentTimeMillis()
+        cachePss = withPss
+        cacheSys = includeSystem
+        return snap
     }
 
     private fun readUid(pid: Int): Int {
@@ -317,6 +349,150 @@ object NbMemStats {
                 (System.currentTimeMillis() - started) + "ms"
         )
         NbProbeLog.add("scan", NbPriv.label(channel), System.currentTimeMillis() - started, out.isNotEmpty(), "读到 " + out.size + " 个进程")
+        return out
+    }
+
+    private fun kbOf(text: String): Long {
+        val value = text.trim().toLongOrNull() ?: return 0L
+        return if (value > 0L) value else 0L
+    }
+
+    private fun uidOfUser(user: String): Int {
+        val text = user.trim()
+        if (text.isBlank()) return -1
+        text.toIntOrNull()?.let { return it }
+        when (text) {
+            "root" -> return 0
+            "system" -> return 1000
+            "shell" -> return 2000
+            "radio" -> return 1001
+            "bluetooth" -> return 1002
+            "nobody" -> return 9999
+            "logd" -> return 1036
+            "media" -> return 1013
+            "nfc" -> return 1027
+            "wifi" -> return 1010
+            "keystore" -> return 1017
+        }
+        if (text.startsWith("u")) {
+            val cut = text.indexOf("_a")
+            if (cut > 0) {
+                val userId = text.substring(1, cut).toIntOrNull() ?: 0
+                val index = text.substring(cut + 2).toIntOrNull()
+                if (index != null) return 10000 + index + userId * 100000
+            }
+        }
+        return -1
+    }
+
+    private fun buildProc(
+        pid: Int,
+        uid: Int,
+        vszKb: Long,
+        rssKb: Long,
+        rawName: String,
+        self: String,
+        white: Set<String>,
+    ): Proc {
+        val name = rawName.replace('\u0000', ' ').trim()
+        val label = name.ifBlank { "pid " + pid }
+        val head = label.substringBefore(' ')
+        val kernelThread = name.isBlank() || (name.startsWith("[") && name.endsWith("]"))
+        val pathBinary = head.startsWith("/")
+        val system = kernelThread || pathBinary || SYS_NAMES.contains(head) ||
+            head.startsWith("android.hardware.") || head.startsWith("kworker") ||
+            head.startsWith("irq/") || head.startsWith("jbd2") || uid == 1000 || uid == 0
+        val pkg = if (!system && head.contains('.')) head.substringBefore(':') else ""
+        val display = if (kernelThread) {
+            val inner = name.removePrefix("[").removeSuffix("]").trim()
+            if (inner.isBlank()) "[" + pid + "]" else "[" + pid + "] " + inner
+        } else {
+            label
+        }
+        return Proc(
+            pid = pid,
+            pkg = pkg,
+            label = display,
+            pss = 0L,
+            rss = rssKb,
+            system = system,
+            foreground = pkg == self,
+            service = false,
+            protected = isProtected(pkg, head, self, white) || uid == 0 || kernelThread,
+            uid = uid,
+            vsz = vszKb,
+        )
+    }
+
+    private fun scanPs(context: Context, channel: Int, diag: MutableList<String>): List<Proc> {
+        val started = System.currentTimeMillis()
+        val commands = listOf(
+            "ps -A -o PID,UID,VSZ,RSS,ARGS",
+            "ps -A -o PID,USER,VSZ,RSS,ARGS",
+            "ps -A",
+        )
+        for (command in commands) {
+            val result = NbPriv.exec(context, command, channel, 12, "/")
+            val text = result.output
+            if (text.isBlank()) continue
+            val parsed = parsePs(text, command.contains("UID"), command.contains("ARGS"))
+            if (parsed.size < 3) continue
+            val self = context.packageName
+            val white = whitelist(context)
+            val out = ArrayList<Proc>(parsed.size)
+            for (row in parsed) out.add(buildProc(row.pid, row.uid, row.vsz, row.rss, row.name, self, white))
+            val cost = System.currentTimeMillis() - started
+            diag.add("进程清单 · " + command + " · " + out.size + " 个 · " + cost + "ms")
+            NbProbeLog.add("ps", command, cost, true, "读到 " + out.size + " 个进程")
+            return out
+        }
+        diag.add("进程清单 · ps 不可用（" + NbPriv.label(channel) + "），回退 /proc 逐个读取")
+        NbProbeLog.add("ps", "ps -A", System.currentTimeMillis() - started, false, "无有效输出")
+        return emptyList()
+    }
+
+    private class PsRow(val pid: Int, val uid: Int, val vsz: Long, val rss: Long, val name: String)
+
+    private fun parsePs(text: String, withUidColumn: Boolean, withArgs: Boolean): List<PsRow> {
+        val out = ArrayList<PsRow>(256)
+        val uidCache = HashMap<String, Int>()
+        for (line in text.lineSequence()) {
+            val row = line.trim()
+            if (row.isEmpty()) continue
+            if (row.startsWith("PID") || row.startsWith("USER")) continue
+            val parts = row.split(' ').filter { it.isNotEmpty() }
+            if (parts.size < 4) continue
+            val first = parts[0].toIntOrNull()
+            if (withUidColumn && first != null) {
+                if (first <= 0) continue
+                val uid = parts.getOrNull(1)?.toIntOrNull() ?: -1
+                val vsz = kbOf(parts.getOrNull(2).orEmpty())
+                val rss = kbOf(parts.getOrNull(3).orEmpty())
+                val name = parts.drop(4).joinToString(" ")
+                out.add(PsRow(first, uid, vsz, rss, name))
+                continue
+            }
+            if (withArgs && first != null) {
+                if (first <= 0) continue
+                val user = parts.getOrNull(1).orEmpty()
+                val uid = uidCache.getOrPut(user) { uidOfUser(user) }
+                val vsz = kbOf(parts.getOrNull(2).orEmpty())
+                val rss = kbOf(parts.getOrNull(3).orEmpty())
+                val name = parts.drop(4).joinToString(" ")
+                out.add(PsRow(first, uid, vsz, rss, name))
+                continue
+            }
+            if (first != null) continue
+            val user = parts[0]
+            val pid = parts.getOrNull(1)?.toIntOrNull() ?: continue
+            if (pid <= 0) continue
+            if (parts.size < 6) continue
+            val uid = uidCache.getOrPut(user) { uidOfUser(user) }
+            val vsz = kbOf(parts.getOrNull(3).orEmpty())
+            val rss = kbOf(parts.getOrNull(4).orEmpty())
+            val name = if (parts.size > 8) parts.drop(8).joinToString(" ") else ""
+            out.add(PsRow(pid, uid, vsz, rss, name))
+        }
         return out
     }
 
@@ -486,27 +662,16 @@ object NbMemStats {
             diag.add("PSS · 应用身份只能读自身 · " + (System.currentTimeMillis() - started) + "ms")
             return out
         }
-        val chunk = 40
-        var index = 0
-        while (index < pids.size) {
-            if (System.currentTimeMillis() - started > 9000L) {
-                diag.add("PSS · 读取超时，已读 " + out.size + " 个")
-                break
-            }
-            val part = pids.subList(index, minOf(index + chunk, pids.size))
-            index += chunk
-            val script = StringBuilder()
-            for (pid in part) {
-                script.append("a=\$(awk '/^Pss:/{print \$2; exit}' /proc/").append(pid)
-                    .append("/smaps_rollup 2>/dev/null); ")
-                script.append("b=\$(awk '{print \$2; exit}' /proc/").append(pid).append("/statm 2>/dev/null); ")
-                script.append("echo \"").append(pid).append("=\${a:-0}:\${b:-0}\"; ")
-            }
-            val result = NbPriv.exec(context, script.toString(), channel, 12)
-            if (!result.ok && result.output.isBlank()) {
-                diag.add("PSS · " + NbPriv.label(channel) + " 返回空（exit " + result.code + "）")
-                break
-            }
+        val script = StringBuilder()
+        for (pid in pids.take(300)) {
+            script.append("a=0; b=0; ")
+            script.append("while IFS= read -r l; do case \"\$l\" in Pss:*) set -- \$l; a=\$2; break;; esac; done < /proc/")
+                .append(pid).append("/smaps_rollup 2>/dev/null; ")
+            script.append("IFS=' ' read -r x y z < /proc/").append(pid).append("/statm 2>/dev/null; b=\${y:-0}; ")
+            script.append("echo \"").append(pid).append("=\${a:-0}:\${b:-0}\"; ")
+        }
+        val result = NbPriv.exec(context, script.toString(), channel, 15)
+        if (result.output.isNotBlank()) {
             for (line in result.output.lines()) {
                 val text = line.trim()
                 val eq = text.indexOf('=')
@@ -519,6 +684,8 @@ object NbMemStats {
                 val pages = body.substring(colon + 1).trim().toLongOrNull() ?: 0L
                 out[pid] = Pair(pssKb, pages * 4L)
             }
+        } else {
+            diag.add("PSS · " + NbPriv.label(channel) + " 返回空（exit " + result.code + "）")
         }
         diag.add("PSS · 读到 " + out.size + " 个 · " + (System.currentTimeMillis() - started) + "ms")
         return out
@@ -536,6 +703,128 @@ object NbMemStats {
             if (head.contains(key)) return true
         }
         return false
+    }
+
+    data class Detail(
+        val lines: List<String>,
+        val pss: Long,
+        val threads: Int,
+        val state: String,
+    )
+
+    fun detail(context: Context, pid: Int, channel: Int = NbPriv.firstProcessChannel(context)): Detail {
+        val script = StringBuilder()
+        script.append("echo '#S'; cat /proc/").append(pid).append("/status 2>/dev/null | head -60; ")
+        script.append("echo '#O'; cat /proc/").append(pid).append("/oom_score_adj 2>/dev/null; ")
+        script.append("echo '#C'; tr '\\0' ' ' < /proc/").append(pid).append("/cmdline 2>/dev/null | cut -c1-220; ")
+        script.append("echo '#R'; grep -E '^(Pss|Private_Clean|Private_Dirty|SwapPss|Rss):' /proc/")
+            .append(pid).append("/smaps_rollup 2>/dev/null; ")
+        script.append("echo '#T'; cut -d' ' -f14,15 /proc/").append(pid).append("/stat 2>/dev/null; ")
+        val result = NbPriv.exec(context, script.toString(), channel, 12)
+        val lines = ArrayList<String>(24)
+        var section = ""
+        var pss = 0L
+        var threads = 0
+        var state = ""
+        for (raw in result.output.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (line.startsWith("#")) {
+                section = line
+                continue
+            }
+            when (section) {
+                "#S" -> {
+                    val key = line.substringBefore(':').trim()
+                    val value = line.substringAfter(':', "").trim()
+                    when (key) {
+                        "Name" -> lines.add("进程名：" + value)
+                        "State" -> {
+                            state = value
+                            lines.add("状态：" + value)
+                        }
+                        "Threads" -> {
+                            threads = value.toIntOrNull() ?: 0
+                            lines.add("线程数：" + value)
+                        }
+                        "Uid" -> lines.add("用户标识：" + value)
+                        "VmPeak" -> lines.add("虚拟峰值：" + value)
+                        "VmSize" -> lines.add("虚拟大小：" + value)
+                        "VmRSS" -> lines.add("常驻内存：" + value)
+                        "VmSwap" -> lines.add("已交换：" + value)
+                        "VmHWM" -> lines.add("常驻峰值：" + value)
+                    }
+                }
+                "#O" -> lines.add("回收优先级(oom_score_adj)：" + line)
+                "#C" -> if (line.isNotBlank()) lines.add("命令行：" + line)
+                "#R" -> {
+                    val key = line.substringBefore(':').trim()
+                    val value = line.substringAfter(':', "").trim()
+                    if (key == "Pss") {
+                        pss = value.substringBefore(' ').toLongOrNull() ?: 0L
+                        lines.add("PSS 合计：" + value)
+                    } else if (key == "Private_Clean") {
+                        lines.add("私有干净页：" + value)
+                    } else if (key == "Private_Dirty") {
+                        lines.add("私有脏页：" + value)
+                    } else if (key == "SwapPss") {
+                        lines.add("已交换 PSS：" + value)
+                    } else if (key == "Rss") {
+                        lines.add("RSS 合计：" + value)
+                    }
+                }
+                "#T" -> {
+                    val parts = line.split(' ').filter { it.isNotBlank() }
+                    if (parts.size >= 2) {
+                        val user = (parts[0].toLongOrNull() ?: 0L) * 10L
+                        val sys = (parts[1].toLongOrNull() ?: 0L) * 10L
+                        lines.add("CPU 时间：用户 " + user + "ms · 系统 " + sys + "ms")
+                    }
+                }
+            }
+        }
+        if (lines.isEmpty()) lines.add("没有读到该进程的详细信息 · 通道 " + NbPriv.label(channel))
+        return Detail(lines, pss, threads, state)
+    }
+
+    fun killProcess(
+        context: Context,
+        pid: Int,
+        force: Boolean,
+        channel: Int = NbPriv.firstProcessChannel(context),
+    ): Boolean {
+        if (pid <= 1) return false
+        val signal = if (force) "-9" else "-15"
+        val command = "kill $signal $pid 2>&1; sleep 0.2; if [ -d /proc/$pid ]; then echo ALIVE; else echo GONE; fi"
+        val result = NbPriv.exec(context, command, channel, 10)
+        if (result.output.isBlank() && !result.ok) return false
+        if (result.output.contains("GONE")) return true
+        if (!result.output.contains("ALIVE")) return !File("/proc/" + pid).exists()
+        val again = NbPriv.exec(context, "kill -9 $pid 2>&1; sleep 0.2; if [ -d /proc/$pid ]; then echo ALIVE; else echo GONE; fi", channel, 10)
+        return again.output.contains("GONE")
+    }
+
+    fun forceStopPackage(
+        context: Context,
+        pkg: String,
+        channel: Int = NbPriv.firstProcessChannel(context),
+    ): Boolean {
+        if (pkg.isBlank()) return false
+        val result = NbPriv.exec(context, "am force-stop " + pkg + " 2>&1", channel, 25)
+        val text = result.output
+        if (text.contains("Exception") || text.contains("Error")) return false
+        return result.ok
+    }
+
+    fun renice(
+        context: Context,
+        pid: Int,
+        value: Int,
+        channel: Int = NbPriv.firstProcessChannel(context),
+    ): Boolean {
+        if (pid <= 0) return false
+        val result = NbPriv.exec(context, "renice " + value + " -p " + pid + " 2>&1", channel, 10)
+        return result.ok
     }
 
     fun whitelist(context: Context): Set<String> {
