@@ -41,6 +41,7 @@ class BrowserStorageActivity : ThemedActivity() {
         binding.btnStBack.setOnClickListener { finish() }
         binding.btnStClose.setOnClickListener { finish() }
         binding.btnStMore.setOnClickListener { showMenu() }
+        binding.stRefresh.setOnRefreshListener { startScan() }
         root = resolveRoot()
         render()
         startScan()
@@ -178,6 +179,7 @@ class BrowserStorageActivity : ThemedActivity() {
                 big.addAll(large)
                 emptyFolders = empty
                 scanning = false
+                if (binding.stRefresh.isRefreshing) binding.stRefresh.isRefreshing = false
                 render()
             }
         }

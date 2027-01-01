@@ -52,8 +52,8 @@ class BrowserDualActivity : ThemedActivity() {
         binding.btnDlSwap.setOnClickListener { swapPanes() }
         binding.btnDlMore.setOnClickListener { showMore() }
         selectBar = NbSelect.Bar(this)
-        top = Pane(binding.dlTopPath, binding.dlTopList, binding.dlTopTag)
-        bottom = Pane(binding.dlBottomPath, binding.dlBottomList, binding.dlBottomTag)
+        top = Pane(binding.dlTopPath, binding.dlTopList, binding.dlTopTag, binding.dlTopRefresh)
+        bottom = Pane(binding.dlBottomPath, binding.dlBottomList, binding.dlBottomTag, binding.dlBottomRefresh)
         binding.dlTopPath.setOnClickListener {
             markActive(top)
             choose(top, "上栏选择目录")
@@ -683,6 +683,7 @@ class BrowserDualActivity : ThemedActivity() {
         private val pathView: TextView,
         private val listView: RecyclerView,
         private val tagView: TextView,
+        private val refresh: androidx.swiperefreshlayout.widget.SwipeRefreshLayout,
     ) {
         private var isActive = false
         var dir: File? = null
@@ -718,6 +719,7 @@ class BrowserDualActivity : ThemedActivity() {
         init {
             listView.layoutManager = LinearLayoutManager(this@BrowserDualActivity)
             listView.adapter = adapter
+            refresh.setOnRefreshListener { reload() }
         }
 
         fun open(target: File) {
@@ -745,6 +747,7 @@ class BrowserDualActivity : ThemedActivity() {
                     entries = sorted
                     adapter.submit(sorted, sizes, total)
                     paths(sizes, total)
+                    if (refresh.isRefreshing) refresh.isRefreshing = false
                 }
             }
             statsJob?.cancel()
@@ -758,6 +761,7 @@ class BrowserDualActivity : ThemedActivity() {
                     total = sum
                     adapter.submit(entries, sizes, total)
                     paths(sizes, total)
+                    if (refresh.isRefreshing) refresh.isRefreshing = false
                 }
             }
         }

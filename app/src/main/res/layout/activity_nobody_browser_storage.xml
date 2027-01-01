@@ -48,6 +48,12 @@
             android:src="@drawable/ic_navigation_close" />
     </LinearLayout>
 
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/st_refresh"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/st_scroll"
         android:layout_width="match_parent"
@@ -66,4 +72,5 @@
             android:paddingEnd="16dp"
             android:paddingBottom="28dp" />
     </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </LinearLayout>

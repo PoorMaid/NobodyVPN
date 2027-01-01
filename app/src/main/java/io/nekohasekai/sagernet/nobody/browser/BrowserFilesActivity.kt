@@ -95,6 +95,14 @@ class BrowserFilesActivity : ThemedActivity() {
         )
         binding.fsList.layoutManager = LinearLayoutManager(this)
         binding.fsList.adapter = adapter
+        binding.fsRefresh.setOnRefreshListener {
+            if (current == null) {
+                stopRefresh()
+                goPositions()
+            } else {
+                refreshEntries(false)
+            }
+        }
         sortMode = BrowserStore.fsSort
         showHidden = BrowserStore.fsShowHidden
         binding.btnFsEye.setImageResource(
@@ -461,6 +469,10 @@ class BrowserFilesActivity : ThemedActivity() {
         refreshEntries(scrollTop)
     }
 
+    private fun stopRefresh() {
+        if (binding.fsRefresh.isRefreshing) binding.fsRefresh.isRefreshing = false
+    }
+
     private fun refreshEntries(scrollTop: Boolean = true) {
         val dir = current
         if (dir == null) {
@@ -478,6 +490,7 @@ class BrowserFilesActivity : ThemedActivity() {
             }
             val sorted = sortEntries(list)
             NbUi.post {
+                stopRefresh()
                 if (isFinishing) return@post
                 val now = current
                 if (now == null || now.absolutePath != dir.absolutePath) return@post
