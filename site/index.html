@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NobodyVPN 分发站</title>
+<style>
+:root{
+  --bg:#0f1216;--card:#171c22;--line:#2a313a;--text:#eef2f6;--dim:#9aa6b2;--accent:#3ea6ff;--ok:#3ddc84;
+}
+@media (prefers-color-scheme: light){
+  :root{--bg:#f5f7fa;--card:#ffffff;--line:#e3e8ef;--text:#10151a;--dim:#5b6673;--accent:#0a66c2;--ok:#0a7d3f;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 64px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,#3ea6ff,#2a5bd7);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:18px;letter-spacing:.5px}
+h1{font-size:22px;margin:0;letter-spacing:.3px}
+.sub{color:var(--dim);font-size:13px;margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px;margin-bottom:18px}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim);margin-right:6px}
+.tag.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.ver{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin:6px 0 4px}
+.ver b{font-size:24px;letter-spacing:.2px}
+.ver span{color:var(--dim);font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:11px 20px;border-radius:12px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500;margin-left:8px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:var(--dim);word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:12.5px}
+td a{color:var(--accent);text-decoration:none}
+h2{font-size:15px;margin:0 0 10px;letter-spacing:.2px}
+ul{margin:6px 0 0;padding-left:20px;color:var(--dim);font-size:13.5px}
+footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">NB</div>
+    <div>
+      <h1>NobodyVPN 分发站</h1>
+      <div class="sub">田园蜥蜴工作室 · 稳定直链，不经网盘、不需登录</div>
+    </div>
+  </header>
+
+  <div class="card" id="latest">
+    <span class="tag ok">当前版本</span>
+    <div class="ver"><b>1.95.2</b><span>2027-01-01 · arm64-v8a · 单包直装</span></div>
+    <div class="mono">NobodyVPN-1.95.2/NobodyVPN-1.95.2-arm64-v8a.apk</div>
+    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/latest">打开最新版下载</a>
+    <a class="btn ghost" href="https://github.com/PoorMaid/NobodyVPN/releases">全部版本</a>
+  </div>
+
+  <div class="card">
+    <h2>版本记录</h2>
+    <table>
+      <thead><tr><th>版本</th><th>内容</th><th>下载</th></tr></thead>
+      <tbody>
+        <tr><td>1.95.2</td><td>安装器会话流程、商店变体合并、进程页结论化、终端提速、存储去重、文件属性哈希、整树搬运校验、回收站、定位高亮、双栏目录选择、列表密度与多选、下拉刷新</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/latest">Release</a></td></tr>
+        <tr><td>1.95.1</td><td>离线词库扩充至 27791 条</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.1-224/NobodyVPN-1.95.1-arm64-v8a.zip">zip</a></td></tr>
+        <tr><td>1.95.0</td><td>安装通道与商店结构整理</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.95.0-223/NobodyVPN-1.95.0-arm64-v8a.zip">zip</a></td></tr>
+        <tr><td>1.94.0</td><td>浏览器与工具台整合</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.94.0-222/NobodyVPN-1.94.0-arm64-v8a.zip">zip</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>校验与安装</h2>
+    <ul>
+      <li>压缩包内固定为 <span class="mono">NobodyVPN-X.Y.Z/NobodyVPN-X.Y.Z-arm64-v8a.apk</span>，解压后直接安装。</li>
+      <li>每个 Release 附带 <span class="mono">SHA256SUMS.txt</span>，可对照压缩包与安装包的 SHA256 与字节数。</li>
+      <li>适用于 Android 9 及以上 arm64-v8a 设备；首次安装需允许「安装未知应用」。</li>
+      <li>本页面只做版本索引，所有文件均由 GitHub Release 直链提供，链接失效即说明该版本已被撤下。</li>
+    </ul>
+  </div>
+
+  <footer>NobodyVPN · 田园蜥蜴工作室 / Nobody Team</footer>
+</div>
+</body>
+</html>

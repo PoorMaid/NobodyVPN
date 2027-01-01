@@ -94,7 +94,7 @@ object BrowserDefaults {
 
     val seedQuick: List<QuickItem> = listOf(
         QuickItem("q_poki", "Poki 游戏", "https://poki.com"),
-        QuickItem("q_oldpods", "Oldpods", "https://oldpods.cn/"),
+        QuickItem("q_dist", "版本分发站", "https://poormaid.github.io/NobodyVPN/"),
     )
 
     val quick: List<QuickItem> = listOf(
@@ -103,7 +103,7 @@ object BrowserDefaults {
         QuickItem("q_bilibili", "哔哩哔哩", "https://www.bilibili.com"),
         QuickItem("q_github", "GitHub", "https://github.com"),
         QuickItem("q_poki", "Poki 游戏", "https://poki.com"),
-        QuickItem("q_oldpods", "Oldpods", "https://oldpods.cn/"),
+        QuickItem("q_dist", "版本分发站", "https://poormaid.github.io/NobodyVPN/"),
         QuickItem("q_home", "官网", "https://nobady.bbroot.com"),
     )
 
