@@ -28,6 +28,7 @@ import io.nekohasekai.sagernet.nobody.core.NbImg
 import io.nekohasekai.sagernet.nobody.music.NbMusic
 import io.nekohasekai.sagernet.nobody.music.NbMusicService
 import io.nekohasekai.sagernet.nobody.music.NbMusicState
+import io.nekohasekai.sagernet.nobody.music.NbMusicOnline
 import io.nekohasekai.sagernet.nobody.music.NbMusicStore
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.ui.NbKit
@@ -382,6 +383,7 @@ class NbMusicActivity : BrowserPageActivity() {
         }
         actions.add(NbSheet.Action(label = "本地音乐", detail = "扫描本机音频文件") { loadLocal() })
         actions.add(NbSheet.Action(label = "音源管理", detail = "启用、导入、导出音乐源") { openSources() })
+        actions.add(NbSheet.Action(label = "在线音源", detail = "当前 " + NbMusicOnline.count(this) + " 条在线音源 · " + NbMusicOnline.stamp(this), emphasized = true) { showOnlineSources() })
         actions.add(NbSheet.Action(label = "桌面歌词", detail = "需要悬浮窗权限，跟随进度逐句显示") { toggleDesktopLyric() })
         actions.add(NbSheet.Action(label = "悬浮播放卡片", detail = "桌面小卡片，可拖动、可暂停切歌") { toggleFloatCard() })
         actions.add(NbSheet.Action(label = "显示专辑封面", detail = if (NbMusicStore.coverEnabled) "已开启" else "已关闭", checked = NbMusicStore.coverEnabled) {
@@ -842,6 +844,33 @@ class NbMusicActivity : BrowserPageActivity() {
         }
         ticker = runnable
         tickHandler.postDelayed(runnable, 500L)
+    }
+
+    private fun showOnlineSources() {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action(label = "更新在线音源", detail = "从官方清单拉取最新音源，失败会写明原因", emphasized = true) {
+            Thread {
+                val result = NbMusicOnline.refresh(this)
+                runOnUiThread {
+                    if (result.ok) {
+                        NbUi.toast(this, "已更新 " + result.count + " 条在线音源")
+                        refreshSources()
+                    } else {
+                        NbUi.toast(this, result.reason)
+                    }
+                }
+            }.start()
+        })
+        actions.add(NbSheet.Action(label = "清空在线音源", detail = "只保留本机自己添加的音源") {
+            NbMusicOnline.clear(this)
+            refreshSources()
+            NbUi.toast(this, "已清空在线音源")
+        })
+        NbSheet.showMenu(this, "在线音源", "官方清单随站点更新，软件不用重新安装", actions)
+    }
+
+    private fun refreshSources() {
+        NbUi.toast(this, "音源已更新，下一次搜索就用新音源")
     }
 
     private fun toggleDesktopLyric() {

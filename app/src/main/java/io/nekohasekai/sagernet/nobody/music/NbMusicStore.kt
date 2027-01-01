@@ -95,6 +95,7 @@ object NbMusicStore {
             }
         }
         if (list.none { it.kind == KIND_KUWO }) list.add(0, builtin)
+        list.addAll(NbMusicOnline.extras(context, list))
         return list
     }
 
