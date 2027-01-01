@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserLimits
+
 import java.util.Collections
 
 data class SniffedResource(

@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserDefaults
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri

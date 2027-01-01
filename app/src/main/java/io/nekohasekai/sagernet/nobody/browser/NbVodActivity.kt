@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.vod.NbVod
+import io.nekohasekai.sagernet.nobody.vod.NbVodOnline
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 
 class NbVodActivity : BrowserPageActivity() {
@@ -205,6 +206,31 @@ class NbVodActivity : BrowserPageActivity() {
             )
         }
         actions.add(
+            NbSheet.Action(label = "离线缓存", detail = "看已缓存与正在缓存的影片，断网也能看") {
+                NbVodCacheActivity.open(this)
+            },
+        )
+        actions.add(
+            NbSheet.Action(
+                label = "更新在线源清单",
+                detail = "上次更新：" + NbVodOnline.stamp(this) + " · 在线 " + NbVodOnline.online(this).size + " 个",
+            ) { refreshOnline() },
+        )
+        actions.add(
+            NbSheet.Action(label = "检测源可用性", detail = "逐个请求接口，写出延迟与失败原因，不猜") {
+                healthCheck()
+            },
+        )
+        if (NbVodOnline.online(this).isNotEmpty()) {
+            actions.add(
+                NbSheet.Action(label = "清空在线源", detail = "回到内置清单，下次更新可重新拉取") {
+                    NbVodOnline.clear(this)
+                    paintChip()
+                    NbUi.toast(this, "已清空在线源，现在只用内置清单")
+                },
+            )
+        }
+        actions.add(
             NbSheet.Action(label = "添加自定义源", detail = "填苹果 CMS 接口地址，形如 https://xxx/api.php/provide/vod/") {
                 NbSheet.showInput(this, "添加源", "接口地址", "", "https://xxx/api.php/provide/vod/") { value ->
                     val api = value.trim()
@@ -238,6 +264,59 @@ class NbVodActivity : BrowserPageActivity() {
             },
         )
         NbSheet.showMenu(this, "源管理", "开关源、添加或删除自定义源", actions)
+    }
+
+    private fun refreshOnline() {
+        NbUi.toast(this, "正在拉取在线清单…")
+        NbTask.io {
+            val result = NbVodOnline.refresh(this)
+            NbUi.postAlive(this) {
+                paintChip()
+                NbSheet.showDetail(
+                    this,
+                    "在线源清单",
+                    if (result.ok) "更新成功" else "更新失败",
+                    listOf(
+                        result.message,
+                        "清单地址：" + NbVodOnline.REMOTE,
+                        "内置源：" + NbVod.bundled(this).size + " 个",
+                        "在线源：" + NbVodOnline.online(this).size + " 个",
+                        "自定义源：" + NbVod.custom(this).size + " 个",
+                        "上次更新：" + NbVodOnline.stamp(this),
+                        "清单只提供源的接口地址，影片索引与播放地址仍然实时从源站取，不转存任何内容。",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun healthCheck() {
+        val sources = NbVod.sources(this)
+        if (sources.isEmpty()) {
+            NbUi.toast(this, "当前没有启用的源")
+            return
+        }
+        NbUi.toast(this, "正在检测 " + sources.size + " 个源，请稍等…")
+        NbTask.io {
+            val healths = NbVodOnline.probeAll(sources)
+            NbUi.postAlive(this) {
+                var ok = 0
+                val lines = ArrayList<String>()
+                for (health in healths) {
+                    if (health.ok) ok++
+                    lines.add(
+                        (if (health.ok) "可用 · " else "失败 · ") + health.name +
+                            " · " + health.latency + "ms · " + health.message,
+                    )
+                }
+                NbSheet.showDetail(
+                    this,
+                    "源可用性",
+                    "可用 " + ok + " / 共 " + healths.size + " · 逐个请求接口的真实结果",
+                    lines,
+                )
+            }
+        }
     }
 
     companion object {

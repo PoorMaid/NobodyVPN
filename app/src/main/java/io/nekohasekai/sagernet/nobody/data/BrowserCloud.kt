@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.nobody.browser
+package io.nekohasekai.sagernet.nobody.data
 
 import android.util.Base64
 import org.json.JSONArray

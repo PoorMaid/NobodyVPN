@@ -662,11 +662,13 @@
     wrap.appendChild(tip);
     const list = el('div', 'sites');
     wrap.appendChild(list);
-    const loading = el('div', 'tip', '正在读取内置站点…');
+    const loading = el('div', 'tip', '正在读取站点清单…');
     wrap.appendChild(loading);
-    fetch('sites.json').then(function (r) { return r.json(); }).then(function (data) {
-      if (loading.parentNode) loading.remove();
-      const groups = data.groups || [];
+
+    function paint(groups, from) {
+      list.innerHTML = '';
+      const head = el('div', 'tip', '清单来源：' + from + ' · 共 ' + count(groups) + ' 个站点');
+      list.appendChild(head);
       for (let i = 0; i < groups.length; i++) {
         const group = groups[i];
         list.appendChild(el('div', 'site-group', group.name));
@@ -680,8 +682,60 @@
           list.appendChild(card);
         }
       }
-    }).catch(function (e) {
-      loading.textContent = '读取内置站点失败：' + (e && e.message ? e.message : e);
+    }
+
+    function count(groups) {
+      let total = 0;
+      for (let i = 0; i < groups.length; i++) total += (groups[i].sites || []).length;
+      return total;
+    }
+
+    function fromBridge() {
+      try {
+        if (window.NBApps && window.NBApps.sites) {
+          const raw = window.NBApps.sites();
+          const data = JSON.parse(raw);
+          if (data && data.groups && data.groups.length) {
+            return { groups: data.groups, from: data.source === 'online' ? '在线清单' : '内置清单' };
+          }
+        }
+      } catch (e) { }
+      return null;
+    }
+
+    function fromRemote() {
+      const url = 'https://poormaid.github.io/NobodyVPN/data/games-sites.json';
+      return fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (data) {
+        if (data && data.groups && data.groups.length) return { groups: data.groups, from: '在线清单' };
+        throw new Error('清单为空');
+      });
+    }
+
+    function fromBundled() {
+      return fetch('sites.json').then(function (r) { return r.json(); }).then(function (data) {
+        return { groups: data.groups || [], from: '内置清单' };
+      });
+    }
+
+    const bridge = fromBridge();
+    if (bridge) {
+      if (loading.parentNode) loading.remove();
+      paint(bridge.groups, bridge.from);
+      return;
+    }
+    fromRemote().then(function (data) {
+      if (loading.parentNode) loading.remove();
+      paint(data.groups, data.from);
+    }).catch(function (remoteError) {
+      fromBundled().then(function (data) {
+        if (loading.parentNode) loading.remove();
+        paint(data.groups, data.from + '（在线清单拉取失败：' + (remoteError && remoteError.message ? remoteError.message : remoteError) + '）');
+      }).catch(function (e) {
+        loading.textContent = '读取站点清单失败：' + (e && e.message ? e.message : e);
+      });
     });
   }
 

@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.music
 
+import io.nekohasekai.sagernet.nobody.core.NbImg
+
 import io.nekohasekai.sagernet.nobody.music.NbMusicService
 
 import io.nekohasekai.sagernet.nobody.music.NbMusicStore

@@ -1,5 +1,14 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserLimits
+
+import io.nekohasekai.sagernet.nobody.data.QuickItem
+import io.nekohasekai.sagernet.nobody.data.HistoryEntry
+import io.nekohasekai.sagernet.nobody.data.BookmarkGroup
+import io.nekohasekai.sagernet.nobody.data.BookmarkEntry
+import io.nekohasekai.sagernet.nobody.data.AiHistoryEntry
+import io.nekohasekai.sagernet.nobody.data.BrowserDefaults
+
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
 
 import android.content.Context

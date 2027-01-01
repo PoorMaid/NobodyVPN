@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.nobody.browser
+package io.nekohasekai.sagernet.nobody.data
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
 

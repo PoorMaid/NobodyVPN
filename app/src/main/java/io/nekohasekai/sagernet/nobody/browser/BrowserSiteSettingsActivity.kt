@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BrowserDefaults
+
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher

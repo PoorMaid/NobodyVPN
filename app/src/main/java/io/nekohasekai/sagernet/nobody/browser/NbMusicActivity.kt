@@ -43,6 +43,8 @@ class NbMusicActivity : BrowserPageActivity() {
     private var heroArtist: TextView? = null
     private var heroBadge: TextView? = null
     private var stateLabel: TextView? = null
+    private var speedLabel: TextView? = null
+    private var sleepLabel: TextView? = null
     private var heroLyric: TextView? = null
     private var seek: SeekBar? = null
     private var timeLabel: TextView? = null
@@ -230,16 +232,32 @@ class NbMusicActivity : BrowserPageActivity() {
         lyricChip = desktop
         val floatButton = ghostChip("悬浮卡片")
         floatChip = floatButton
-        val sources = ghostChip("音源管理")
         lyricButton.setOnClickListener { showLyricSheet() }
         desktop.setOnClickListener { toggleDesktopLyric() }
         floatButton.setOnClickListener { toggleFloatCard() }
-        sources.setOnClickListener { openSources() }
-        extras.addView(lyricButton, weightParams(0))
+        extras.addView(lyricButton, weightParams(8))
         extras.addView(desktop, weightParams(8))
-        extras.addView(floatButton, weightParams(8))
-        extras.addView(sources, weightParams(8))
+        extras.addView(floatButton, weightParams(0))
         inner.addView(extras)
+
+        val extras2 = LinearLayout(this)
+        extras2.orientation = LinearLayout.HORIZONTAL
+        extras2.setPadding(0, dp(8), 0, 0)
+        val speedChip = ghostChip("倍速")
+        speedLabel = speedChip
+        val sleepChip = ghostChip("定时关闭")
+        sleepLabel = sleepChip
+        val queueChip = ghostChip("播放队列")
+        val sources = ghostChip("音源管理")
+        speedChip.setOnClickListener { chooseSpeed() }
+        sleepChip.setOnClickListener { chooseSleep() }
+        queueChip.setOnClickListener { showQueue() }
+        sources.setOnClickListener { openSources() }
+        extras2.addView(speedChip, weightParams(8))
+        extras2.addView(sleepChip, weightParams(8))
+        extras2.addView(queueChip, weightParams(8))
+        extras2.addView(sources, weightParams(0))
+        inner.addView(extras2)
     }
 
     private fun weightParams(right: Int): LinearLayout.LayoutParams {
@@ -374,12 +392,82 @@ class NbMusicActivity : BrowserPageActivity() {
             refreshHero()
             NbUi.toast(this, if (NbMusicStore.coverEnabled) "已开启封面" else "已关闭封面，节省流量")
         })
+        actions.add(NbSheet.Action(label = "倍速播放", detail = speedText(NbMusicState.speed)) { chooseSpeed() })
+        actions.add(NbSheet.Action(label = "睡眠定时", detail = sleepText()) { chooseSleep() })
+        actions.add(NbSheet.Action(label = "播放队列", detail = "共 " + NbMusicState.queue.size + " 首 · 可跳转") { showQueue() })
         actions.add(NbSheet.Action(label = "歌词字号", detail = NbMusicStore.lyricSize.toString() + " 号") { chooseLyricSize() })
         actions.add(NbSheet.Action(label = "清理封面缓存", detail = NbImg.describe(this)) {
             NbImg.clear(this)
             NbUi.toast(this, "封面缓存已清理")
         })
         NbSheet.showMenu(this, "音乐播放器", "功能与设置", actions, searchable = false)
+    }
+
+    private fun speedText(value: Float): String {
+        val text = if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString()
+        return text + "×" + (if (value == 1f) " · 原速" else "")
+    }
+
+    private fun sleepText(): String {
+        val until = NbMusicState.sleepUntil
+        if (until <= 0L) return "未开启"
+        val left = ((until - System.currentTimeMillis()) / 60000L).toInt()
+        return if (left <= 0) "即将停止" else "还剩 " + left + " 分钟"
+    }
+
+    private fun chooseSpeed() {
+        val values = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        val current = NbMusicState.speed
+        val actions = values.map { value ->
+            NbSheet.Action(
+                label = speedText(value),
+                detail = if (kotlin.math.abs(value - current) < 0.01f) "当前" else "只改速度，不改音调",
+                checked = kotlin.math.abs(value - current) < 0.01f,
+            ) {
+                NbMusicService.speed(this, value)
+                refreshHero()
+            }
+        }
+        NbSheet.showMenu(this, "倍速播放", "系统 6.0 及以上支持实时变速", actions, searchable = false)
+    }
+
+    private fun chooseSleep() {
+        val options = listOf(0, 15, 30, 60, 90)
+        val actions = options.map { minutes ->
+            NbSheet.Action(
+                label = if (minutes == 0) "关闭定时" else minutes.toString() + " 分钟后暂停",
+                detail = if (minutes == 0) "取消已经设好的定时" else "到点自动暂停，不会退出播放器",
+                danger = minutes == 0,
+            ) {
+                NbMusicService.sleep(this, minutes)
+                refreshHero()
+            }
+        }
+        NbSheet.showMenu(this, "睡眠定时", "到点自动暂停，" + sleepText(), actions, searchable = false)
+    }
+
+    private fun showQueue() {
+        val queue = NbMusicState.queue
+        if (queue.isEmpty()) {
+            NbUi.toast(this, "队列是空的，先搜一首或从榜单点一首")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for (index in queue.indices) {
+            val song = queue[index]
+            val current = index == NbMusicState.index
+            actions.add(
+                NbSheet.Action(
+                    label = (index + 1).toString() + ". " + song.name,
+                    detail = song.subtitle + (if (current) " · 正在播放" else ""),
+                    checked = current,
+                ) {
+                    NbMusicService.play(this, song, queue, index)
+                    refreshHero()
+                },
+            )
+        }
+        NbSheet.showMenu(this, "播放队列", "共 " + queue.size + " 首 · 点一下跳过去播", actions, searchable = true)
     }
 
     private fun chooseLyricSize() {
@@ -650,6 +738,8 @@ class NbMusicActivity : BrowserPageActivity() {
         }
         stateLabel?.text = if (NbMusicState.message.isBlank()) "就绪" else NbMusicState.message
         playButton?.text = if (NbMusicState.playing) "暂停" else "播放"
+        speedLabel?.text = "倍速 " + speedText(NbMusicState.speed)
+        sleepLabel?.text = if (NbMusicState.sleepUntil > 0L) "定时 " + sleepText() else "定时关闭"
         lyricChip?.alpha = if (NbMusicStore.desktopLyric) 1f else 0.75f
         floatChip?.alpha = if (NbMusicStore.floatCard) 1f else 0.75f
         paintProgress()

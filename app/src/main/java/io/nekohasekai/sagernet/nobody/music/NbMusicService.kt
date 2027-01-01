@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.music
 
+import io.nekohasekai.sagernet.nobody.core.NbTask
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -33,6 +35,8 @@ object NbMusicState {
     @Volatile var lines: List<NbMusic.Line> = emptyList()
     @Volatile var lyricError: String = ""
     @Volatile var lyricBusy: Boolean = false
+    @Volatile var speed: Float = 1f
+    @Volatile var sleepUntil: Long = 0L
 
     val lineIndex: Int get() = NbMusic.lineIndex(lines, positionMs)
 
@@ -86,11 +90,13 @@ object NbMusicState {
 class NbMusicService : Service() {
 
     private var player: MediaPlayer? = null
+    private var sleepUntil = 0L
     private var foreground = false
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val ticker = object : Runnable {
         override fun run() {
+            checkSleep()
             val current = player
             if (current != null && NbMusicState.prepared) {
                 NbMusicState.positionMs = runCatching { current.currentPosition.toLong() }.getOrDefault(0L)
@@ -126,6 +132,8 @@ class NbMusicService : Service() {
             ACTION_NEXT -> step(1)
             ACTION_PREV -> step(-1)
             ACTION_SEEK -> seekTo(intent.getLongExtra(EXTRA_POSITION, 0L))
+            ACTION_SPEED -> setSpeed(intent.getFloatExtra(EXTRA_SPEED, 1f))
+            ACTION_SLEEP -> setSleep(intent.getIntExtra(EXTRA_MINUTES, 0))
             ACTION_STOP -> stopAll()
         }
         return START_STICKY
@@ -201,6 +209,7 @@ class NbMusicService : Service() {
                     NbMusicState.durationMs = it.duration.toLong().coerceAtLeast(1L)
                     if (seekToMs > 0) runCatching { it.seekTo(seekToMs.toInt()) }
                     it.start()
+                    applySpeedTo(it, NbMusicState.speed)
                     NbMusicState.playing = true
                     NbMusicState.publish("正在播放")
                     NbMusicState.touch()
@@ -232,6 +241,73 @@ class NbMusicService : Service() {
         }
         thread.isDaemon = true
         thread.start()
+        raise()
+    }
+
+    private fun applySpeedTo(target: MediaPlayer, value: Float) {
+        if (Build.VERSION.SDK_INT < 23) return
+        if (value == 1f) return
+        runCatching {
+            val params = target.playbackParams
+            params.speed = value
+            target.playbackParams = params
+        }
+    }
+
+    private fun setSpeed(value: Float) {
+        val target = value.coerceIn(0.5f, 3f)
+        NbMusicState.speed = target
+        val current = player
+        if (current == null || !NbMusicState.prepared) {
+            NbMusicState.publish("倍速将设为 " + target + "×，下次播放生效")
+            NbMusicState.touch()
+            return
+        }
+        if (Build.VERSION.SDK_INT < 23) {
+            NbMusicState.publish("系统版本低于 6.0，不支持倍速播放")
+            NbMusicState.touch()
+            return
+        }
+        val result = runCatching {
+            val params = current.playbackParams
+            params.speed = target
+            current.playbackParams = params
+        }
+        if (result.isSuccess) {
+            NbMusicState.publish("倍速 " + target + "×")
+        } else {
+            NbMusicState.publish("倍速设置失败：" + (result.exceptionOrNull()?.message ?: "系统解码器不支持"))
+        }
+        NbMusicState.touch()
+    }
+
+    private fun setSleep(minutes: Int) {
+        if (minutes <= 0) {
+            sleepUntil = 0L
+            NbMusicState.sleepUntil = 0L
+            NbMusicState.publish("已取消睡眠定时")
+            NbMusicState.touch()
+            raise()
+            return
+        }
+        sleepUntil = System.currentTimeMillis() + minutes * 60000L
+        NbMusicState.sleepUntil = sleepUntil
+        NbMusicState.publish("将在 " + minutes + " 分钟后自动暂停")
+        NbMusicState.touch()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+        raise()
+    }
+
+    private fun checkSleep() {
+        if (sleepUntil <= 0L) return
+        if (System.currentTimeMillis() < sleepUntil) return
+        sleepUntil = 0L
+        NbMusicState.sleepUntil = 0L
+        runCatching { player?.pause() }
+        NbMusicState.playing = false
+        NbMusicState.publish("睡眠定时到点，已暂停播放")
+        NbMusicState.touch()
         raise()
     }
 
@@ -466,6 +542,8 @@ class NbMusicService : Service() {
         const val ACTION_SEEK = "io.nekohasekai.sagernet.nobody.music.SEEK"
         const val ACTION_STOP = "io.nekohasekai.sagernet.nobody.music.STOP"
         const val ACTION_QUEUE = "io.nekohasekai.sagernet.nobody.music.QUEUE"
+        const val ACTION_SPEED = "io.nekohasekai.sagernet.nobody.music.SPEED"
+        const val ACTION_SLEEP = "io.nekohasekai.sagernet.nobody.music.SLEEP"
         const val EXTRA_ID = "id"
         const val EXTRA_SOURCE = "source"
         const val EXTRA_NAME = "name"
@@ -479,6 +557,8 @@ class NbMusicService : Service() {
         const val EXTRA_SEEK = "seek"
         const val EXTRA_QUEUE_JSON = "queue_json"
         const val EXTRA_POSITION = "position"
+        const val EXTRA_SPEED = "speed"
+        const val EXTRA_MINUTES = "minutes"
 
         fun start(context: Context, intent: Intent) {
             runCatching {
@@ -547,6 +627,18 @@ class NbMusicService : Service() {
         fun seek(context: Context, positionMs: Long) {
             val intent = Intent(context, NbMusicService::class.java).setAction(ACTION_SEEK)
             intent.putExtra(EXTRA_POSITION, positionMs)
+            start(context, intent)
+        }
+
+        fun speed(context: Context, value: Float) {
+            val intent = Intent(context, NbMusicService::class.java).setAction(ACTION_SPEED)
+            intent.putExtra(EXTRA_SPEED, value)
+            start(context, intent)
+        }
+
+        fun sleep(context: Context, minutes: Int) {
+            val intent = Intent(context, NbMusicService::class.java).setAction(ACTION_SLEEP)
+            intent.putExtra(EXTRA_MINUTES, minutes)
             start(context, intent)
         }
 

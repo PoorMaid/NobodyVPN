@@ -1,5 +1,9 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.SearchEngine
+import io.nekohasekai.sagernet.nobody.data.QuickItem
+import io.nekohasekai.sagernet.nobody.data.BrowserDefaults
+
 import io.nekohasekai.sagernet.nobody.data.BrowserFs
 
 import io.nekohasekai.sagernet.nobody.data.BrowserStore

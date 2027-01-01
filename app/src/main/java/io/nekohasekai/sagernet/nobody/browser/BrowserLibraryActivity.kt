@@ -1,5 +1,8 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.BookmarkGroup
+import io.nekohasekai.sagernet.nobody.data.BrowserDefaults
+
 import io.nekohasekai.sagernet.nobody.data.BrowserStore
 
 import android.content.Intent

@@ -1110,8 +1110,10 @@ object BrowserStore {
         get() = prefs.getBoolean("auto_sync", false)
         set(value) = prefs.edit().putBoolean("auto_sync", value).apply()
 
+    const val SYNC_KINDS = "history,bookmarks,quick,settings,scripts,cookies,cache,device,ai,sites,vpn,themes,tools"
+
     var syncKinds: String
-        get() = prefs.getString("sync_kinds", BrowserBackup.allKinds.joinToString(",")) ?: ""
+        get() = prefs.getString("sync_kinds", SYNC_KINDS) ?: ""
         set(value) = prefs.edit().putString("sync_kinds", value).apply()
 
     var autofill: Boolean

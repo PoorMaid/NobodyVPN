@@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.vod.NbVod
+import io.nekohasekai.sagernet.nobody.vod.NbVodOffline
 import io.nekohasekai.sagernet.nobody.ui.NbKit
 
 class NbVodDetailActivity : BrowserPageActivity() {
@@ -129,6 +130,10 @@ class NbVodDetailActivity : BrowserPageActivity() {
                 cell.isSingleLine = true
                 cell.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
                 cell.setOnClickListener { playEpisode(detail, episode, play.name) }
+                cell.setOnLongClickListener {
+                    episodeMenu(detail, episode, play.name)
+                    true
+                }
                 val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 params.rightMargin = dp(6)
                 row?.addView(cell, params)
@@ -173,6 +178,41 @@ class NbVodDetailActivity : BrowserPageActivity() {
         NbPlayerActivity.open(this, episode.url, detail.name + " · " + episode.name, detail.api)
     }
 
+    private fun episodeMenu(detail: NbVod.Detail, episode: NbVod.Episode, lineName: String) {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action(label = "直接播放", detail = "在线看，不占本机空间") {
+            playEpisode(detail, episode, lineName)
+        })
+        actions.add(NbSheet.Action(label = "缓存到本机", detail = "整集分片下载，断网也能看") {
+            if (!NbVod.playable(episode.url)) {
+                NbUi.toast(this, "这一集没有直链地址，缓存需要 m3u8 或 mp4 直链")
+            } else {
+                val title = detail.name + " · " + episode.name
+                NbSheet.showConfirm(
+                    this,
+                    "缓存到本机",
+                    "会把这一集的分片下载到本机的视频目录，文件只存在你自己的设备上。",
+                    "开始缓存",
+                ) {
+                    val result = NbVodOffline.start(this, title, episode.url)
+                    NbUi.toast(this, result.message)
+                    if (result.ok) NbVodCacheActivity.open(this)
+                }
+            }
+        })
+        actions.add(NbSheet.Action(label = "复制地址", detail = episode.url.take(80)) {
+            runCatching {
+                val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clip.setPrimaryClip(android.content.ClipData.newPlainText("url", episode.url))
+            }
+            NbUi.toast(this, "已复制地址")
+        })
+        actions.add(NbSheet.Action(label = "用浏览器打开", detail = "交给内置浏览器") {
+            BrowserActivity.open(this, episode.url)
+        })
+        NbSheet.showMenu(this, episode.name, lineName + " · " + detail.name, actions)
+    }
+
     private fun showMenu() {
         val detail = loaded
         val actions = ArrayList<NbSheet.Action>()
@@ -202,7 +242,8 @@ class NbVodDetailActivity : BrowserPageActivity() {
                 listOf(
                     "本页只是把第三方公开采集接口返回的片名、简介与播放地址展示出来，应用本身不存储、不转存、不分发任何影片文件。",
                     "能看不能看取决于那个源当前是否正常，与本源失效无关，换源即可。",
-                    "如果某个源的内容涉及侵权，请在源站处理；本应用不提供下载，也不缓存完整视频。",
+                    "本应用提供「把在线播放的分片缓存到本机」的可选功能，缓存只落在你自己的设备里，不上传、不分享、不内置任何影片文件。",
+                    "如果某个源的内容涉及侵权，请在源站处理；本应用不提供任何影片的分发渠道。",
                 ),
             )
         })

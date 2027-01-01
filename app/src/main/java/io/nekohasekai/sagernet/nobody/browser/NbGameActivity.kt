@@ -17,7 +17,9 @@ import androidx.webkit.WebViewAssetLoader
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.core.NbWebHost
+import io.nekohasekai.sagernet.nobody.games.NbGameSites
 import io.nekohasekai.sagernet.ui.ThemedActivity
 
 class NbGameActivity : ThemedActivity() {
@@ -108,42 +110,63 @@ class NbGameActivity : ThemedActivity() {
             if (!target.startsWith("http://") && !target.startsWith("https://")) return
             runOnUiThread { BrowserActivity.open(this@NbGameActivity, target) }
         }
+
+        @android.webkit.JavascriptInterface
+        fun sites(): String = runCatching { NbGameSites.asJson(this@NbGameActivity) }.getOrElse { "{}" }
     }
 
     private fun onlineSites() {
         val actions = ArrayList<NbSheet.Action>()
-        val text = runCatching {
-            assets.open("games/sites.json").bufferedReader().use { it.readText() }
-        }.getOrNull()
-        if (text.isNullOrBlank()) {
-            NbUi.toast(this, "内置站点清单缺失，请重新安装")
-            return
-        }
-        runCatching {
-            val root = org.json.JSONObject(text)
-            val groups = root.optJSONArray("groups") ?: org.json.JSONArray()
-            for (i in 0 until groups.length()) {
-                val group = groups.optJSONObject(i) ?: continue
-                val sites = group.optJSONArray("sites") ?: continue
-                for (j in 0 until sites.length()) {
-                    val site = sites.optJSONObject(j) ?: continue
-                    val url = site.optString("url")
-                    if (url.isBlank()) continue
-                    actions.add(
-                        NbSheet.Action(
-                            label = site.optString("name", url),
-                            detail = site.optString("desc", ""),
-                            section = group.optString("name", ""),
-                        ) { BrowserActivity.open(this, url) },
-                    )
-                }
+        val groups = NbGameSites.groups(this)
+        for (group in groups) {
+            for (site in group.sites) {
+                actions.add(
+                    NbSheet.Action(
+                        label = site.name,
+                        detail = site.desc.ifEmpty { site.url },
+                        section = group.name,
+                    ) { BrowserActivity.open(this, site.url) },
+                )
             }
-        }.onFailure { NbUi.toast(this, "站点清单解析失败：" + (it.message ?: "")) }
+        }
         if (actions.isEmpty()) {
             NbUi.toast(this, "站点清单是空的")
             return
         }
+        actions.add(
+            NbSheet.Action(label = "更新在线站点清单", detail = "上次更新：" + NbGameSites.stamp(this)) {
+                refreshSites()
+            },
+        )
+        actions.add(
+            NbSheet.Action(label = "恢复内置清单", detail = "清掉在线清单，回到出厂内置站点", danger = true) {
+                NbGameSites.clear(this)
+                NbUi.toast(this, "已恢复内置清单")
+            },
+        )
         NbSheet.showMenu(this, "在线游戏站", "免登录网页游戏，点开用内置浏览器打开", actions, searchable = true)
+    }
+
+    private fun refreshSites() {
+        NbUi.toast(this, "正在拉取在线站点清单…")
+        NbTask.io {
+            val result = NbGameSites.refresh(this)
+            NbUi.postAlive(this) {
+                web?.reload()
+                NbSheet.showDetail(
+                    this,
+                    "在线站点清单",
+                    if (result.ok) "更新成功" else "更新失败",
+                    listOf(
+                        result.message,
+                        "清单地址：" + NbGameSites.REMOTE,
+                        "当前共 " + NbGameSites.total(this) + " 个站点",
+                        "上次更新：" + NbGameSites.stamp(this),
+                        "清单只提供站点入口地址，游戏本身在对方站点运行，不下载、不转存。",
+                    ),
+                )
+            }
+        }
     }
 
     private fun showError(message: String) {

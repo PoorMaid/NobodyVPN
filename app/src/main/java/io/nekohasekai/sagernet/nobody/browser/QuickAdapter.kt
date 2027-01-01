@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.browser
 
+import io.nekohasekai.sagernet.nobody.data.QuickItem
+
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View

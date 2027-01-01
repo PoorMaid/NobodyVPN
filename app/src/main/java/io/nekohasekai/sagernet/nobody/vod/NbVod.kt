@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.nobody.vod
 
+import io.nekohasekai.sagernet.nobody.core.NbHttp
+
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -101,7 +103,7 @@ object NbVod {
         prefs(context).edit().putString(KEY_CUSTOM, raw).apply()
     }
 
-    fun sources(context: Context): List<Source> = bundled(context) + custom(context)
+    fun sources(context: Context): List<Source> = NbVodOnline.merged(context)
 
     private fun hostOf(url: String): String = runCatching {
         val host = java.net.URI(url).host ?: url
