@@ -789,6 +789,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? {
+                val tapped = BrowserNetTap.intercept(request)
+                if (tapped != null) return tapped
                 if (BrowserStore.devtoolsIntercept && !request.isForMainFrame) {
                     DevtoolsStore.recordResource(
                         view,
@@ -2458,7 +2460,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         "add_bookmark", "bookmarks", "history", "downloads", "archive", "copy_link",
         "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
-        "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip",
+        "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip", "tap",
         "desktop", "adblock_toggle", "no_image", "privacy_toggle", "clear_history", "back",
         "forward", "settings", "otherapp", "print", "game", "tts", "set_home",
     )
@@ -2481,8 +2483,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         MenuPage(
             "站点与增强",
             R.drawable.ic_action_settings,
-            "网站设定、桌面快捷方式、广告拦截与窗口",
-            listOf("site", "shortcut", "adblock", "window"),
+            "网站设定、桌面快捷方式、广告拦截、抓包改包与窗口",
+            listOf("site", "shortcut", "adblock", "tap", "window"),
         ),
         MenuPage(
             "更多功能",
@@ -2514,6 +2516,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             },
             NbSheet.Action("脚本", R.drawable.ic_baseline_code_24) {
                 startActivity(Intent(this, BrowserScriptsActivity::class.java))
+            },
+            NbSheet.Action("抓包与改包", R.drawable.ic_baseline_security_24) {
+                startActivity(Intent(this, BrowserNetTapActivity::class.java))
             },
             NbSheet.Action("关于", R.drawable.ic_action_description) {
                 startActivity(Intent(this, BrowserAboutActivity::class.java))
@@ -4077,6 +4082,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("资源嗅探", "抓取当前页面中的媒体与文件地址", R.drawable.ic_baseline_layers_24, "站点与调试") {
             startActivity(Intent(this, BrowserSniffActivity::class.java))
         })
+        items.add(NbSheet.BoardItem(
+            "抓包与改包",
+            "记录全部请求，重放看回包，改方法头体与回包，拦截停止发包，导入导出 HAR",
+            R.drawable.ic_baseline_security_24,
+            "站点与调试",
+            if (BrowserStore.tapEnabled) "记录中" else null,
+            active = BrowserStore.tapEnabled,
+        ) { startActivity(Intent(this, BrowserNetTapActivity::class.java)) })
         items.add(NbSheet.BoardItem("开发者工具", "查看控制台、网络与页面源码", R.drawable.ic_baseline_code_24, "站点与调试") { showDevtools() })
         items.add(NbSheet.BoardItem("注入脚本", "管理注入脚本，脚本大全在页面右上角一键进入", R.drawable.ic_baseline_code_24, "站点与调试") {
             startActivity(Intent(this, BrowserScriptsActivity::class.java))
@@ -4166,6 +4179,26 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             return
         }
         val items = ArrayList<NbSheet.BoardItem>()
+        items.add(
+            NbSheet.BoardItem("使用教程", "六步学会改页面、改数值与锁定", R.drawable.ic_action_description, "编辑") {
+                NbSheet.showDetail(
+                    this,
+                    "网页编辑模式",
+                    "点一次开启，再点一次关闭，改动只在本页有效",
+                    listOf(
+                        "第一步 开启编辑模式：当前页面所有可改元素出现绿色虚线框，点一下选中，选中框变实线。",
+                        "第二步 选中的元素下方出现工具条：拖动、改文字、放大、缩小、透明、删除、改属性、改样式、上移下移一层、还原。",
+                        "第三步 拖动：按住元素直接拖到新位置，按钮、卡片、广告层都能挪；删除后同层自动补齐。",
+                        "第四步 改文字：选中元素后点「改文字」，填新内容即可，正文、标题、按钮文案都支持。",
+                        "第五步 改数值：进「页面数据台」，全局变量、对象属性、本地存储与会话存储都会列出来，点条目可改值、改值并锁定、解除锁定。",
+                        "第六步 锁定：锁定后页面脚本再改写这个值也会被固定住，用来保持金币、属性、等级不被回写。",
+                        "字符判定：有些游戏用字符串判断状态，例如 owned 写成 1 或 true，直接在数据台里把字符串改成目标值即可生效。",
+                        "网络联动：页面脚本发出的请求可在「网络拦截」里查看、改上行内容、按地址改回包，也能直接停止发包。",
+                        "整页生效：改完不必重开页面，点击页面空白处取消选中即可继续操作；撤销上一次改动在面板最下方。",
+                    ),
+                )
+            }
+        )
         items.add(
             NbSheet.BoardItem(
                 if (editMode) "关闭编辑模式" else "开启编辑模式",

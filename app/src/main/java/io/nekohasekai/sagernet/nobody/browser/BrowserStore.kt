@@ -792,6 +792,22 @@ object BrowserStore {
         get() = prefs.getBoolean("devtools_intercept", false)
         set(value) = prefs.edit().putBoolean("devtools_intercept", value).apply()
 
+    var tapEnabled: Boolean
+        get() = prefs.getBoolean("tap_enabled", false)
+        set(value) = prefs.edit().putBoolean("tap_enabled", value).apply()
+
+    var tapBlockAll: Boolean
+        get() = prefs.getBoolean("tap_block_all", false)
+        set(value) = prefs.edit().putBoolean("tap_block_all", value).apply()
+
+    var tapBlock: String
+        get() = prefs.getString("tap_block", "").orEmpty()
+        set(value) = prefs.edit().putString("tap_block", value).apply()
+
+    var tapRules: String
+        get() = prefs.getString("tap_rules", "").orEmpty()
+        set(value) = prefs.edit().putString("tap_rules", value).apply()
+
     fun ensureBottomQuick() {
         val current = bottomItems.split(",").map { it.trim() }.filter { it.isNotBlank() }
         if (current.isEmpty()) {
