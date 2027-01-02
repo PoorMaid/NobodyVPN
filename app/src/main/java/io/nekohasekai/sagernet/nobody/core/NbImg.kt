@@ -89,8 +89,38 @@ object NbImg {
         }
     }
 
+    private fun localBitmap(context: Context, address: String, limit: Int = 1400): Bitmap? {
+        val path = when {
+            address.startsWith("file://") -> address.removePrefix("file://")
+            address.startsWith("file:") -> address.removePrefix("file:")
+            else -> address
+        }
+        val bytes = if (address.startsWith("content://")) {
+            runCatching {
+                context.contentResolver.openInputStream(android.net.Uri.parse(address))?.use { it.readBytes() }
+            }.getOrNull()
+        } else {
+            runCatching { File(path).readBytes() }.getOrNull()
+        } ?: return null
+        if (bytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options()
+        bounds.inJustDecodeBounds = true
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / sample > limit) sample *= 2
+        val decode = BitmapFactory.Options()
+        decode.inSampleSize = sample
+        decode.inPreferredConfig = Bitmap.Config.RGB_565
+        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decode) }.getOrNull()
+    }
+
+    private fun isLocalAddress(url: String): Boolean =
+        url.startsWith("file:") || url.startsWith("content://") || url.startsWith("/")
+
     fun download(context: Context, url: String, timeout: Long = 12L): Bitmap? {
         if (url.isBlank()) return null
+        if (isLocalAddress(url)) return localBitmap(context, url)
         val request = Request.Builder().url(url)
             .header("User-Agent", UA)
             .header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
@@ -132,6 +162,12 @@ object NbImg {
         fromDisk(context, target)?.let {
             onDone?.invoke(it)
             return it
+        }
+        if (isLocalAddress(target)) {
+            val bitmap = localBitmap(context, target)
+            if (bitmap != null) store(context, target, bitmap)
+            onDone?.invoke(bitmap)
+            return bitmap
         }
         val app = context.applicationContext
         NbTask.io {

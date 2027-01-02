@@ -1,0 +1,1486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<link rel="icon" href="./favicon.ico?v=3" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>律动轨道 · 真实音乐节奏版</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#050810;--line:rgba(255,255,255,.09);--txt:#e9f1ff;--dim:#8ea0c0;--a:#6ee7ff;--g:#54f0b0}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+#app{position:relative;flex:1;display:flex;flex-direction:column;min-height:0}
+.top{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);background:rgba(8,14,26,.92);flex:0 0 auto}
+.top h1{font-size:14px;font-weight:800;letter-spacing:1px}
+.top .sp{flex:1}
+.tbtn{font-size:12px;padding:6px 11px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);text-decoration:none;cursor:pointer}
+#menu{flex:1;overflow-y:auto;padding:14px 12px 24px}
+.mtitle{font-size:13px;color:var(--dim);letter-spacing:1px;margin:6px 0 10px}
+.songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.song{border:1px solid var(--line);border-radius:14px;padding:12px;background:linear-gradient(150deg,rgba(110,231,255,.10),rgba(255,107,214,.08));cursor:pointer;position:relative;overflow:hidden}
+.song.sel{border-color:var(--a);box-shadow:0 0 0 1px var(--a),0 0 22px rgba(110,231,255,.25)}
+.song.off{opacity:.45;cursor:not-allowed;background:rgba(255,255,255,.03)}
+.song b{display:block;font-size:15px;font-weight:800;padding-right:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song span{display:block;font-size:11.5px;color:var(--dim);margin-top:3px}
+.song i{position:absolute;right:10px;top:10px;font-size:10.5px;font-style:normal;color:var(--a);border:1px solid rgba(110,231,255,.4);border-radius:6px;padding:1px 5px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.diff{display:flex;gap:6px}
+.diff div{font-size:12px;padding:7px 12px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.04);cursor:pointer}
+.diff div.on{border-color:var(--g);color:var(--g);background:rgba(84,240,176,.1)}
+.offbox{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+.offbox input[type=range]{width:130px}
+#pwrap{display:none;margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.04)}
+#pbar{height:9px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+#pfill{height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--g));transition:width .18s linear}
+#pwrap.ind #pfill{width:42%!important;animation:pslide 1.1s linear infinite}
+@keyframes pslide{0%{transform:translateX(-120%)}100%{transform:translateX(330%)}}
+#pmsg{font-size:11.5px;color:var(--dim);padding:7px 10px}
+#msPanel{display:none;margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:11px;background:rgba(255,255,255,.03)}
+#msPanel .ln{display:flex;gap:6px;align-items:center}
+#msQ{flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:var(--txt);font-size:12.5px}
+#msGo{padding:8px 12px;border-radius:9px;border:0;background:linear-gradient(100deg,var(--a),var(--g));color:#04121a;font-weight:800;font-size:12px;cursor:pointer}
+.mschips{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+.mschips button{padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:var(--txt);font-size:11.5px;cursor:pointer}
+.mschips button.on{border-color:var(--a);background:rgba(110,231,255,.14);color:#dff9ff}
+.msbar{height:6px;border-radius:99px;background:rgba(255,255,255,.08);margin-top:9px;overflow:hidden}
+.msbar div{height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--g));transition:width .18s}
+.msnote{font-size:11px;color:var(--dim);margin-top:6px;line-height:1.6}
+#msList{margin-top:9px;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto}
+.msrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.msrow .txt{flex:1;min-width:0}
+.msrow b{font-size:12.5px;font-weight:750;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msrow span{font-size:11px;color:var(--dim);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msrow .tag{flex:0 0 auto;font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.2);color:#cfe8ff}
+.msrow .tag.ne{border-color:rgba(255,90,120,.45);color:#ffb3c4;background:rgba(255,90,120,.1)}
+.msrow .tag.au{border-color:rgba(120,220,160,.45);color:#a8f0c6;background:rgba(120,220,160,.1)}
+.msrow button{padding:6px 11px;border-radius:8px;border:0;background:linear-gradient(100deg,var(--a),var(--g));color:#04121a;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.msrow button:disabled{opacity:.55}
+#libPanel{display:none;margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:11px;background:rgba(255,255,255,.03)}
+#libPanel .ln{display:flex;gap:6px;align-items:center}
+#libQ{flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:var(--txt);font-size:12.5px}
+#libStore{padding:8px 6px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.45);color:var(--txt);font-size:12px}
+#libGo{padding:8px 14px;border:0;border-radius:9px;background:linear-gradient(100deg,var(--a),var(--g));color:#04121a;font-weight:800;font-size:12.5px;cursor:pointer}
+#libList{margin-top:9px;display:flex;flex-direction:column;gap:6px;max-height:290px;overflow-y:auto}
+.librow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.librow b{font-size:13px;font-weight:750;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.librow span{font-size:11px;color:var(--dim);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.librow .txt{flex:1;min-width:0}
+.librow button{padding:6px 11px;border-radius:8px;border:0;background:linear-gradient(100deg,var(--a),var(--g));color:#04121a;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.librow button:disabled{opacity:.5}
+.playbtn{margin-top:16px;width:100%;padding:14px;border:0;border-radius:14px;font-size:16px;font-weight:850;letter-spacing:2px;color:#04121a;background:linear-gradient(100deg,var(--a),var(--g));cursor:pointer}
+.playbtn:active{transform:scale(.99)}
+.tip{font-size:11.5px;color:var(--dim);line-height:1.9;margin-top:14px}
+#stage{flex:1;position:relative;display:none;min-height:0}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;left:0;right:0;top:0;padding:8px 12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-variant-numeric:tabular-nums}
+.hud .sc{font-size:26px;font-weight:900;letter-spacing:1px;text-shadow:0 0 18px rgba(110,231,255,.6)}
+.hud .sm{font-size:11.5px;color:var(--dim)}
+.hud .right{text-align:right}
+.combo{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-size:44px;font-weight:900;color:#fff;text-shadow:0 0 26px rgba(255,107,214,.9);pointer-events:none;opacity:0;transition:opacity .18s}
+.combo small{display:block;font-size:13px;font-weight:700;color:var(--a);letter-spacing:3px;text-align:center;margin-top:-4px}
+.judge{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;opacity:0;transition:opacity .25s}
+.lanes{position:absolute;left:0;right:0;bottom:0;height:110px;display:flex;gap:6px;padding:0 8px calc(env(safe-area-inset-bottom,0px) + 8px);touch-action:none}
+.lanes .k{flex:1;border-radius:14px;border:1px solid rgba(110,231,255,.35);background:linear-gradient(180deg,rgba(110,231,255,.06),rgba(110,231,255,.18));display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:rgba(220,245,255,.85);user-select:none;transition:background .06s,transform .06s}
+.lanes .k.hit{background:rgba(110,231,255,.5);color:#04121a;transform:translateY(2px);box-shadow:0 0 22px rgba(110,231,255,.65)}
+#stage.shake{animation:shk .18s}
+@keyframes shk{0%{transform:translate(0,0)}25%{transform:translate(-3px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,-1px)}100%{transform:translate(0,0)}}
+@keyframes jpop{0%{transform:translate(-50%,-50%) scale(.55);opacity:1}45%{transform:translate(-50%,-50%) scale(1.18);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:.85}}
+@keyframes cbounce{0%{transform:translate(-50%,-50%) scale(1)}40%{transform:translate(-50%,-50%) scale(1.16)}100%{transform:translate(-50%,-50%) scale(1)}}
+.judge.pop{animation:jpop .34s cubic-bezier(.2,1.5,.4,1)}
+.judge.perfect{text-shadow:0 0 24px rgba(84,240,176,.95),0 0 60px rgba(84,240,176,.55);font-size:28px}
+.judge.great{text-shadow:0 0 20px rgba(110,231,255,.9);font-size:26px}
+.judge.off{text-shadow:0 0 16px rgba(255,107,107,.85);font-size:22px}
+.judge.empty{text-shadow:0 0 14px rgba(255,168,107,.8);font-size:20px;letter-spacing:3px;opacity:.7}
+.combo.pop{animation:cbounce .3s cubic-bezier(.2,1.6,.4,1)}
+.combo.hi{color:#ffd34d;text-shadow:0 0 30px rgba(255,211,77,.95)}
+#result{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,8,16,.94);gap:6px;padding:20px;text-align:center}
+#result h2{font-size:26px;font-weight:900;letter-spacing:2px}
+#result .big{font-size:56px;font-weight:900;color:var(--a);text-shadow:0 0 30px rgba(110,231,255,.5)}
+#result .rowline{font-size:13px;color:var(--dim)}
+.lxc{margin-top:10px;padding:9px 10px;border-radius:12px;border:1px dashed rgba(110,231,255,.34);background:rgba(110,231,255,.05)}
+.lxc .ln input{font-size:11.5px}
+.lxrow{display:flex;align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap}
+.lxfile{font-size:11px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;color:var(--txt)}
+#lxState{font-size:11px;color:var(--dim);line-height:1.5;min-width:0;flex:1;word-break:break-all}
+.lxmkt{margin-top:9px;border-top:1px solid rgba(120,200,255,.16);padding-top:9px}
+.lxmkthd{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim);margin-bottom:6px}
+.lxmkthd b{color:#8fe3ff}
+.lxmkthd button{margin-left:auto}
+.lxitem{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:9px;background:rgba(10,22,40,.72);border:1px solid rgba(120,200,255,.14);margin-bottom:6px;font-size:12px}
+.lxitem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dff3ff}
+.lxitem .st{font-size:10.5px;padding:2px 7px;border-radius:20px;white-space:nowrap}
+.lxitem .st.ok{background:rgba(60,220,140,.16);color:#6ce9a8;border:1px solid rgba(60,220,140,.34)}
+.lxitem .st.bad{background:rgba(255,90,110,.14);color:#ff8fa0;border:1px solid rgba(255,90,110,.32)}
+.lxitem .st.un{background:rgba(120,160,200,.14);color:#9fb8cf;border:1px solid rgba(120,160,200,.26)}
+.lxitem .st.run{background:rgba(255,210,80,.16);color:#ffd45e;border:1px solid rgba(255,210,80,.32)}
+.lxitem button{padding:4px 9px;font-size:11px;border-radius:8px}
+.lxitem button.mini{background:rgba(90,150,220,.2);border-color:rgba(120,200,255,.3)}
+.lxtip{font-size:10.5px;color:var(--dim);line-height:1.7;margin-top:7px}
+.lxok{color:#54f0b0}
+.lxerr{color:#ff8f8f}
+#blToast{position:absolute;left:50%;top:14px;transform:translate(-50%,-8px);z-index:60;max-width:86%;padding:9px 14px;border-radius:12px;background:rgba(10,18,36,.94);border:1px solid rgba(110,231,255,.4);color:#e9f1ff;font-size:12px;line-height:1.6;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s}
+#result .rst{display:flex;gap:10px;margin-top:16px}
+#result button{padding:12px 22px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--txt);font-size:14px;font-weight:750;cursor:pointer}
+#result button.pri{background:linear-gradient(100deg,var(--a),var(--g));color:#04121a;border:0}
+@media(max-width:520px){.hud .sc{font-size:20px}.combo{font-size:34px}.lanes{height:120px}.hud{gap:6px}.hud .sm{font-size:10px;line-height:1.5}.hud .right{max-width:46%;text-align:right}.hud .right .sm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hName{max-width:100%;display:block}.hud>div:first-child{max-width:54%}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <a class="tbtn" href="./">← 游戏中心</a>
+    <h1>律动轨道</h1>
+    <div class="sp"></div>
+    <div class="tbtn" id="btnBack" style="display:none">退出</div>
+  </div>
+  <div id="menu">
+    <div class="mtitle">选一首歌（谱面按真实音频的起音点生成，节奏与歌一致）</div>
+    <div class="songs" id="songs"></div>
+    <div id="pwrap"><div id="pbar"><div id="pfill"></div></div><div id="pmsg">准备中…</div></div>
+    <div id="libPanel">
+      <div class="ln">
+        <input id="libQ" placeholder="搜免费曲库：歌名 / 风格，如 lofi、piano、电子">
+        <button id="libGo" type="button">搜索</button>
+      </div>
+      <div id="libList"></div>
+      <div class="tip" style="margin-top:7px">曲库走 Audius 免费音乐平台：整首歌下载到本机缓存后现场分析，<b>不是 30 秒试听</b>。曲子偏独立/电子/lo-fi，中文流行歌建议用「本地音频」或「网址导入」。</div>
+    </div>
+    <div id="msPanel">
+      <div class="ln">
+        <input id="msQ" placeholder="全网搜：歌名 / 歌手，如 红色高跟鞋、晴天、Lemon">
+        <button id="msGo" type="button">搜索</button>
+      </div>
+      <div class="mschips" id="msChips">
+        <button type="button" data-chart="3778678">热歌榜</button>
+        <button type="button" data-chart="3779629">新歌榜</button>
+        <button type="button" data-chart="19723756">飙升榜</button>
+      </div>
+      <div class="msbar"><div id="msFill"></div></div>
+      <div class="msnote" id="msNote">两个音源并行搜索，先命中的先显示；载入时整首下载到本机缓存再现场分析谱面。</div>
+      <div id="msList"></div>
+      <div class="lxc" id="lxCard">
+        <div class="ln">
+          <input id="lxUrl" placeholder="粘贴 LX（落雪）音源脚本地址 .js" value="">
+          <button id="lxGo" type="button">载入脚本</button>
+        </div>
+        <div class="lxrow">
+          <label class="lxfile">本地 .js<input type="file" id="lxFile" accept=".js,text/javascript,application/javascript,application/x-javascript"></label>
+          <span id="lxState">未加载 · 可粘贴地址或选本地脚本</span>
+        </div>
+        <div class="lxmkt">
+          <div class="lxmkthd"><span>音源市场 · 实测可用 <b id="lxOkN">0</b>/<b id="lxAllN">10</b></span><button id="lxTestAll" type="button">一键全测</button></div>
+          <div id="lxList"></div>
+          <div class="lxtip">这些地址来自 GitHub 上公开的洛雪音源仓库（pdone、Qian-Ning、lick563、yy.kxwa.top 等）。点「测」会在<b>你的浏览器</b>里真实加载脚本、真的去解析一首歌，出得来直链才算可用；「用」把它设为当前音源。结果存本机 7 天，过期自动重测。</div>
+        </div>
+        <div class="lxtip">LX 音源脚本是“给歌曲解析播放地址”的 JS。这里<b>在你自己的浏览器里执行</b>：脚本的请求走你的网络，服务器不参与，也不上传任何东西。载入成功后，解析直链会先用它，失败再回落内置的网易/Audius。</div>
+      </div>
+      <div class="tip" style="margin-top:7px">网易云（经聚合接口）+ Audius 双源并行。拿到的是完整音频就整首分析；如果某个源只给到片段，会自动换下一个源继续，不会把 30 秒片段当整首歌。</div>
+    </div>
+    <div class="opts">
+      <div class="diff" id="diff"><div data-d="easy">轻松</div><div data-d="normal" class="on">标准</div><div data-d="hard">密集</div></div>
+      <div class="offbox">判定偏移 <input type="range" id="off" min="-160" max="160" step="10" value="0"><span id="offv">0 ms</span></div>
+      <div class="offbox">音符密度 <input type="range" id="dens" min="30" max="160" step="5" value="100"><span id="densv">100%</span></div>
+      <div class="offbox"><label><input type="checkbox" id="ap"> 自动演示</label></div>
+    </div>
+    <button class="playbtn" id="play">开 始 演 出</button>
+    <div class="tip">
+      电脑：<b>D F J K</b> 四个键对应四条轨道，空格暂停。<br>
+      手机：直接点底部的四个大按键，支持多指同时点。耳机听歌更准，判定偏移可以边玩边调。
+    </div>
+    <div class="tip" style="border-color:rgba(255,211,77,.28)">
+      <b style="color:#ffd34d">ACC 怎么算</b>：每一局把按键和音符的差按毫秒算——
+      偏差 ≤60ms 记 <b>PERFECT</b>（权重 1.0），60–120ms 记 <b>GREAT</b>（权重 0.7），120–200ms 记 <b>OFF</b>（权重 0），
+      音符过线没按记 <b>MISS</b>，那条轨道当时根本没有可判音符却按了记 <b>EMPTY</b>（权重 0）。
+      <br>ACC =（PERFECT×1.0 + GREAT×0.7）÷ JUDGED，JUDGED = PERFECT + GREAT + OFF + MISS + EMPTY。
+      <br>所以乱按不会提分，只会把 EMPTY 堆上去把 ACC 拉低；MISS 和 OFF 也不再有免费额度。
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud">
+      <div>
+        <div class="sc" id="hScore">0</div>
+        <div class="sm">得分 · 连击 <b id="hCombo">0</b> · 准确率 <b id="hAcc">100%</b> · 命中 <b id="hHit">0/0</b></div>
+      </div>
+      <div class="right">
+        <div class="sm" id="hName">—</div>
+        <div class="sm" id="hTime">0:00 / 0:00</div>
+      </div>
+    </div>
+    <div class="combo" id="combo"></div>
+    <div class="judge" id="judge"></div>
+    <div class="lanes" id="lanes"></div>
+    <div id="result">
+      <h2>演出结束</h2>
+      <div class="big" id="rScore">0</div>
+      <div class="rowline" id="rLine">—</div>
+      <div class="rst"><button class="pri" id="rAgain">再 来 一 次</button><button id="rBack">换 一 首</button></div>
+    </div>
+  </div>
+</div>
+<audio id="au" preload="auto"></audio>
+<script src="./kqrec.js?v=1"></script>
+<script>
+(function(){
+function ncount(c){return (c&&c.count)||(c&&c.notes?c.notes.length:0)||0}
+var SONGS=[
+ {key:"danche",name:"单车",artist:"陈奕迅",color:"#6ee7ff"},
+ {key:"niman",name:"你瞒我瞒",artist:"陈柏宇",color:"#ffb86b"},
+ {key:"nan",name:"我不难过",artist:"孙燕姿",color:"#ff6bd6"},
+ {key:"xin",name:"心做し（心理作用）",artist:"双笙",color:"#b98cff"},
+ {key:"flower",name:"flower dance",artist:"张书驿",color:"#7dd3fc"},
+ {key:"truth",name:"The Truth That You Leave",artist:"Pianoboy高至豪",color:"#a78bfa"},
+ {key:"letter",name:"写在风中的信",artist:"迷幻太空",color:"#fbbf24"},
+ {key:"dusk",name:"黄昏之时（钢琴曲）",artist:"兮沐",color:"#f472b6"},
+ {key:"redheel",name:"红色高跟鞋",artist:"蔡健雅",color:"#ff5d73"}
+];
+var localChart=null,localURL=null,cur=null,chart=null,diff="normal",notes=[],baseNotes=null,idx=0,ap=false,msCache={},density=1;
+var score=0,combo=0,maxCombo=0,perfect=0,great=0,miss=0,off=0,bad=0,total=0;
+var playing=false,paused=false,travel=1450;
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var au=document.getElementById('au');
+var W=0,H=0,DPR=1,hitY=0,laneW=0,laneX=[];
+var judgeEl=document.getElementById('judge'),comboEl=document.getElementById('combo');
+var laneBtns=[];
+
+function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function fetchChart(key,cb){
+  fetch('./charts/'+key+'.json',{cache:'no-cache'}).then(function(r){return r.text()}).then(function(t){
+    if(t.trim().charAt(0)!=='{'){cb(false,null);return}
+    var j=JSON.parse(t);
+    if(!j||!j.notes||!j.notes.length){cb(false,null);return}
+    cb(true,j);
+  }).catch(function(){cb(false,null)});
+}
+function fft(re,im){
+  var n=re.length,i,j,k,step;
+  for(i=1,j=0;i<n;i++){
+    var bit=n>>1;
+    for(;j&bit;bit>>=1)j^=bit;
+    j^=bit;
+    if(i<j){var t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}
+  }
+  for(step=2;step<=n;step<<=1){
+    var ang=-2*Math.PI/step,wr=Math.cos(ang),wi=Math.sin(ang);
+    for(i=0;i<n;i+=step){
+      var cr=1,ci=0;
+      for(k=0;k<step/2;k++){
+        var ur=re[i+k],ui=im[i+k];
+        var vr=re[i+k+step/2]*cr-im[i+k+step/2]*ci;
+        var vi=re[i+k+step/2]*ci+im[i+k+step/2]*cr;
+        re[i+k]=ur+vr;im[i+k]=ui+vi;
+        re[i+k+step/2]=ur-vr;im[i+k+step/2]=ui-vi;
+        var ncr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=ncr;
+      }
+    }
+  }
+}
+function pfSet(label,pct){
+  var w=document.getElementById('pwrap');
+  if(!w)return;
+  w.style.display='block';
+  var f=document.getElementById('pfill'),m=document.getElementById('pmsg');
+  if(pct===null||pct===undefined){w.classList.add('ind');m.textContent=label;f.style.width='100%'}
+  else{w.classList.remove('ind');m.textContent=label+' · '+Math.round(pct)+'%';f.style.width=Math.max(3,Math.min(100,pct))+'%'}
+}
+function pfHide(){var w=document.getElementById('pwrap');if(w)setTimeout(function(){w.style.display='none';w.classList.remove('ind')},800)}
+function pfBytes(a,b){
+  if(!b)return (a/1048576).toFixed(1)+' MB';
+  return (a/1048576).toFixed(1)+' / '+(b/1048576).toFixed(1)+' MB';
+}
+function dlAudio(url,onPct,cb,timeoutMs){
+  try{
+    var xhr=new XMLHttpRequest();
+    xhr.open('GET',url,true);
+    xhr.responseType='arraybuffer';
+    xhr.onprogress=function(e){if(onPct)onPct(e.lengthComputable?e.loaded/e.total*100:null,e.loaded,e.total)};
+    xhr.onload=function(){
+      if(xhr.status>=200&&xhr.status<300){cb(null,xhr.response)}
+      else cb(new Error('HTTP '+xhr.status));
+    };
+    xhr.onerror=function(){cb(new Error('网络错误或被跨站限制'))};
+    xhr.ontimeout=function(){cb(new Error('超时'))};
+    xhr.timeout=timeoutMs||60000;
+    xhr.send();
+  }catch(e){cb(e)}
+}
+function analyzeBuffer(buf,label,cb){
+  var ac;
+  try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){cb(false,'浏览器不支持音频分析');return}
+  pfSet('解码音频…',4);
+  ac.decodeAudioData(buf.slice(0),function(ab){
+    var sr=ab.sampleRate,ch0=ab.getChannelData(0);
+    var ch1=ab.numberOfChannels>1?ab.getChannelData(1):null;
+    var n=ch0.length,N=1024,hop=512,win=new Float32Array(N),w;
+    for(w=0;w<N;w++)win[w]=0.5-0.5*Math.cos(2*Math.PI*w/(N-1));
+    var bins=N/2,prev=new Float32Array(bins);
+    var fLo=[],fMi=[],fHi=[],cent=[],pit=[];
+    var frames=Math.max(1,Math.floor((n-N)/hop));
+    var re=new Float32Array(N),im=new Float32Array(N);
+    function band(a,b){return [Math.max(1,Math.floor(a*N/sr)),Math.min(bins-1,Math.ceil(b*N/sr))]}
+    var B1=band(40,300),B2=band(300,1200),B3=band(1200,4000),B0=band(60,2600);
+    var f=0;
+    function nmax(a){var m=0,i;for(i=0;i<a.length;i++)if(a[i]>m)m=a[i];return m||1}
+    function cap(list,per1s){
+      var out=[],win2=[],i;
+      for(i=0;i<list.length;i++){
+        while(win2.length&&list[i].t-win2[0]>1.0)win2.shift();
+        if(win2.length>=per1s)continue;
+        win2.push(list[i].t);out.push(list[i]);
+      }
+      return out;
+    }
+    function finish(){
+      var q;
+      var mLo=nmax(fLo),mMi=nmax(fMi),mHi=nmax(fHi);
+      var env=new Float32Array(fLo.length);
+      for(q=0;q<env.length;q++)env[q]=fLo[q]/mLo+0.85*fMi[q]/mMi+0.60*fHi[q]/mHi;
+      var peak=nmax(env);
+      var gaps=[0.16,0.145,0.13,0.115],floors=[0.050,0.030,0.018,0.009];
+      var picks=[];
+      for(var att=0;att<4;att++){
+        var cand=[],last=-9;
+        for(q=0;q<env.length;q++){
+          var lo=Math.max(0,q-10),hi=Math.min(env.length-1,q+10),locv=0,cnt=0,q3;
+          for(q3=lo;q3<=hi;q3++){locv+=env[q3];cnt++}
+          locv/=Math.max(1,cnt);
+          var thr=Math.max(locv*1.22,peak*floors[att]);
+          if(env[q]<thr)continue;
+          if(q>0&&env[q]<env[q-1])continue;
+          if(q<env.length-1&&env[q]<=env[q+1])continue;
+          var tm=(q*hop+N*0.5)/sr;
+          if(tm-last<gaps[att])continue;
+          cand.push({t:tm,i:q});last=tm;
+        }
+        if(cand.length>picks.length)picks=cand;
+        if(picks.length>=Math.max(24,ab.duration*1.05))break;
+      }
+      if(!picks.length){cb(false,'这首几乎没有起音点（纯持续音或静音），换个节奏清楚的版本试试');ac.close();return}
+      picks=cap(picks,3.6);
+      var lastm=-1,p1;
+      for(p1=0;p1<picks.length;p1++){
+        var mv=pit[picks[p1].i];
+        if(mv<=0)mv=lastm;
+        if(mv>0)lastm=mv;
+        picks[p1].m=mv;
+      }
+      var order=picks.filter(function(x){return x.m>0}).slice();
+      order.sort(function(x,y){return x.m-y.m});
+      var span=Math.max(1,order.length);
+      order.forEach(function(x,k){x.lane=Math.min(3,Math.floor(k/span*4))});
+      var prevLane=-1,prevT=-9,notes=[];
+      for(var p2=0;p2<picks.length;p2++){
+        var it=picks[p2];
+        var lane=(it.lane===undefined)?Math.min(3,Math.max(0,Math.floor(cent[it.i]*4))):it.lane;
+        if(lane===prevLane&&it.t-prevT<0.24)lane=(lane+1)%4;
+        notes.push([+it.t.toFixed(3),lane]);
+        prevLane=lane;prevT=it.t;
+      }
+      var skip=Math.max(0,notes[0][0]-0.45);
+      var shifted=notes.map(function(x){return [+(x[0]-skip).toFixed(3),x[1]]}).filter(function(x){return x[0]>=0.05});
+      var chart2={key:'local',name:label,artist:'自动分析谱面',bpm:0,skip:+skip.toFixed(2),duration:ab.duration,count:shifted.length,notes:shifted};
+      pfSet('谱面完成 · '+shifted.length+' 音符（'+((shifted.length/Math.max(1,ab.duration-skip)).toFixed(2))+' 个/秒）',100);
+      ac.close();
+      cb(true,chart2);
+    }
+    function stepFrames(){
+      var end=Math.min(frames,f+160);
+      for(;f<end;f++){
+        var off=f*hop,t2,b;
+        for(t2=0;t2<N;t2++)re[t2]=0;
+        for(t2=0;t2<N;t2++)im[t2]=0;
+        for(t2=0;t2<N;t2++){
+          var v=ch0[off+t2]||0;
+          if(ch1)v=(v+(ch1[off+t2]||0))*0.5;
+          re[t2]=v*win[t2];
+        }
+        fft(re,im);
+        var d1=0,d2=0,d3=0,sc=0,sm=0,bestM=0,bestB=0;
+        for(b=1;b<bins;b++){
+          var mg=Math.hypot(re[b],im[b]),dlt=mg-prev[b];
+          if(dlt>0){
+            if(b>=B1[0]&&b<=B1[1])d1+=dlt;
+            else if(b>=B2[0]&&b<=B2[1])d2+=dlt;
+            else if(b>=B3[0]&&b<=B3[1])d3+=dlt;
+          }
+          sc+=mg*b;sm+=mg;
+          if(b>=B0[0]&&b<=B0[1]&&mg>bestM){bestM=mg;bestB=b}
+          prev[b]=mg;
+        }
+        var avgMag=sm/(bins-1),f0=bestB*sr/N;
+        fLo.push(d1);fMi.push(d2);fHi.push(d3);
+        cent.push(sm>0?(sc/sm)/(sr/2):0.5);
+        pit.push((bestM>avgMag*1.08&&f0>50)?(69+12*Math.log(f0/440)/Math.LN2):-1);
+      }
+      pfSet('分析节奏（'+f+' / '+frames+' 帧）',6+88*f/frames);
+      if(f<frames)setTimeout(stepFrames,0);
+      else{setTimeout(finish,0)}
+    }
+    stepFrames();
+  },function(){cb(false,'这个音频解不开，换 mp3 / m4a / wav 试试')});
+}
+function buildMenu(){
+  var box=document.getElementById('songs');
+  box.innerHTML="";
+  SONGS.forEach(function(s){
+    var d=document.createElement('div');
+    d.className="song";
+    d.innerHTML="<b>"+s.name+"</b><span>"+s.artist+"</span><i>读取中</i>";
+    d.onclick=function(){
+      if(d.classList.contains('off'))return;
+      document.querySelectorAll('.song').forEach(function(x){x.classList.remove('sel')});
+      d.classList.add('sel');
+      cur=s;
+    };
+    box.appendChild(d);
+    fetchChart(s.key,function(ok,ch){
+      if(ok){
+        d.querySelector('i').textContent=ncount(ch)+" 音符";
+        if(!cur){cur=s;d.classList.add('sel')}
+      }else{
+        d.classList.add('off');
+        d.querySelector('i').textContent="音频待补";d.title="这首歌的音频没随包上传成功，可用下面「本地音频」导入同一首歌自己生成谱面";
+      }
+    });
+  });
+  var lc=document.createElement('div');
+  lc.className="song";lc.id="localCard";
+  lc.innerHTML="<b>本地音频</b><span>选自己的 mp3 / m4a / wav，现场分析谱面</span><i>导入</i>";
+  var inp=document.createElement('input');
+  inp.type='file';inp.accept='audio/*';inp.style.display='none';
+  lc.appendChild(inp);
+  lc.onclick=function(){inp.click()};
+  inp.onchange=function(){
+    var f=inp.files&&inp.files[0];
+    if(!f)return;
+    lc.querySelector('i').textContent='读取中';
+    var fr=new FileReader();
+    fr.onprogress=function(e){if(e.lengthComputable)pfSet('读取本地文件 '+pfBytes(e.loaded,e.total),e.loaded/e.total*10)};
+    fr.onload=function(){
+      analyzeBuffer(fr.result,f.name.replace(/\.[^.]+$/,''),function(ok,ch){
+        pfHide();
+        if(!ok){lc.querySelector('i').textContent='识别失败';lc.title=ch;alert(ch);return}
+        localChart=ch;
+        if(localURL)URL.revokeObjectURL(localURL);
+        localURL=URL.createObjectURL(f);
+        lc.querySelector('i').textContent=ncount(ch)+' 音符';
+        lc.querySelector('span').textContent=ch.name.slice(0,18);
+        document.querySelectorAll('.song').forEach(function(x){x.classList.remove('sel')});
+        lc.classList.add('sel');
+        cur={key:'local',name:ch.name,artist:'本地音频 · 自动分析',color:'#6ee7ff'};
+      });
+    };
+    fr.readAsArrayBuffer(f);
+  };
+  document.getElementById('songs').appendChild(lc);
+
+  var uc=document.createElement('div');
+  uc.className="song";uc.id="urlCard";
+  uc.innerHTML="<b>网址导入</b><span>粘贴音频直链，先下载到缓存再现场分析</span><i>填网址</i>";
+  var row=document.createElement('div');
+  row.style.cssText="display:flex;gap:6px;margin-top:9px";
+  var uin=document.createElement('input');
+  uin.type='url';uin.id='urlIn';
+  uin.placeholder="https://example.com/song.mp3";
+  uin.style.cssText="flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#e9f1ff;font-size:12px";
+  var ub=document.createElement('button');
+  ub.type='button';ub.textContent="载入";
+  ub.style.cssText="padding:7px 13px;border-radius:8px;border:0;background:linear-gradient(100deg,#6ee7ff,#54f0b0);color:#04121a;font-weight:800;font-size:12px;cursor:pointer";
+  row.appendChild(uin);row.appendChild(ub);uc.appendChild(row);
+  uc.onclick=function(e){if(e.target===uin||e.target===ub)return};
+  ub.onclick=function(e){
+    e.stopPropagation();
+    var u=(uin.value||'').trim();
+    if(!u){uin.focus();return}
+    if(!/^https?:\/\//i.test(u)){alert('请填 http 或 https 开头的完整音频地址');return}
+    var tag=uc.querySelector('i'),sp=uc.querySelector('span');
+    tag.textContent="下载中";ub.disabled=true;
+    pfSet('准备下载…',0);
+    dlAudio(u,function(pct,loaded,total){
+      pfSet('下载音频 '+pfBytes(loaded,total),pct===null?null:pct*0.25);
+    },function(err,buf){
+      ub.disabled=false;
+      if(err){tag.textContent="失败";pfHide();alert('这个网址没取到音频（'+err.message+'）。\n可以换一个能直接下载的直链，或先把歌下载到手机，再用上面的「本地音频」导入。');return}
+      if(!buf||buf.byteLength<20000){tag.textContent="失败";pfHide();alert('文件太小，可能不是音频');return}
+      tag.textContent="分析中";
+      analyzeBuffer(buf,urlName(u),function(ok,ch){
+        pfHide();
+        if(!ok){tag.textContent="识别失败";alert(ch);return}
+        localChart=ch;
+        if(localURL&&localURL.indexOf('blob:')===0)URL.revokeObjectURL(localURL);
+        localURL=u;
+        tag.textContent=ncount(ch)+" 音符";
+        sp.textContent=ch.name.slice(0,20);
+        document.querySelectorAll('.song').forEach(function(x){x.classList.remove('sel')});
+        uc.classList.add('sel');
+        cur={key:'local',name:ch.name,artist:'网址导入 · 自动分析',color:'#6ee7ff'};
+      });
+    });
+  };
+  document.getElementById('songs').appendChild(uc);
+
+  var lib=document.createElement('div');
+  lib.className="song";lib.id="libCard";
+  lib.innerHTML="<b>免费曲库</b><span>搜关键词，整首歌下载后现场生成谱面（非试听片段）</span><i>搜索</i>";
+  lib.onclick=function(){
+    var pn=document.getElementById('libPanel');
+    pn.style.display=(pn.style.display==='block')?'none':'block';
+    if(pn.style.display==='block')document.getElementById('libQ').focus();
+  };
+  document.getElementById('songs').appendChild(lib);
+
+  var msCard=document.createElement('div');
+  msCard.className="song";msCard.id="msCard";
+  msCard.innerHTML="<b>全网多源曲库</b><span>网易云 + Audius 并行 · 热歌/新歌/飙升榜 · 整首下载</span><i>搜索</i>";
+  msCard.onclick=function(){
+    var pn=document.getElementById('msPanel');
+    pn.style.display=(pn.style.display==='block')?'none':'block';
+    if(pn.style.display==='block')document.getElementById('msQ').focus();
+  };
+  document.getElementById('songs').appendChild(msCard);
+  document.getElementById('msGo').onclick=msSearch;
+  document.getElementById('msQ').addEventListener('keydown',function(e){if(e.key==='Enter')msSearch()});
+  Array.prototype.forEach.call(document.querySelectorAll('#msChips button'),function(b){
+    b.onclick=function(){
+      Array.prototype.forEach.call(document.querySelectorAll('#msChips button'),function(x){x.classList.remove('on')});
+      b.classList.add('on');
+      msChart(b.dataset.chart,b.textContent);
+    };
+  });
+}
+
+var libBusy=false;
+var AUDIUS='https://api.audius.co';
+function mmss(v){v=Math.max(0,Math.round(v||0));var m=Math.floor(v/60),x=v%60;return m+':'+(x<10?'0':'')+x}
+
+var MS_GD='https://music-api.gdstudio.xyz/api.php';
+var msBusy=false,msSeq=0;
+function msState(pct,msg){
+  var f=document.getElementById('msFill');
+  if(f)f.style.width=(pct===null||pct===undefined?10:Math.max(0,Math.min(100,pct)))+'%';
+  var n=document.getElementById('msNote');
+  if(n&&msg)n.textContent=msg;
+}
+function msTag(src){return src==='ne'?'<span class="tag ne">网易</span>':'<span class="tag au">Audius</span>'}
+function msRender(rows){
+  var box=document.getElementById('msList');
+  if(!rows.length){box.innerHTML='<div class="tip">两个源都没有命中。换歌名或歌手再试，中文歌名建议连带歌手一起写。</div>';return}
+  box.innerHTML='';
+  rows=rows.slice().sort(function(a,b){
+    if(a.src!==b.src)return a.src==='ne'?-1:1;
+    return 0;
+  });
+  rows.slice(0,40).forEach(function(r){
+    var row=document.createElement('div');row.className='msrow';
+    var txt=document.createElement('div');txt.className='txt';
+    var b=document.createElement('b');b.textContent=r.name||'未命名';
+    var sp=document.createElement('span');sp.textContent=(r.artist||'未知')+(r.dur?' · 整首 '+mmss(r.dur):'');
+    txt.appendChild(b);txt.appendChild(sp);
+    var tag=document.createElement('div');tag.innerHTML=msTag(r.src);
+    var btn=document.createElement('button');btn.type='button';btn.textContent='载入';
+    btn.onclick=function(){r.src==='ne'?msLoadNE(r,btn):msLoadAU(r,btn)};
+    row.appendChild(txt);row.appendChild(tag);row.appendChild(btn);
+    box.appendChild(row);
+  });
+}
+function msSearch(){
+  var q=(document.getElementById('msQ').value||'').trim();
+  if(!q){document.getElementById('msQ').focus();return}
+  var seq=++msSeq,got=[],done=0,total=2;
+  document.getElementById('msList').innerHTML='<div class="tip">并行搜索中…</div>';
+  msState(6,'正在并行搜索 网易云 + Audius …');
+  function fin(){
+    done++;
+    msState(done/total*100,'已完成 '+done+'/'+total+' 个源 · 命中 '+got.length+' 首');
+    if(done>=total&&seq===msSeq)msRender(got);
+  }
+  fetch(MS_GD+'?types=search&source=netease&name='+encodeURIComponent(q)+'&count=30&pages=1')
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+   .then(function(d){
+     (Array.isArray(d)?d:[]).forEach(function(x){
+       if(!x||!x.id)return;
+       var ar=(x.artist&&x.artist.length)?x.artist.join(' / '):(x.album||'未知');
+       got.push({src:'ne',id:String(x.id),name:x.name,artist:ar});
+     });
+   }).catch(function(){}).then(fin);
+  fetch(AUDIUS+'/v1/tracks/search?query='+encodeURIComponent(q)+'&app_name=KQBeatline&limit=40')
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+   .then(function(d){
+     (d.data||[]).forEach(function(x){
+       if(!x||!x.id||x.is_streamable===false)return;
+       got.push({src:'au',id:String(x.id),name:x.title,artist:(x.user&&x.user.name)||'Audius',dur:x.duration||0});
+     });
+   }).catch(function(){}).then(fin);
+}
+function msChart(id,name){
+  var seq=++msSeq;
+  document.getElementById('msList').innerHTML='<div class="tip">读取榜单…</div>';
+  msState(10,'正在读取「'+(name||'榜单')+'」…');
+  fetch(MS_GD+'?types=playlist&source=netease&id='+id)
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+   .then(function(d){
+     if(seq!==msSeq)return;
+     var p=d&&d.playlist,t=(p&&(p.tracks||(p.tracks&&p.tracks.items)))||[];
+     var rows=t.slice(0,40).map(function(x){
+       var ar=(x.ar&&x.ar.length)?x.ar.map(function(a){return a.name}).join(' / '):'未知';
+       return {src:'ne',id:String(x.id),name:x.name,artist:ar,dur:x.dt?(x.dt/1000):0};
+     }).filter(function(x){return x.id&&x.id!=='undefined'});
+     msState(100,'榜单 '+(p?p.name:name)+' · '+rows.length+' 首');
+     msRender(rows);
+   }).catch(function(e){msState(0,'榜单读取失败：'+((e&&e.message)||'网络限制'))});
+}
+var lxSrc={ready:false,name:'',sources:null,req:null,log:''};
+function lxMd5(str){
+  function add(x,y){var l=(x&0xFFFF)+(y&0xFFFF),m=(x>>16)+(y>>16)+(l>>16);return (m<<16)|(l&0xFFFF)}
+  function rol(n,c){return (n<<c)|(n>>>(32-c))}
+  function cmn(q,a,b,x,s,t){return add(rol(add(add(a,q),add(x,t)),s),b)}
+  function ff(a,b,c,d,x,s,t){return cmn((b&c)|((~b)&d),a,b,x,s,t)}
+  function gg(a,b,c,d,x,s,t){return cmn((b&d)|(c&(~d)),a,b,x,s,t)}
+  function hh(a,b,c,d,x,s,t){return cmn(b^c^d,a,b,x,s,t)}
+  function ii(a,b,c,d,x,s,t){return cmn(c^(b|(~d)),a,b,x,s,t)}
+  function hc(s){var c='0123456789abcdef',i,o='';for(i=0;i<s.length;i++){o+=c.charAt((s.charCodeAt(i)>>4)&15)+c.charAt(s.charCodeAt(i)&15)}return o}
+  function ub(s){var i,c2,o='';for(i=0;i<s.length;i++){c2=s.charCodeAt(i);if(c2<128)o+=String.fromCharCode(c2);else if(c2<2048){o+=String.fromCharCode(192|(c2>>6));o+=String.fromCharCode(128|(c2&63))}else{o+=String.fromCharCode(224|(c2>>12));o+=String.fromCharCode(128|((c2>>6)&63));o+=String.fromCharCode(128|(c2&63))}}return o}
+  var x=str?ub(String(str)):'',bl=x.length*8,ws=[],i;
+  for(i=0;i<x.length;i++)ws[i>>2]|=x.charCodeAt(i)<<((i%4)*8);
+  ws[bl>>5]|=128<<(bl%32);
+  ws[(((bl+64)>>9)<<4)+15]=bl;
+  var a=1732584193,b=-271733879,c=-1732584194,d=271733878;
+  for(i=0;i<ws.length;i+=16){
+    var oa=a,ob=b,oc=c,od=d;
+    a=ff(a,b,c,d,ws[i]|0,7,-680876936);d=ff(d,a,b,c,ws[i+1]|0,12,-389564586);
+    c=ff(c,d,a,b,ws[i+2]|0,17,606105819);b=ff(b,c,d,a,ws[i+3]|0,22,-1044525330);
+    a=ff(a,b,c,d,ws[i+4]|0,7,-176418897);d=ff(d,a,b,c,ws[i+5]|0,12,1200080426);
+    c=ff(c,d,a,b,ws[i+6]|0,17,-1473231341);b=ff(b,c,d,a,ws[i+7]|0,22,-45705983);
+    a=ff(a,b,c,d,ws[i+8]|0,7,1770035416);d=ff(d,a,b,c,ws[i+9]|0,12,-1958414417);
+    c=ff(c,d,a,b,ws[i+10]|0,17,-42063);b=ff(b,c,d,a,ws[i+11]|0,22,-1990404162);
+    a=ff(a,b,c,d,ws[i+12]|0,7,1804603682);d=ff(d,a,b,c,ws[i+13]|0,12,-40341101);
+    c=ff(c,d,a,b,ws[i+14]|0,17,-1502002290);b=ff(b,c,d,a,ws[i+15]|0,22,1236535329);
+    a=gg(a,b,c,d,ws[i+1]|0,5,-165796510);d=gg(d,a,b,c,ws[i+6]|0,9,-1069501632);
+    c=gg(c,d,a,b,ws[i+11]|0,14,643717713);b=gg(b,c,d,a,ws[i]|0,20,-373897302);
+    a=gg(a,b,c,d,ws[i+5]|0,5,-701558691);d=gg(d,a,b,c,ws[i+10]|0,9,38016083);
+    c=gg(c,d,a,b,ws[i+15]|0,14,-660478335);b=gg(b,c,d,a,ws[i+4]|0,20,-405537848);
+    a=gg(a,b,c,d,ws[i+9]|0,5,568446438);d=gg(d,a,b,c,ws[i+14]|0,9,-1019803690);
+    c=gg(c,d,a,b,ws[i+3]|0,14,-187363961);b=gg(b,c,d,a,ws[i+8]|0,20,1163531501);
+    a=gg(a,b,c,d,ws[i+13]|0,5,-1444681467);d=gg(d,a,b,c,ws[i+2]|0,9,-51403784);
+    c=gg(c,d,a,b,ws[i+7]|0,14,1735328473);b=gg(b,c,d,a,ws[i+12]|0,20,-1926607734);
+    a=hh(a,b,c,d,ws[i+5]|0,4,-378558);d=hh(d,a,b,c,ws[i+8]|0,11,-2022574463);
+    c=hh(c,d,a,b,ws[i+11]|0,16,1839030562);b=hh(b,c,d,a,ws[i+14]|0,23,-35309556);
+    a=hh(a,b,c,d,ws[i+1]|0,4,-1530992060);d=hh(d,a,b,c,ws[i+4]|0,11,1272893353);
+    c=hh(c,d,a,b,ws[i+7]|0,16,-155497632);b=hh(b,c,d,a,ws[i+10]|0,23,-1094730640);
+    a=hh(a,b,c,d,ws[i+13]|0,4,681279174);d=hh(d,a,b,c,ws[i]|0,11,-358537222);
+    c=hh(c,d,a,b,ws[i+3]|0,16,-722521979);b=hh(b,c,d,a,ws[i+6]|0,23,76029189);
+    a=hh(a,b,c,d,ws[i+9]|0,4,-640364487);d=hh(d,a,b,c,ws[i+12]|0,11,-421815835);
+    c=hh(c,d,a,b,ws[i+15]|0,16,530742520);b=hh(b,c,d,a,ws[i+2]|0,23,-995338651);
+    a=ii(a,b,c,d,ws[i]|0,6,-198630844);d=ii(d,a,b,c,ws[i+7]|0,10,1126891415);
+    c=ii(c,d,a,b,ws[i+14]|0,15,-1416354905);b=ii(b,c,d,a,ws[i+5]|0,21,-57434055);
+    a=ii(a,b,c,d,ws[i+12]|0,6,1700485571);d=ii(d,a,b,c,ws[i+3]|0,10,-1894986606);
+    c=ii(c,d,a,b,ws[i+10]|0,15,-1051523);b=ii(b,c,d,a,ws[i+1]|0,21,-2054922799);
+    a=ii(a,b,c,d,ws[i+8]|0,6,1873313359);d=ii(d,a,b,c,ws[i+15]|0,10,-30611744);
+    c=ii(c,d,a,b,ws[i+6]|0,15,-1560198380);b=ii(b,c,d,a,ws[i+13]|0,21,1309151649);
+    a=ii(a,b,c,d,ws[i+4]|0,6,-145523070);d=ii(d,a,b,c,ws[i+11]|0,10,-1120210379);
+    c=ii(c,d,a,b,ws[i+2]|0,15,718787259);b=ii(b,c,d,a,ws[i+9]|0,21,-343485551);
+    a=add(a,oa);b=add(b,ob);c=add(c,oc);d=add(d,od);
+  }
+  return hc(String.fromCharCode(a&255,(a>>8)&255,(a>>16)&255,(a>>24)&255)+String.fromCharCode(b&255,(b>>8)&255,(b>>16)&255,(b>>24)&255)+String.fromCharCode(c&255,(c>>8)&255,(c>>16)&255,(c>>24)&255)+String.fromCharCode(d&255,(d>>8)&255,(d>>16)&255,(d>>24)&255));
+}
+function lxSetState(txt,ok){
+  var el=document.getElementById('lxState');
+  if(el){el.textContent=txt;el.className=ok?'lxok':'lxerr'}
+}
+function lxB64ToBytes(b64){
+  var bin=atob(String(b64).replace(/\s+/g,'')),out=new Uint8Array(bin.length),i;
+  for(i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+  return out;
+}
+function lxBytesToStr(u8){return new TextDecoder('utf-8').decode(u8 instanceof Uint8Array?u8:new Uint8Array(u8))}
+function lxBytesToB64(u8){
+  var bin='',i,chunk=0x8000;
+  u8=u8 instanceof Uint8Array?u8:new Uint8Array(u8);
+  for(i=0;i<u8.length;i+=chunk)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+chunk));
+  return btoa(bin);
+}
+function lxBuildRuntime(info){
+  var handlers={};
+  var api={
+    EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert',error:'error',log:'log'},
+    version:'2.0.0',
+    env:{version:'2.0.0',platform:'desktop'},
+    currentScriptInfo:info||{},
+    request:function(url,opt,cb){
+      var o=opt||{},method=String(o.method||'GET').toUpperCase();
+      var done=false,timer=setTimeout(function(){if(done)return;done=true;cb(new Error('请求超时'),null)},25000);
+      function fin(err,res){if(done)return;done=true;clearTimeout(timer);cb(err,res)}
+      var init={method:method,headers:o.headers||{},mode:'cors',credentials:'omit'};
+      if(o.body!==undefined&&o.body!==null&&method!=='GET')init.body=o.body;
+      fetch(url,init).then(function(r){
+        return r.text().then(function(t){
+          var body=t;
+          try{body=JSON.parse(t)}catch(e){}
+          fin(null,{statusCode:r.status,headers:{},body:body});
+        });
+      }).catch(function(e){
+        var p='https://api.allorigins.win/raw?url='+encodeURIComponent(url);
+        fetch(p,{mode:'cors',credentials:'omit'}).then(function(r){
+          return r.text().then(function(t){
+            var body=t;try{body=JSON.parse(t)}catch(e2){}
+            fin(null,{statusCode:r.status,headers:{},body:body});
+          });
+        }).catch(function(){fin(new Error('脚本请求被浏览器拦下（CORS）：'+((e&&e.message)||'')),null)});
+      });
+    },
+    on:function(n,f){handlers[n]=f},
+    send:function(n,d){
+      if(n==='inited'){
+        var srcObj=(d&&d.sources)||d||{};
+        lxSrc.sources={};
+        Object.keys(srcObj).forEach(function(k){
+          var v=srcObj[k]||{},acts=(v.actions||[]).map(function(a){return typeof a==='string'?a:(a&&a.action)||''});
+          if(!acts.length||acts.indexOf('musicUrl')>=0)lxSrc.sources[k]=v;
+        });
+        lxSrc.ready=true;
+        lxSetState('已就绪 · '+lxSrc.name+(lxSrc.version?' v'+lxSrc.version:'')+' · 支持 '+Object.keys(lxSrc.sources).join(' / '),true);
+      }else if(n==='updateAlert'){
+        lxSrc.log=((d&&(d.log||d.description))||'脚本提示有新版本');
+      }else if(n==='error'){
+        lxSetState('脚本报错：'+((d&&(d.message||d.error))||'未知'),false);
+      }
+    },
+    utils:{
+      buffer:{
+        from:function(str,enc){
+          if(enc==='base64')return lxB64ToBytes(str);
+          if(enc==='hex'){var out=new Uint8Array(str.length/2),i;for(i=0;i<out.length;i++)out[i]=parseInt(str.substr(i*2,2),16);return out}
+          return new TextEncoder().encode(String(str));
+        },
+        bufToString:function(b,enc){return enc==='base64'?lxBytesToB64(b):lxBytesToStr(b)},
+        bufArrToString:function(a,enc){return enc==='base64'?lxBytesToB64(a):lxBytesToStr(a)},
+        strToBuf:function(s){return new TextEncoder().encode(String(s))},
+        concat:function(){
+          var total=0,args=Array.prototype.slice.call(arguments),i,off=0,out;
+          for(i=0;i<args.length;i++)total+=args[i].length;
+          out=new Uint8Array(total);
+          for(i=0;i<args.length;i++){out.set(args[i],off);off+=args[i].length}
+          return out;
+        },
+        bufSlice:function(b,s,e){return b.slice(s,e)},
+        bufReverse:function(b){return b.reverse()}
+      },
+      crypto:{
+        md5:lxMd5,
+        randomBytes:function(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return a},
+        aesEncrypt:function(){throw new Error('浏览器运行时暂不支持 AES 加密')},
+        aesDecrypt:function(){throw new Error('浏览器运行时暂不支持 AES 解密')},
+        rsaEncrypt:function(){throw new Error('浏览器运行时暂不支持 RSA')}
+      }
+    }
+  };
+  return {api:api,handlers:handlers};
+}
+function lxRun(code,info){
+  lxSrc.name=(info&&info.name)||'自定义音源';
+  lxSrc.version=(info&&info.version)||'';
+  var built=lxBuildRuntime(info);
+  window.lx=built.api;
+  try{
+    (0,eval)(code);
+  }catch(e){
+    lxSrc.ready=false;
+    lxSetState('脚本执行失败：'+e.message,false);
+    return false;
+  }
+  if(!built.handlers.request){
+    lxSrc.ready=false;
+    lxSetState('脚本里没有注册解析事件，可能不是 LX 音源',false);
+    return false;
+  }
+  lxSrc.req=built.handlers.request;
+  lxSrc.name=(info&&info.name)||'自定义音源';
+  if(!lxSrc.ready)lxSetState('脚本已执行 · 等待它初始化…',true);
+  return true;
+}
+function lxMetaOf(code,fallback){
+  var m=code.match(/@name[ \t]*([^\n*]+)/),v=code.match(/@version[ \t]*([^\n*]+)/);
+  return {name:m?m[1].trim():fallback,version:v?v[1].trim():'1.0.0',author:'',rawScript:code};
+}
+function lxLoadFromText(code,label){
+  var meta=lxMetaOf(code,label||'自定义音源');
+  lxSetState('已读取脚本「'+meta.name+'」 · 正在浏览器里执行…',true);
+  if(lxRun(code,meta)){
+    try{localStorage.setItem('bl_lx_last',code.slice(0,0)+label||'')}catch(e){}
+  }
+}
+function lxLoad(url){
+  if(!url){return Promise.reject(new Error('没有地址'))}
+  lxSetState('下载脚本…',true);
+  return fetch(url,{mode:'cors',credentials:'omit'}).then(function(r){
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.text();
+  }).catch(function(e){
+    var p='https://api.allorigins.win/raw?url='+encodeURIComponent(url);
+    return fetch(p,{mode:'cors',credentials:'omit'}).then(function(r){
+      if(!r.ok)throw new Error('代理 HTTP '+r.status);
+      return r.text();
+    }).catch(function(){throw new Error('脚本下载失败（'+((e&&e.message)||'网络限制')+'）')});
+  }).then(function(code){
+    lxLoadFromText(code,url.split('/').pop().replace(/\.js$/,''));
+  }).catch(function(e){lxSetState(e.message,false)});
+}
+function lxResolve(source,mid,quality){
+  return new Promise(function(resolve,reject){
+    if(!lxSrc.req){reject(new Error('没有已就绪的 LX 脚本'));return}
+    var timer=setTimeout(function(){reject(new Error('脚本解析超时'))},30000);
+    var musicInfo={songmid:String(mid),id:String(mid),hash:String(mid),name:'',singer:'',source:source};
+    Promise.resolve(lxSrc.req({source:source,action:'musicUrl',info:{type:quality||'320k',musicInfo:musicInfo}})).then(function(u){
+      clearTimeout(timer);
+      if(typeof u==='string'&&/^https?:\/\//.test(u))resolve(u);
+      else reject(new Error('脚本没返回可用直链'));
+    }).catch(function(e){clearTimeout(timer);reject(new Error((e&&e.message)||'解析失败'))});
+  });
+}
+
+var LX_SRC=[
+ {n:'fish_music（pdone）',u:'https://raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js',p:'kw wy kg tx mg',d:'老牌，多平台'},
+ {n:'长青 SVIP 音源',u:'https://raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js',p:'kg tx wy kw mg',d:'haitangw 后端'},
+ {n:'全豆要聚合',u:'https://raw.githubusercontent.com/pdone/lx-music-source/main/qdy/latest.js',p:'wy tx kw kg mg qsvip',d:'含汽水'},
+ {n:'星海音源 v3.2.23',u:'https://yy.kxwa.top/lx/xinghai-music-sourcev3.2.23.js',p:'wy tx kg kw mg qs',d:'需走代理，会自动回落'},
+ {n:'星澜聚合 v4.0.0',u:'https://github.com/lick563/Xinglan-aggregate-sound-sources/releases/download/4.0.0/stellarwave-v4.0.0.js',p:'tx wy kw kg mg',d:'多后端轮询'},
+ {n:'全豆要 v5.0（Qian-Ning）',u:'https://raw.githubusercontent.com/Qian-Ning/LX-Music-Source/main/'+encodeURIComponent('全豆要-聚合音源v5.0.js'),p:'wy tx kw kg mg qsvip',d:'另一份聚合'},
+ {n:'聚合API接口 (CF)',u:'https://raw.githubusercontent.com/pdone/lx-music-source/main/juhe/latest.js',p:'kg kw mg tx wy',d:'后端 init 常被 CORS 拦'},
+ {n:'溯音音源',u:'https://raw.githubusercontent.com/pdone/lx-music-source/main/suyin/latest.js',p:'tx wy kw mg',d:'解析常失败'},
+ {n:'墨澜聚合音源',u:'https://raw.githubusercontent.com/baiji6/molanyinyueyuan/main/'+encodeURIComponent('墨澜音乐源v2.3.7.js'),p:'tx wy kw kg mg qs',d:'体积大，后端多但易超时'},
+ {n:'念心音源',u:'https://raw.githubusercontent.com/Qian-Ning/LX-Music-Source/main/'+encodeURIComponent('念心音源 v1.0.0.js'),p:'wy tx',d:'依赖 gitee 配置，常被 CORS 拦'}
+];
+var LX_TTL=7*24*3600*1000;
+var LX_MID={'wy':'208902','kw':'108092','kg':'215709719','tx':'102065756','mg':'1121438702','qsvip':'208902'};
+function lxStatLoad(){try{return JSON.parse(localStorage.getItem('bl_lxstat')||'{}')}catch(e){return{}}}
+function lxStatSave(o){try{localStorage.setItem('bl_lxstat',JSON.stringify(o))}catch(e){}}
+function lxRenderList(){
+  var box=document.getElementById('lxList'); if(!box)return;
+  var st=lxStatLoad(), now=Date.now(), okN=0;
+  var h='';
+  LX_SRC.forEach(function(s,i){
+    var r=st[s.u], fresh=r&&(now-r.t<LX_TTL);
+    var cls=fresh?(r.ok?'ok':'bad'):'un';
+    var txt=fresh?(r.ok?('可用 · '+r.plat):'失效'):'未测';
+    if(fresh&&r.ok)okN++;
+    h+='<div class="lxitem"><span class="nm" title="'+s.u+'">'+s.n+'</span><span class="st '+cls+'" id="lxst'+i+'">'+txt+'</span>'+
+       '<button type="button" class="mini" data-lxt="'+i+'">测</button><button type="button" data-lxu="'+i+'">用</button></div>';
+  });
+  box.innerHTML=h;
+  document.getElementById('lxOkN').textContent=okN;
+  document.getElementById('lxAllN').textContent=LX_SRC.length;
+  box.querySelectorAll('[data-lxt]').forEach(function(b){b.onclick=function(){lxTest(+b.getAttribute('data-lxt'))}});
+  box.querySelectorAll('[data-lxu]').forEach(function(b){b.onclick=function(){lxUse(+b.getAttribute('data-lxu'))}});
+}
+function lxBadge(i,txt,cls){var e=document.getElementById('lxst'+i);if(e){e.textContent=txt;e.className='st '+cls}}
+function lxWaitReady(ms){
+  return new Promise(function(res){
+    var t0=Date.now();
+    (function tick(){
+      if(lxSrc.ready)return res(true);
+      if(Date.now()-t0>ms)return res(false);
+      setTimeout(tick,220);
+    })();
+  });
+}
+function lxTest(i){
+  var s=LX_SRC[i]; if(!s)return Promise.resolve(false);
+  lxBadge(i,'测试中…','run');
+  lxSrc={ready:false,name:'',sources:null,req:null,log:''};
+  return lxLoad(s.u).then(function(){
+    return lxWaitReady(26000);
+  }).then(function(ok){
+    if(!ok)throw new Error('脚本没就绪');
+    var plats=Object.keys(lxSrc.sources||{}).filter(function(k){return lxSrc.sources[k]&&lxSrc.sources[k].musicUrl!==false});
+    if(!plats.length)throw new Error('脚本没声明可解析平台');
+    var order=plats.filter(function(k){return LX_MID[k]}).sort(function(a,b){return (a==='wy'?-1:0)-(b==='wy'?-1:0)});
+    var chain=Promise.reject(new Error('无可用平台'));
+    order.forEach(function(k){
+      chain=chain.catch(function(){return lxResolve(k,LX_MID[k],'320k')});
+    });
+    return chain.then(function(u){
+      var st=lxStatLoad(); st[s.u]={ok:true,plat:plats.join('/'),url:u.slice(0,120),t:Date.now()};
+      lxStatSave(st);
+      lxBadge(i,'可用 · '+plats.join('/'),'ok');
+      lxSetState('已载入 · '+lxSrc.name+' · 解析验证通过','ok');
+      return true;
+    });
+  }).catch(function(e){
+    var st=lxStatLoad(); st[s.u]={ok:false,err:(e&&e.message)||'失败',t:Date.now()};
+    lxStatSave(st);
+    lxBadge(i,'失效','bad');
+    lxSetState('测试失败：'+((e&&e.message)||'未知原因'),false);
+    return false;
+  }).then(function(r){lxRenderList();return r});
+}
+function lxUse(i){
+  var s=LX_SRC[i]; if(!s)return;
+  document.getElementById('lxUrl').value=s.u;
+  lxLoad(s.u).then(function(){return lxWaitReady(26000)}).then(function(ok){
+    if(ok){try{localStorage.setItem('bl_lxlast',s.u)}catch(e){}}
+  }).catch(function(){});
+}
+function lxTestAll(){
+  var i=0,btn=document.getElementById('lxTestAll');
+  if(btn){btn.disabled=true;btn.textContent='全测中…'}
+  (function next(){
+    if(i>=LX_SRC.length){
+      if(btn){btn.disabled=false;btn.textContent='一键全测'}
+      lxSetState('全测完成，可用项已标绿，点「用」即可切换','ok');
+      return;
+    }
+    lxTest(i++).then(function(){setTimeout(next,600)});
+  })();
+}
+document.getElementById('lxTestAll').onclick=lxTestAll;
+lxRenderList();
+try{var lxLast=localStorage.getItem('bl_lxlast');if(lxLast){document.getElementById('lxUrl').value=lxLast;}}catch(e){}
+
+document.getElementById('lxGo').onclick=function(){lxLoad((document.getElementById('lxUrl').value||'').trim())};
+document.getElementById('lxUrl').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('lxGo').click()});
+document.getElementById('lxFile').onchange=function(){
+  var f=this.files&&this.files[0];
+  if(!f)return;
+  var fr=new FileReader();
+  lxSetState('读取本地脚本…',true);
+  fr.onload=function(){lxLoadFromText(String(fr.result),f.name.replace(/\.js$/,''))};
+  fr.readAsText(f);
+};
+function msPipeline(url,label,row,btn,srcName){
+  msState(6,'拿到直链（'+label+'）· 开始下载整首');
+  dlAudio(url,function(pct,l,t){
+    btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
+    msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
+  },function(err,buf){
+    if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
+    btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+    analyzeBuffer(buf,row.name,function(ok,ch){
+      if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+      if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
+        msBusy=false;btn.disabled=false;btn.textContent='换源';
+        msState(0,label+' 只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
+        msFallback(row,btn);return;
+      }
+      msDone(buf,ch,row,btn,srcName);
+    });
+  },180000);
+}
+function msDone(buf,ch,row,btn,srcName){
+  msBusy=false;btn.disabled=false;btn.textContent='已就绪';
+  if(row&&row.id)msCache['ne:'+row.id]={buf:buf,ch:ch,src:srcName};
+  localChart=ch;
+  if(localURL&&localURL.indexOf('blob:')===0)URL.revokeObjectURL(localURL);
+  localURL=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));
+  var card=document.getElementById('msCard');
+  if(card){card.querySelector('i').textContent=ncount(ch)+' 音符';card.querySelector('span').textContent=(row.name||'').slice(0,16)+' · '+srcName+' 整首'}
+  document.querySelectorAll('.song').forEach(function(y){y.classList.remove('sel')});
+  if(card)card.classList.add('sel');
+  cur={key:'local',name:row.name||'在线曲目',artist:srcName+' · 全曲 '+mmss(ch.duration),color:'#6ee7ff'};
+  msState(100,'已就绪 · '+ncount(ch)+' 音符 · 时长 '+mmss(ch.duration)+' · 点「开始」即可游玩');
+}
+function msLoadNE(row,btn){
+  var hit=msCache['ne:'+row.id];
+  if(hit&&hit.ch&&hit.buf){
+    btn.textContent='已缓存';
+    msState(100,'这首已分析过，直接复用缓存谱面（不重新下载、不重新分析）');
+    msDone(hit.buf,hit.ch,row,btn,hit.src||'网易云');
+    return;
+  }
+  if(msBusy)return;msBusy=true;btn.disabled=true;btn.textContent='解析';
+  msState(3,'解析播放地址 · 网易云');
+  fetch(MS_GD+'?types=url&source=netease&id='+encodeURIComponent(row.id)+'&br=320')
+   .then(function(r){return r.json()})
+   .then(function(d){
+     if(!d||!d.url)throw new Error('这首没有可用音频（可能需要会员或已下架）');
+     msState(6,'拿到直链 · 开始下载整首');
+     dlAudio(d.url,function(pct,l,t){
+       btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
+       msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
+     },function(err,buf){
+       if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
+       btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+       analyzeBuffer(buf,row.name,function(ok,ch){
+         if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+         if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
+           msBusy=false;btn.disabled=false;btn.textContent='换源';
+           msState(0,'网易只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
+           msFallback(row,btn);return;
+         }
+         msDone(buf,ch,row,btn,'网易云');
+       });
+     },180000);
+   }).catch(function(e){
+     msBusy=false;btn.disabled=false;btn.textContent='换源';
+     msState(0,'网易解析失败（'+((e&&e.message)||'网络限制')+'），自动换源…');
+     msFallback(row,btn);
+   });
+}
+function msLoadAU(row,btn){
+  var hit2=msCache['au:'+row.id];
+  if(hit2&&hit2.ch&&hit2.buf){
+    btn.textContent='已缓存';
+    msState(100,'这首已分析过，直接复用缓存谱面（不重新下载、不重新分析）');
+    msDone(hit2.buf,hit2.ch,row,btn,hit2.src||'Audius');
+    return;
+  }
+  if(msBusy)return;msBusy=true;btn.disabled=true;btn.textContent='下载';
+  msState(2,'准备下载 Audius 整首…');
+  dlAudio(AUDIUS+'/v1/tracks/'+row.id+'/stream?app_name=KQBeatline',function(pct,l,t){
+    btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
+    msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
+  },function(err,buf){
+    if(err){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,'下载失败：'+err.message);return}
+    btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+    analyzeBuffer(buf,row.name,function(ok,ch){
+      if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+      msDone(buf,ch,row,btn,'Audius');
+    });
+  },180000);
+}
+function msFallback(row,btn){
+  msState(2,'换源：在 Audius 里找同名整首…');
+  fetch(AUDIUS+'/v1/tracks/search?query='+encodeURIComponent(row.name||'')+'&app_name=KQBeatline&limit=20')
+   .then(function(r){return r.json()})
+   .then(function(d){
+     var hit=(d.data||[]).filter(function(x){return x&&x.id&&x.is_streamable!==false&&x.duration>45})[0];
+     if(!hit){msState(0,'两个源都没有可用整首，换首歌或用「本地音频」导入');msBusy=false;btn.disabled=false;btn.textContent='重试';return}
+     msBusy=false;btn.disabled=false;
+     msLoadAU({id:String(hit.id),name:hit.title||row.name,artist:(hit.user&&hit.user.name)||'Audius'},btn);
+   }).catch(function(){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,'换源失败，请重试')});
+}
+
+function libSearch(){
+  var q=(document.getElementById('libQ').value||'').trim();
+  if(!q){document.getElementById('libQ').focus();return}
+  var list=document.getElementById('libList');
+  list.innerHTML='<div class="tip">搜索中…</div>';
+  pfSet('搜索免费曲库…',null);
+  fetch(AUDIUS+'/v1/tracks/search?query='+encodeURIComponent(q)+'&app_name=KQBeatline&limit=40')
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+   .then(function(d){
+     pfHide();
+     var rs=(d.data||[]).filter(function(x){
+       return x&&x.id&&x.is_streamable!==false&&x.duration>40&&x.duration<=720;
+     });
+     if(!rs.length){list.innerHTML='<div class="tip">没搜到可用的整首歌。换个英文关键词试试（lofi、piano、synthwave、chill），或者用「本地音频」导入自己的歌。</div>';return}
+     list.innerHTML='';
+     rs.slice(0,24).forEach(function(x){
+       var row=document.createElement('div');
+       row.className='librow';
+       var box=document.createElement('div');
+       box.className='txt';
+       var bt=document.createElement('b');bt.textContent=x.title||'未命名';
+       var sp=document.createElement('span');
+       var dur=mmss(x.duration);
+       sp.textContent=(x.user&&x.user.name?x.user.name:'未知作者')+' · 整首 '+dur;
+       box.appendChild(bt);box.appendChild(sp);
+       var btn=document.createElement('button');
+       btn.type='button';btn.textContent='载入';
+       btn.onclick=function(){libLoad(x,btn)};
+       row.appendChild(box);row.appendChild(btn);
+       list.appendChild(row);
+     });
+   }).catch(function(e){pfHide();list.innerHTML='<div class="tip">搜索失败：'+((e&&e.message)||'网络限制')+'。可以换关键词重试，或用「本地音频」导入。</div>'});
+}
+function libLoad(x,btn){
+  if(libBusy)return;
+  libBusy=true;
+  btn.disabled=true;btn.textContent='下载中';
+  pfSet('准备下载整首歌…',0);
+  var url=AUDIUS+'/v1/tracks/'+x.id+'/stream?app_name=KQBeatline';
+  dlAudio(url,function(pct,loaded,total){
+    btn.textContent=(pct===null)?'下载中':Math.round(pct)+'%';
+    pfSet('下载整首歌 '+pfBytes(loaded,total),pct===null?null:pct*0.32);
+  },function(err,buf){
+    if(err){libBusy=false;btn.disabled=false;btn.textContent='重试';pfHide();alert('下载失败：'+err.message);return}
+    btn.textContent='分析中';
+    analyzeBuffer(buf,x.title||'在线曲目',function(ok,ch){
+      pfHide();
+      libBusy=false;
+      if(!ok){btn.disabled=false;btn.textContent='重试';alert(ch);return}
+      localChart=ch;
+      if(localURL&&localURL.indexOf('blob:')===0)URL.revokeObjectURL(localURL);
+      localURL=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));
+      btn.disabled=false;btn.textContent='已就绪';
+      var card=document.getElementById('libCard');
+      card.querySelector('i').textContent=ch.count+' 音符';
+      card.querySelector('span').textContent=(x.title||'').slice(0,18)+' · 整首';
+      document.querySelectorAll('.song').forEach(function(y){y.classList.remove('sel')});
+      card.classList.add('sel');
+      cur={key:'local',name:x.title||'在线曲目',artist:(x.user&&x.user.name?x.user.name:'Audius')+' · 全曲',color:'#6ee7ff'};
+    });
+  },180000);
+}
+document.getElementById('libGo').onclick=libSearch;
+document.getElementById('libQ').addEventListener('keydown',function(e){if(e.key==='Enter')libSearch()});
+
+function urlName(u){
+  try{
+    var f=u.split('?')[0].split('#')[0].split('/').pop()||'网络音频';
+    return decodeURIComponent(f).replace(/\.[a-z0-9]{2,5}$/i,'')||'网络音频';
+  }catch(e){return '网络音频'}
+}
+function loadChart(key,cb){
+  if(key==='local'){if(localChart)cb(true,localChart);else cb(false,null);return}
+  fetchChart(key,cb);
+}
+function diffName(d){return d==='easy'?'轻松':(d==='hard'?'密集':'标准')}
+function toast(msg){
+  var t=document.getElementById('blToast');
+  if(!t){t=document.createElement('div');t.id='blToast';document.getElementById('app').appendChild(t)}
+  t.textContent=msg;t.style.opacity='1';t.style.transform='translateY(0)';
+  clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.opacity='0';t.style.transform='translateY(-8px)'},1900);
+}
+function applyDiff(){
+  if(!baseNotes)return false;
+  notes=shapeNotes(baseNotes);
+  var t=nowMs()/1000;
+  if(playing){
+    score=0;combo=0;maxCombo=0;perfect=0;great=0;miss=0;off=0;bad=0;
+    total=notes.length;idx=0;
+    while(idx<notes.length&&notes[idx][0]<t-0.2)idx++;
+    updHud();
+  }
+  return true;
+}
+document.getElementById('diff').onclick=function(e){
+  var d=e.target.getAttribute('data-d');
+  if(!d)return;
+  diff=d;
+  Array.prototype.forEach.call(document.querySelectorAll('#diff div'),function(x){x.classList.toggle('on',x.getAttribute('data-d')===d)});
+  if(applyDiff()){
+    toast('难度 '+diffName(d)+' · '+notes.length+' 音符 · 直接用已分析的谱面，不再重新分析'+(playing?'（本局计分已重置）':''));
+  }else{
+    toast('难度 '+diffName(d)+' · 开始后按这个密度出音符');
+  }
+};
+var offEl=document.getElementById('off'),offv=document.getElementById('offv');
+offEl.value=localStorage.getItem('bl_off')||0;
+offv.textContent=offEl.value+" ms";
+offEl.oninput=function(){offv.textContent=offEl.value+" ms";localStorage.setItem('bl_off',offEl.value)};
+document.getElementById('ap').onchange=function(){ap=this.checked};
+var densEl=document.getElementById('dens'),densv=document.getElementById('densv');
+densEl.value=localStorage.getItem('bl_dens')||100;
+density=parseInt(densEl.value,10)/100;
+densv.textContent=densEl.value+'%';
+densEl.oninput=function(){
+  density=parseInt(densEl.value,10)/100;
+  densv.textContent=densEl.value+'%';
+  localStorage.setItem('bl_dens',densEl.value);
+};
+densEl.onchange=function(){
+  if(applyDiff()){
+    toast('音符密度 '+densEl.value+'% · '+notes.length+' 音符 · 用同一份已分析谱面重排，不再分析音频');
+  }else{
+    toast('音符密度 '+densEl.value+'% · 开始后按这个密度出音符');
+  }
+};
+
+function densThin(src,f){
+  var out=[],last=-9,gate=(1/Math.max(0.3,f)-1)*0.52;
+  for(var i=0;i<src.length;i++){var n=src[i];if(n[0]-last>=gate){out.push([n[0],n[1]]);last=n[0]}}
+  return out;
+}
+function densAdd(src,f){
+  var out=src.slice(),cur=src.length,i,add=Math.round(src.length*(f-1));
+  if(add<=0)return src;
+  var picks=[];
+  for(i=0;i<src.length-1;i++){
+    var gap=src[i+1][0]-src[i][0];
+    if(gap>=0.22)picks.push(i);
+  }
+  picks.sort(function(a,b){return (src[b+1][0]-src[b][0])-(src[a+1][0]-src[a][0])});
+  for(i=0;i<Math.min(add,picks.length);i++){
+    var k=picks[i];
+    out.push([+(src[k][0]+(src[k+1][0]-src[k][0])/2).toFixed(3),(src[k][1]+2)%4]);
+  }
+  out.sort(function(a,b){return a[0]-b[0]});
+  return out;
+}
+function shapeNotes(src){
+  var out=filterNotes(src);
+  if(density<0.98)out=densThin(out,density/0.98);
+  else if(density>1.02)out=densAdd(out,density);
+  return out;
+}
+function filterNotes(src){
+  var out=[];
+  if(diff==='easy'){
+    var last=-9;
+    for(var i=0;i<src.length;i++){
+      var n=src[i];
+      if(n[0]-last>=0.30){out.push([n[0],n[1]]);last=n[0]}
+    }
+  }else if(diff==='hard'){
+    out=src.map(function(n){return [n[0],n[1]]});
+    for(var j=0;j<src.length;j++){
+      if(j%7===3)out.push([src[j][0],(src[j][1]+2)%4]);
+    }
+    out.sort(function(a,b){return a[0]-b[0]});
+  }else{
+    out=src.map(function(n){return [n[0],n[1]]});
+  }
+  return out;
+}
+function layout(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  var r=cv.getBoundingClientRect();
+  W=r.width;H=r.height;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var pad=Math.max(10,W*0.03);
+  laneW=(W-pad*2)/4;
+  laneX=[];
+  for(var i=0;i<4;i++)laneX.push(pad+i*laneW);
+  hitY=H-118;
+}
+window.addEventListener('resize',function(){if(playing){layout();}});
+function buildLanes(){
+  var box=document.getElementById('lanes');
+  box.innerHTML="";
+  laneBtns=[];
+  var keys=["D","F","J","K"];
+  for(var i=0;i<4;i++){
+    var d=document.createElement('div');
+    d.className="k";
+    d.textContent=keys[i];
+    (function(i,d){
+      d.addEventListener('pointerdown',function(e){e.preventDefault();hitLane(i)});
+    })(i,d);
+    box.appendChild(d);
+    laneBtns.push(d);
+  }
+}
+function start(){
+  if(!cur)return;
+  loadChart(cur.key,function(ok,ch){
+    if(!ok){alert('这首歌的谱面或音频没加载到，换一首试试');return}
+    chart=ch;
+    baseNotes=ch.notes.map(function(x){return [x[0],x[1]]});
+    notes=shapeNotes(baseNotes);
+    notes.sort(function(a,b){return a[0]-b[0]});
+    idx=0;score=0;combo=0;maxCombo=0;perfect=0;great=0;miss=0;off=0;bad=0;
+    total=notes.length;
+    document.getElementById('menu').style.display='none';
+    document.getElementById('stage').style.display='block';
+    document.getElementById('btnBack').style.display='block';
+    document.getElementById('result').style.display='none';
+    document.getElementById('hName').textContent=cur.name+" · "+cur.artist;
+    layout();buildLanes();
+    au.muted=false;au.volume=1;
+    au.src=cur.key==='local'?localURL:('./audio/'+cur.key+'.mp3');
+    au.currentTime=ch.skip||0;
+    playing=true;paused=false;
+    au.onended=finish;
+    au.play().catch(function(){});
+    requestAnimationFrame(loop);
+  });
+}
+function stop(){
+  playing=false;
+  au.pause();
+  document.getElementById('stage').style.display='none';
+  document.getElementById('menu').style.display='block';
+  document.getElementById('btnBack').style.display='none';
+}
+function judged(){return perfect+great+off+miss+bad}
+function accNow(){
+  var j=judged();
+  if(!j)return 100;
+  return Math.round((perfect+great*0.7)/j*1000)/10;
+}
+function rankOf(a){
+  if(a>=98)return "S";
+  if(a>=95)return "A";
+  if(a>=88)return "B";
+  if(a>=78)return "C";
+  if(a>=65)return "D";
+  return "E";
+}
+function finish(){
+  playing=false;
+  au.pause();
+  var acc=accNow();
+  document.getElementById('rScore').textContent=score;
+  document.getElementById('rLine').innerHTML=
+    "<div style='font-size:13px;line-height:1.9;text-align:left;display:inline-block'>"+
+    "RANK <b style='color:#ffd34d;font-size:16px'>"+rankOf(acc)+"</b> · ACC <b style='color:#54f0b0'>"+acc+"%</b><br>"+
+    "CHART NOTES <b>"+total+"</b> · JUDGED <b>"+judged()+"</b><br>"+
+    "HIT <b style='color:#54f0b0'>"+(perfect+great)+"</b> (PERFECT "+perfect+" / GREAT "+great+")<br>"+
+    "MISS <b style='color:#ff6b6b'>"+miss+"</b> · OFF "+off+" · EMPTY "+bad+"<br>"+
+    "MAX COMBO "+maxCombo+"</div>";
+  document.getElementById('result').style.display='flex';
+  if(window.KQRec)KQRec.push('beatline',score,{acc:acc,rank:rankOf(acc),combo:maxCombo,notes:total,hit:perfect+great,miss:miss,off:off,bad:bad,song:chart?chart.name:''});
+}
+function nowMs(){
+  return (au.currentTime-(chart.skip||0))*1000 + parseInt(offEl.value,10);
+}
+function hitLane(l){
+  if(!playing||paused)return;
+  if(laneBtns[l]){laneBtns[l].classList.add('hit');setTimeout(function(){if(laneBtns[l])laneBtns[l].classList.remove('hit')},80)}
+  var t=nowMs(),best=-1,bestD=1e9;
+  for(var i=idx;i<notes.length&&i<idx+14;i++){
+    var n=notes[i];
+    if(n[0]*1000<t-200)continue;
+    if(n[0]*1000>t+220)break;
+    if(n[1]!==l||n[2])continue;
+    var d=Math.abs(n[0]*1000-t);
+    if(d<bestD&&d<=200){bestD=d;best=i}
+  }
+  if(best<0){bad++;combo=0;showJudge("EMPTY","#ffa86b","empty");shakeStage();updHud();return}
+  notes[best][2]=1;
+  if(bestD<=60){perfect++;score+=300+combo*3;combo++;showJudge("PERFECT","#54f0b0","perfect")}
+  else if(bestD<=120){great++;score+=180+combo*2;combo++;showJudge("GREAT","#6ee7ff","great")}
+  else{off++;combo=0;showJudge("OFF","#ff6b6b","off");shakeStage()}
+  if(combo>maxCombo)maxCombo=combo;
+  burst(l,bestD<=60?"#54f0b0":"#6ee7ff");
+  updHud();
+}
+function shakeStage(){
+  var st=document.getElementById('stage');
+  st.classList.remove('shake');void st.offsetWidth;st.classList.add('shake');
+  setTimeout(function(){st.classList.remove('shake')},200);
+}
+function showJudge(txt,col,cls){
+  judgeEl.textContent=txt;judgeEl.style.color=col;judgeEl.style.opacity=1;
+  judgeEl.className="judge pop"+(cls?" "+cls:"");
+  clearTimeout(showJudge.t);showJudge.t=setTimeout(function(){judgeEl.style.opacity=0;judgeEl.className="judge"},280);
+  if(combo>=3){
+    comboEl.innerHTML=combo+"<small>COMBO</small>";
+    comboEl.style.opacity=1;
+    comboEl.className="combo pop"+(combo>=50?" hi":"");
+    setTimeout(function(){comboEl.className="combo"+(combo>=50?" hi":"")},320);
+    clearTimeout(showJudge.c);
+    showJudge.c=setTimeout(function(){comboEl.style.opacity=0},600);
+  }
+}
+var parts=[];
+function burst(l,col){
+  var x=laneX[l]+laneW/2;
+  for(var i=0;i<7;i++){
+    parts.push({x:x,y:hitY,vx:(Math.random()-.5)*260,vy:-Math.random()*300-60,life:.55,c:col});
+  }
+}
+function updHud(){
+  document.getElementById('hScore').textContent=score;
+  document.getElementById('hCombo').textContent=combo;
+  document.getElementById('hAcc').textContent=accNow()+"%";
+  var hh=document.getElementById('hHit');
+  if(hh)hh.textContent=(perfect+great)+"/"+judged();
+}
+function drawNotes(t){
+  ctx.clearRect(0,0,W,H);
+  var bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,"#070c18");bg.addColorStop(.65,"#0a1224");bg.addColorStop(1,"#0d1830");
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  for(var i=0;i<4;i++){
+    var x=laneX[i];
+    ctx.fillStyle=(i%2?'rgba(255,255,255,.014)':'rgba(255,255,255,.028)');
+    ctx.fillRect(x,0,laneW,H);
+    ctx.strokeStyle="rgba(110,231,255,.14)";ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+  }
+  ctx.strokeStyle="rgba(110,231,255,.14)";
+  ctx.beginPath();ctx.moveTo(Math.min(W-2,laneX[3]+laneW),0);ctx.lineTo(Math.min(W-2,laneX[3]+laneW),H);ctx.stroke();
+  var grd=ctx.createLinearGradient(0,hitY-40,0,hitY+8);
+  grd.addColorStop(0,"rgba(110,231,255,0)");grd.addColorStop(1,"rgba(110,231,255,.22)");
+  ctx.fillStyle=grd;ctx.fillRect(0,hitY-40,W,48);
+  ctx.fillStyle="rgba(110,231,255,.9)";ctx.fillRect(0,hitY-2,W,3);
+  for(var k=0;k<4;k++){
+    ctx.fillStyle="rgba(110,231,255,.5)";
+    ctx.fillRect(laneX[k]+8,hitY-6,laneW-16,5);
+  }
+  var col=cur?cur.color:"#6ee7ff";
+  for(var j=idx;j<notes.length;j++){
+    var n=notes[j];
+    if(n[2])continue;
+    var dt=n[0]*1000-t;
+    if(dt>travel)break;
+    if(dt<-220)continue;
+    var y=hitY-(dt/travel)*(hitY-30);
+    var x2=laneX[n[1]];
+    var h=Math.max(10,H*0.018);
+    ctx.globalAlpha=dt<0?0.5:1;
+    var g2=ctx.createLinearGradient(x2,y-h,x2+laneW,y);
+    g2.addColorStop(0,col);g2.addColorStop(1,"rgba(255,255,255,.85)");
+    ctx.fillStyle=g2;
+    ctx.shadowColor=col;ctx.shadowBlur=14;
+    if(ctx.roundRect){
+      ctx.beginPath();ctx.roundRect(x2+7,y-h,laneW-14,h,6);ctx.fill();
+    }else{
+      ctx.fillRect(x2+7,y-h,laneW-14,h);
+    }
+    ctx.shadowBlur=0;ctx.globalAlpha=1;
+  }
+  for(var p=parts.length-1;p>=0;p--){
+    var q=parts[p];
+    q.x+=q.vx*0.016;q.y+=q.vy*0.016;q.vy+=900*0.016;q.life-=0.016;
+    if(q.life<=0){parts.splice(p,1);continue}
+    ctx.globalAlpha=Math.max(0,q.life*1.6);
+    ctx.fillStyle=q.c;
+    ctx.beginPath();ctx.arc(q.x,q.y,3.2,0,6.283);ctx.fill();
+    ctx.globalAlpha=1;
+  }
+}
+function loop(){
+  if(!playing)return;
+  if(!paused){
+    var t=nowMs();
+    if(ap){
+      while(idx<notes.length&&(notes[idx][2]||notes[idx][0]*1000<t+40)){
+        var n=notes[idx];
+        if(!n[2]){
+          n[2]=1;
+          perfect++;score+=300+combo*3;combo++;
+          if(combo>maxCombo)maxCombo=combo;
+          burst(n[1],"#54f0b0");updHud();
+        }
+        idx++;
+      }
+    }else{
+      while(idx<notes.length&&(notes[idx][2]||notes[idx][0]*1000<t-200)){
+        if(!notes[idx][2]){miss++;combo=0;updHud()}
+        idx++;
+      }
+    }
+    drawNotes(t);
+    document.getElementById('hTime').textContent=fmt(au.currentTime)+" / "+fmt(au.duration||chart.duration);
+  }
+  requestAnimationFrame(loop);
+}
+document.getElementById('play').onclick=start;
+document.getElementById('btnBack').onclick=stop;
+document.getElementById('rAgain').onclick=function(){
+  document.getElementById('result').style.display='none';
+  start();
+};
+document.getElementById('rBack').onclick=function(){
+  document.getElementById('result').style.display='none';
+  stop();
+};
+document.addEventListener('keydown',function(e){
+  if(e.repeat)return;
+  var k=e.key.toLowerCase();
+  if(k==='d'||k==='f'||k==='j'||k==='k'){
+    hitLane({d:0,f:1,j:2,k:3}[k]);
+    e.preventDefault();
+  }
+  if(e.code==='Space'&&playing){
+    paused=!paused;
+    if(paused)au.pause();else au.play().catch(function(){});
+    e.preventDefault();
+  }
+});
+au.addEventListener('pause',function(){
+  if(playing&&!au.ended&&!paused)paused=true;
+});
+au.addEventListener('play',function(){paused=false});
+window.__bl={start:start,notes:function(){return notes},state:function(){return {score:score,perfect:perfect,great:great,miss:miss,off:off,bad:bad,judged:judged(),acc:accNow(),total:total,playing:playing,idx:idx,chart:chart&&chart.name}},song:function(k){cur=SONGS.filter(function(s){return s.key===k})[0]},auto:function(v){ap=!!v},lxLoad:lxLoad,lxResolve:lxResolve,lxState:function(){return {ready:lxSrc.ready,name:lxSrc.name,sources:Object.keys(lxSrc.sources||{})}},lxTest:lxTest,lxUse:lxUse,lxList:function(){return LX_SRC.map(function(s){return s.n})},dens:function(v){if(v){density=v/100;applyDiff()}return Math.round(density*100)}};
+buildMenu();
+})();
+</script>
+<script src="./sitebar.js" defer></script>
+</body>
+</html>

@@ -40,12 +40,12 @@ object NbSources {
         NbSource(
             "pawdroid", "Pawdroid Free-servers",
             "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-            true, true, "10 节点 · base64，实测抽样可达 100%，日更"
+            true, false, "10 节点 · base64，实测抽样可达 100%，日更"
         ),
         NbSource(
             "nomorewalls", "Peasoft · NoMoreWalls",
             "https://raw.githubusercontent.com/Peasoft/NoMoreWalls/master/list.txt",
-            true, true, "285 节点 · 实测抽样可达 83%，社区日更"
+            true, false, "285 节点 · 实测抽样可达 83%，社区日更"
         ),
         NbSource(
             "freefq", "freefq · free（已停更）",
@@ -60,7 +60,7 @@ object NbSources {
         NbSource(
             "ermaozi01", "ermaozi01 · free_clash_vpn",
             "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/v2ray.txt",
-            true, true, "16 节点 · 实测抽样可达 100%，日更小池"
+            true, false, "16 节点 · 实测抽样可达 100%，日更小池"
         ),
         NbSource(
             "cnnews-endgfw", "hello-world-1989 · end-gfw-free",
@@ -80,12 +80,12 @@ object NbSources {
         NbSource(
             "mahdibland", "mahdibland · V2RayAggregator 合并池",
             "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
-            true, true, "4293 节点 · 实测抽样可达 100%，多协议合并，测速偏慢"
+            true, false, "4293 节点 · 实测抽样可达 100%，多协议合并，测速偏慢"
         ),
         NbSource(
             "roosterkid", "roosterkid · openproxylist",
             "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_BASE64.txt",
-            true, true, "150 节点 · 实测抽样可达 100%，base64 聚合"
+            true, false, "150 节点 · 实测抽样可达 100%，base64 聚合"
         ),
         NbSource(
             "barryfar", "barry-far · V2ray-Config",
@@ -129,6 +129,7 @@ object NbSources {
         runCatching { migrateDefaultsV4() }
         runCatching { migrateDefaultsV5() }
         runCatching { migrateDefaultsV6() }
+        runCatching { migrateDefaultsV7() }
     }
 
     private fun migrateDefaults() {
@@ -137,6 +138,15 @@ object NbSources {
         builtIn.filter { it.defaultEnabled }.forEach { set.add(it.id) }
         saveEnabled(set)
         prefs.edit().putBoolean("merged_defaults_v3", true).apply()
+    }
+
+    private fun migrateDefaultsV7() {
+        if (prefs.getBoolean("defaults_v7_two_pools", false)) return
+        val set = HashSet<String>()
+        set.add("snakem-v2ray2")
+        set.add("ripaojiedian")
+        saveEnabled(set)
+        prefs.edit().putBoolean("defaults_v7_two_pools", true).apply()
     }
 
     private fun migrateDefaultsV5() {

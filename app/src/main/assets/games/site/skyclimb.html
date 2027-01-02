@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<link rel="icon" href="./favicon.ico?v=3" sizes="any">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>跃迁攀登 · 云塔</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;background:#06060f;color:#fff;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+#wrap{display:flex;flex-direction:column;height:100%}
+.top{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.08);font-size:12px;flex:0 0 auto}
+.top b{font-size:14px;letter-spacing:1px;color:#ffe0a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32vw}
+.top .sp{flex:1}
+.tb{padding:6px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#fff;text-decoration:none;font-size:12px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+#stage{flex:1;position:relative;min-height:0;overflow:hidden}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:14px;top:12px;font-size:12px;color:#c9d6ff;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#hud .h{font-size:26px;font-weight:850;display:block;color:#fff;line-height:1.1}
+#hud .sub{display:block;margin-top:2px;color:#9fb2d8}
+#side{position:absolute;right:12px;top:12px;text-align:right;pointer-events:none;font-size:11px;color:#a9bbdd;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#side b{color:#ffd166;font-size:16px}
+#hearts{position:absolute;left:14px;bottom:14px;display:flex;gap:5px;pointer-events:none}
+#hearts i{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff9ec4,#ff4d79);box-shadow:0 0 10px rgba(255,90,140,.6)}
+#hearts i.off{background:rgba(255,255,255,.12);box-shadow:none}
+#cmb{position:absolute;left:50%;top:16%;transform:translate(-50%,0) scale(.8);opacity:0;transition:.18s;font-size:22px;font-weight:900;color:#ffd166;text-shadow:0 0 18px rgba(255,200,80,.65);pointer-events:none}
+#cmb.on{opacity:1;transform:translate(-50%,0) scale(1)}
+#biome{position:absolute;left:50%;top:34%;transform:translateX(-50%);font-size:13px;letter-spacing:4px;color:rgba(255,255,255,.75);opacity:0;transition:.5s;pointer-events:none;text-shadow:0 0 16px rgba(140,200,255,.6)}
+#biome.on{opacity:1}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(circle at 50% 35%,rgba(30,30,70,.92),rgba(4,4,12,.97));gap:10px;text-align:center;padding:20px}
+#ov h2{font-size:24px;letter-spacing:3px;color:#ffe4b0;text-shadow:0 0 20px rgba(255,200,90,.45)}
+#ov p{font-size:12.5px;color:#9aa8c9;line-height:1.95;max-width:460px}
+#ov button{padding:12px 28px;border:0;border-radius:12px;background:linear-gradient(100deg,#ffd166,#54f0b0);color:#0b1020;font-size:15px;font-weight:850;letter-spacing:1px;cursor:pointer}
+#ov .mini{font-size:11.5px;color:#63739a}
+@media (max-width:560px){.top{padding:6px 7px;gap:5px}.top b{font-size:11.5px;max-width:21vw}.tb{padding:5px 7px;font-size:11px}.gkMute{padding:5px 7px;font-size:11px}}
+.gkMute{white-space:nowrap;flex:0 0 auto}
+@media (max-width:560px){.sub2{display:none}.top b{max-width:30vw}}
+</style>
+<link rel="stylesheet" href="./gk.css">
+</head>
+<body>
+<div id="wrap">
+  <div class="top">
+    <a class="tb" href="./">← 游戏中心</a>
+    <b>跃迁攀登<span class="sub2"> · 云塔</span></b>
+    <div class="sp"></div>
+    <button class="gkMute" id="btnMute" type="button">音效</button>
+    <div class="tb" id="btnPause">暂停</div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="hud"><span class="h" id="hAlt">0</span><span class="sub">米 · <span id="hBio">星云带</span></span></div>
+    <div id="side">星屑 <b id="hStar">0</b><br>最高 <b id="hBest">0</b> 米</div>
+    <div id="hearts"><i></i><i></i><i></i></div>
+    <div id="cmb"></div>
+    <div id="biome"></div>
+    <div id="ov">
+      <h2 id="ovT">跃迁攀登 · 云塔</h2>
+      <p id="ovP">一路往上爬，掉下去就结束。平台有会碎的、会移动的、带尖刺的、会喷上升气流的；每 600 米换一层天。<br>电脑：← → / A D 移动，空格二段跳，Shift 冲刺。<br>手机：按住屏幕左半 / 右半移动，点上半屏跳，双击冲刺。<br>空中连吃星屑会叠倍率，倍率越高分数越多。</p>
+      <button id="ovB">开始攀爬</button>
+      <div class="mini">P 或 Esc 暂停 · 最高纪录自动保存</div>
+    </div>
+  </div>
+</div>
+<script src="./kqrec.js?v=1"></script>
+<script src="./gk.js?v=1"></script>
+<script>
+(function(){
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=390,H=700;
+var KEY='skyclimb_atlas';
+var G=1980,MAXFALL=1180;
+var P={x:195,y:0,vx:0,vy:0,w:26,h:32,face:1,jumps:2,dash:1,dashT:0,inv:0,anim:0};
+var cam=0,alt=0,best=GK.best(KEY);
+var plats=[],orbs=[],gems=[],parts=[],bg=[];
+var hp=3,stars=0,combo=0,comboT=0,mult=1,score=0;
+var started=false,over=false,dead=false;
+var topPlat=0,biomeIdx=0,biomeT=0;
+var BIOMES=[
+ {name:'星云带',sky:['#0b1030','#151a4a'],plat:'#7dd3fc',glow:'#54f0b0',orb:'#ff7ba8',gem:'#9be7ff',wave:0},
+ {name:'风暴层',sky:['#101a2c','#22405c'],plat:'#9ad7ff',glow:'#57e6ff',orb:'#ffcf5e',gem:'#c8f6ff',wave:1},
+ {name:'余烬层',sky:['#1d0f16','#3a1620'],plat:'#ffb37a',glow:'#ff7a45',orb:'#ff5c8a',gem:'#ffd7a8',wave:2},
+ {name:'寒霜层',sky:['#0a1622','#16384a'],plat:'#bfe9ff',glow:'#8ff0ff',orb:'#a8e6ff',gem:'#e8ffff',wave:3},
+ {name:'虚空层',sky:['#0a0616','#231340'],plat:'#c9a6ff',glow:'#a97cff',orb:'#ff87d6',gem:'#eed4ff',wave:4}
+];
+
+function el(id){return document.getElementById(id)}
+function curBiome(){return BIOMES[biomeIdx%BIOMES.length]}
+
+function layout(){
+  GK.fit(cv,function(w,h){
+    W=w;H=h;
+    if(started&&!P.x)P.x=W/2;
+    P.x=GK.clamp(P.x,20,W-20);
+  });
+}
+
+function reset(){
+  P={x:W/2,y:0,vx:0,vy:0,w:26,h:32,face:1,jumps:2,dash:1,dashT:0,inv:0,anim:0};
+  cam=0;alt=0;hp=3;stars=0;combo=0;comboT=0;mult=1;score=0;
+  plats=[];orbs=[];gems=[];parts=[];
+  biomeIdx=0;biomeT=0;
+  topPlat=40;
+  plats.push({x:W/2-70,y:40,w:140,h:16,kind:'normal',t:0});
+  for(var i=0;i<26;i++)spawnNext();
+  bg=[];
+  for(var j=0;j<46;j++)bg.push({x:Math.random()*W,y:Math.random(),r:Math.random()*1.8+0.4,a:Math.random()*0.5+0.2,s:Math.random()*0.4+0.05});
+  syncHud();
+}
+
+function spawnNext(){
+  var y=topPlat-GK.rand(78,118);
+  var w=GK.rand(66,Math.min(150,W*0.42));
+  var x=GK.rand(14,W-14-w);
+  var kind='normal';
+  var bio=biomeIdx%BIOMES.length;
+  var r=Math.random();
+  if(bio===0){kind=r<0.16?'move':(r<0.26?'break':'normal')}
+  else if(bio===1){kind=r<0.3?'move':(r<0.42?'spike':(r<0.5?'cloud':'normal'))}
+  else if(bio===2){kind=r<0.18?'break':(r<0.3?'spike':(r<0.38?'vent':'normal'))}
+  else if(bio===3){kind=r<0.3?'cloud':(r<0.42?'move':(r<0.5?'spike':'normal'))}
+  else {kind=r<0.34?'break':(r<0.46?'cloud':(r<0.56?'vent':'normal'))}
+  var pl={x:x,y:y,w:w,h:16,kind:kind,t:0,dir:Math.random()<0.5?-1:1,used:false,vy:0};
+  if(kind==='move')pl.sp=GK.rand(46,116);
+  if(kind==='cloud')pl.h=11;
+  plats.push(pl);
+  topPlat=y;
+  if(Math.random()<0.46){
+    gems.push({x:x+w*GK.rand(0.2,0.8),y:y-GK.rand(28,78),r:8,t:0,got:false});
+  }
+  if(Math.random()<0.13+0.02*bio){
+    orbs.push({x:GK.rand(20,W-20),y:y-GK.rand(10,90),vy:GK.rand(-40,40),r:11,t:0});
+  }
+}
+
+function syncHud(){
+  el('hAlt').textContent=Math.max(0,Math.round(alt));
+  el('hStar').textContent=stars;
+  el('hBest').textContent=Math.max(best,Math.round(alt));
+  el('hBio').textContent=curBiome().name;
+  var hh=el('hearts').children;
+  for(var i=0;i<hh.length;i++)hh[i].className=i<hp?'':'off';
+}
+
+function toastCmb(t){
+  var e=el('cmb');e.textContent=t;e.classList.add('on');
+  clearTimeout(toastCmb._t);toastCmb._t=setTimeout(function(){e.classList.remove('on')},700);
+}
+function toastBiome(t){
+  var e=el('biome');e.textContent=t;e.classList.add('on');
+  clearTimeout(toastBiome._t);toastBiome._t=setTimeout(function(){e.classList.remove('on')},1800);
+}
+
+function addGem(g){
+  g.got=true;stars++;
+  combo++;comboT=2.6;
+  mult=Math.min(5,1+Math.floor(combo/3)*0.5);
+  score+=Math.round(10*mult);
+  GK.sfx('pick');
+  GK.burst(g.x,g.y,7,{sp:110,col:'#ffe9a8',life:0.45,r:2});
+  toastCmb('x'+(Math.round(mult*10)/10)+' · '+combo+' 连');
+  syncHud();
+}
+
+function hurt(x,y){
+  if(P.inv>0)return;
+  hp--;P.inv=1.2;
+  GK.sfx('hurt');GK.shake(11,0.34);
+  GK.burst(P.x,P.y+P.h/2,16,{sp:190,col:'#ff6b8a',life:0.6,r:2.6});
+  mult=1;combo=0;
+  syncHud();
+  if(hp<=0)die();
+}
+
+function die(){
+  if(dead)return;
+  dead=true;started=false;over=true;
+  GK.sfx('lose');GK.shake(14,0.5);
+  best=Math.max(best,Math.round(alt));
+  GK.save(KEY,Math.round(alt),{stars:stars});
+  el('ovT').textContent='坠落';
+  el('ovP').innerHTML='爬到 <b>'+Math.round(alt)+'</b> 米 · 星屑 '+stars+' · 得分 '+score+'<br>历史最高 '+best+' 米';
+  el('ovB').textContent='再来一次';
+  el('ovB').onclick=start;
+  el('ov').style.display='flex';
+  syncHud();
+}
+
+function jump(){
+  if(!started||dead)return;
+  if(P.jumps>0){
+    P.vy=-900;
+    P.jumps--;
+    P.anim=0.18;
+    GK.sfx(P.jumps===1?'jump':'bounce');
+    GK.burst(P.x,P.y+P.h,5,{sp:90,col:'#bfe9ff',life:0.3,r:1.8,g:180});
+  }
+}
+
+function dash(){
+  if(!started||dead||P.dash<=0)return;
+  P.dash--;P.dashT=0.18;
+  P.vx=P.face*760;
+  GK.sfx('dash');
+  GK.shake(5,0.16);
+}
+
+var keys={left:false,right:false};
+window.addEventListener('keydown',function(e){
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A')keys.left=true;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D')keys.right=true;
+  if(e.code==='Space'){e.preventDefault();if(!started)start();else jump()}
+  if(e.key==='Shift'){e.preventDefault();dash()}
+});
+window.addEventListener('keyup',function(e){
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A')keys.left=false;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D')keys.right=false;
+});
+
+var touch=null,lastTap=0;
+GK.pointer(cv,{
+  down:function(p){
+    if(!started){start();return}
+    if(GK.paused)return;
+    var now=performance.now();
+    if(now-lastTap<260){dash();lastTap=0;return}
+    lastTap=now;
+    if(p.y<H*0.55){jump();return}
+    touch=p.x<W/2?-1:1;
+  },
+  move:function(p){if(touch!==null)touch=p.x<W/2?-1:1},
+  up:function(){touch=null}
+});
+
+function step(dt){
+  if(!started||GK.paused||dead)return;
+  var dir=0;
+  if(keys.left)dir=-1;
+  if(keys.right)dir=1;
+  if(touch!==null)dir=touch;
+  if(dir)P.face=dir;
+  if(P.dashT>0){P.dashT-=dt;P.vx*=0.965}
+  else{
+    var acc=dir*2400*dt;
+    P.vx+=acc;
+    P.vx=GK.clamp(P.vx,-345,345);
+    if(!dir)P.vx*=Math.pow(0.0006,dt);
+  }
+  P.x+=P.vx*dt;
+  if(P.x<P.w/2){P.x=P.w/2;P.vx=Math.abs(P.vx)*0.35}
+  if(P.x>W-P.w/2){P.x=W-P.w/2;P.vx=-Math.abs(P.vx)*0.35}
+  P.vy+=G*dt;
+  if(P.vy>MAXFALL)P.vy=MAXFALL;
+  var prevBottom=P.y+P.h;
+  P.y+=P.vy*dt;
+  var bottom=P.y+P.h;
+  var landed=false;
+  for(var i=0;i<plats.length;i++){
+    var pl=plats[i];
+    if(pl.kind==='move'){
+      pl.x+=pl.dir*pl.sp*dt;
+      if(pl.x<10){pl.x=10;pl.dir=1}
+      if(pl.x+pl.w>W-10){pl.x=W-10-pl.w;pl.dir=-1}
+    }
+    if(pl.broken)continue;
+    if(pl.kind==='vent')continue;
+    var overX=P.x+P.w*0.36>pl.x&&P.x-P.w*0.36<pl.x+pl.w;
+    if(!overX)continue;
+    if(prevBottom<=pl.y+2&&bottom>=pl.y&&P.vy>=0){
+      if(pl.kind==='spike'){
+        hurt(P.x,P.y+P.h);
+        P.vy=-520;
+        continue;
+      }
+      P.y=pl.y-P.h;
+      P.vy=-880;
+      P.jumps=2;
+      P.dash=1;
+      landed=true;
+      if(pl.kind==='break'){pl.t+=dt;if(pl.t>0.22){pl.broken=true}}
+      else if(pl.kind==='cloud'){pl.t+=dt;if(pl.t>0.5){pl.broken=true}}
+      GK.burst(P.x,pl.y,4,{sp:80,col:'#bfe9ff',life:0.28,r:1.6,g:120});
+      break;
+    }
+  }
+  if(landed&&!P._landSfx){GK.sfx('bounce');P._landSfx=true;setTimeout(function(){P._landSfx=false},120)}
+
+  for(var j=0;j<plats.length;j++){
+    var pv=plats[j];
+    if(pv.kind==='break'||pv.kind==='cloud'){
+      if(pv.t>0)pv.t+=dt;
+      if(pv.t>1.4)pv.broken=true;
+    }
+    if(pv.kind==='vent'){
+      if(Math.abs(P.x-pv.x-pv.w/2)<pv.w*0.6&&Math.abs(P.y-pv.y)<170){
+        P.vy-=1500*dt;
+        if(P.vy<-620)P.vy=-620;
+        if(Math.random()<0.28)GK.burst(P.x+GK.rand(-8,8),P.y+P.h,1,{sp:40,col:'#8ff0ff',life:0.5,r:1.6,g:-60});
+      }
+    }
+  }
+
+  if(P.inv>0)P.inv-=dt;
+  if(comboT>0){comboT-=dt;if(comboT<=0){combo=0;mult=1;syncHud()}}
+
+  for(var k=gems.length-1;k>=0;k--){
+    var g=gems[k];
+    g.t+=dt;
+    if(!g.got&&Math.hypot(g.x-P.x,g.y-(P.y+P.h/2))<27)addGem(g);
+    if(g.y>cam+H+400)gems.splice(k,1);
+  }
+  for(var m=orbs.length-1;m>=0;m--){
+    var o=orbs[m];
+    o.t+=dt;
+    o.y+=Math.sin(o.t*1.6)*22*dt+o.vy*dt;
+    o.x+=Math.cos(o.t*1.1)*26*dt;
+    if(Math.hypot(o.x-P.x,o.y-(P.y+P.h/2))<o.r+16)hurt(o.x,o.y);
+    if(o.y>cam+H+400)orbs.splice(m,1);
+  }
+
+  var target=P.y-H*0.52;
+  cam=Math.min(cam,target);
+  alt=Math.max(alt,-P.y);
+  var want=Math.floor(alt/600);
+  if(want!==biomeIdx){
+    biomeIdx=want;
+    toastBiome(curBiome().name);
+    GK.sfx('wave');
+  }
+  while(topPlat>cam-700)spawnNext();
+  for(var q=plats.length-1;q>=0;q--){if(plats[q].y>cam+H+500)plats.splice(q,1)}
+
+  if(P.y-cam>H+120)die();
+  GK.stepParts(dt);GK.updShake(dt);
+  syncHud();
+}
+
+function drawBg(){
+  var bio=curBiome();
+  var g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,bio.sky[0]);g.addColorStop(1,bio.sky[1]);
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  var t=performance.now()/1000;
+  for(var i=0;i<bg.length;i++){
+    var s=bg[i];
+    var y=((s.y*H+cam*s.s*0.25)%H+H)%H;
+    ctx.globalAlpha=s.a*(0.5+0.5*Math.sin(t*1.3+i));
+    ctx.fillStyle=bio.gem;
+    ctx.beginPath();ctx.arc(s.x,y,s.r,0,6.2832);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.fillStyle='rgba(255,255,255,.035)';
+  var band=((cam*0.18)%260+260)%260;
+  for(var b=-1;b<4;b++){
+    var yy=band+b*260-120;
+    ctx.beginPath();ctx.ellipse(W*0.24,yy,W*0.34,42,0,0,6.2832);ctx.fill();
+    ctx.beginPath();ctx.ellipse(W*0.78,yy+120,W*0.3,34,0,0,6.2832);ctx.fill();
+  }
+}
+
+function draw(){
+  drawBg();
+  var bio=curBiome();
+  ctx.save();
+  ctx.translate(GK.shakeX(),GK.shakeY());
+  for(var i=0;i<plats.length;i++){
+    var pl=plats[i];
+    var sy=pl.y-cam;
+    if(sy<-40||sy>H+60)continue;
+    if(pl.broken)continue;
+    if(pl.kind==='vent'){
+      var vg=ctx.createLinearGradient(0,sy-150,0,sy+10);
+      vg.addColorStop(0,'rgba(140,240,255,0)');vg.addColorStop(1,'rgba(140,240,255,.22)');
+      ctx.fillStyle=vg;ctx.fillRect(pl.x,sy-150,pl.w,160);
+      ctx.fillStyle='rgba(200,250,255,.5)';
+      ctx.fillRect(pl.x,sy,pl.w,4);
+      continue;
+    }
+    var col=pl.kind==='spike'?'#ff6b8a':(pl.kind==='break'?'#ffb066':(pl.kind==='cloud'?'rgba(200,230,255,.42)':bio.plat));
+    ctx.shadowColor=pl.kind==='spike'?'#ff6b8a':bio.glow;
+    ctx.shadowBlur=pl.kind==='cloud'?6:13;
+    ctx.fillStyle=col;
+    var r=Math.min(7,pl.h/2);
+    ctx.beginPath();
+    ctx.moveTo(pl.x+r,sy);ctx.lineTo(pl.x+pl.w-r,sy);ctx.quadraticCurveTo(pl.x+pl.w,sy,pl.x+pl.w,sy+r);
+    ctx.lineTo(pl.x+pl.w,sy+pl.h-r);ctx.quadraticCurveTo(pl.x+pl.w,sy+pl.h,pl.x+pl.w-r,sy+pl.h);
+    ctx.lineTo(pl.x+r,sy+pl.h);ctx.quadraticCurveTo(pl.x,sy+pl.h,pl.x,sy+pl.h-r);
+    ctx.lineTo(pl.x,sy+r);ctx.quadraticCurveTo(pl.x,sy,pl.x+r,sy);
+    ctx.fill();
+    ctx.shadowBlur=0;
+    if(pl.kind==='spike'){
+      ctx.fillStyle='#ffd0dc';
+      for(var sp=pl.x+4;sp<pl.x+pl.w-4;sp+=11){
+        ctx.beginPath();ctx.moveTo(sp,sy);ctx.lineTo(sp+5.5,sy-9);ctx.lineTo(sp+11,sy);ctx.fill();
+      }
+    }
+    if(pl.kind==='break'){
+      ctx.strokeStyle='rgba(20,10,4,.35)';ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(pl.x+pl.w*0.4,sy);ctx.lineTo(pl.x+pl.w*0.5,sy+pl.h);ctx.stroke();
+    }
+  }
+  for(var g=0;g<gems.length;g++){
+    var gm=gems[g];
+    if(gm.got)continue;
+    var gy=gm.y-cam;
+    if(gy<-30||gy>H+30)continue;
+    var pulse=1+Math.sin(gm.t*4)*0.12;
+    ctx.save();
+    ctx.translate(gm.x,gy);ctx.scale(pulse,pulse);
+    ctx.shadowColor='#ffe9a8';ctx.shadowBlur=16;
+    ctx.fillStyle='#ffe9a8';
+    ctx.beginPath();
+    ctx.moveTo(0,-8);ctx.lineTo(6.4,0);ctx.lineTo(0,8);ctx.lineTo(-6.4,0);
+    ctx.closePath();ctx.fill();
+    ctx.restore();
+    ctx.shadowBlur=0;
+  }
+  for(var o=0;o<orbs.length;o++){
+    var ob=orbs[o];
+    var oy=ob.y-cam;
+    if(oy<-30||oy>H+30)continue;
+    var og=ctx.createRadialGradient(ob.x,oy,2,ob.x,oy,ob.r+8);
+    og.addColorStop(0,'#fff');og.addColorStop(0.4,bio.orb);og.addColorStop(1,'rgba(255,90,140,0)');
+    ctx.fillStyle=og;
+    ctx.beginPath();ctx.arc(ob.x,oy,ob.r+8,0,6.2832);ctx.fill();
+  }
+  var py=P.y-cam;
+  if(P.inv>0)ctx.globalAlpha=0.45+0.35*Math.sin(performance.now()/60);
+  ctx.shadowColor='#8ff0ff';ctx.shadowBlur=20;
+  var pg=ctx.createLinearGradient(P.x-P.w/2,py,P.x+P.w/2,py+P.h);
+  pg.addColorStop(0,'#d9f7ff');pg.addColorStop(1,'#54f0b0');
+  ctx.fillStyle=pg;
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(P.x-P.w/2,py,P.w,P.h,9);
+  else ctx.rect(P.x-P.w/2,py,P.w,P.h);
+  ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#062028';
+  ctx.beginPath();ctx.arc(P.x-5+P.face*3,py+P.h*0.4,2.1,0,6.2832);ctx.fill();
+  ctx.beginPath();ctx.arc(P.x+5+P.face*3,py+P.h*0.4,2.1,0,6.2832);ctx.fill();
+  ctx.globalAlpha=1;
+  GK.drawParts(ctx);
+  ctx.restore();
+}
+
+var last=0;
+function loop(ts){
+  if(!last)last=ts;
+  var dt=Math.min(0.032,(ts-last)/1000);last=ts;
+  step(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function start(){
+  started=true;over=false;dead=false;
+  el('ov').style.display='none';
+  layout();
+  reset();
+  GK.sfx('wave');
+  last=0;
+}
+
+document.getElementById('btnPause').addEventListener('click',function(){
+  if(!started||dead)return;
+  if(GK.paused){GK.pauseHide();el('ov').style.display='none';last=0;return}
+  GK.sfx('ui');
+  el('ovT').textContent='已暂停';
+  el('ovP').innerHTML='高度 '+Math.round(alt)+' 米 · 星屑 '+stars+' · 得分 '+score;
+  el('ovB').textContent='继续';
+  el('ovB').onclick=function(){GK.pauseHide();el('ov').style.display='none';el('ovB').onclick=start;last=0};
+  GK.pauseShow();
+});
+GK.setupPause({canPause:function(){return started&&!dead},onResume:function(){el('ov').style.display='none';last=0}});
+window.addEventListener('keydown',function(e){
+  if((e.key==='p'||e.key==='P'||e.key==='Escape')&&started&&!dead){e.preventDefault();document.getElementById('btnPause').click()}
+});
+document.getElementById('btnMute').addEventListener('click',function(){
+  var m=GK.toggleMute();this.textContent=m?'静音':'音效';this.setAttribute('data-on',m?'1':'0');
+});
+
+function boot(){
+  layout();
+  reset();
+  started=false;
+  el('ov').style.display='flex';
+  el('ovB').onclick=start;
+  el('hBest').textContent=Math.max(best,Math.round(alt));
+  window.addEventListener('resize',function(){layout()});
+  requestAnimationFrame(loop);
+}
+boot();
+window.__sc={
+  state:function(){return {alt:Math.round(alt),hp:hp,stars:stars,score:score,started:started,dead:dead,plats:plats.length,mult:mult,x:Math.round(P.x),y:Math.round(P.y)}},
+  start:start,jump:jump,dash:dash,
+  hold:function(d){touch=d},release:function(){touch=null},
+  teleport:function(x,y){P.x=x;P.y=y;cam=y-H*0.52},
+  biome:function(){return curBiome().name},
+  killOrb:function(){orbs.push({x:P.x,y:P.y,r:11,t:0,vy:0})},
+  near:function(){
+    var bestd=1e9,bx=W/2;
+    for(var i=0;i<plats.length;i++){
+      var pl=plats[i];
+      if(pl.broken||pl.kind==='vent')continue;
+      var dy=P.y-pl.y;
+      if(dy>-6||dy>210)continue;
+      var d=Math.abs(P.x-(pl.x+pl.w/2))+dy*0.4;
+      if(d<bestd){bestd=d;bx=pl.x+pl.w/2}
+    }
+    return bx;
+  }
+};
+})();
+</script>
+</body>
+</html>

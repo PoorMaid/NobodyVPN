@@ -9,6 +9,7 @@
     { id: 'memory', name: '记忆翻牌' },
     { id: 'guess', name: '猜数字' },
     { id: 'onestroke', name: '一笔画' },
+    { id: 'web', name: '网页游戏' },
     { id: 'sites', name: '在线站点' }
   ];
   let cleanup = null;
@@ -750,6 +751,7 @@
     memory: mountMemory,
     guess: mountGuess,
     onestroke: mountOnestroke,
+    web: function () { location.href = 'site/hub.html'; },
     sites: mountSites
   };
 
@@ -760,6 +762,7 @@
     memory: '记忆翻牌 · 找出全部 8 对',
     guess: '猜数字 · 100 到 999 里猜出答案',
     onestroke: '一笔画 · 每条边只走一次，画完即通关',
+    web: '网页游戏 · 本机离线运行的完整游戏',
     sites: '在线站点 · 免登录网页游戏站，点开即玩'
   };
 

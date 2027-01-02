@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<link rel="icon" href="./favicon.ico?v=3" sizes="any">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>光影迷宫</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;background:#05070d;color:#e8f4ff;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+#wrap{display:flex;flex-direction:column;height:100%}
+.top{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.08);font-size:12px;flex:0 0 auto}
+.top b{font-size:14px;letter-spacing:1px}
+.top .sp{flex:1}
+.top a,.top span,.top div{white-space:nowrap}
+@media(max-width:560px){.top{gap:6px;padding:7px 9px;font-size:11px}.top b{font-size:12px}#hint{display:none}.tb{padding:5px 9px;font-size:11px}}
+.tb{padding:6px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#e8f4ff;text-decoration:none;cursor:pointer}
+#hint{color:#8fa6c2;max-width:34vw;overflow:hidden;text-overflow:ellipsis}
+#stage{flex:1;position:relative;min-height:0}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(5,7,13,.92);gap:10px;text-align:center;padding:18px;z-index:5}
+#ov h2{font-size:24px;letter-spacing:2px}
+#ov p{font-size:12.5px;color:#8fa6c2;line-height:1.9}
+#ov button{padding:12px 26px;border:0;border-radius:12px;background:linear-gradient(100deg,#6ee7ff,#9dffcf);color:#04121a;font-size:15px;font-weight:850;cursor:pointer}
+#tips{position:absolute;left:10px;bottom:8px;right:10px;display:flex;gap:6px;flex-wrap:wrap;font-size:10.5px;color:#7f95b3;pointer-events:none}
+#tips i{font-style:normal;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="top">
+    <a class="tb" href="./">← 游戏中心</a>
+    <b>光影迷宫</b>
+    <span id="hint">点镜子转 90°，把光引到所有靶上</span>
+    <div class="sp"></div>
+    <span id="hLv">第 1 关</span>
+    <div class="tb" id="btnPrev">上一关</div>
+    <div class="tb" id="btnRst">重置</div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="tips"></div>
+    <div id="ov">
+      <h2 id="ovT">光影迷宫</h2>
+      <p id="ovP">光从发射器射出，遇到镜子按 45° 反射。<br>点亮全部靶即过关；关卡越靠后光学元件越多。<br>分光棱镜把光劈成两束，单向镜只挡一个方向，转镜会自己翻面。</p>
+      <button id="ovB">开始</button>
+    </div>
+  </div>
+</div>
+<script src="./kqrec.js?v=1"></script>
+<script>
+(function(){
+var LEVELS=[{"w":9,"h":9,"emit":[0,2,0],"mirrors":[[6,7,"/"],[1,2,"/"]],"targets":[[1,6]]},{"w":9,"h":9,"emit":[8,4,2],"mirrors":[[3,4,"\\"],[6,8,"/"]],"targets":[[3,7],[4,4]]},{"w":9,"h":9,"emit":[0,5,0],"mirrors":[[4,1,"\\"],[1,5,"/"],[7,6,"\\"]],"targets":[[1,6]]},{"w":9,"h":9,"emit":[3,8,3],"mirrors":[[3,0,"/"],[6,8,"/"],[2,7,"\\"]],"targets":[[3,2],[2,0]]},{"w":9,"h":9,"emit":[6,8,3],"mirrors":[[2,3,"\\"],[3,2,"\\"],[4,8,"/"],[6,3,"/"]],"targets":[[2,5]]},{"w":9,"h":9,"emit":[0,6,0],"mirrors":[[3,6,"\\"],[4,7,"/"],[1,7,"/"],[8,1,"/"]],"targets":[[3,2],[2,6]]},{"w":9,"h":9,"emit":[5,8,3],"mirrors":[[0,7,"\\"],[4,3,"\\"],[5,4,"\\"],[6,2,"\\"],[1,3,"/"]],"targets":[[7,4]]},{"w":9,"h":9,"emit":[3,8,3],"mirrors":[[2,4,"\\"],[8,1,"/"],[4,4,"\\"],[4,5,"/"],[3,5,"/"]],"targets":[[5,4],[7,4]]},{"w":11,"h":9,"emit":[2,0,1],"mirrors":[[7,8,"/"],[2,1,"/"],[1,6,"/"]],"targets":[[4,1],[6,1]],"prisms":[[7,7,"L"]]},{"w":11,"h":9,"emit":[5,8,3],"mirrors":[[4,1,"/"],[5,2,"/"],[8,3,"\\"]],"targets":[[3,2],[5,6],[5,4]],"prisms":[[0,3,"R"]]},{"w":11,"h":9,"emit":[10,6,2],"mirrors":[[9,0,"\\"],[3,5,"/"],[1,6,"/"],[5,7,"/"]],"targets":[[3,6],[1,2]],"prisms":[[9,3,"L"]]},{"w":11,"h":9,"emit":[0,6,0],"mirrors":[[10,6,"\\"],[7,2,"/"],[1,2,"\\"],[5,3,"\\"]],"targets":[[3,6],[10,3],[8,6]],"prisms":[[4,2,"L"]]},{"w":11,"h":9,"emit":[1,8,3],"mirrors":[[1,0,"/"],[1,4,"\\"],[8,2,"/"],[7,6,"\\"]],"targets":[[5,4],[1,5]],"gates":[[10,4,0,"/"]]},{"w":11,"h":9,"emit":[10,8,3],"mirrors":[[9,7,"/"],[10,1,"/"],[2,4,"\\"],[0,1,"\\"]],"targets":[[7,2],[9,1],[10,2]],"gates":[[7,1,2,"/"]]},{"w":11,"h":9,"emit":[0,5,0],"mirrors":[[2,2,"/"],[4,2,"/"],[6,5,"/"],[0,3,"\\"],[2,1,"\\"]],"targets":[[6,6],[2,5]],"gates":[[6,8,1,"\\"]]},{"w":11,"h":11,"emit":[5,0,1],"mirrors":[[1,9,"/"],[4,0,"\\"],[2,7,"\\"],[6,8,"/"]],"targets":[[2,9],[1,4],[5,5]],"gates":[[5,9,1,"/"]]},{"w":11,"h":11,"emit":[10,10,2],"mirrors":[[5,3,"\\"],[3,2,"/"],[4,5,"/"],[6,10,"/"]],"targets":[[9,5],[6,9],[6,6]],"gates":[[6,5,3,"/"]]},{"w":11,"h":11,"emit":[10,0,2],"mirrors":[[1,1,"/"],[10,1,"/"],[8,10,"/"],[9,2,"\\"],[10,7,"\\"]],"targets":[[2,1],[5,0],[6,1]],"gates":[[1,0,2,"/"]]},{"w":11,"h":11,"emit":[10,9,2],"mirrors":[[6,9,"/"],[3,0,"/"],[8,3,"\\"],[2,6,"\\"],[6,2,"/"],[10,3,"\\"]],"targets":[[8,9],[6,4],[6,7],[2,2]],"prisms":[[1,8,"R"]]},{"w":11,"h":11,"emit":[10,1,2],"mirrors":[[4,6,"/"],[6,9,"\\"],[2,4,"\\"],[0,7,"\\"],[0,0,"\\"],[0,1,"\\"],[6,6,"/"]],"targets":[[0,5],[7,1],[0,2],[3,1]],"prisms":[[4,2,"R"]]},{"w":11,"h":11,"emit":[5,0,1],"mirrors":[[0,5,"/"],[7,10,"/"],[3,4,"/"],[4,8,"\\"],[5,6,"/"],[4,6,"/"],[0,10,"/"]],"targets":[[5,4],[6,6],[5,2],[9,6]],"prisms":[[8,5,"R"]]},{"w":11,"h":11,"emit":[2,0,1],"mirrors":[[4,7,"\\"],[2,8,"/"],[1,4,"/"],[7,3,"/"],[3,5,"\\"],[5,6,"/"],[3,4,"/"],[3,10,"/"]],"targets":[[8,8],[2,7],[3,8],[5,8]],"prisms":[[7,7,"L"]]},{"w":13,"h":11,"emit":[12,4,2],"mirrors":[[9,10,"/"],[4,4,"/"],[7,8,"/"],[4,7,"/"],[12,8,"/"],[10,9,"\\"]],"targets":[[4,6],[11,7],[6,4]],"rot":[[10,0,"/","\\"]]},{"w":13,"h":11,"emit":[12,1,2],"mirrors":[[2,3,"/"],[5,1,"\\"],[9,6,"\\"],[1,8,"/"],[6,10,"/"]],"targets":[[10,1],[11,4],[8,4],[2,6]],"prisms":[[5,3,"L"]],"gates":[[5,4,1,"\\"]],"rot":[[1,2,"/","\\"]]},{"w":13,"h":11,"emit":[12,2,2],"mirrors":[[0,5,"/"],[5,9,"/"],[8,7,"\\"],[5,7,"/"],[1,10,"\\"],[7,2,"\\"],[3,2,"\\"]],"targets":[[9,2],[7,7],[7,9]],"rot":[[8,9,"/","\\"]]},{"w":13,"h":11,"emit":[12,9,2],"mirrors":[[2,10,"\\"],[4,6,"\\"],[10,9,"/"],[1,6,"\\"],[10,7,"/"],[9,4,"/"]],"targets":[[8,3],[8,5],[9,7],[8,1]],"prisms":[[12,10,"R"]],"gates":[[8,7,2,"\\"]],"rot":[[9,1,"\\","/"]]},{"w":13,"h":11,"emit":[12,1,2],"mirrors":[[3,4,"\\"],[12,0,"\\"],[1,7,"/"],[3,9,"\\"],[4,4,"/"],[1,8,"\\"],[7,4,"/"],[10,9,"\\"]],"targets":[[4,2],[7,2],[10,1]],"rot":[[7,1,"/","\\"]]},{"w":13,"h":11,"emit":[11,0,1],"mirrors":[[6,3,"/"],[11,10,"\\"],[10,7,"\\"],[4,2,"/"],[1,9,"/"],[12,10,"\\"],[3,10,"/"]],"targets":[[11,6],[11,3],[12,9],[11,8]],"prisms":[[7,8,"R"]],"gates":[[12,8,3,"/"]],"rot":[[3,5,"\\","/"]]},{"w":15,"h":13,"emit":[0,1,0],"mirrors":[[10,9,"/"],[8,9,"/"],[6,12,"\\"],[4,8,"/"],[11,4,"/"],[0,11,"/"],[2,5,"\\"]],"targets":[[10,1],[10,6],[10,8],[10,3]],"prisms":[[3,1,"R"]],"gates":[[8,1,0,"\\"]],"rot":[[8,12,"/","\\"]]},{"w":15,"h":13,"emit":[0,1,0],"mirrors":[[4,1,"/"],[14,12,"/"],[8,9,"/"],[12,7,"/"],[14,10,"\\"],[7,0,"\\"],[9,5,"/"]],"targets":[[4,4],[4,2],[3,1],[3,5]],"prisms":[[2,4,"L"]],"gates":[[4,5,1,"/"]],"rot":[[13,5,"\\","/"]]},{"w":15,"h":13,"emit":[9,12,3],"mirrors":[[12,11,"/"],[10,6,"/"],[3,12,"/"],[12,9,"\\"],[5,0,"/"],[1,2,"/"],[7,9,"/"],[13,7,"/"]],"targets":[[12,7],[12,5],[11,9],[12,2]],"prisms":[[13,4,"R"]],"gates":[[9,9,3,"/"]],"rot":[[6,3,"/","\\"]]},{"w":15,"h":13,"emit":[10,12,3],"mirrors":[[9,1,"\\"],[10,6,"/"],[12,12,"/"],[1,10,"/"],[4,1,"\\"],[13,7,"/"],[11,2,"\\"],[6,12,"/"]],"targets":[[7,6],[3,11],[10,10],[10,8],[3,8]],"prisms":[[7,9,"R"]],"gates":[[3,6,2,"/"]],"rot":[[14,2,"\\","/"]]},{"w":15,"h":13,"emit":[14,12,2],"mirrors":[[5,5,"/"],[8,6,"/"],[10,8,"\\"],[7,5,"\\"],[2,2,"/"],[8,0,"\\"],[4,0,"\\"],[5,8,"\\"],[4,1,"/"]],"targets":[[8,9],[2,6],[5,6],[8,11],[7,6]],"prisms":[[0,1,"R"]],"gates":[[8,12,2,"\\"]],"rot":[[2,5,"\\","/"]]},{"w":15,"h":13,"emit":[0,12,0],"mirrors":[[8,10,"\\"],[4,2,"/"],[0,5,"\\"],[13,5,"/"],[3,9,"\\"],[7,8,"/"],[4,9,"\\"],[12,10,"\\"],[10,7,"\\"]],"targets":[[6,8],[1,8],[7,10],[3,12],[6,12]],"prisms":[[6,1,"R"]],"gates":[[7,12,0,"/"]],"rot":[[13,10,"\\","/"]]}];
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=0,H=0,DPR=1,CELL=40,OX=0,OY=0;
+var cur=0,state=null,running=false,solved=false,loading=false,phase=0,phaseT=0,spark=[];
+var DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
+function turn(d,m){if(m==='/')return [3,2,1,0][d];return [1,0,3,2][d]}
+function at(list,x,y){for(var i=0;i<list.length;i++){if(list[i].x===x&&list[i].y===y)return list[i]}return null}
+function load(idx){
+  cur=idx;solved=false;phase=0;phaseT=0;
+  var L=LEVELS[idx];
+  state={w:L.w,h:L.h,emit:L.emit.slice(),targets:L.targets.map(function(t){return t.slice()}),
+    mirrors:(L.mirrors||[]).map(function(m){return {x:m[0],y:m[1],s:(m[2]==='/'?'\\':'/')}}),
+    prisms:(L.prisms||[]).map(function(p){return {x:p[0],y:p[1],k:p[2],a:0}}),
+    gates:(L.gates||[]).map(function(g){return {x:g[0],y:g[1],a:g[2],s:g[3]}}),
+    rot:(L.rot||[]).map(function(r){return {x:r[0],y:r[1],s:r[2],b:r[3],a:0}}),
+    lit:{},beams:[]};
+  document.getElementById('hLv').textContent='第 '+(idx+1)+' 关';
+  var tags=[];
+  if(state.prisms.length)tags.push('分光棱镜 ×'+state.prisms.length);
+  if(state.gates.length)tags.push('单向镜 ×'+state.gates.length);
+  if(state.rot.length)tags.push('转镜 ×'+state.rot.length);
+  if(!tags.length)tags.push('只有可转的镜子');
+  document.getElementById('tips').innerHTML=tags.map(function(t){return '<i>'+t+'</i>'}).join('');
+  loading=true;
+  trace(0);
+  var guard=0;
+  while(allLit()&&guard<40){
+    var m=state.mirrors[guard%Math.max(1,state.mirrors.length)];
+    if(m){m.s=m.s==='/'?'\\':'/'}
+    trace(0);guard++;
+    if(!state.mirrors.length)break;
+  }
+  loading=false;solved=false;
+  layout();
+}
+function allLit(){
+  if(!state)return false;
+  if(!state.targets.length)return false;
+  return state.targets.every(function(t,i){return !!state.lit[i]});
+}
+function trace(ph){
+  var L=state,lit={},beams=[],queue=[[L.emit[0],L.emit[1],L.emit[2]]],bn=0;
+  while(queue.length&&bn<36){
+    var q=queue.shift(),x=q[0],y=q[1],d=q[2],path=[[x,y]],seen={},g=0;
+    bn++;
+    while(g++<1400){
+      var nx=x+DIRS[d][0],ny=y+DIRS[d][1];
+      if(nx<0||ny<0||nx>=L.w||ny>=L.h)break;
+      x=nx;y=ny;
+      path.push([x,y]);
+      for(var ti=0;ti<L.targets.length;ti++){if(L.targets[ti][0]===x&&L.targets[ti][1]===y)lit[ti]=1}
+      var gt=at(L.gates,x,y),rt=at(L.rot,x,y),mm=at(L.mirrors,x,y);
+      if(gt){
+        if(gt.a===d){var nd=turn(d,gt.s);if(nd===d)break;d=nd}
+      }else if(rt){
+        var nr=turn(d,ph?rt.b:rt.s);if(nr===d)break;d=nr;
+      }else if(mm){
+        if(seen[x+','+y+','+d])break;
+        var nm=turn(d,mm.s);if(nm===d)break;d=nm;
+      }
+      var pr=at(L.prisms,x,y);
+      if(pr)queue.push([x,y,(d+(pr.k==='L'?1:3))%4]);
+      var k2=x+','+y+','+d;
+      if(seen[k2])break;
+      seen[k2]=1;
+    }
+    beams.push(path);
+  }
+  L.beams=beams;L.lit=lit;
+  if(allLit()&&!solved&&!loading){
+    solved=true;
+    for(var i=0;i<18;i++)spark.push({x:L.targets[0][0],y:L.targets[0][1],v:0.2+Math.random(),l:1});
+    if(cur<LEVELS.length-1)setTimeout(function(){if(solved)showWin()},420);
+    else setTimeout(function(){if(solved)showAll()},420);
+  }
+}
+function layout(){
+  DPR=Math.min(2,devicePixelRatio||1);
+  var st=document.getElementById('stage').getBoundingClientRect();
+  W=st.width;H=st.height-18;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var w=state?state.w:9,h=state?state.h:9;
+  CELL=Math.floor(Math.min((W-20)/w,(H-20)/h));
+  OX=(W-CELL*w)/2;OY=(H-CELL*h)/2;
+}
+function cellXY(x,y){return [OX+x*CELL+CELL/2,OY+y*CELL+CELL/2]}
+function drawBeams(){
+  var L=state;
+  L.beams.forEach(function(path){
+    if(path.length<2)return;
+    ctx.strokeStyle='rgba(110,231,255,.14)';ctx.lineWidth=CELL*0.3;
+    ctx.beginPath();
+    path.forEach(function(p,i){var c=cellXY(p[0],p[1]);i?ctx.lineTo(c[0],c[1]):ctx.moveTo(c[0],c[1])});
+    ctx.stroke();
+    ctx.strokeStyle='#9df6ff';ctx.lineWidth=2.3;
+    ctx.shadowColor='#6ee7ff';ctx.shadowBlur=15;
+    ctx.beginPath();
+    path.forEach(function(p,i){var c=cellXY(p[0],p[1]);i?ctx.lineTo(c[0],c[1]):ctx.moveTo(c[0],c[1])});
+    ctx.stroke();
+    ctx.shadowBlur=0;
+    var e=path[path.length-1],ec=cellXY(e[0],e[1]);
+    ctx.fillStyle='rgba(157,246,255,.9)';
+    ctx.beginPath();ctx.arc(ec[0],ec[1],3,0,6.283);ctx.fill();
+  });
+}
+function drawMarks(){
+  var L=state;
+  L.gates.forEach(function(g){
+    var c=cellXY(g.x,g.y),r=CELL*0.3;
+    ctx.fillStyle='rgba(120,180,255,.06)';
+    ctx.fillRect(OX+g.x*CELL+2,OY+g.y*CELL+2,CELL-4,CELL-4);
+    ctx.strokeStyle='#8fb6ff';ctx.lineWidth=3;ctx.lineCap='round';
+    ctx.beginPath();
+    if(g.s==='/'){ctx.moveTo(c[0]-r,c[1]+r);ctx.lineTo(c[0]+r,c[1]-r)}
+    else{ctx.moveTo(c[0]-r,c[1]-r);ctx.lineTo(c[0]+r,c[1]+r)}
+    ctx.stroke();ctx.lineCap='butt';
+    var ax=DIRS[g.a][0],ay=DIRS[g.a][1];
+    var sx=c[0]-ax*CELL*0.36,sy=c[1]-ay*CELL*0.36;
+    ctx.fillStyle='rgba(143,182,255,.85)';
+    ctx.beginPath();
+    ctx.moveTo(sx+ax*CELL*0.12,sy+ay*CELL*0.12);
+    ctx.lineTo(sx-ay*CELL*0.09-ax*CELL*0.03,sy+ax*CELL*0.09-ay*CELL*0.03);
+    ctx.lineTo(sx+ay*CELL*0.09-ax*CELL*0.03,sy-ax*CELL*0.09-ay*CELL*0.03);
+    ctx.closePath();ctx.fill();
+  });
+  L.prisms.forEach(function(p){
+    var c=cellXY(p.x,p.y),r=CELL*0.3;
+    ctx.fillStyle='rgba(185,140,255,.14)';
+    ctx.beginPath();ctx.moveTo(c[0],c[1]-r);ctx.lineTo(c[0]+r*0.86,c[1]+r*0.6);ctx.lineTo(c[0]-r*0.86,c[1]+r*0.6);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#b98cff';ctx.lineWidth=2;ctx.stroke();
+    ctx.strokeStyle='rgba(185,140,255,.55)';ctx.lineWidth=1.2;
+    ctx.beginPath();
+    ctx.moveTo(c[0]+CELL*0.05,c[1]+CELL*0.08);ctx.lineTo(c[0]+CELL*0.3,c[1]+CELL*0.08);
+    ctx.moveTo(c[0]+CELL*0.05,c[1]+CELL*0.08);ctx.lineTo(c[0]+CELL*0.05,c[1]+CELL*0.33);
+    ctx.stroke();
+  });
+  L.rot.forEach(function(rt){
+    var c=cellXY(rt.x,rt.y),r=CELL*0.3;
+    ctx.fillStyle='rgba(255,209,102,.05)';
+    ctx.fillRect(OX+rt.x*CELL+2,OY+rt.y*CELL+2,CELL-4,CELL-4);
+    ctx.strokeStyle='rgba(255,209,102,.85)';ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.arc(c[0],c[1],r*0.95,0,6.283);ctx.stroke();
+    var s=phase?rt.b:rt.s,ang=(s==='/')?-Math.PI/4:Math.PI/4;
+    ctx.strokeStyle='#ffd166';ctx.lineWidth=3.2;ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(c[0]-Math.cos(ang)*r,c[1]-Math.sin(ang)*r);
+    ctx.lineTo(c[0]+Math.cos(ang)*r,c[1]+Math.sin(ang)*r);
+    ctx.stroke();ctx.lineCap='butt';
+  });
+  L.mirrors.forEach(function(m){
+    var c=cellXY(m.x,m.y),r=CELL*0.3;
+    ctx.fillStyle='rgba(255,209,102,.10)';
+    ctx.fillRect(OX+m.x*CELL+2,OY+m.y*CELL+2,CELL-4,CELL-4);
+    ctx.strokeStyle='#ffd166';ctx.lineWidth=3.4;ctx.lineCap='round';
+    ctx.beginPath();
+    if(m.s==='/'){ctx.moveTo(c[0]-r,c[1]+r);ctx.lineTo(c[0]+r,c[1]-r)}
+    else{ctx.moveTo(c[0]-r,c[1]-r);ctx.lineTo(c[0]+r,c[1]+r)}
+    ctx.stroke();ctx.lineCap='butt';
+  });
+  L.targets.forEach(function(t,i){
+    var c=cellXY(t[0],t[1]),on=!!L.lit[i];
+    ctx.beginPath();ctx.arc(c[0],c[1],CELL*0.22,0,6.283);
+    ctx.fillStyle=on?'#54f0b0':'rgba(110,231,255,.12)';
+    ctx.shadowColor=on?'#54f0b0':'transparent';ctx.shadowBlur=on?22:0;
+    ctx.fill();ctx.shadowBlur=0;
+    ctx.beginPath();ctx.arc(c[0],c[1],CELL*0.34,0,6.283);
+    ctx.strokeStyle=on?'rgba(84,240,176,.75)':'rgba(110,231,255,.45)';ctx.lineWidth=1.6;ctx.stroke();
+    if(!on){ctx.beginPath();ctx.arc(c[0],c[1],CELL*0.44,0,6.283);ctx.strokeStyle='rgba(110,231,255,.16)';ctx.lineWidth=1;ctx.stroke()}
+  });
+  var ex=cellXY(L.emit[0],L.emit[1]);
+  ctx.fillStyle='#ff6bd6';
+  ctx.beginPath();ctx.arc(ex[0],ex[1],CELL*0.2,0,6.283);ctx.fill();
+  ctx.strokeStyle='rgba(255,107,214,.7)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(ex[0],ex[1],CELL*0.32,0,6.283);ctx.stroke();
+}
+function draw(){
+  if(!state)return;
+  ctx.clearRect(0,0,W,H);
+  var g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#08111e');g.addColorStop(1,'#05070d');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  var L=state;
+  for(var y=0;y<L.h;y++)for(var x=0;x<L.w;x++){
+    ctx.strokeStyle='rgba(110,231,255,.09)';
+    ctx.strokeRect(OX+x*CELL,OY+y*CELL,CELL,CELL);
+  }
+  ctx.strokeStyle='rgba(110,231,255,.14)';ctx.strokeRect(OX,OY,CELL*L.w,CELL*L.h);
+  drawBeams();drawMarks();
+  if(solved){
+    ctx.fillStyle='rgba(84,240,176,.92)';
+    ctx.font='bold '+Math.round(Math.min(26,CELL*0.7))+'px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText('全部点亮',W/2,Math.min(H-10,OY+CELL*L.h+22));
+  }
+}
+var last=0,acc=0;
+function loop(t){
+  if(!running)return;
+  if(!last)last=t||0;
+  var dt=Math.min(80,(t||0)-last);last=t||0;
+  if(!solved&&state&&state.rot.length){
+    acc+=dt;
+    if(acc>1500){acc=0;phase=phase?0:1;trace(phase)}
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+function hit(clientX,clientY){
+  var r=cv.getBoundingClientRect();
+  var x=Math.floor((clientX-r.left-OX)/CELL),y=Math.floor((clientY-r.top-OY)/CELL);
+  if(!state||x<0||y<0||x>=state.w||y>=state.h)return;
+  var m=at(state.mirrors,x,y);
+  if(m){m.s=m.s==='/'?'\\':'/';trace(phase);return}
+  var pr=at(state.prisms,x,y);
+  if(pr){pr.k=pr.k==='L'?'R':'L';trace(phase)}
+}
+function showWin(){
+  document.getElementById('ovT').textContent='通关';
+  document.getElementById('ovP').innerHTML='第 '+(cur+1)+' 关完成，光路全通。<br>共 '+LEVELS.length+' 关。';
+  var ov=document.getElementById('ov');
+  ov.style.display='flex';
+  var btn=document.getElementById('ovB');
+  btn.textContent='下一关';
+  btn.onclick=function(){
+    ov.style.display='none';
+    load(cur+1);layout();solved=false;running=true;last=0;loop();
+  };
+}
+function showAll(){
+  if(window.KQRec)KQRec.push('lightpath',LEVELS.length,{level:LEVELS.length});
+  document.getElementById('ovT').textContent='全部通关';
+  document.getElementById('ovP').innerHTML=''+LEVELS.length+' 关光路全部打通，分光棱镜、单向镜、转镜都玩过了。<br>点重新开始再来一遍。';
+  document.getElementById('ov').style.display='flex';
+  var btn=document.getElementById('ovB');
+  btn.textContent='重新开始';
+  btn.onclick=startAll;
+}
+function startAll(){
+  document.getElementById('ov').style.display='none';
+  load(0);layout();running=true;solved=false;last=0;loop();
+}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();hit(e.clientX,e.clientY)});
+document.getElementById('btnRst').onclick=function(){load(cur);layout();solved=false;last=0;if(!running){running=true;loop()}};
+document.getElementById('btnPrev').onclick=function(){
+  if(cur<=0)return;
+  load(cur-1);layout();solved=false;last=0;if(!running){running=true;loop()}
+};
+document.addEventListener('keydown',function(e){
+  if(e.key==='r'||e.key==='R'){load(cur);layout();solved=false;last=0}
+  if(e.key==='n'||e.key==='N'){load(Math.min(LEVELS.length-1,cur+1));layout();solved=false}
+});
+window.addEventListener('resize',function(){if(state)layout()});
+load(0);layout();
+document.getElementById('ovB').onclick=startAll;
+window.__lp={geom:function(){return {CELL:CELL,OX:OX,OY:OY,W:W,H:H}},apply:function(mask,ph){state.mirrors.forEach(function(m,j){m.s=((mask>>j)&1)?'/':'\\'});trace(ph||0);return allLit()},load:load,state:function(){return state},trace:trace,levels:LEVELS.length,
+  solve:function(){
+    var L=LEVELS[cur],keep=state.mirrors.map(function(m){return m.s});
+    var n=state.mirrors.length,ok=false,maskUse=-1,phUse=0;
+    for(var mask=0;mask<(1<<n)&&!ok;mask++){
+      for(var j=0;j<n;j++)state.mirrors[j].s=((mask>>j)&1)?'/':'\\';
+      for(var ph=0;ph<2;ph++){
+        trace(ph);
+        if(allLit()){ok=true;maskUse=mask;phUse=ph;break}
+      }
+    }
+    solved=false;
+    for(var j2=0;j2<n;j2++)state.mirrors[j2].s=keep[j2];
+    trace(0);
+    return {ok:ok,mask:maskUse,phase:phUse,lit:Object.keys(state.lit).length};
+  },
+  run:function(n,cb){
+    var i=0,res=[];
+    (function next(){
+      if(i>=Math.min(n||LEVELS.length,LEVELS.length)){running=true;last=0;loop();cb&&cb(res);return}
+      load(i);solved=false;layout();
+      var r=window.__lp.solve();res.push({lv:i+1,ok:r.ok});
+      i++;setTimeout(next,20);
+    })();
+  }
+};
+})();
+</script>
+<script src="./sitebar.js" defer></script>
+</body>
+</html>

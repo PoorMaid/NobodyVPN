@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<link rel="icon" href="./favicon.ico?v=3" sizes="any">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>坠星方块 · 二十关战役</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;background:#05070f;color:#eaf4ff;font-family:system-ui,-apple-system,"PingFang SC",sans-serif;overflow:hidden}
+#wrap{display:flex;flex-direction:column;height:100%}
+.top{display:flex;gap:7px;align-items:center;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);font-size:12px;flex:0 0 auto;white-space:nowrap}
+.top b{font-size:13.5px;letter-spacing:.5px}
+.top .sp{flex:1}
+.tb{padding:6px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#eaf4ff;text-decoration:none;cursor:pointer;font-size:11.5px}
+#stage{flex:1;position:relative;min-height:0;display:flex}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:8px;top:6px;font-size:11px;line-height:1.55;color:#8fb0d8;pointer-events:none;text-shadow:0 1px 3px #000}
+#hud b{color:#9ff4ff;font-size:13px}
+#goal{position:absolute;right:8px;top:6px;text-align:right;font-size:11px;line-height:1.55;color:#8fb0d8;pointer-events:none;max-width:46%;text-shadow:0 1px 3px #000}
+#goal b{color:#ffd166}
+#pad{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(4,6,14,.92),rgba(4,6,14,0))}
+#pad button{flex:1;padding:11px 0;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:#eaf4ff;font-size:12.5px;font-weight:700}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;background:rgba(4,6,14,.9);padding:18px;text-align:center;z-index:6}
+#ov h2{font-size:22px;letter-spacing:1.5px}
+#ov p{font-size:12.5px;color:#93a8c6;line-height:1.85;max-width:340px}
+#ov button{padding:11px 26px;border:0;border-radius:12px;background:linear-gradient(100deg,#54f0b0,#7dd3fc);color:#04121a;font-weight:850;font-size:14px}
+#sk{position:absolute;right:8px;bottom:70px;display:flex;flex-direction:column;gap:6px;z-index:3}
+#sk button{width:78px;padding:8px 0;border-radius:11px;border:1px solid rgba(255,209,102,.45);background:rgba(255,209,102,.12);color:#ffe3a3;font-size:10.5px;font-weight:800}
+#sk button.rdy{border-color:rgba(84,240,176,.8);background:rgba(84,240,176,.2);color:#c9ffe9;box-shadow:0 0 14px rgba(84,240,176,.35)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="top">
+    <a class="tb" href="./">← 游戏中心</a>
+    <b>坠星方块</b>
+    <span class="tb" id="btnPause">暂停</span>
+    <div class="sp"></div>
+    <span class="tb" id="btnHold">暂存</span>
+    <span class="tb" id="btnRetry">重来</span>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="hud"></div>
+    <div id="goal"></div>
+    <div id="sk">
+      <button id="sk0">清底 0%</button>
+      <button id="sk1">缓降 0%</button>
+      <button id="sk2">换块 0%</button>
+    </div>
+    <div id="pad">
+      <button id="bL">◀</button>
+      <button id="bRot">旋转</button>
+      <button id="bR">▶</button>
+      <button id="bD">▼</button>
+      <button id="bDrop">硬降</button>
+    </div>
+    <div id="ov">
+      <h2 id="ovT">坠星方块</h2>
+      <p id="ovP">二十关战役，每关目标不同：清行、攒分、限时、控高度。<br>七包随机 + 暂存 + 落点影子 + T-spin 判定，三个充能技能在关键时候救场。炸弹块落地炸开九宫，花纹块同样会爆。</p>
+      <button id="ovB">开始</button>
+    </div>
+  </div>
+</div>
+<script src="./kqrec.js?v=1"></script>
+<script src="./gk.js?v=3"></script>
+<script>
+(function(){
+var BW=10,BH=20;
+var SHAPES={
+ I:[[1,1,1,1]],J:[[1,0,0],[1,1,1]],L:[[0,0,1],[1,1,1]],O:[[1,1],[1,1]],
+ S:[[0,1,1],[1,1,0]],T:[[0,1,0],[1,1,1]],Z:[[1,1,0],[0,1,1]],
+ B:[[1,1,1],[1,0,1],[1,1,1]],G:[[1,0,1],[0,1,0],[1,0,1]]
+};
+var COL={I:'#54f0b0',J:'#7dd3fc',L:'#ffd166',O:'#ffe9a7',S:'#b98cff',T:'#ff8ecb',Z:'#ff7a7a',B:'#ff9a3c',G:'#9ff4ff'};
+var GOALS=[
+ {t:'clear',n:8,d:'清掉 8 行'},
+ {t:'score',n:1000,d:'拿到 1000 分'},
+ {t:'time',n:75,rows:6,d:'75 秒内清 6 行'},
+ {t:'clear',n:14,d:'清掉 14 行'},
+ {t:'height',n:9,rows:10,d:'堆高不超过 9 行 · 清 10 行'},
+ {t:'score',n:2600,d:'拿到 2600 分'},
+ {t:'time',n:60,rows:8,d:'60 秒内清 8 行'},
+ {t:'clear',n:20,d:'清掉 20 行'},
+ {t:'height',n:8,rows:12,d:'堆高不超过 8 行 · 清 12 行'},
+ {t:'score',n:4800,d:'拿到 4800 分'},
+ {t:'time',n:70,rows:12,d:'70 秒内清 12 行'},
+ {t:'clear',n:26,d:'清掉 26 行'},
+ {t:'height',n:7,rows:14,d:'堆高不超过 7 行 · 清 14 行'},
+ {t:'score',n:7200,d:'拿到 7200 分'},
+ {t:'time',n:60,rows:14,d:'60 秒内清 14 行'},
+ {t:'clear',n:32,d:'清掉 32 行'},
+ {t:'height',n:7,rows:18,d:'堆高不超过 7 行 · 清 18 行'},
+ {t:'score',n:11000,d:'拿到 11000 分'},
+ {t:'time',n:55,rows:16,d:'55 秒内清 16 行'},
+ {t:'survive',n:0,d:'终极试炼 · 无尽模式不设终点'}
+];
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=0,H=0,CS=24,OX=0,OY=0;
+var grid,cur,holdPc,holdUsed,queue,bag,score,rows,combo,b2b,level,over,won,paused,running,dropT,dropInt,lockT,lockMax,timeLeft,skillB,spin,flash,drag,vas=1,last=0;
+function newGrid(){var g=[];for(var y=0;y<BH;y++){var r=[];for(var x=0;x<BW;x++)r.push(null);g.push(r)}return g}
+function refillBag(){
+  var keys=['I','J','L','O','S','T','Z'];
+  for(var i=keys.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=keys[i];keys[i]=keys[j];keys[j]=t}
+  bag=bag.concat(keys);
+}
+function nextKey(){
+  if(bag.length<2)refillBag();
+  var k=bag.shift();
+  if((rows+level)%9===0&&Math.random()<0.3)k=Math.random()<0.5?'B':'G';
+  return k;
+}
+function mkPiece(k){return {k:k,shape:SHAPES[k].map(function(r){return r.slice()}),x:0,y:0}}
+function spawn(){
+  if(queue.length<4){while(queue.length<4)queue.push(mkPiece(nextKey()))}
+  cur=queue.shift();queue.push(mkPiece(nextKey()));
+  cur.x=Math.floor((BW-cur.shape[0].length)/2);cur.y=-1;
+  spin=false;lockT=0;holdUsed=false;
+  if(collide(cur.shape,cur.x,cur.y))endGame();
+}
+function rotShape(shape){
+  var h=shape.length,w=shape[0].length,out=[];
+  for(var x=0;x<w;x++){var row=[];for(var y=h-1;y>=0;y--)row.push(shape[y][x]);out.push(row)}
+  return out;
+}
+function collide(shape,px,py){
+  for(var y=0;y<shape.length;y++)for(var x=0;x<shape[y].length;x++){
+    if(!shape[y][x])continue;
+    var gx=px+x,gy=py+y;
+    if(gx<0||gx>=BW||gy>=BH)return true;
+    if(gy>=0&&grid[gy][gx])return true;
+  }
+  return false;
+}
+function tryMove(dx,dy){
+  if(!cur||paused||over||!running)return false;
+  if(!collide(cur.shape,cur.x+dx,cur.y+dy)){cur.x+=dx;cur.y+=dy;if(dx)GK.sfx('bounce');return true}
+  return false;
+}
+function tryRot(){
+  if(!cur||paused||over||!running)return;
+  if(cur.k==='O')return;
+  var rs=rotShape(cur.shape),kicks=[0,-1,1,-2,2];
+  for(var i=0;i<kicks.length;i++){
+    if(!collide(rs,cur.x+kicks[i],cur.y)){cur.shape=rs;cur.x+=kicks[i];GK.sfx('bounce');return}
+  }
+  if(!collide(rs,cur.x,cur.y-1)){cur.shape=rs;cur.y-=1;GK.sfx('bounce')}
+}
+function ghostY(){var y=cur.y;while(!collide(cur.shape,cur.x,y+1))y++;return y}
+function stackH(){
+  for(var y=0;y<BH;y++)for(var x=0;x<BW;x++)if(grid[y][x])return BH-y;
+  return 0;
+}
+function lock(){
+  var gy=cur.y;
+  for(var y=0;y<cur.shape.length;y++)for(var x=0;x<cur.shape[y].length;x++){
+    if(!cur.shape[y][x])continue;
+    var cx=cur.x+x,cy=gy+y;
+    if(cy<0){endGame();return}
+    grid[cy][cx]=cur.k;
+  }
+  GK.sfx('hit');
+  GK.burst(OX+(cur.x+1)*CS,OY+(gy+1)*CS,5,{c:COL[cur.k],sp:60,life:.4});
+  if(cur.k==='B'||cur.k==='G')explode(cur);
+  clearLines();
+  if(!over&&!won){spawn();goalDoneCheck();if(goalDone)winLevel()}
+}
+function explode(pc){
+  var cx=pc.x+1,cy=pc.y+1,killed=0;
+  for(var y=Math.max(0,cy-1);y<=Math.min(BH-1,cy+1);y++)for(var x=Math.max(0,cx-1);x<=Math.min(BW-1,cx+1);x++){
+    if(grid[y][x]){killed++;GK.burst(OX+x*CS+CS/2,OY+y*CS+CS/2,2,{c:'#ff9a3c',sp:90,life:.4});grid[y][x]=null}
+  }
+  if(killed){GK.sfx('boom');GK.shake(6,.22);flash=.18;score+=killed*12}
+}
+function clearLines(){
+  var cleared=[];
+  for(var y=BH-1;y>=0;y--){
+    var full=true;
+    for(var x=0;x<BW;x++)if(!grid[y][x]){full=false;break}
+    if(full)cleared.push(y);
+  }
+  if(!cleared.length){combo=0;b2b=0;spin=false;return}
+  var n=cleared.length;
+  for(var i=0;i<cleared.length;i++){
+    grid.splice(cleared[i],1);
+    var r=[];for(var x2=0;x2<BW;x2++)r.push(null);
+    grid.unshift(r);
+  }
+  var base=[0,100,300,600,1000][Math.min(4,n)]||1500;
+  if(spin)base=Math.round(base*1.6);
+  combo++;
+  var gain=Math.round(base*(1+Math.min(1.5,(combo-1)*0.15))*(1+level*0.05)*(spin?1.25:1));
+  score+=gain;rows+=n;
+  spin=false;
+  dropInt=Math.max(0.13,0.9-level*0.045);
+  GK.sfx('break');GK.shake(3+Math.min(8,n*2),.2);
+  skillB[0]=Math.min(100,skillB[0]+n*7);
+  skillB[1]=Math.min(100,skillB[1]+n*5);
+  skillB[2]=Math.min(100,skillB[2]+n*4);
+  flash=.1;
+  for(var c=0;c<n;c++)GK.burst(OX+BW*CS*0.5,OY+(BH-1)*CS,10,{c:'#9ff4ff',sp:180,life:.6});
+}
+function goalMet(){
+  var g=GOALS[Math.min(level-1,GOALS.length-1)];
+  if(g.t==='clear')return rows>=g.n;
+  if(g.t==='score')return score>=g.n;
+  if(g.t==='time'||g.t==='height')return rows>=(g.rows||8);
+  return false;
+}
+function goalDoneCheck(){goalDone=goalMet()}
+function winLevel(){
+  if(won||over)return;
+  won=true;running=false;
+  GK.sfx('wave');
+  if(window.KQRec)KQRec.push('stackfall',score,{level:level,rows:rows});
+  document.getElementById('ovT').textContent='第 '+level+' 关达成';
+  document.getElementById('ovP').innerHTML='得分 '+score+' · 累计清行 '+rows+(level>=GOALS.length?'<br>二十关打完，接下来是无尽模式，能撑多久看手感。':'');
+  document.getElementById('ov').style.display='flex';
+  var b=document.getElementById('ovB');
+  b.textContent=level>=GOALS.length?'继续无尽':'下一关';
+  b.onclick=function(){level<GOALS.length?start(level+1):start(GOALS.length)};
+}
+function endGame(){
+  if(over)return;
+  over=true;running=false;
+  GK.sfx('lose');GK.shake(10,.4);
+  document.getElementById('ovT').textContent='本局结束';
+  document.getElementById('ovP').innerHTML='第 '+level+' 关 · 得分 '+score+' · 清行 '+rows+'<br>目标回顾：'+GOALS[Math.min(level-1,GOALS.length-1)].d;
+  document.getElementById('ov').style.display='flex';
+  var b=document.getElementById('ovB');
+  b.textContent='重来这一关';b.onclick=function(){start(level)};
+}
+function start(lv){
+  level=lv||1;
+  grid=newGrid();queue=[];bag=[];
+  score=0;rows=0;combo=0;b2b=0;over=false;won=false;
+  dropT=0;lockT=0;lockMax=.5;spin=false;
+  skillB=[0,0,0];
+  var g=GOALS[Math.min(level-1,GOALS.length-1)];
+  timeLeft=g.t==='time'?g.n:0;
+  dropInt=Math.max(0.13,0.9-level*0.045);
+  holdPc=null;holdUsed=false;
+  document.getElementById('ov').style.display='none';
+  layout();
+  spawn();running=true;last=0;
+  hud();
+  loop(0);
+}
+function layout(){
+  var r=GK.fit(cv,function(w,h){W=w;H=h});
+  W=r.w;H=r.h;
+  CS=Math.floor(Math.min((W-96)/BW,(H-96)/BH));
+  if(CS<9)CS=9;
+  OX=Math.max(6,Math.floor((W-BW*CS)*0.34));
+  OY=Math.max(42,Math.floor((H-BH*CS-70)/2)+24);
+}
+function drawBlock(px,py,size,k,alpha,border){
+  var c=COL[k]||'#9ff4ff';
+  ctx.globalAlpha=alpha==null?1:alpha;
+  ctx.fillStyle=c;
+  ctx.fillRect(px+1,py+1,size-2,size-2);
+  ctx.fillStyle='rgba(255,255,255,.26)';
+  ctx.fillRect(px+1,py+1,size-2,Math.max(2,size*0.16));
+  if(border){ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.2;ctx.strokeRect(px+1.5,py+1.5,size-3,size-3)}
+  ctx.globalAlpha=1;
+}
+function drawSide(){
+  var qx=OX+BW*CS+10,qy=OY+4;
+  ctx.fillStyle='rgba(255,255,255,.45)';ctx.font='11px system-ui';ctx.textAlign='left';
+  ctx.fillText('NEXT',qx,qy+8);
+  for(var i=0;i<3;i++){
+    var p=queue[i];if(!p)continue;
+    var s=Math.max(7,Math.floor(CS*0.5));
+    for(var y=0;y<p.shape.length;y++)for(var x=0;x<p.shape[y].length;x++){
+      if(!p.shape[y][x])continue;
+      drawBlock(qx+x*s,qy+14+i*s*3.1+y*s,s*0.92,p.k,.95);
+    }
+  }
+  var hy=qy+14+3*s*3.1+8;
+  ctx.fillStyle='rgba(255,255,255,.45)';ctx.fillText('HOLD',qx,hy+8);
+  if(holdPc){
+    var hs=Math.max(7,Math.floor(CS*0.5));
+    for(var y2=0;y2<holdPc.shape.length;y2++)for(var x2=0;x2<holdPc.shape[y2].length;x2++){
+      if(!holdPc.shape[y2][x2])continue;
+      drawBlock(qx+x2*hs,hy+14+y2*hs,hs*0.92,holdPc.k,holdUsed?.45:.95);
+    }
+  }
+}
+function draw(){
+  var ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  var bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#0a1224');bg.addColorStop(1,'#05070f');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  ctx.save();
+  ctx.translate(GK.shakeX(),GK.shakeY());
+  for(var y=0;y<BH;y++)for(var x=0;x<BW;x++){
+    var px=OX+x*CS,py=OY+y*CS;
+    ctx.strokeStyle='rgba(110,231,255,.07)';ctx.lineWidth=1;
+    ctx.strokeRect(px,py,CS,CS);
+    if(grid[y][x])drawBlock(px,py,CS,grid[y][x],1,true);
+  }
+  if(cur&&!over&&running&&!paused){
+    var gy=ghostY();
+    for(var y3=0;y3<cur.shape.length;y3++)for(var x3=0;x3<cur.shape[y3].length;x3++){
+      if(!cur.shape[y3][x3])continue;
+      ctx.strokeStyle='rgba(157,246,255,.4)';ctx.lineWidth=1.4;
+      ctx.strokeRect(OX+(cur.x+x3)*CS+2,OY+(gy+y3)*CS+2,CS-4,CS-4);
+    }
+    for(var y4=0;y4<cur.shape.length;y4++)for(var x4=0;x4<cur.shape[y4].length;x4++){
+      if(!cur.shape[y4][x4])continue;
+      drawBlock(OX+(cur.x+x4)*CS,OY+(cur.y+y4)*CS,CS,cur.k,1,true);
+    }
+  }
+  GK.drawParts(ctx);
+  ctx.restore();
+  drawSide();
+  if(flash>0){ctx.fillStyle='rgba(157,246,255,'+(flash*0.65)+')';ctx.fillRect(0,0,W,H)}
+}
+function hud(){
+  var h=document.getElementById('hud');
+  h.innerHTML='<b>'+score+'</b> 分<br>清行 '+rows+' · 第 '+level+' 关'+(combo>1?'<br>连击 x'+combo:'')+(timeLeft>0?'<br><b style="color:#ff9a3c">'+Math.ceil(timeLeft)+'s</b>':'');
+  var g=GOALS[Math.min(level-1,GOALS.length-1)];
+  document.getElementById('goal').innerHTML='<b>目标</b> '+g.d+(g.t==='height'?'<br>当前堆高 '+stackH()+'/'+g.n:'');
+  var names=['清底','缓降','换块'];
+  for(var i=0;i<3;i++){
+    var b=document.getElementById('sk'+i);
+    b.textContent=names[i]+' '+Math.floor(skillB[i])+'%';
+    b.className=skillB[i]>=100?'rdy':'';
+  }
+}
+function useSkill(i){
+  if(!running||paused||over)return;
+  if(skillB[i]<100)return;
+  skillB[i]=0;
+  if(i===0){
+    for(var y=BH-1;y>=0;y--){
+      var empty=true;
+      for(var x=0;x<BW;x++)if(grid[y][x]){empty=false;break}
+      if(!empty){
+        for(var x2=0;x2<BW;x2++){GK.burst(OX+x2*CS+CS/2,OY+y*CS+CS/2,2,{c:'#ff8ecb',sp:80,life:.4});grid[y][x2]=null}
+        score+=40;GK.sfx('boom');
+        break;
+      }
+    }
+  }else if(i===1){
+    dropInt=Math.min(1.7,dropInt*1.9);
+    var base=Math.max(0.13,0.9-level*0.045);
+    setTimeout(function(){dropInt=base},6000);
+  }else{
+    if(holdUsed)return;
+    var t=holdPc;holdPc=mkPiece(cur.k);holdUsed=true;
+    if(t){cur=t;cur.x=Math.floor((BW-cur.shape[0].length)/2);cur.y=-1;cur.shape=SHAPES[cur.k].map(function(r){return r.slice()})}
+    else spawn();
+  }
+  GK.sfx('pick');
+  hud();
+}
+function hardDrop(){
+  if(!cur||paused||over||!running)return;
+  var gy=ghostY();
+  score+=Math.max(0,(gy-cur.y))*2;
+  cur.y=gy;
+  lock();lockT=0;dropT=0;
+  GK.shake(4,.12);GK.sfx('dash');
+  if(!over&&!won){goalDoneCheck();if(goalDone)winLevel()}
+}
+function tick(dt){
+  if(!running||paused||over)return;
+  if(timeLeft>0){
+    timeLeft-=dt/1000;
+    if(timeLeft<=0){goalDoneCheck();goalDone?winLevel():endGame();return}
+  }
+  GK.stepParts(dt/1000);GK.updShake(dt/1000);
+  if(flash>0)flash=Math.max(0,flash-dt/600);
+  dropT+=dt;
+  if(dropT>=dropInt*1000){
+    dropT=0;
+    if(tryMove(0,1))lockT=0;
+    else{lockT+=dropInt*1000;if(lockT>=lockMax*1000){lockT=0;lock()}}
+  }
+  goalDoneCheck();
+  if(goalDone&&!won&&!over)winLevel();
+  hud();
+}
+function loop(t){
+  if(!t)t=0;
+  if(!last)last=t;
+  var dt=Math.min(80,t-last);last=t;
+  if(running&&!paused)tick(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+GK.pointer(cv,{
+  down:function(p){drag={x:p.x,y:p.y,t:Date.now(),hard:false}},
+  move:function(p){
+    if(!drag||!cur||paused||over)return;
+    var dx=p.x-drag.x;
+    if(Math.abs(dx)>CS*0.85){tryMove(dx>0?1:-1,0);drag.x=p.x}
+    var dy=p.y-drag.y;
+    if(dy>CS*2.4&&!drag.hard){drag.hard=true;hardDrop()}
+  },
+  up:function(p){
+    if(!drag){return}
+    var dy=p.y-drag.y,dx=p.x-drag.x;
+    if(!drag.hard&&Math.abs(dx)<CS*0.6&&Math.abs(dy)<CS*0.6&&Date.now()-drag.t<220)tryRot();
+    drag=null;
+  }
+});
+GK.setupPause({btn:'btnPause',overlay:'ov',pausedDisplay:'flex',canPause:function(){return running&&!over},onResume:function(){last=0}});
+document.getElementById('btnHold').onclick=function(){useSkill(2)};
+document.getElementById('btnRetry').onclick=function(){start(level)};
+document.getElementById('sk0').onclick=function(){useSkill(0)};
+document.getElementById('sk1').onclick=function(){useSkill(1)};
+document.getElementById('sk2').onclick=function(){useSkill(2)};
+document.getElementById('bL').onclick=function(){tryMove(-1,0)};
+document.getElementById('bR').onclick=function(){tryMove(1,0)};
+document.getElementById('bD').onclick=function(){tryMove(0,1)};
+document.getElementById('bRot').onclick=function(){tryRot()};
+document.getElementById('bDrop').onclick=hardDrop;
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowLeft'){tryMove(-1,0);e.preventDefault()}
+  else if(e.key==='ArrowRight'){tryMove(1,0);e.preventDefault()}
+  else if(e.key==='ArrowDown'){tryMove(0,1);e.preventDefault()}
+  else if(e.key==='ArrowUp'){tryRot();e.preventDefault()}
+  else if(e.key===' '){hardDrop();e.preventDefault()}
+  else if(e.key==='c'||e.key==='C'){useSkill(2)}
+  else if(e.key==='1'){useSkill(0)}
+  else if(e.key==='2'){useSkill(1)}
+});
+window.addEventListener('resize',function(){if(grid)layout()});
+document.getElementById('ovB').onclick=function(){start(1)};
+grid=newGrid();queue=[];bag=[];score=0;rows=0;level=1;combo=0;skillB=[0,0,0];timeLeft=0;dropInt=.9;holdPc=null;
+layout();
+spawn();draw();hud();
+window.__sf={state:function(){return {score:score,rows:rows,level:level,over:over,won:won,paused:paused,combo:combo,skills:skillB.slice(),time:timeLeft,run:running}},start:start,cur:function(){return cur&&{k:cur.k,x:cur.x,y:cur.y}},set:function(k){cur=mkPiece(k);cur.x=3;cur.y=-1},move:tryMove,rot:tryRot,drop:hardDrop,skill:useSkill,stackH:stackH,fill:function(n){for(var i=0;i<n;i++){for(var x=0;x<BW;x++)if(!grid[BH-1-i][x])grid[BH-1-i][x]='I'}},grid:function(){return grid.map(function(r){return r.map(function(c){return c?1:0}).join('')})},levels:GOALS.length};
+})();
+</script>
+<script src="./sitebar.js" defer></script>
+</body>
+</html>

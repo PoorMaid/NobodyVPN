@@ -1,0 +1,4 @@
+#ov.gkPause{background:rgba(6,8,18,.82);backdrop-filter:blur(6px)}
+#ov.gkPause h2{letter-spacing:3px}
+.gkMute{padding:6px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit;font-size:12px;cursor:pointer}
+.gkMute[data-on="1"]{opacity:.55}

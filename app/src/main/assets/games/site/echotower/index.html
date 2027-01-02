@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<link rel="icon" href="./favicon.ico?v=3" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
+<link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
+<link rel="apple-touch-icon" href="./favicon.png">
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#060a16">
+<title>回响之塔</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;overflow:hidden;background:#060a16;color:#e6f2ff;
+font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none;}
+#bg{position:fixed;inset:0;z-index:0;}
+.toplinks{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;z-index:60;display:flex;gap:6px;}
+.linkbtn{font-size:11px;color:#a8e6ff;text-decoration:none;background:rgba(10,20,40,.7);
+border:1px solid rgba(110,200,255,.3);padding:6px 10px;border-radius:9px;letter-spacing:1px;
+line-height:1;white-space:nowrap;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+.linkbtn:active{background:rgba(80,180,255,.35);color:#fff;}
+#top{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 40px);z-index:20;
+display:flex;align-items:center;gap:7px;font-size:11px;}
+.chip{background:rgba(20,36,66,.8);border:1px solid rgba(110,200,255,.28);border-radius:9px;
+padding:5px 8px;letter-spacing:1px;color:#bfe2ff;white-space:nowrap;}
+.chip b{color:#fff;font-weight:800;}
+#hpwrap{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;
+border:1px solid rgba(255,110,150,.25);position:relative;}
+#hpfill{height:100%;width:100%;border-radius:5px;background:linear-gradient(90deg,#ff4d7e,#ff9d5c);
+transition:width .18s;box-shadow:0 0 12px rgba(255,90,130,.7);}
+#hptxt{font-size:10px;color:#ffb3c6;min-width:44px;text-align:right;}
+#enemies{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 76px);z-index:10;
+display:flex;gap:7px;justify-content:center;align-items:flex-start;}
+.en{flex:1 1 0;max-width:150px;min-width:0;border-radius:14px;padding:7px 6px 6px;position:relative;
+background:linear-gradient(180deg,rgba(24,34,62,.92),rgba(10,14,28,.94));
+border:1.4px solid rgba(120,160,230,.28);transition:transform .12s,border-color .2s,box-shadow .2s;}
+.en.sel{border-color:rgba(255,214,110,.9);box-shadow:0 0 18px rgba(255,200,90,.45);transform:translateY(-2px);}
+.en.dead{opacity:.28;filter:grayscale(1);}
+.en .sig{width:46px;height:46px;margin:0 auto 4px;border-radius:50%;position:relative;
+background:conic-gradient(from 0deg,#4fd6ff,#7c8dff,#c98bff,#4fd6ff);animation:spin 7s linear infinite;}
+.en .sig::after{content:"";position:absolute;inset:5px;border-radius:50%;background:#070b16;}
+.en .sig::before{content:"";position:absolute;inset:14px;border-radius:50%;background:#dff3ff;
+box-shadow:0 0 14px rgba(160,230,255,.9);}
+.en.elite .sig{background:conic-gradient(from 0deg,#c98bff,#ff6a9c,#8a5cff,#c98bff);animation-duration:4.5s;}
+.en.boss .sig{background:conic-gradient(from 0deg,#ff6a9c,#ffd36e,#ff5d8f,#ff6a9c);animation-duration:3.2s;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.en .nm{font-size:11px;font-weight:700;letter-spacing:1px;text-align:center;color:#dcefff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.en .hbar{height:5px;border-radius:3px;background:rgba(255,255,255,.12);margin:4px 0 3px;overflow:hidden;}
+.en .hbar i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#ff5d8f,#c46bff);transition:width .2s;}
+.en .hnum{font-size:9px;color:#9fb4d0;text-align:center;}
+.en .it{font-size:9px;line-height:1.25;text-align:center;margin-top:3px;padding:2px 3px;border-radius:6px;
+background:rgba(255,255,255,.06);color:#ffd9a0;letter-spacing:.3px;min-height:15px;}
+.en .badges{display:flex;gap:3px;justify-content:center;margin-top:3px;flex-wrap:wrap;min-height:12px;}
+.en .bd{font-size:8px;padding:1px 4px;border-radius:5px;background:rgba(120,255,190,.16);color:#8effc9;}
+.en .bd.p{background:rgba(160,120,255,.2);color:#c9b6ff;}
+.en .bd.b{background:rgba(255,160,60,.2);color:#ffbe6e;}
+.en .bd.w{background:rgba(120,200,255,.18);color:#9fd4ff;}
+#mid{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 254px);z-index:8;
+display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;}
+#echoChip{padding:5px 13px;border-radius:18px;font-size:10.5px;letter-spacing:1px;color:#bfe9ff;
+background:rgba(20,50,90,.8);border:1px solid rgba(110,200,255,.4);box-shadow:0 0 14px rgba(80,180,255,.3);
+display:none;white-space:nowrap;}
+#log{font-size:10.5px;color:#7f9bbd;letter-spacing:.5px;min-height:14px;text-align:center;padding:0 12px;}
+#ult{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 214px);
+z-index:12;width:132px;height:30px;border-radius:15px;border:1px solid rgba(255,200,90,.45);
+background:rgba(30,24,10,.8);overflow:hidden;font-size:11px;color:#e8d9a8;letter-spacing:2px;}
+#ultFill{position:absolute;inset:0;width:0%;background:linear-gradient(90deg,rgba(255,190,80,.55),rgba(255,140,60,.7));
+transition:width .2s;}
+#ultTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2;}
+#ult.ready{border-color:#ffd36e;box-shadow:0 0 18px rgba(255,200,90,.6);color:#fff2c8;}
+#hand{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 58px);height:150px;
+z-index:6;display:flex;gap:5px;justify-content:center;align-items:flex-end;padding:0 8px;}
+.card{flex:1 1 0;min-width:0;max-width:100px;height:138px;border-radius:11px;cursor:pointer;position:relative;
+display:flex;flex-direction:column;align-items:center;padding:8px 4px 6px;
+background:linear-gradient(180deg,rgba(26,40,72,.98),rgba(10,16,32,.98));
+border:1.4px solid rgba(120,180,255,.4);box-shadow:0 6px 16px rgba(0,0,0,.5);
+transition:transform .12s,box-shadow .2s,opacity .15s;}
+.card:active{transform:translateY(-7px);}
+.card.no{opacity:.45;filter:grayscale(.5);}
+.card .cost{position:absolute;left:3px;top:2px;font-size:10px;font-weight:800;color:#05203a;
+background:#8fe0ff;border-radius:50%;width:16px;height:16px;line-height:16px;text-align:center;}
+.card .cname{font-size:12px;font-weight:800;letter-spacing:1px;margin-top:10px;color:#e8f6ff;text-align:center;line-height:1.1;}
+.card .cdesc{font-size:9px;line-height:1.35;color:#a9c4de;text-align:center;margin-top:5px;letter-spacing:.2px;}
+.card .glyph{width:26px;height:26px;margin-top:4px;border-radius:50%;}
+.card.atk{border-color:rgba(255,120,150,.55);}
+.card.atk .glyph{background:radial-gradient(circle at 40% 35%,#ffd0dd,#ff5d8f 55%,#7a1030);}
+.card.def{border-color:rgba(110,200,255,.55);}
+.card.def .glyph{background:radial-gradient(circle at 40% 35%,#d8f4ff,#4fd6ff 55%,#0b3a58);}
+.card.skl{border-color:rgba(160,255,190,.5);}
+.card.skl .glyph{background:radial-gradient(circle at 40% 35%,#e0ffe9,#57e39a 55%,#0b4a2c);}
+#bottom{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:6;
+display:flex;gap:8px;padding:0 12px;}
+.btn{flex:1;padding:13px 0;border-radius:12px;border:none;font-family:inherit;font-size:14px;
+letter-spacing:3px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2fa8ff,#7c8dff);
+box-shadow:0 8px 20px rgba(50,140,255,.35);}
+.btn:active{transform:scale(.97);}
+#overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+padding:18px;text-align:center;background:radial-gradient(circle at 50% 40%,rgba(10,30,64,.94),rgba(3,5,14,.99));
+overflow-y:auto;}
+#overlay.hide{opacity:0;pointer-events:none;visibility:hidden;}
+.panel{width:100%;max-width:360px;margin:auto;}
+.panel h1{font-size:27px;letter-spacing:7px;font-weight:800;margin-bottom:2px;
+background:linear-gradient(180deg,#e8fbff,#4fd6ff 55%,#8d7cff);-webkit-background-clip:text;
+background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(80,200,255,.45));}
+.sub{font-size:9px;color:#5f7a99;letter-spacing:5px;margin-bottom:12px;}
+.guide{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;text-align:left;}
+.guide div{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.045);
+padding:6px 9px;border-radius:9px;border:1px solid rgba(110,200,255,.14);}
+.guide b{color:#7cd8ff;font-size:10.5px;flex-shrink:0;width:32px;letter-spacing:1px;}
+.guide span{font-size:10.5px;color:#b8cde4;line-height:1.3;}
+.btn-main{width:100%;padding:13px;border:none;border-radius:13px;font-size:14px;letter-spacing:4px;
+font-weight:700;color:#fff;background:linear-gradient(135deg,#2fa8ff,#7c8dff);
+box-shadow:0 10px 24px rgba(50,140,255,.4);cursor:pointer;font-family:inherit;margin-top:6px;}
+.btn-main.ghost{background:rgba(255,255,255,.07);border:1px solid rgba(110,200,255,.3);box-shadow:none;
+font-size:12px;letter-spacing:2px;padding:10px;}
+.tip{margin-top:10px;font-size:10.5px;color:#5f7a99;letter-spacing:2px;}
+.row{display:flex;gap:8px;margin-top:8px;}
+.rewards{display:flex;gap:7px;margin:10px 0 4px;}
+.rew{flex:1;border-radius:11px;padding:9px 5px;cursor:pointer;
+background:linear-gradient(180deg,rgba(26,40,72,.98),rgba(10,16,32,.98));
+border:1.4px solid rgba(120,180,255,.4);}
+.rew b{display:block;font-size:11.5px;color:#e8f6ff;margin-bottom:4px;letter-spacing:1px;}
+.rew span{font-size:9px;color:#a9c4de;line-height:1.3;display:block;}
+.rew.atk{border-color:rgba(255,120,150,.6);} .rew.def{border-color:rgba(110,200,255,.6);}
+.rew.skl{border-color:rgba(160,255,190,.55);}
+.ups{display:flex;flex-direction:column;gap:6px;margin:8px 0;max-height:248px;overflow-y:auto;padding-right:2px;}
+.up{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;
+background:rgba(255,255,255,.05);border:1px solid rgba(110,200,255,.18);text-align:left;}
+.up .un{flex:1;font-size:11px;color:#dcefff;}
+.up .un i{display:block;font-style:normal;font-size:9px;color:#7f9bbd;margin-top:2px;}
+.up .lv{font-size:9px;color:#ffd36e;letter-spacing:1px;}
+.up button{border:none;border-radius:8px;padding:6px 9px;font-size:10px;font-weight:700;
+background:linear-gradient(135deg,#2fa8ff,#7c8dff);color:#fff;font-family:inherit;letter-spacing:1px;}
+.up button:disabled{background:rgba(255,255,255,.1);color:#5f7a99;}
+.dust{font-size:12px;color:#ffd36e;letter-spacing:2px;margin:2px 0 6px;}
+.origins{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 8px;}
+.origin{border:1px solid rgba(110,200,255,.28);border-radius:10px;padding:7px 6px;background:rgba(255,255,255,.045);cursor:pointer;text-align:left;}
+.origin.on{border-color:#ffd36e;background:rgba(255,210,110,.12);box-shadow:0 0 14px rgba(255,200,90,.18);}
+.origin b{display:block;font-size:11px;color:#e8f6ff;letter-spacing:1px;}
+.origin span{display:block;font-size:8.5px;color:#8fa9c4;line-height:1.3;margin-top:2px;}
+.eventbox{background:rgba(255,255,255,.05);border:1px solid rgba(110,200,255,.2);border-radius:12px;padding:12px;margin:10px 0;font-size:11px;color:#b8cde4;line-height:1.55;text-align:left;}
+.big{font-size:34px;font-weight:800;color:#9fe6ff;letter-spacing:2px;margin:4px 0;
+text-shadow:0 0 20px rgba(80,200,255,.7);}
+@media (min-width:760px){
+  #top,#enemies,#hand,#bottom{max-width:720px;margin:0 auto;}
+  .en{max-width:180px;}
+  .panel{max-width:420px;}
+}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="toplinks">
+  <a class="linkbtn" href="./">‹ 返回</a>
+  <a class="linkbtn" href="https://nobady.bbroot.com" target="_blank" rel="noopener">官网</a>
+</div>
+<div id="top">
+  <div class="chip">层 <b id="floor">1</b>/15</div>
+  <div id="hpwrap"><div id="hpfill"></div></div>
+  <div id="hptxt">70/70</div>
+  <div class="chip">⚡<b id="en">3</b></div>
+  <div class="chip">🛡<b id="blk">0</b></div>
+  <div class="chip">✦<b id="dustN">0</b></div>
+</div>
+<div id="enemies"></div>
+<div id="mid">
+  <div id="echoChip"></div>
+  <div id="log"></div>
+</div>
+<button id="ult"><div id="ultFill"></div><div id="ultTxt">星 陨 0%</div></button>
+<div id="hand"></div>
+<div id="bottom"><button class="btn" id="endBtn">结 束 回 合</button></div>
+<div id="overlay" class="hide"></div>
+<script>
+(function(){
+"use strict";
+var TAU=Math.PI*2;
+var cvs=document.getElementById("bg"),ctx=cvs.getContext("2d");
+var el={
+  floor:document.getElementById("floor"),hpfill:document.getElementById("hpfill"),hptxt:document.getElementById("hptxt"),
+  en:document.getElementById("en"),blk:document.getElementById("blk"),dustN:document.getElementById("dustN"),
+  enemies:document.getElementById("enemies"),echo:document.getElementById("echoChip"),log:document.getElementById("log"),
+  ult:document.getElementById("ult"),ultFill:document.getElementById("ultFill"),ultTxt:document.getElementById("ultTxt"),
+  hand:document.getElementById("hand"),endBtn:document.getElementById("endBtn"),overlay:document.getElementById("overlay")
+};
+var W=0,H=0,DPR=1,stars=[],parts=[];
+
+function layout(){
+  W=window.innerWidth;H=window.innerHeight;DPR=Math.min(2,window.devicePixelRatio||1);
+  cvs.width=Math.round(W*DPR);cvs.height=Math.round(H*DPR);
+  cvs.style.width=W+"px";cvs.style.height=H+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  stars=[];
+  var n=Math.min(140,Math.round(W*H/11000));
+  for(var i=0;i<n;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.6+.3,z:Math.random()*.7+.3,ph:Math.random()*TAU});
+}
+layout();
+window.addEventListener("resize",function(){layout();});
+
+function rnd(a,b){return a+Math.random()*(b-a);}
+function ri(a,b){return Math.floor(rnd(a,b+1));}
+function pick(a){return a[(Math.random()*a.length)|0];}
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+
+var META={dust:0,origin:"blade",up:{hp:0,draw:0,armor:0,card:0,luck:0,energy:0,relic:0,sharpen:0,temper:0}};
+try{
+  var raw=localStorage.getItem("et_meta");
+  if(raw){var m=JSON.parse(raw);if(m&&m.up){META.dust=m.dust||0;for(var k in META.up) if(typeof m.up[k]==="number") META.up[k]=m.up[k];}if(m&&m.origin&&typeof m.origin==="string")META.origin=m.origin;}
+}catch(e){}
+function saveMeta(){try{localStorage.setItem("et_meta",JSON.stringify(META));}catch(e){}}
+
+var UPG=[
+  {k:"hp",n:"星核体质",d:"最大生命 +12",max:4,cost:[60,90,130,180]},
+  {k:"draw",n:"洞察之眼",d:"每回合多抽 1 张",max:3,cost:[90,140,200]},
+  {k:"armor",n:"坚壁传承",d:"每场战斗开局 +6 护甲",max:3,cost:[70,110,160]},
+  {k:"card",n:"秘藏牌库",d:"开局多带 1 张稀有牌",max:2,cost:[100,160]},
+  {k:"luck",n:"星尘亲和",d:"星尘获取 +25%",max:3,cost:[80,120,170]},
+  {k:"energy",n:"回响核心",d:"每回合能量上限 +1",max:2,cost:[240,420]},
+  {k:"relic",n:"星遗物",d:"开局随机携带 1 件遗物",max:2,cost:[180,320]},
+  {k:"sharpen",n:"淬星",d:"开局随机 1 张牌永久 +3 效果",max:2,cost:[120,220]},
+  {k:"temper",n:"命运偏转",d:"战利品出现稀有的概率 +12%",max:3,cost:[140,220,320]}
+];
+function upCost(u){var lv=META.up[u.k];return lv>=u.max?-1:u.cost[lv];}
+
+var CARDS={
+  strike:{n:"打击",c:1,t:"atk",d:"造成 6 伤害",fx:[{k:"dmg",v:6}]},
+  jab:{n:"连刺",c:1,t:"atk",d:"3 次 3 伤害",fx:[{k:"dmg",v:3,hits:3}]},
+  heavy:{n:"重击",c:2,t:"atk",d:"造成 13 伤害",fx:[{k:"dmg",v:13}]},
+  flurry:{n:"疾风",c:1,t:"atk",d:"2 次 4 伤害",fx:[{k:"dmg",v:4,hits:2}]},
+  drain:{n:"汲取",c:1,t:"atk",d:"8 伤害，回 4 血",fx:[{k:"dmg",v:8},{k:"heal",v:4}]},
+  rend:{n:"破甲",c:1,t:"atk",d:"清空护甲 + 7 伤害",fx:[{k:"break"},{k:"dmg",v:7}]},
+  execute:{n:"处决",c:2,t:"atk",d:"9 伤害，目标半血以下 +8",fx:[{k:"exec",v:9,b:8}]},
+  starfall:{n:"星陨斩",c:3,t:"atk",d:"对全体造成 18 伤害",fx:[{k:"dmg",v:18,all:true}]},
+  defend:{n:"防御",c:1,t:"def",d:"获得 6 护甲",fx:[{k:"blk",v:6}]},
+  ironwall:{n:"铁壁",c:2,t:"def",d:"获得 14 护甲",fx:[{k:"blk",v:14}]},
+  shade:{n:"影步",c:1,t:"def",d:"7 护甲，抽 1 张",fx:[{k:"blk",v:7},{k:"draw",v:1}]},
+  thorn:{n:"荆棘",c:1,t:"def",d:"获得 3 荆棘",fx:[{k:"thorn",v:3}]},
+  bulwark:{n:"壁垒",c:2,t:"def",d:"9 护甲，护甲保留一回合",fx:[{k:"blk",v:9},{k:"keep"}]},
+  poison:{n:"淬毒",c:1,t:"skl",d:"施加 5 中毒",fx:[{k:"poison",v:5}]},
+  burn:{n:"灼烧",c:1,t:"skl",d:"施加 6 灼烧",fx:[{k:"burn",v:6}]},
+  weaken:{n:"削弱",c:1,t:"skl",d:"施加 2 虚弱",fx:[{k:"weak",v:2}]},
+  amp:{n:"蓄能",c:1,t:"skl",d:"下次攻击 +9",fx:[{k:"amp",v:9}]},
+  power:{n:"力量",c:2,t:"skl",d:"永久 +2 力量",fx:[{k:"str",v:2}]},
+  rage:{n:"战意",c:2,t:"skl",d:"永久 +3 力量，抽 1 张",fx:[{k:"str",v:3},{k:"draw",v:1}]},
+  insight:{n:"洞察",c:1,t:"skl",d:"抽 3 张牌",fx:[{k:"draw",v:3}]},
+  overload:{n:"过载",c:0,t:"skl",d:"+2 能量，失去 4 血",fx:[{k:"energy",v:2},{k:"self",v:4}]},
+  stun:{n:"眩晕",c:2,t:"skl",d:"目标停止行动一次",fx:[{k:"stun",v:1}]},
+  venom:{n:"毒爆",c:1,t:"skl",d:"伤害等于目标中毒×2",fx:[{k:"vburst"}]},
+  bash:{n:"盾击",c:1,t:"atk",d:"伤害等于护甲 60%",fx:[{k:"bash"}]},
+  mend:{n:"治疗",c:1,t:"skl",d:"回复 8 生命",fx:[{k:"heal",v:8}]},
+  mend2:{n:"星愈",c:2,t:"skl",d:"回复 16 生命，抽 1 张",fx:[{k:"heal",v:16},{k:"draw",v:1}]},
+  sweep:{n:"横扫",c:2,t:"atk",d:"对所有敌人造成 9 伤害",fx:[{k:"dmg",v:9,all:true}]},
+  mark:{n:"猎标",c:0,t:"skl",d:"标记目标 3 回合，受击 +30%，造成 4 伤害",fx:[{k:"dmg",v:4},{k:"mark",v:3}]},
+  regen:{n:"再生",c:1,t:"skl",d:"每回合回复 3 生命，持续到战斗结束",fx:[{k:"regen",v:3}]},
+  fortify:{n:"坚守",c:1,t:"def",d:"获得 8 护甲，护甲保留到下回合",fx:[{k:"blk",v:8},{k:"fortify"}]},
+  orbit:{n:"星轨",c:2,t:"skl",d:"召唤 2 道星轨，每回合自动攻击",fx:[{k:"orbit",v:2}]},
+  siphon:{n:"虹吸",c:1,t:"atk",d:"造成 7 伤害并回复 7 生命",fx:[{k:"dmg",v:7},{k:"heal",v:7}]},
+  pressure:{n:"压击",c:1,t:"atk",d:"造成等同于当前护甲 120% 的伤害",fx:[{k:"pressure"}]},
+  frenzy:{n:"狂乱",c:1,t:"atk",d:"2 次 4 伤害，自损 2",fx:[{k:"dmg",v:4,hits:2},{k:"self",v:2}]},
+  toxincloud:{n:"毒云",c:2,t:"skl",d:"对所有敌人施加 4 中毒",fx:[{k:"poisonAll",v:4}]},
+  flamewall:{n:"火墙",c:2,t:"skl",d:"对所有敌人施加 5 灼烧",fx:[{k:"burnAll",v:5}]},
+  stasis:{n:"时滞",c:3,t:"skl",d:"所有敌人眩晕 1 回合",fx:[{k:"stunAll",v:1}]},
+  sacrifice:{n:"献祭",c:0,t:"skl",d:"失去 5 生命，获得 16 护甲与 1 能量",fx:[{k:"self",v:5},{k:"blk",v:16},{k:"energy",v:1}]},
+  duel:{n:"决斗",c:2,t:"atk",d:"造成 15 伤害；若仅 1 个敌人则 +12",fx:[{k:"duel",v:15,b:12}]},
+  barrage:{n:"弹幕",c:1,t:"atk",d:"5 次 2 伤害",fx:[{k:"dmg",v:2,hits:5}]},
+  starweave:{n:"织星",c:1,t:"skl",d:"获得 6 护甲，抽 2 张",fx:[{k:"blk",v:6},{k:"draw",v:2}]},
+  bloodpact:{n:"血契",c:1,t:"skl",d:"失去 3 生命，永久 +2 力量",fx:[{k:"self",v:3},{k:"str",v:2}]},
+  meteor:{n:"陨石",c:2,t:"atk",d:"全体 11 伤害并施加 3 灼烧",fx:[{k:"dmg",v:11,all:true},{k:"burnAll",v:3}]},
+  lifewell:{n:"生命之泉",c:2,t:"skl",d:"回复 10；半血以下额外回复 8",fx:[{k:"healLow",v:10,b:8}]},
+  echoShift:{n:"回响偏移",c:1,t:"skl",d:"抽 1 张，本回合下一张牌费用 -1",fx:[{k:"draw",v:1},{k:"discount"}]},
+  holystrike:{n:"圣裁",c:2,t:"atk",d:"12 伤害，若目标已标记则再造成 10",fx:[{k:"execMark",v:12,b:10}]}
+};
+var CARD_IDS=Object.keys(CARDS);
+var RARE=["starfall","rage","heavy","bulwark","mend2","stun","venom","stasis","meteor","orbit","duel","holystrike"];
+var ORIGINS={
+  blade:{n:"剑锋",d:"多段攻击与处决，擅长快速拆单体",deck:["strike","strike","strike","strike","jab","jab","heavy","defend","defend","defend"]},
+  venom:{n:"毒蚀",d:"中毒、灼烧与削弱，慢慢磨死整群",deck:["strike","strike","poison","poison","burn","venom","weaken","defend","defend","defend"]},
+  star:{n:"星辉",d:"蓄能、抽牌与星陨，爆发上限最高",deck:["strike","strike","strike","amp","amp","power","starfall","defend","defend","defend"]},
+  wall:{n:"壁垒",d:"护甲、反伤与盾击，越挨打越强",deck:["strike","strike","defend","defend","defend","ironwall","bulwark","thorn","bash","mend"]}
+};
+function originDeck(k){
+  var o=ORIGINS[k]||ORIGINS.blade;
+  return o.deck.slice();
+}
+
+var RELICS={
+  core:{n:"星核",d:"每回合 +1 能量"},
+  charm:{n:"护符",d:"每场战斗开局 4 护甲"},
+  edge:{n:"刀锋",d:"每张攻击牌 +2 伤害"},
+  heart:{n:"心石",d:"最大生命 +15"},
+  circuit:{n:"回路",d:"每回合多抽 1 张"},
+  fang:{n:"毒牙",d:"攻击附加 1 中毒"},
+  ember:{n:"余烬",d:"每场胜利回 8 血"},
+  mirror:{n:"棱镜",d:"回响效果改为 70%"},
+  lens:{n:"星镜",d:"星陨充能速度 +50%"},
+  coin:{n:"旧币",d:"星尘获取 +50%"},
+  hourglass:{n:"逆沙漏",d:"每场战斗第一次致命伤害免疫，并回复 20% 生命"},
+  crown:{n:"星冠",d:"每场战斗开始获得 1 点力量"},
+  engine:{n:"回响引擎",d:"每打出第 3 张牌回复 1 能量"},
+  veil:{n:"暮纱",d:"每回合首次受到的伤害 -40%"},
+  seed:{n:"星种",d:"战斗胜利后最大生命 +1"},
+  prism:{n:"多棱镜",d:"战利品多 1 个选项"}
+};
+var RELIC_IDS=Object.keys(RELICS);
+
+var ENEMIES=[
+  {n:"虚空爬行者",hp:30,atk:7,f:0},
+  {n:"噬能之口",hp:38,atk:6,f:0},
+  {n:"晶壁守卫",hp:44,atk:5,f:0,act:["block","atk"]},
+  {n:"锈蚀机偶",hp:34,atk:8,f:1,act:["atk","buff"]},
+  {n:"裂隙行者",hp:30,atk:9,f:1},
+  {n:"星尘吞噬者",hp:36,atk:6,f:0,act:["poison","atk"]},
+  {n:"灰烬祭司",hp:32,atk:7,f:1,act:["burn","atk"]},
+  {n:"霜晶巫女",hp:42,atk:6,f:0,act:["block","poison","atk"]},
+  {n:"雷暴机偶",hp:40,atk:9,f:1,act:["burn","atk","buff"]},
+  {n:"虚空吞噬者",hp:52,atk:8,f:0,act:["buff","heavy"]},
+  {n:"镜像刺客",hp:36,atk:11,f:1,act:["atk","block","heavy"]},
+  {n:"虫巢母体",hp:48,atk:6,f:0,act:["summon","poison","atk"]}
+];
+var ELITES=[
+  {n:"裂隙使徒",hp:86,atk:11,f:1,elite:true,act:["atk","heavy","buff"]},
+  {n:"铸壁机偶",hp:96,atk:9,f:0,elite:true,act:["block","heavy","atk"]},
+  {n:"霜火双子",hp:78,atk:12,f:1,elite:true,act:["burn","poison","heavy"]},
+  {n:"星骸猎手",hp:104,atk:12,f:1,elite:true,act:["atk","summon","buff"]}
+];
+var BOSS={n:"星核暴君",hp:150,atk:13,f:0,boss:true,act:["atk","heavy","block","poison"]};
+var FINAL_BOSS={n:"终焉回响",hp:240,atk:17,f:1,boss:true,act:["atk","heavy","burn","summon","block"]};
+
+var G={
+  floor:1,hp:70,maxHp:70,energy:3,maxEnergy:3,block:0,str:0,thorn:0,amp:0,regen:0,orbit:0,fortify:false,
+  deck:[],hand:[],drawPile:[],discard:[],relics:[],bonus:{},
+  enemies:[],target:0,phase:"idle",over:false,score:0,echoCard:null,turn:0,
+  charge:0,keep:false,log:"",dustGain:0,shake:0,origin:"blade",cardCount:0,discount:0,
+  veilUsed:false,hourglassUsed:false,lastType:""
+};
+
+var best=parseInt(localStorage.getItem("et_best")||"0",10)||0;
+
+function metaMaxHp(){return 70+META.up.hp*12;}
+function metaDraw(){return 5+META.up.draw+(hasRelic("circuit")?1:0);}
+function hasRelic(id){return G.relics.indexOf(id)>=0;}
+
+function newRun(origin){
+  var o=ORIGINS[origin]?origin:(ORIGINS[META.origin]?META.origin:"blade");
+  META.origin=o;saveMeta();
+  G.origin=o;
+  G.floor=1;G.maxHp=metaMaxHp();G.hp=G.maxHp;G.energy=3;G.maxEnergy=3+META.up.energy;G.block=0;
+  G.str=0;G.thorn=0;G.amp=0;G.regen=0;G.orbit=0;G.fortify=false;G.score=0;G.over=false;G.echoCard=null;G.turn=0;G.charge=0;G.dustGain=0;
+  G.cardCount=0;G.discount=0;G.veilUsed=false;G.hourglassUsed=false;G.lastType="";
+  G.relics=[];G.bonus={};G.keep=false;
+  G.deck=originDeck(o);
+  for(var ci=0;ci<META.up.card;ci++) G.deck.push(pick(RARE));
+  if(META.up.sharpen>0){
+    for(var si=0;si<META.up.sharpen;si++){
+      var sid=G.deck[ri(0,G.deck.length-1)];
+      G.bonus[sid]=(G.bonus[sid]||0)+3;
+    }
+  }
+  for(var rr=0;rr<META.up.relic;rr++){
+    var pool=RELIC_IDS.filter(function(id){return G.relics.indexOf(id)<0;});
+    var rid=pick(pool);
+    G.relics.push(rid);
+    if(rid==="heart"){G.maxHp+=15;G.hp+=15;}
+  }
+  G.hand=[];G.drawPile=[];G.discard=[];
+  log("起源 · "+ORIGINS[o].n);
+  enterNode();
+}
+
+function nodeType(f){
+  if(f>=15)return "boss";
+  if(f===4||f===8||f===11||f===14)return "elite";
+  if(f===3||f===9)return "chest";
+  if(f===6||f===12)return "rest";
+  if(f===5||f===10)return "event";
+  if(f===7)return "shop";
+  return "battle";
+}
+
+function enterNode(){
+  var t=nodeType(G.floor);
+  if(t==="chest"){showChest();return;}
+  if(t==="rest"){showRest();return;}
+  if(t==="event"){showEvent();return;}
+  if(t==="shop"){showShop();return;}
+  startBattle(t);
+}
+
+function mkEnemy(src,idx,cnt){
+  var f=G.floor;
+  var hp=Math.round(src.hp*(1+(f-1)*0.11)*(cnt>=3?0.62:(cnt===2?0.78:1)));
+  var atk=Math.round(src.atk*(1+(f-1)*0.05)*(cnt>=3?0.7:(cnt===2?0.85:1)));
+  return {id:"e"+idx,n:src.n,hp:hp,maxHp:hp,atk:atk,baseAtk:atk,block:0,poison:0,burn:0,weak:0,
+    mark:0,regen:src.regen||0,stun:0,act:src.act||["atk"],i:ri(0,(src.act||["atk"]).length-1),f:src.f||0,
+    elite:!!src.elite,boss:!!src.boss,intent:null,summoned:false};
+}
+function startBattle(type){
+  G.enemies=[];
+  var list=[];
+  if(type==="boss"){
+    var boss=G.floor>=15?FINAL_BOSS:BOSS;
+    list=[boss,ENEMIES[1],ENEMIES[2]];
+  }else if(type==="elite"){
+    list=[pick(ELITES),pick(ENEMIES)];
+  }else{
+    var cnt=G.floor<=2?1:(G.floor<=7?2:3);
+    var used=[];
+    for(var i=0;i<cnt;i++){
+      var pool=ENEMIES.filter(function(e){return used.indexOf(e.n)<0;});
+      var s=pick(pool);
+      used.push(s.n);
+      list.push(s);
+    }
+  }
+  for(var j=0;j<list.length;j++) G.enemies.push(mkEnemy(list[j],j,list.length));
+  G.target=0;
+  G.phase="player";
+  G.turn=0;
+  if(type==="boss") G.hp=Math.min(G.maxHp,G.hp+Math.round(G.maxHp*0.25));
+  G.block=hasRelic("charm")?4:0;
+  G.block+=META.up.armor*6;
+  G.str=hasRelic("crown")?1:0;G.thorn=0;G.amp=0;G.regen=0;G.orbit=0;G.keep=false;G.echoCard=null;
+  G.fortify=false;G.discount=0;G.cardCount=0;G.veilUsed=false;G.hourglassUsed=false;G.lastType="";
+  G.drawPile=shuffle(G.deck.slice());
+  G.discard=[];G.hand=[];
+  planIntents();
+  startTurn(true);
+}
+
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=(Math.random()*(i+1))|0;var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+
+function aliveEnemies(){return G.enemies.filter(function(e){return e.hp>0;});}
+function curEnemy(){
+  var e=G.enemies[G.target];
+  if(!e||e.hp<=0){var al=aliveEnemies();return al[0]||null;}
+  return e;
+}
+
+function planIntents(){
+  for(var i=0;i<G.enemies.length;i++){
+    var e=G.enemies[i];
+    if(e.hp<=0){e.intent=null;continue;}
+    var k=e.act[e.i%e.act.length];
+    e.i++;
+    if(k==="atk") e.intent={k:"atk",v:e.atk,tgt:"you"};
+    else if(k==="heavy") e.intent={k:"atk",v:Math.round(e.atk*1.65),tgt:"you"};
+    else if(k==="block") e.intent={k:"block",v:Math.round(e.atk*1.2)};
+    else if(k==="buff") e.intent={k:"buff",v:Math.max(1,Math.round(e.atk*0.35))};
+    else if(k==="poison") e.intent={k:"poison",v:4+G.floor};
+    else if(k==="burn") e.intent={k:"burn",v:3+G.floor};
+    else if(k==="summon") e.intent={k:"summon",v:1};
+    else if(k==="heal") e.intent={k:"heal",v:Math.round(e.maxHp*0.12)};
+    if(e.intent&&e.intent.k==="atk"&&e.f===1){
+      var others=aliveEnemies().filter(function(o){return o!==e&&o.f===0;});
+      if(others.length&&Math.random()<0.42){
+        var tg=pick(others);
+        e.intent.tgt=tg.id;
+        e.intent.tname=tg.n;
+        e.intent.v=Math.round(e.intent.v*0.85);
+      }
+    }
+  }
+}
+
+function startTurn(first){
+  G.turn++;
+  G.phase="player";
+  if(!G.keep&&!G.fortify) G.block=0;
+  G.keep=false;G.fortify=false;G.discount=0;G.veilUsed=false;
+  G.energy=hasRelic("core")?G.maxEnergy+1:G.maxEnergy;
+  if(G.regen>0&&G.hp<G.maxHp){G.hp=Math.min(G.maxHp,G.hp+G.regen);}
+  if(G.orbit>0){
+    var targets=aliveEnemies();
+    for(var oi=0;oi<G.orbit;oi++){
+      if(!targets.length) break;
+      var oe=targets[oi%targets.length];
+      hitEnemy(oe,4+G.floor,true);
+    }
+    if(!aliveEnemies().length){winBattle();return;}
+  }
+  for(var mi=0;mi<G.enemies.length;mi++){
+    if(G.enemies[mi].mark>0) G.enemies[mi].mark--;
+  }
+  if(!first&&G.echoCard&&CARDS[G.echoCard]) echoApply(G.echoCard);
+  drawCards(metaDraw());
+  renderAll();
+}
+
+function drawCards(n){
+  for(var i=0;i<n;i++){
+    if(!G.drawPile.length){
+      if(!G.discard.length) return;
+      G.drawPile=shuffle(G.discard.slice());
+      G.discard=[];
+    }
+    if(G.hand.length>=9) return;
+    G.hand.push(G.drawPile.pop());
+  }
+}
+
+function log(txt){G.log=txt;if(el.log)el.log.textContent=txt;}
+
+function echoApply(id){
+  var c=CARDS[id];
+  var pct=hasRelic("mirror")?0.7:0.5;
+  log("回响 · "+c.n);
+  applyCard(id,true,pct);
+}
+
+function playCard(idx){
+  if(G.phase!=="player"||G.over) return;
+  var id=G.hand[idx];
+  if(!id) return;
+  var c=CARDS[id];
+  var cost=Math.max(0,c.c-G.discount);
+  if(G.energy<cost) return;
+  G.discount=0;
+  G.energy-=cost;
+  G.hand.splice(idx,1);
+  G.discard.push(id);
+  G.cardCount++;
+  G.lastType=c.t;
+  if(!G.echoCard) G.echoCard=id;
+  applyCard(id,false,1);
+  if(hasRelic("engine")&&G.cardCount%3===0){G.energy++;addFloat("回响 +1⚡","#8fe0ff");}
+  if(!G.over&&G.phase==="player") renderAll();
+}
+
+function playerDmg(n,src){
+  if(G.over) return 0;
+  var a=n;
+  if(hasRelic("veil")&&!G.veilUsed){a=Math.max(1,Math.round(a*0.6));G.veilUsed=true;}
+  if(G.block>0){var ab=Math.min(G.block,a);G.block-=ab;a-=ab;}
+  if(a>0){G.hp-=a;shake(8);}
+  if(a>0&&G.thorn>0&&src) hitEnemy(src,G.thorn,true);
+  G.hp=Math.max(0,G.hp);
+  if(G.hp<=0&&hasRelic("hourglass")&&!G.hourglassUsed){
+    G.hourglassUsed=true;G.hp=Math.max(1,Math.round(G.maxHp*0.2));
+    addFloat("逆 沙 漏","#ffd36e");log("逆沙漏发动：免疫致命伤");
+  }
+  if(G.hp<=0) lose();
+  return a;
+}
+
+function hitEnemy(e,amt,pure){
+  if(!e||e.hp<=0||amt<=0) return 0;
+  var a=amt;
+  if(e.mark>0) a=Math.round(a*1.3);
+  if(!pure&&e.block>0){var ab=Math.min(e.block,a);e.block-=ab;a-=ab;}
+  e.hp-=a;
+  e.hit=1;
+  if(a>0) addFloat("-"+a,e.mark>0?"#ffd36e":"#ff8fb1");
+  shake(4);
+  if(e.hp<=0){e.hp=0;killEnemy(e);}
+  return a;
+}
+function killEnemy(e){
+  e.intent=null;
+  G.score+=e.boss?300:(e.elite?80:20);
+  G.charge=Math.min(100,G.charge+15+(hasRelic("lens")?8:0));
+  addFloat("倒 下","#7cf6ff");
+  tone(160,.25,"sawtooth",.06);
+  if(!aliveEnemies().length) winBattle();
+}
+
+function dmgAll(v){
+  var list=aliveEnemies().slice();
+  for(var i=0;i<list.length;i++) hitEnemy(list[i],v);
+}
+
+function applyCard(id,half,pct){
+  var c=CARDS[id];
+  var b=(G.bonus[id]||0)*(half?0.5:1);
+  var mul=half?pct:1;
+  for(var i=0;i<c.fx.length;i++){
+    var f=c.fx[i];
+    var v=(f.v||0)+b;
+    if(f.k==="dmg"){
+      var per=Math.max(1,Math.round(v*mul));
+      if(G.str) per+=Math.round(G.str*(half?0.5:1));
+      if(G.amp&&!half){per+=G.amp;G.amp=0;}
+      if(hasRelic("edge")&&!f.all) per+=2;
+      var times=f.hits||1;
+      for(var t=0;t<times;t++){
+        if(!aliveEnemies().length) return;
+        if(f.all) dmgAll(per);
+        else{var e=curEnemy();if(e) hitEnemy(e,per);}
+      }
+    }else if(f.k==="exec"){
+      var e2=curEnemy();
+      if(e2){
+        var dm=Math.max(1,Math.round(v*mul))+(e2.hp<=e2.maxHp*0.5?Math.round(f.b*mul):0);
+        if(G.str) dm+=G.str;
+        if(G.amp&&!half){dm+=G.amp;G.amp=0;}
+        hitEnemy(e2,dm);
+      }
+    }else if(f.k==="blk"){
+      G.block+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="heal"){
+      G.hp=Math.min(G.maxHp,G.hp+Math.max(1,Math.round(v*mul)));
+    }else if(f.k==="thorn"){
+      G.thorn+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="str"){
+      G.str+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="amp"){
+      G.amp+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="draw"){
+      drawCards(Math.max(1,Math.round(v)));
+    }else if(f.k==="energy"){
+      G.energy+=Math.max(1,Math.round(v));
+    }else if(f.k==="self"){
+      G.hp-=Math.max(1,Math.round(v));
+      if(G.hp<=0){G.hp=0;lose();}
+    }else if(f.k==="keep"){
+      G.keep=true;
+    }else if(f.k==="break"){
+      var e3=curEnemy();if(e3) e3.block=0;
+    }else if(f.k==="poison"){
+      var e4=curEnemy();
+      if(e4){e4.poison+=Math.max(1,Math.round(v*mul));if(hasRelic("fang")&&!half)e4.poison+=1;}
+    }else if(f.k==="burn"){
+      var e5=curEnemy();if(e5) e5.burn+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="weak"){
+      var e6=curEnemy();if(e6) e6.weak+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="stun"){
+      var e7=curEnemy();if(e7) e7.stun+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="vburst"){
+      var e8=curEnemy();
+      if(e8) hitEnemy(e8,Math.max(1,Math.round(e8.poison*2*mul)));
+    }else if(f.k==="bash"){
+      var e9=curEnemy();
+      if(e9) hitEnemy(e9,Math.max(1,Math.round((G.block*0.6+G.str)*mul)));
+    }else if(f.k==="mark"){
+      var em=curEnemy();
+      if(em){em.mark=Math.max(em.mark,Math.round(v));addFloat("标 记","#ffd36e");}
+    }else if(f.k==="regen"){
+      G.regen+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="fortify"){
+      G.fortify=true;
+    }else if(f.k==="orbit"){
+      G.orbit+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="pressure"){
+      var ep=curEnemy();
+      if(ep) hitEnemy(ep,Math.max(1,Math.round(G.block*1.2*mul)));
+    }else if(f.k==="duel"){
+      var ed=curEnemy();
+      if(ed){
+        var dmgDuel=Math.max(1,Math.round(v*mul))+((aliveEnemies().length===1)?Math.round(f.b*mul):0);
+        hitEnemy(ed,dmgDuel);
+      }
+    }else if(f.k==="stunAll"){
+      var allS=aliveEnemies();
+      for(var si=0;si<allS.length;si++) allS[si].stun+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="poisonAll"){
+      var allP=aliveEnemies();
+      for(var pi=0;pi<allP.length;pi++) allP[pi].poison+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="burnAll"){
+      var allB=aliveEnemies();
+      for(var bi=0;bi<allB.length;bi++) allB[bi].burn+=Math.max(1,Math.round(v*mul));
+    }else if(f.k==="healLow"){
+      var hv=Math.max(1,Math.round(v*mul));
+      if(G.hp<=G.maxHp*0.5) hv+=Math.round(f.b*mul);
+      G.hp=Math.min(G.maxHp,G.hp+hv);
+    }else if(f.k==="discount"){
+      G.discount=Math.max(G.discount,1);
+    }else if(f.k==="execMark"){
+      var ex=curEnemy();
+      if(ex){
+        var dm2=Math.max(1,Math.round(v*mul));
+        if(ex.mark>0) dm2+=Math.round(f.b*mul);
+        hitEnemy(ex,dm2);
+      }
+    }
+  }
+  G.charge=Math.min(100,G.charge+(hasRelic("lens")?6:4));
+}
+
+function endTurn(){
+  if(G.phase!=="player"||G.over) return;
+  G.phase="enemy";
+  for(var i=0;i<G.hand.length;i++) G.discard.push(G.hand[i]);
+  G.hand=[];
+  renderAll();
+  setTimeout(enemyTurn,240);
+}
+
+function enemyTurn(){
+  if(G.over) return;
+  var list=aliveEnemies().slice();
+  var step=0;
+  function next(){
+    if(G.over) return;
+    if(step>=list.length){
+      if(!aliveEnemies().length) return;
+      planIntents();
+      setTimeout(function(){startTurn(false);},260);
+      return;
+    }
+    var e=list[step++];
+    if(e.hp<=0){next();return;}
+    enemyAct(e);
+    if(G.over) return;
+    if(!aliveEnemies().length){winBattle();return;}
+    renderAll();
+    setTimeout(next,420);
+  }
+  next();
+}
+
+function enemyAct(e){
+  if(e.regen>0&&e.hp<e.maxHp){e.hp=Math.min(e.maxHp,e.hp+e.regen);}
+  if(e.poison>0){
+    var p=e.poison;
+    e.poison=Math.max(0,e.poison-1);
+    hitEnemy(e,p,true);
+    if(e.hp<=0||G.over) return;
+  }
+  if(e.burn>0){
+    var bb=e.burn;
+    e.burn=Math.max(0,Math.floor(e.burn*0.6));
+    hitEnemy(e,bb,true);
+    if(e.hp<=0||G.over) return;
+  }
+  if(e.stun>0){e.stun--;log(e.n+" 被眩晕，无法行动");return;}
+  var it=e.intent;
+  if(!it) return;
+  if(it.k==="atk"){
+    var dmg=Math.round(it.v*(e.weak>0?0.75:1));
+    if(e.weak>0) e.weak--;
+    if(it.tgt==="you"){
+      var real=playerDmg(dmg,e);
+      log(e.n+" 攻击你 -"+real);
+    }else{
+      var tg=null;
+      for(var i=0;i<G.enemies.length;i++) if(G.enemies[i].id===it.tgt) tg=G.enemies[i];
+      if(tg&&tg.hp>0){hitEnemy(tg,dmg);log(e.n+" 攻击 "+tg.n+" -"+dmg);}
+      else{var r2=playerDmg(dmg,e);log(e.n+" 攻击你 -"+r2);}
+    }
+  }else if(it.k==="block"){
+    e.block+=it.v;log(e.n+" 获得 "+it.v+" 护甲");
+  }else if(it.k==="buff"){
+    var cap=Math.round(e.baseAtk*2.2);
+    var add=Math.min(it.v,Math.max(0,cap-e.atk));
+    e.atk+=add;log(e.n+" 强化 攻击 +"+add);
+  }else if(it.k==="poison"){
+    G.hp-=it.v;log(e.n+" 向你注入毒素 -"+it.v);
+  }else if(it.k==="burn"){
+    G.hp-=it.v;log(e.n+" 灼烧你 -"+it.v);
+  }else if(it.k==="summon"){
+    if(G.enemies.length<6){
+      var src=pick(ENEMIES);
+      var ne=mkEnemy(src,G.enemies.length,G.enemies.length+1);
+      ne.summoned=true;
+      ne.hp=Math.max(8,Math.round(ne.hp*0.55));ne.maxHp=ne.hp;
+      G.enemies.push(ne);
+      log(e.n+" 召唤了 "+ne.n);
+      addFloat("召 唤","#c9b6ff");
+    }
+  }else if(it.k==="heal"){
+    e.hp=Math.min(e.maxHp,e.hp+it.v);log(e.n+" 回复 "+it.v+" 生命");
+  }
+  G.hp=Math.max(0,G.hp);
+  if(G.hp<=0) lose();
+}
+
+function winBattle(){
+  if(G.over) return;
+  G.phase="idle";
+  G.score+=G.floor*40;
+  if(hasRelic("ember")) G.hp=Math.min(G.maxHp,G.hp+8);
+  G.hp=Math.min(G.maxHp,G.hp+6);
+  if(hasRelic("seed")){G.maxHp++;G.hp++;}
+  G.charge=Math.min(100,G.charge+20);
+  render();
+  if(nodeType(G.floor)==="boss"){setTimeout(victory,600);return;}
+  setTimeout(showReward,520);
+}
+
+function lose(){
+  if(G.over) return;
+  G.over=true;G.phase="over";
+  var gain=Math.round((G.floor*9+G.score/120)*(1+META.up.luck*0.25)*(hasRelic("coin")?1.5:1));
+  META.dust+=gain;G.dustGain=gain;
+  var sc=G.score+G.hp*2;
+  if(sc>best){best=sc;try{localStorage.setItem("et_best",best);}catch(e){}}
+  saveMeta();
+  shake(20);
+  setTimeout(function(){showOverlay("dead");},600);
+}
+function victory(){
+  if(G.over) return;
+  G.over=true;G.phase="over";
+  G.score+=300;
+  var gain=Math.round((G.floor*9+G.score/120)*(1+META.up.luck*0.25)*(hasRelic("coin")?1.5:1));
+  META.dust+=gain;G.dustGain=gain;
+  var sc=G.score+G.hp*2;
+  if(sc>best){best=sc;try{localStorage.setItem("et_best",best);}catch(e){}}
+  saveMeta();
+  showOverlay("win");
+}
+
+function nextFloor(){
+  G.floor++;
+  if(G.floor>15){victory();return;}
+  enterNode();
+}
+
+function resetRunBuffs(){G.echoCard=null;G.amp=0;G.str=0;G.thorn=0;G.block=0;G.keep=false;G.regen=0;G.orbit=0;G.fortify=false;G.discount=0;G.cardCount=0;G.lastType="";}
+
+function showReward(){
+  var pool=[];
+  var n=3+(hasRelic("prism")?1:0);
+  for(var i=0;i<n;i++){
+    var id;
+    if(Math.random()<0.35+META.up.temper*0.12) id=pick(RARE); else id=pick(CARD_IDS);
+    var guard=0;
+    while(pool.indexOf(id)>=0&&guard++<30) id=pick(CARD_IDS);
+    pool.push(id);
+  }
+  G.phase="reward";
+  var html='<div class="panel"><h1 style="font-size:22px;letter-spacing:5px;">战 利 品</h1>'+
+    '<div class="sub">选择一张加入牌组</div><div class="rewards">';
+  for(var j=0;j<pool.length;j++){
+    var c=CARDS[pool[j]];
+    html+='<div class="rew '+c.t+'" data-card="'+pool[j]+'"><b>'+c.n+'</b><span>'+c.d+'</span><span style="color:#6f8aa8;margin-top:3px;">费 '+c.c+'</span></div>';
+  }
+  html+='</div><button class="btn-main ghost" data-act="skip">跳 过</button></div>';
+  showOverlayHTML(html);
+}
+
+function showChest(){
+  var avail=RELIC_IDS.filter(function(k){return G.relics.indexOf(k)<0;});
+  if(!avail.length){G.floor++;enterNode();return;}
+  var r=pick(avail);
+  G.phase="chest";
+  showOverlayHTML('<div class="panel"><h1 style="font-size:22px;letter-spacing:5px;">宝 箱</h1>'+
+    '<div class="sub">遗物 · 本局永久生效</div>'+
+    '<div class="rew" style="margin:10px 0;" data-relic="'+r+'"><b>'+RELICS[r].n+'</b><span>'+RELICS[r].d+'</span></div>'+
+    '<button class="btn-main" data-relic="'+r+'">收 下</button></div>');
+}
+
+function showRest(){
+  G.phase="rest";
+  var upIdx=ri(0,Math.max(0,G.deck.length-1));
+  var upId=G.deck[upIdx]||"strike";
+  showOverlayHTML('<div class="panel"><h1 style="font-size:22px;letter-spacing:5px;">休 憩</h1>'+
+    '<div class="sub">第 '+G.floor+' 层</div>'+
+    '<button class="btn-main" data-act="heal">回 复 35% 生 命</button>'+
+    '<div class="row"><button class="btn-main ghost" data-act="upgrade">强化「'+CARDS[upId].n+'」+3 效果</button></div>'+
+    '<div class="row"><button class="btn-main ghost" data-act="remove">移除一张基础打击/防御</button></div>'+
+    '<div class="tip">当前 '+G.hp+' / '+G.maxHp+'</div></div>');
+}
+
+function showOverlayHTML(html){
+  el.overlay.innerHTML=html;
+  el.overlay.classList.remove("hide");
+}
+function hideOverlay(){el.overlay.classList.add("hide");}
+
+function showEvent(){
+  G.phase="event";
+  var ev=[
+    {t:"星尘泉",d:"喝下泉水，回复 35% 生命，并获得 1 点最大生命。",k:"heal"},
+    {t:"破碎祭坛",d:"献祭 12 生命，换取一件随机遗物。",k:"relic"},
+    {t:"回响之井",d:"把一张随机基础牌替换成稀有牌。",k:"replace"},
+    {t:"星尘商队",d:"获得 80 星尘，但本局最大生命 -4。",k:"dust"},
+    {t:"淬星台",d:"随机一张牌永久 +5 效果。",k:"sharpen"}
+  ];
+  G.eventChoices=shuffle(ev.slice()).slice(0,2);
+  var html='<div class="panel"><h1 style="font-size:22px;letter-spacing:5px;">星 尘 事 件</h1><div class="sub">选择一条命运</div><div class="rewards">';
+  for(var i=0;i<G.eventChoices.length;i++){
+    var e=G.eventChoices[i];
+    html+='<div class="rew skl" data-event="'+i+'"><b>'+e.t+'</b><span>'+e.d+'</span></div>';
+  }
+  html+='</div><div class="tip">事件不会重复出现，选择后继续攀塔</div></div>';
+  showOverlayHTML(html);
+}
+
+function applyEvent(k){
+  if(k==="heal"){G.maxHp+=1;G.hp=Math.min(G.maxHp,G.hp+Math.round(G.maxHp*0.35));log("星尘泉：生命恢复");}
+  else if(k==="relic"){
+    if(G.hp>12){
+      G.hp-=12;
+      var avail=RELIC_IDS.filter(function(id){return G.relics.indexOf(id)<0;});
+      if(avail.length){var r=pick(avail);G.relics.push(r);if(r==="heart"){G.maxHp+=15;G.hp+=15;}log("获得遗物 · "+RELICS[r].n);}
+    }else log("生命不足，祭坛拒绝了献祭");
+  }else if(k==="replace"){
+    for(var i=0;i<G.deck.length;i++){
+      if(G.deck[i]==="strike"||G.deck[i]==="defend"){
+        var nid=pick(RARE);G.deck[i]=nid;log("回响之井：获得 "+CARDS[nid].n);break;
+      }
+    }
+  }else if(k==="dust"){
+    META.dust+=80;G.maxHp=Math.max(20,G.maxHp-4);G.hp=Math.min(G.hp,G.maxHp);saveMeta();log("星尘 +80，最大生命 -4");
+  }else if(k==="sharpen"){
+    var sid=G.deck[ri(0,G.deck.length-1)];G.bonus[sid]=(G.bonus[sid]||0)+5;log("淬星："+CARDS[sid].n+" +5");
+  }
+}
+
+function showShop(){
+  G.phase="shop";
+  var goods=[
+    {t:"战地补给",d:"回复 45% 生命。",k:"heal"},
+    {t:"黑市牌匣",d:"获得一张随机稀有牌。",k:"rare"},
+    {t:"星遗物",d:"获得一件随机遗物。",k:"relic"},
+    {t:"强化芯片",d:"随机一张牌永久 +6 效果。",k:"sharpen"}
+  ];
+  G.shopChoices=shuffle(goods.slice()).slice(0,3);
+  var html='<div class="panel"><h1 style="font-size:22px;letter-spacing:5px;">黑 市</h1><div class="sub">只能带走一件</div><div class="rewards">';
+  for(var i=0;i<G.shopChoices.length;i++){
+    var s=G.shopChoices[i];
+    html+='<div class="rew atk" data-buy="'+i+'"><b>'+s.t+'</b><span>'+s.d+'</span></div>';
+  }
+  html+='</div><div class="tip">黑市不收星尘，只收你的犹豫</div></div>';
+  showOverlayHTML(html);
+}
+
+function applyShop(k){
+  if(k==="heal"){G.hp=Math.min(G.maxHp,G.hp+Math.round(G.maxHp*0.45));log("补给：生命恢复");}
+  else if(k==="rare"){var id=pick(RARE);G.deck.push(id);log("黑市牌匣："+CARDS[id].n);}
+  else if(k==="relic"){
+    var avail=RELIC_IDS.filter(function(id){return G.relics.indexOf(id)<0;});
+    if(avail.length){var r=pick(avail);G.relics.push(r);if(r==="heart"){G.maxHp+=15;G.hp+=15;}log("获得遗物 · "+RELICS[r].n);}
+  }else if(k==="sharpen"){
+    var sid=G.deck[ri(0,G.deck.length-1)];G.bonus[sid]=(G.bonus[sid]||0)+6;log("强化芯片："+CARDS[sid].n+" +6");
+  }
+}
+
+function showStart(){
+  G.phase="idle";
+  var ups="";
+  for(var i=0;i<UPG.length;i++){
+    var u=UPG[i],lv=META.up[u.k],cost=upCost(u);
+    ups+='<div class="up"><div class="un">'+u.n+'<i>'+u.d+'</i></div><div class="lv">'+lv+'/'+u.max+'</div>'+
+      '<button data-up="'+u.k+'" '+((cost<0||META.dust<cost)?"disabled":"")+'>'+(cost<0?"满级":cost+" ✦")+'</button></div>';
+  }
+  var origins="";
+  for(var k in ORIGINS){
+    var o=ORIGINS[k];
+    origins+='<div class="origin '+(META.origin===k?"on":"")+'" data-origin="'+k+'"><b>'+o.n+'</b><span>'+o.d+'</span></div>';
+  }
+  showOverlayHTML('<div class="panel">'+
+    '<h1>回 响 之 塔</h1><div class="sub">ECHO TOWER · 命运构筑</div>'+
+    '<div class="guide">'+
+      '<div><b>起源</b><span>开局直接选流派牌组，所有卡牌都在掉落池，不再逐局解锁</span></div>'+
+      '<div><b>构筑</b><span>战利品四选一、事件、黑市、遗物与淬星，每局路线不同</span></div>'+
+      '<div><b>回响</b><span>每回合第一张牌，下回合开场自动半效复现</span></div>'+
+      '<div><b>星陨</b><span>出牌攒充能，满 100% 放全体大招</span></div>'+
+    '</div>'+
+    '<div class="dust">✦ 星尘 '+META.dust+' · 本局起源</div>'+
+    '<div class="origins">'+origins+'</div>'+
+    '<div class="ups">'+ups+'</div>'+
+    '<button class="btn-main" data-act="start">开 始 攀 塔</button>'+
+    '<div class="tip">历史最佳 '+best+' · 15 层终局</div>'+
+  '</div>');
+  if(el.dustN) el.dustN.textContent=META.dust;
+}
+
+function showOverlay(kind){
+  if(kind==="start"){showStart();return;}
+  if(kind==="dead"){
+    showOverlayHTML('<div class="panel"><h1 style="font-size:23px;letter-spacing:6px;">塔 中 长 眠</h1>'+
+      '<div class="big">'+(G.score+G.hp*2)+'</div>'+
+      '<div class="sub" style="letter-spacing:2px;">抵达第 '+G.floor+' 层 · 获得 ✦'+G.dustGain+'</div>'+
+      '<button class="btn-main" data-act="again">再 来 一 次</button>'+
+      '<div class="row"><button class="btn-main ghost" data-act="home">回 到 塔 底（强化）</button></div></div>');
+  }else if(kind==="win"){
+    showOverlayHTML('<div class="panel"><h1 style="font-size:23px;letter-spacing:6px;">登 顶</h1>'+
+      '<div class="big">'+(G.score+G.hp*2)+'</div>'+
+      '<div class="sub" style="letter-spacing:2px;">击破终焉回响 · 获得 ✦'+G.dustGain+'</div>'+
+      '<button class="btn-main" data-act="again">再 来 一 次</button>'+
+      '<div class="row"><button class="btn-main ghost" data-act="home">回 到 塔 底（强化）</button></div></div>');
+  }
+}
+
+el.overlay.addEventListener("click",function(ev){
+  var t=ev.target.closest("[data-act],[data-card],[data-relic],[data-up],[data-origin],[data-event],[data-buy]");
+  if(!t) return;
+  var origin=t.getAttribute("data-origin");
+  if(origin){
+    if(ORIGINS[origin]){META.origin=origin;saveMeta();showStart();}
+    return;
+  }
+  var event=t.getAttribute("data-event");
+  if(event!==null&&G.eventChoices&&G.eventChoices[parseInt(event,10)]){
+    applyEvent(G.eventChoices[parseInt(event,10)].k);
+    hideOverlay();resetRunBuffs();nextFloor();return;
+  }
+  var buy=t.getAttribute("data-buy");
+  if(buy!==null&&G.shopChoices&&G.shopChoices[parseInt(buy,10)]){
+    applyShop(G.shopChoices[parseInt(buy,10)].k);
+    hideOverlay();resetRunBuffs();nextFloor();return;
+  }
+  var card=t.getAttribute("data-card");
+  if(card){G.deck.push(card);hideOverlay();resetRunBuffs();nextFloor();return;}
+  var rel=t.getAttribute("data-relic");
+  if(rel){
+    if(G.relics.indexOf(rel)<0){
+      G.relics.push(rel);
+      if(rel==="heart"){G.maxHp+=15;G.hp+=15;}
+    }
+    hideOverlay();nextFloor();return;
+  }
+  var up=t.getAttribute("data-up");
+  if(up){
+    var u=null;
+    for(var i=0;i<UPG.length;i++) if(UPG[i].k===up) u=UPG[i];
+    if(!u) return;
+    var cost=upCost(u);
+    if(cost<0||META.dust<cost) return;
+    META.dust-=cost;META.up[up]++;saveMeta();showStart();return;
+  }
+  var a=t.getAttribute("data-act");
+  if(a==="start"||a==="again"){hideOverlay();newRun();}
+  else if(a==="home"){showStart();}
+  else if(a==="skip"){hideOverlay();resetRunBuffs();nextFloor();}
+  else if(a==="heal"){G.hp=Math.min(G.maxHp,G.hp+Math.round(G.maxHp*0.35));hideOverlay();resetRunBuffs();nextFloor();}
+  else if(a==="upgrade"){
+    var idx=ri(0,Math.max(0,G.deck.length-1));
+    var id=G.deck[idx];
+    if(id) G.bonus[id]=(G.bonus[id]||0)+3;
+    hideOverlay();resetRunBuffs();nextFloor();
+  }
+  else if(a==="remove"){
+    for(var di=0;di<G.deck.length;di++){
+      if(G.deck[di]==="strike"||G.deck[di]==="defend"){G.deck.splice(di,1);break;}
+    }
+    hideOverlay();resetRunBuffs();nextFloor();
+  }
+});
+
+el.endBtn.addEventListener("click",function(){endTurn();});
+el.ult.addEventListener("click",function(){
+  if(G.phase!=="player"||G.over||G.charge<100) return;
+  G.charge=0;
+  dmgAll(22);
+  G.hp=Math.min(G.maxHp,G.hp+8);
+  shake(18);
+  addFloat("星 陨","#ffd36e");
+  tone(120,.5,"sawtooth",.09);
+  renderAll();
+});
+
+el.enemies.addEventListener("click",function(ev){
+  var n=ev.target.closest(".en");
+  if(!n) return;
+  var id=n.getAttribute("data-idx");
+  if(id===null) return;
+  G.target=parseInt(id,10);
+  renderEnemies();
+});
+
+function render(){
+  el.floor.textContent=G.floor;
+  el.hpfill.style.width=clamp(G.hp/G.maxHp*100,0,100).toFixed(1)+"%";
+  el.hptxt.textContent=G.hp+"/"+G.maxHp;
+  el.en.textContent=G.energy;
+  el.blk.textContent=G.block;
+  el.dustN.textContent=META.dust;
+  el.ultFill.style.width=G.charge+"%";
+  el.ultTxt.textContent=G.charge>=100?"星 陨 就 绪":"星 陨 "+Math.floor(G.charge)+"%";
+  el.ult.className=G.charge>=100?"ready":"";
+  if(G.echoCard&&CARDS[G.echoCard]){
+    el.echo.style.display="block";
+    el.echo.textContent="回响 · "+CARDS[G.echoCard].n+" 下回合复现";
+  }else el.echo.style.display="none";
+  renderEnemies();
+  renderHand();
+  el.log.textContent=G.log;
+}
+function renderAll(){render();}
+function renderEnemies(){
+  var html="";
+  for(var i=0;i<G.enemies.length;i++){
+    var e=G.enemies[i];
+    var cls="en"+(e.hp<=0?" dead":"")+(i===G.target?" sel":"")+(e.boss?" boss":(e.elite?" elite":""));
+    var it="";
+    if(e.hp>0&&e.intent){
+      if(e.intent.k==="atk") it="⚔ 攻击 "+e.intent.v+(e.intent.tgt!=="you"?" → "+(e.intent.tname||"?"):" → 你");
+      else if(e.intent.k==="block") it="🛡 格挡 +"+e.intent.v;
+      else if(e.intent.k==="buff") it="↑ 强化 +"+e.intent.v;
+      else if(e.intent.k==="poison") it="☠ 毒素 -"+e.intent.v;
+      else if(e.intent.k==="burn") it="🔥 灼烧 -"+e.intent.v;
+      else if(e.intent.k==="summon") it="✚ 召唤援军";
+      else if(e.intent.k==="heal") it="✚ 回复 "+e.intent.v;
+    }else if(e.hp<=0) it="已倒下";
+    var bd="";
+    if(e.block>0) bd+='<span class="bd">🛡'+e.block+'</span>';
+    if(e.poison>0) bd+='<span class="bd p">毒'+e.poison+'</span>';
+    if(e.burn>0) bd+='<span class="bd b">灼'+e.burn+'</span>';
+    if(e.weak>0) bd+='<span class="bd w">弱'+e.weak+'</span>';
+    if(e.stun>0) bd+='<span class="bd w">晕</span>';
+    if(e.mark>0) bd+='<span class="bd b">标'+e.mark+'</span>';
+    html+='<div class="'+cls+'" data-idx="'+i+'">'+
+      '<div class="sig"></div><div class="nm">'+e.n+'</div>'+
+      '<div class="hbar"><i style="width:'+clamp(e.hp/e.maxHp*100,0,100).toFixed(1)+'%"></i></div>'+
+      '<div class="hnum">'+Math.max(0,e.hp)+"/"+e.maxHp+'</div>'+
+      '<div class="it">'+it+'</div>'+
+      '<div class="badges">'+bd+'</div></div>';
+  }
+  el.enemies.innerHTML=html;
+}
+function renderHand(){
+  var html="";
+  for(var i=0;i<G.hand.length;i++){
+    var id=G.hand[i],c=CARDS[id];
+    var cost=Math.max(0,c.c-G.discount);
+    var no=G.energy<cost?" no":"";
+    html+='<div class="card '+c.t+no+'" data-idx="'+i+'"><div class="cost">'+cost+'</div>'+
+      '<div class="glyph"></div><div class="cname">'+c.n+'</div><div class="cdesc">'+c.d+'</div></div>';
+  }
+  el.hand.innerHTML=html;
+}
+el.hand.addEventListener("click",function(ev){
+  var n=ev.target.closest(".card");
+  if(!n) return;
+  var idx=parseInt(n.getAttribute("data-idx"),10);
+  if(isNaN(idx)) return;
+  playCard(idx);
+});
+
+function addFloat(txt,color){
+  var node=document.createElement("div");
+  node.textContent=txt;
+  node.style.cssText="position:fixed;z-index:30;font-size:13px;font-weight:800;pointer-events:none;color:"+color+
+    ";text-shadow:0 0 10px "+color+";left:0;top:0;transition:transform .7s,opacity .7s;";
+  var box=el.enemies.getBoundingClientRect();
+  node.style.left=(box.left+box.width/2-14)+"px";
+  node.style.top=(box.bottom-10)+"px";
+  document.body.appendChild(node);
+  requestAnimationFrame(function(){
+    node.style.transform="translate("+rnd(-26,26)+"px,-42px)";
+    node.style.opacity="0";
+  });
+  setTimeout(function(){if(node.parentNode)node.parentNode.removeChild(node);},760);
+}
+function shake(v){G.shake=Math.max(G.shake,v);}
+
+function tone(freq,dur,type,vol){
+  try{
+    if(!window.__ac){var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;window.__ac=new AC();}
+    var ac=window.__ac;if(ac.state==="suspended")ac.resume();
+    var o=ac.createOscillator(),g=ac.createGain();
+    o.type=type||"sine";o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||.04,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0007,ac.currentTime+dur);
+    o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dur+.02);
+  }catch(e){}
+}
+
+var last=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if(!last)last=ts;
+  var dt=(ts-last)/1000;last=ts;
+  if(dt>0.1)dt=0.1;
+  if(G.shake>0)G.shake=Math.max(0,G.shake-dt*60);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#070c1c");g.addColorStop(.6,"#080615");g.addColorStop(1,"#03030a");
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  var sx=0,sy=0;
+  if(G.shake>0){sx=rnd(-G.shake,G.shake)*.5;sy=rnd(-G.shake,G.shake)*.5;}
+  ctx.save();ctx.translate(sx,sy);
+  for(var i=0;i<stars.length;i++){
+    var s=stars[i];
+    s.ph+=dt*1.6;
+    var al=(.3+.5*Math.sin(s.ph))*s.z;
+    ctx.fillStyle="rgba(170,215,255,"+al.toFixed(2)+")";
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  }
+  ctx.globalCompositeOperation="lighter";
+  var cx0=W/2,cy0=H*.46,rr0=Math.min(W,H)*.26;
+  ctx.save();
+  ctx.translate(cx0,cy0);
+  ctx.rotate(ts*0.00008);
+  ctx.strokeStyle="rgba(120,170,255,.20)";
+  ctx.lineWidth=1.2;
+  ctx.setLineDash([10,16]);
+  ctx.beginPath();ctx.arc(0,0,rr0,0,TAU);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle="rgba(160,120,255,.15)";
+  for(var q=0;q<6;q++){
+    var a0=q/6*TAU;
+    ctx.beginPath();ctx.arc(0,0,rr0*0.72,a0,a0+0.6);ctx.stroke();
+  }
+  ctx.restore();
+  var rg=ctx.createRadialGradient(W/2,H*.28,0,W/2,H*.28,Math.min(W,H)*.62);
+  rg.addColorStop(0,"rgba(60,110,220,.16)");
+  rg.addColorStop(.6,"rgba(90,40,160,.05)");
+  rg.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=rg;ctx.fillRect(-20,-20,W+40,H+40);
+  ctx.globalCompositeOperation="source-over";
+  ctx.restore();
+}
+
+showStart();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

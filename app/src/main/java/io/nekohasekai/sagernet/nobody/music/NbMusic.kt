@@ -218,9 +218,23 @@ object NbMusic {
                 parseWySearch(request(url), source.id).take(limit)
             }
             NbMusicStore.KIND_GDS -> {
-                val url = GDS_API + "?types=search&source=" + engineOf(source) +
-                    "&name=" + encoded + "&count=" + limit + "&pages=1"
-                parseGdsSearch(gdsText(url), source, limit).take(limit)
+                val engine = engineOf(source)
+                val perPage = maxOf(10, limit / 2)
+                val collected = ArrayList<Song>()
+                for (page in 1..2) {
+                    val url = GDS_API + "?types=search&source=" + engine +
+                        "&name=" + encoded + "&count=" + perPage + "&pages=" + page
+                    val outcome = runCatching { gdsText(url) }
+                    val text = outcome.getOrNull()
+                    if (text == null) {
+                        if (collected.isEmpty()) throw (outcome.exceptionOrNull() ?: IllegalStateException("接口没有返回内容"))
+                        else return collected.take(limit)
+                    }
+                    val batch = parseGdsSearch(text, source, perPage)
+                    if (batch.isEmpty()) return collected.take(limit)
+                    collected.addAll(batch)
+                }
+                collected.take(limit)
             }
             NbMusicStore.KIND_JSON -> {
                 val template = source.searchUrl
@@ -311,11 +325,11 @@ object NbMusic {
     }
 
     private fun localLyric(song: Song): Pair<List<Line>, String> {
-        val audio = java.io.File(song.localPath)
-        val folder = audio.parentFile ?: return emptyList<Line>() to "没有找到本地歌词文件"
+        val audio = java.io.File(if (song.localPath.isNotBlank()) song.localPath else song.id)
+        val folder = audio.parentFile ?: return embeddedLyric(song)
         val base = audio.name.substringBeforeLast('.')
         val file = listOf(java.io.File(folder, base + ".lrc"), java.io.File(folder, base + ".LRC"))
-            .firstOrNull { it.isFile } ?: return emptyList<Line>() to "同目录下没有同名 .lrc 歌词"
+            .firstOrNull { it.isFile } ?: return embeddedLyric(song)
         val text = runCatching { file.readText() }.getOrNull() ?: return emptyList<Line>() to "本地歌词文件读取失败"
         val out = ArrayList<Line>()
         val regex = Regex("\\[(\\d{1,2}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\](.*)")
@@ -391,9 +405,46 @@ object NbMusic {
         return runCatching { JSONObject(text.trim()).optString("url").trim() }.getOrDefault("")
     }
 
+    private fun embeddedLyric(song: Song): Pair<List<Line>, String> {
+        val path = if (song.localPath.isNotBlank()) song.localPath else song.id
+        if (!path.startsWith("/")) return emptyList<Line>() to "同目录没有同名 .lrc，文件里也没有内嵌歌词"
+        val text = NbTag.read(path).lyric
+        if (text.isBlank()) return emptyList<Line>() to "同目录没有同名 .lrc，文件里也没有内嵌歌词"
+        val timed = parseLrc(text)
+        if (timed.isNotEmpty()) return timed to ""
+        val raw = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (raw.isEmpty()) return emptyList<Line>() to "内嵌歌词内容为空"
+        val total = if (song.durationSec > 30) song.durationSec * 1000L else 240000L
+        val out = ArrayList<Line>()
+        for (index in raw.indices) out.add(Line(total * index / raw.size, raw[index]))
+        return out to ""
+    }
+
+    private fun localCover(song: Song): String {
+        val path = if (song.localPath.isNotBlank()) song.localPath else song.id
+        if (!path.startsWith("/")) return ""
+        val memoryKey = "tag:" + path
+        coverCache[memoryKey]?.let { if (it.isNotBlank()) return it }
+        val bytes = NbTag.read(path).cover ?: return ""
+        val dir = java.io.File(io.nekohasekai.sagernet.ktx.app.cacheDir, "nbcover")
+        if (!dir.isDirectory && !dir.mkdirs()) return ""
+        val file = java.io.File(dir, Integer.toHexString((path + bytes.size).hashCode()) + ".img")
+        if (!file.isFile || file.length() <= 0L) {
+            val written = runCatching { file.outputStream().use { it.write(bytes) } }.isSuccess
+            if (!written) return ""
+        }
+        val url = "file://" + file.absolutePath
+        coverCache[memoryKey] = url
+        return url
+    }
+
     private val coverCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun cover(song: Song): Pair<String, String> {
+        if (song.isLocal) {
+            val embedded = localCover(song)
+            if (embedded.isNotBlank()) return embedded to ""
+        }
         if (song.cover.startsWith("http") || song.cover.startsWith("content://")) return song.cover to ""
         val cacheKey = song.name + "|" + song.artist
         coverCache[cacheKey]?.let { if (it.isNotBlank()) return it to "" else return "" to "没有找到这一首的专辑封面" }
@@ -611,16 +662,31 @@ object NbMusic {
         return if (fromId.isEmpty()) "netease" else fromId
     }
 
+    private val gdsLock = Any()
+    private var gdsLast = 0L
+
     private fun gdsText(url: String, timeout: Long = 12L): String {
-        val first = runCatching { request(url, timeout) }
-        first.getOrNull()?.let { body ->
-            val trimmed = body.trim()
-            if (trimmed.isNotEmpty() && !trimmed.contains("error code")) return body
+        var last: Throwable? = null
+        for (attempt in 1..3) {
+            synchronized(gdsLock) {
+                val gap = System.currentTimeMillis() - gdsLast
+                if (gap < 650L) runCatching { Thread.sleep(650L - gap) }
+                gdsLast = System.currentTimeMillis()
+            }
+            val outcome = runCatching { request(url, timeout) }
+            val body = outcome.getOrNull()
+            if (body != null) {
+                val trimmed = body.trim()
+                if (trimmed.isNotEmpty() && !trimmed.contains("error code") && !trimmed.startsWith("<")) {
+                    return body
+                }
+                last = IllegalStateException("接口返回异常内容")
+            } else {
+                last = outcome.exceptionOrNull()
+            }
+            runCatching { Thread.sleep(700L * attempt) }
         }
-        runCatching { Thread.sleep(900) }
-        return runCatching { request(url, timeout) }.getOrElse { error ->
-            throw IllegalStateException(gdsReason(error))
-        }
+        throw IllegalStateException(gdsReason(last ?: IllegalStateException("接口没有返回内容")))
     }
 
     private fun gdsReason(error: Throwable): String {
