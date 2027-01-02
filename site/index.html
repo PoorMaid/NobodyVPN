@@ -48,10 +48,10 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
 
   <div class="card" id="latest">
     <span class="tag ok">当前版本</span>
-    <div class="ver"><b>1.99.22</b><span>2027-01-02 · arm64-v8a · 单包直装</span></div>
-    <div class="mono">NobodyVPN-1.99.22/NobodyVPN-1.99.22-arm64-v8a.apk · 22,190,752 字节</div>
-    <div class="mono">zip SHA256 0f17d9b444cc43a2dc15bb9bade54777dee77d0f3225e14a052367a4ddea15ec</div>
-    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.22-318/NobodyVPN-1.99.22-arm64-v8a.zip">下载 1.99.22 压缩包</a>
+    <div class="ver"><b>1.99.23</b><span>2027-01-02 · arm64-v8a · 单包直装</span></div>
+    <div class="mono">NobodyVPN-1.99.23/NobodyVPN-1.99.23-arm64-v8a.apk · 22,192,556 字节</div>
+    <div class="mono">zip SHA256 e65a3b7f1fd7ab10c3946455d49b642bbf19608aa4d8cd5f0a6b6d3d7295d900</div>
+    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.23-319/NobodyVPN-1.99.23-arm64-v8a.zip">下载 1.99.23 压缩包</a>
     <a class="btn ghost" href="https://github.com/PoorMaid/NobodyVPN/releases">全部版本</a>
   </div>
 
@@ -60,6 +60,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
     <table>
       <thead><tr><th>版本</th><th>内容</th><th>下载</th></tr></thead>
       <tbody>
+        <tr><td>1.99.23</td><td>锁值真正生效：改写为常驻回写机制，每 350 毫秒把目标路径重新写回一次，同时挂只读属性拦截页面自身的改写；本地存储里的数值也支持锁定；锁完 0.9 秒自动回读校验，返回 verified 与当前真实值，锁不住不再谎报成功。AI 侧增加硬性规则：verified=false 必须换路径重试或如实说明锁不住。修复命令协议自检只显示标题不显示内容的问题，弹层正文现在可见、可选、可滚动，并增加「复制原始输出」，异常原文可以贴出来。数值参数统一按数字类型写入，避免写成字符串导致游戏不认</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.23-319/NobodyVPN-1.99.23-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.22</td><td>AI 助手的命令协议加固：系统提示写明工具一定可用、不许反问、先查再答，并附一段完整示范；每个工具结果后追加一行格式提醒，弱模型也不会跑偏。输出格式解析支持 JSON、代码围栏、&lt;tool name=...&gt; 与“工具：xxx”四种写法；输出不成命令时自动纠偏三轮，仍不成命令按任务类型判定失败而不是把闲聊当成结果；工具名不存在会回填可用工具清单重新决策。新增 press_enter 工具，可在输入框或页面里按回车提交命令；新增「命令协议自检」，真发一次探测判断当前通道是否按格式回命令</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.22-318/NobodyVPN-1.99.22-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.21</td><td>内置免费通道改为配方驱动的网页注入引擎：按站点各写输入框、发送按钮与回答区选择器，输入走原生赋值并逐字校验是否真的写进输入框，写不进自动改分块灌入再退到选区插入，发送按钮未就绪会等它可用，只有回车才能发的站点走回车；提问阶段逐步回报（定位输入框、写入、点发送），失败原因按站点分别记录后自动换下一个。站点菜单改为免登录与需登录分组并支持搜索，切换立即生效；新增「显示执行浏览器」，把内部真正执行提问的那个网页放大到本页，可手动切站、登录或过验证；通道诊断扩展到发送按钮、人机校验与正文长度</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.21-317/NobodyVPN-1.99.21-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.20</td><td>AI 助手内置通道换成免密钥接口直连，不再依赖网页输入框：nokeep 自动解算服务端 PBKDF2 校验题后取 SSE 回答，chagpt.ai 走 Gemini 2.5 Flash-Lite，gpt.me 走 DeepSeek V4.1 Flash，Pollinations 兜底，四个引擎按顺序自动轮换并逐个记录失败原因；新增接口引擎逐个开关、接口自检（真发一句测耗时与回复）、执行记录一键复制</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.20-316/NobodyVPN-1.99.20-arm64-v8a.zip">zip</a></td></tr>
