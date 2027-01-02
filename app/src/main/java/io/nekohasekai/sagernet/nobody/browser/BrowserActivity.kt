@@ -4122,6 +4122,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun showWorkbench() = showToolPanel()
 
+    private fun openSitePermissions() {
+        val host = runCatching { android.net.Uri.parse(binding.web.url.orEmpty()).host.orEmpty() }.getOrDefault("")
+        if (host.isBlank()) {
+            NbUi.toast(this, "先打开一个网页再管理站点权限")
+            return
+        }
+        siteSettingsLauncher.launch(
+            BrowserSiteSettingsActivity.intentOf(this, BrowserSiteSettingsActivity.MODE_PERMS, host),
+        )
+    }
+
     private fun showToolPanel() {
         val items = arrayListOf<NbSheet.BoardItem>()
         items.add(
@@ -4132,11 +4143,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 "搜索",
             ) { BrowserSearchIndex.present(this) }
         )
+        items.add(NbSheet.BoardItem("页内查找", "在当前页面中定位文字", R.drawable.ic_baseline_manage_search_24, "搜索") { showFind() })
+        items.add(NbSheet.BoardItem("扫一扫", "扫描二维码或条形码，识别结果在本页打开", R.drawable.ic_nobody_scan, "搜索") {
+            startActivity(Intent(this, BrowserScanActivity::class.java))
+        })
         items.add(NbSheet.BoardItem("返回上一页", "回到本标签的上一个页面", R.drawable.baseline_arrow_back_24, "导航") { goBack() })
         items.add(NbSheet.BoardItem("前进下一页", "回到本标签的下一个页面", R.drawable.baseline_arrow_forward_24, "导航") {
             if (binding.web.canGoForward()) binding.web.goForward()
         })
-        items.add(NbSheet.BoardItem("页内查找", "在当前页面中定位文字", R.drawable.ic_baseline_manage_search_24, "导航") { showFind() })
         items.add(NbSheet.BoardItem(
             "最近关闭",
             "重新打开最近关闭的标签页",
@@ -4292,9 +4306,18 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         items.add(NbSheet.BoardItem("AI 解读本页", "由模型读取当前页面并执行操作", R.drawable.ic_action_description, "站点与调试") {
             startActivity(Intent(this, BrowserAiAssistantActivity::class.java))
         })
-        items.add(NbSheet.BoardItem("扫一扫", "扫描二维码或条形码", R.drawable.ic_nobody_scan, "站点与调试") {
-            startActivity(Intent(this, BrowserScanActivity::class.java))
-        })
+        items.add(NbSheet.BoardItem(
+            "站点权限",
+            "摄像头、麦克风、定位、剪贴板等站点授权，按站点单独查看与重置",
+            R.drawable.ic_action_lock,
+            "站点与调试",
+        ) { openSitePermissions() })
+        items.add(NbSheet.BoardItem(
+            "页面信息",
+            "当前页面的标题、地址、证书与加载状态",
+            R.drawable.ic_baseline_view_list_24,
+            "站点与调试",
+        ) { showPageInfo() })
         items.add(NbSheet.BoardItem(
             if (BrowserStore.homeUrl.isBlank()) "设为主页" else "修改主页",
             if (BrowserStore.homeUrl.isBlank()) "把当前页面设为打开浏览器时的主页" else "当前主页：" + BrowserStore.homeUrl,
@@ -5166,6 +5189,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     override fun onResume() {
         super.onResume()
         syncAiFab()
+        applyPullRefresh()
         startAutoRefreshLoop(false)
         runCatching {
             registerReceiver(

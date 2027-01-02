@@ -16,6 +16,10 @@ class NbPullRefresh @JvmOverloads constructor(
     private var startY = 0f
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!isEnabled) {
+            blocked = false
+            return false
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startY = ev.y
@@ -31,6 +35,10 @@ class NbPullRefresh @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!isEnabled) {
+            blocked = false
+            return false
+        }
         if (blocked) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> blocked = false
