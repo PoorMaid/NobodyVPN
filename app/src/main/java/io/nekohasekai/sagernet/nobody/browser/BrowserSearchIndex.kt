@@ -11,20 +11,61 @@ import java.util.concurrent.ConcurrentHashMap
 
 object BrowserSearchIndex {
 
-    data class Hit(val page: String, val snippet: String, val target: Class<*>?)
+    data class Hit(val page: String, val snippet: String, val target: Class<*>?, val group: String? = null)
 
     private const val PREF = "nobody_search_index_v1"
     private const val KEY = "pages"
+    private const val SETTINGS = "浏览器设置"
 
     private val classes = ConcurrentHashMap<String, Class<*>>()
+    private val groups = ConcurrentHashMap<String, String>()
     private val recorded = HashMap<String, MutableList<String>>()
     private var loaded = false
     private val lock = Any()
 
+    private val seededGroups = mapOf(
+        "浏览器设置 · 通用" to "general",
+        "浏览器设置 · 隐私与安全" to "privacy",
+        "浏览器设置 · 下载与媒体" to "media",
+        "浏览器设置 · 高级" to "pro",
+        "浏览器设置 · 脚本与定制" to "script",
+        "浏览器设置 · 账号与关于" to "account",
+    )
+
     private val pages: List<Triple<String, String, Class<*>>> = listOf(
         Triple(
+            "浏览器设置 · 通用",
+            "下拉刷新 下拉刷新触发区域 顶部下拉 左边缘滑动返回 地址栏放到底部 隐藏工具栏 隐藏状态栏 高刷新率 网页缩放 缩放比例 强制缩放 无图 无图模式 阻止外部跳转 浏览器标识 混合内容 缓存上限 清空预览缓存 下载方式 内建下载器 分片线程 同时下载任务数 下载限速 按类型分目录 完成后动作 失败自动重试 恢复会话 撤销关闭 退出清理 屏幕保护 通用设置",
+            BrowserSettingsActivity::class.java,
+        ),
+        Triple(
+            "浏览器设置 · 隐私与安全",
+            "隐私 广告拦截 拦截规则 第三方 Cookie DNT 禁止追踪 隐私看板 站点数据 清除数据 无痕 不记录历史 阅读模式 内容",
+            BrowserSettingsActivity::class.java,
+        ),
+        Triple(
+            "浏览器设置 · 下载与媒体",
+            "下载 下载目录 下载中心 视频增强 默认倍速 全屏视频自动横屏 小窗播放 屏幕方向 媒体",
+            BrowserSettingsActivity::class.java,
+        ),
+        Triple(
+            "浏览器设置 · 高级",
+            "强制缩放 允许调试网页 忽略 SSL 证书 快捷键条 输出自动滚动 终端字号 Linux 环境与工具 用户脚本 控制台日志 高级设置 实验开关 内核调试",
+            BrowserSettingsActivity::class.java,
+        ),
+        Triple(
+            "浏览器设置 · 脚本与定制",
+            "脚本管理 用户脚本 脚本库 首页定制 定制菜单 长按菜单 脚本",
+            BrowserSettingsActivity::class.java,
+        ),
+        Triple(
+            "浏览器设置 · 账号与关于",
+            "自动填充账号 保存密码提示 密码管理 云资源 数据与同步 账号与资料 底部栏定制 手势设置 边缘手势 外观与动效 隐私看板 无障碍设置 字体缩放 高对比度 粗体文字 减少动画 网站通知 语言 关于浏览器 账号",
+            BrowserSettingsActivity::class.java,
+        ),
+        Triple(
             "浏览器设置",
-            "下拉刷新 触发区域 手势 左边缘滑动返回 隐藏状态栏 高刷新率 网页缩放 缩放比例 无图 无图模式 广告拦截 第三方 Cookie DNT 禁止追踪 HTTPS 翻译 视频播放 下载方式 内建下载器 并发 线程 限速 完成后动作 阅读模式 强制深色 首页地址 搜索引擎 标签页模式 恢复会话 撤销关闭 退出清理 屏幕保护",
+            "设置分类 设置首页 体检中心 自检 分类入口 通用 隐私与安全 下载与媒体 高级 脚本与定制 账号与关于",
             BrowserSettingsActivity::class.java,
         ),
         Triple(
@@ -158,9 +199,10 @@ object BrowserSearchIndex {
         NbSheet.crossSearch = { activity, word -> items(activity, word) }
     }
 
-    fun register(page: String, type: Class<*>) {
+    fun register(page: String, type: Class<*>, group: String? = null) {
         if (page.isBlank()) return
         classes[page] = type
+        if (group.isNullOrBlank()) groups.remove(page) else groups[page] = group
     }
 
     fun record(page: String, texts: List<String>) {
@@ -179,21 +221,26 @@ object BrowserSearchIndex {
         if (query.length < 1) return emptyList()
         val out = ArrayList<Hit>()
         val seen = HashSet<String>()
+        val rows = synchronized(lock) { ensureLoaded(); HashMap(recorded) }
+        val settingsRows = rows.keys.any { key ->
+            key.startsWith(SETTINGS) && rows[key]?.any { it.lowercase().contains(query) } == true
+        }
         for (page in pages) {
             val title = page.first
             val keys = page.second
+            if (title == SETTINGS && settingsRows) continue
             if (title.lowercase().contains(query) || keys.lowercase().contains(query)) {
                 val snippet = pickSnippet(title + " " + keys, query) ?: title
-                if (seen.add(title + "|" + snippet)) out.add(Hit(title, snippet, page.third))
+                val group = groups[title] ?: seededGroups[title]
+                if (seen.add(title + "|" + snippet)) out.add(Hit(title, snippet, page.third, group))
             }
         }
-        val rows = synchronized(lock) { ensureLoaded(); HashMap(recorded) }
         var rowHits = 0
         for ((page, texts) in rows) {
             if (rowHits >= limit) break
             val hit = texts.firstOrNull { it.lowercase().contains(query) } ?: continue
             if (seen.add(page + "|" + hit)) {
-                out.add(Hit(page, hit, classes[page]))
+                out.add(Hit(page, hit, classes[page], groups[page]))
                 rowHits++
             }
         }
@@ -214,7 +261,7 @@ object BrowserSearchIndex {
         NbSheet.showInput(
             activity,
             "搜索功能与设置",
-            "输入开关名、功能名或一句话，例如：下拉刷新、无图、第三方 Cookie、AI 权限、限速。搜到的项点一下直达，并在页面上高亮那一行",
+            "输入开关名、功能名或一句话，例如：下拉刷新、无图、第三方 Cookie、AI 权限、限速。搜到的项点一下直达，并框住那一行",
             "",
             "要搜什么",
         ) { text ->
@@ -239,7 +286,7 @@ object BrowserSearchIndex {
         NbSheet.showBoard(
             activity,
             "搜索「" + word + "」",
-            "找到 " + list.size + " 项，点一下跳到对应页面并高亮那一行",
+            "找到 " + list.size + " 项，点一下直达所在页并框住那一行",
             list.map { hit ->
                 NbSheet.BoardItem(hit.snippet, hit.page, R.drawable.ic_baseline_manage_search_24, "结果") {
                     open(activity, hit, word)
@@ -256,7 +303,9 @@ object BrowserSearchIndex {
         }
         runCatching {
             val intent = Intent(activity, target)
-            intent.putExtra(BrowserPageActivity.EXTRA_FOCUS, word)
+            intent.putExtra(NbFocus.EXTRA, word)
+            val group = hit.group ?: groups[hit.page]
+            if (!group.isNullOrBlank()) intent.putExtra(BrowserSettingsActivity.EXTRA_GROUP, group)
             activity.startActivity(intent)
         }
     }

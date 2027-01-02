@@ -1,1265 +1,1265 @@
 {
-  "name": "蜥蜴快程序 · 官方程序集",
-  "updated": "2027-01-01",
-  "note": "官方程序集 · 修复 kit 崩溃与列表排版",
-  "builtin": false,
-  "items": [
-    {
-      "pkg": "com.tyxy.breath",
-      "name": "呼吸训练",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6755,
-      "sha256": "a747033d3bc31ef6a6a1753ec52e11424fb8fcf85d9927655e4d0ccf06c650b5",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.breath.kqpg",
-      "category": "健康",
-      "author": "田园蜥蜴工作室",
-      "desc": "4-7-8、箱式、放松三种节奏，环形提示与轮数记录",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.plank",
-      "name": "平板支撑",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6606,
-      "sha256": "10ac4e651957f157a22ec7dd448013687d3741f9ea291deb42c57c9f60f5b2bd",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.plank.kqpg",
-      "category": "健康",
-      "author": "田园蜥蜴工作室",
-      "desc": "按组计时、目标进度、最佳成绩与历史记录",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.calorie",
-      "name": "热量记录",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7428,
-      "sha256": "44bf9cbb53eb219416bfb696102219a2ef8441b510980c484059673247ab1c5d",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.calorie.kqpg",
-      "category": "健康",
-      "author": "田园蜥蜴工作室",
-      "desc": "常见食物热量查询，记录当日摄入与目标",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.meds",
-      "name": "用药提醒",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7152,
-      "sha256": "d00ca8924de54d7d811f7a0b2e6b5ffaae824ab600393dbb71f3692a27a8239d",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.meds.kqpg",
-      "category": "健康",
-      "author": "田园蜥蜴工作室",
-      "desc": "药品与服用时间，今日待服清单可勾选",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.sleep",
-      "name": "睡眠记录",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6867,
-      "sha256": "8dc299e8d6237aa1a9f02aa6a8448b697dbeebbddc973d3cbf3fcf73fa72b4eb",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.sleep.kqpg",
-      "category": "健康",
-      "author": "田园蜥蜴工作室",
-      "desc": "记录入睡与起床时间，统计时长与一周规律",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.bp",
-      "name": "血压记录",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7602,
-      "sha256": "d23d70e667e7b8a83b1993c8e46cdbbd85614242099b1e6d079053304867e012",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.bp.kqpg",
-      "category": "健康",
-      "author": "田园蜥蜴工作室",
-      "desc": "收缩压、舒张压与脉搏记录，范围判定与趋势",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.vault",
-      "name": "密码本",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 41092,
-      "sha256": "2493ab8d4836ccf9f94eaea02e4b537c2ae959cd9dcb0dbe489191f393fe8468",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.vault.kqpg",
-      "category": "安全",
-      "author": "田园蜥蜴工作室",
-      "desc": "本地加密保存账号密码，主密码解锁，支持生成器、标签与加密备份",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write",
-        "cap.clip_read",
-        "cap.vibrate",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.qr",
-      "name": "二维码",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 40008,
-      "sha256": "12ac7c8a06b473fd48d651ca3ebae8d20bc09799ab41f673feb6a19c63767fba",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.qr.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "把文本、网址、WiFi 和名片做成二维码，可保存图片与历史复用",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.clip_write",
-        "cap.clip_read",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.choice",
-      "name": "决策骰子",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6575,
-      "sha256": "510f73d63ae9cecea2b0b488788fdd21d7d817ba2b0c43138c30699fc64b2168",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.choice.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "自定义选项随机抽取，结果自动留存",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.unit",
-      "name": "单位换算",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 28851,
-      "sha256": "a36d5ee157261aa60c82b4fca4746f5d4e4533d74a6373d97733a27dcd6204d7",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.unit.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "长度、质量、面积、体积、温度、速度、数据、时间、货币换算",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.hub",
-      "name": "合集中心",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 27542,
-      "sha256": "e072d19ac7c238d9c5cd81e89e3c77d2d2045e140b4a1db398b60e80d3f8c1dc",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.hub.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "一屏看全已安装的快程序，点一下直接打开",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.imagebox",
-      "name": "图片工坊",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 38192,
-      "sha256": "290352c5d48a24a78ecd84c84dc0e163fc86a618f94b106a13fdeae08bedb83a",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.imagebox.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "浏览本地图片，旋转裁剪调色加水印，批量压缩导出",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.mediahub",
-      "name": "媒体库",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 75923,
-      "sha256": "9634a78ac8053f8a2aab47e736fc14e149e290a991827a330175216bf71ef1e0",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.mediahub.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "扫描共享存储建媒体索引，抽屉式筛选检索，缩略图与图片/视频/音频内置查看",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.vibrate",
-        "cap.clip_write",
-        "sys.storage",
-        "sys.wallpaper"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.password",
-      "name": "密码生成",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6988,
-      "sha256": "7a7284cc67f3fc20b920d5c995846f5d5f833330676936c4129d2dfb4278ed39",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.password.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "按长度与字符集生成密码，评估强度并支持批量",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.ruler",
-      "name": "屏幕尺子",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6930,
-      "sha256": "71b7637b12d617eebac954c5ba8110f7de1a4e0b1831e83fdde28d9488ae018b",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.ruler.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "毫米校准后可量长度，支持横竖与对角线",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.screen",
-      "name": "屏幕检测",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 27318,
-      "sha256": "31dbcfbe51a05424ead47adb55a6ead627431f7cb3290194657e7a46cbf5904a",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.screen.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "纯色、灰阶、坏点与触控测试",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.screen",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.devkit",
-      "name": "开发者工具箱",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 42833,
-      "sha256": "c8df73d0b0112327587c8df5096bffcf811abfaad199eb3ae14785afeb786e35",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.devkit.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "Base64、URL、JSON、SHA-256、时间戳、UUID、颜色、正则与文本统计，全部本地离线计算",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.clip_write",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.files",
-      "name": "文件管家",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 36677,
-      "sha256": "c55b854190b0aae9575e5e5a7dd58adffc1b0520f275ff558ce687ec53a9d3a0",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.files.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "浏览共享存储、按类型排序与搜索，文本和图片直接预览，支持新建、重命名与受控删除",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.file_delete",
-        "cap.clip_write",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.formula",
-      "name": "理科公式",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 31158,
-      "sha256": "5d84014fb000a705d7bea3b52335a591f6556e35bc75f575ab57fdbd3ea05e85",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.formula.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "物理、化学、数学常用公式速查与代入计算",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.calc",
-      "name": "科学计算器",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 29625,
-      "sha256": "6cf4ba856d36c038d2da0d12debf222077018670ed10f140a4d6595933a04a3a",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.calc.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "科学函数计算、角度弧度制、历史记录",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.sysmon",
-      "name": "系统仪表盘",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 34677,
-      "sha256": "420985e68b92700e85f9fdc0ef0c6f36dad5ad8279a2a1b97cf3328bb0c861e3",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.sysmon.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "设备、内存、存储、网络与已装应用一屏看清，支持自检与报告导出",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.sysinfo",
-        "cap.screen",
-        "cap.net_state",
-        "cap.app_list",
-        "cap.settings",
-        "cap.clip_write",
-        "cap.file_app"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.term",
-      "name": "终端",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 28355,
-      "sha256": "82cdf43f1683138cded5837f1298178c2daa3a0eb35c52d96d43854db005fd25",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.term.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "在框架内执行 shell 命令，可切换 Root / Shizuku / 应用身份",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.shell_app",
-        "cap.shell_shell",
-        "cap.shell_root",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.netprobe",
-      "name": "网络探测",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 37817,
-      "sha256": "98f0029acece09451b0048c9a33d47fddb73c6fcd2ce78ce19df88714524bc43",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.netprobe.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "单条与批量 HTTP 探测：状态码、耗时、大小、响应头与响应体预览，支持历史记录与结果导出",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.net",
-        "cap.file_app",
-        "sys.storage",
-        "cap.clip_write",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.metronome",
-      "name": "节拍器",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6823,
-      "sha256": "f58365b4a516fbb65f483db8537007c08db7b434b504e47a36c2feb8ffcf752f",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.metronome.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "每分钟四十到二百四十拍，拍号自定，重音提示",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.loan",
-      "name": "贷款计算",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6781,
-      "sha256": "1b05e321f60f2df7fa1c67e5051eefbd8a2ea8243cc7a0ef0328a36b50d87917",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.loan.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "等额本息与等额本金两种还款方式，算出月供、总利息与每期明细",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.number",
-      "name": "进制转换",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6455,
-      "sha256": "9578d6473306bbf8a430056062d293a304faa21f1d6a7350a386425e8e18abca",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.number.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "二、八、十、十六进制互转，支持大数与位宽显示",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.rand",
-      "name": "随机工具",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 31125,
-      "sha256": "89d6977d9cb27474704cc4195bbfd49a0a91e9c4f1d06a07e16bdcf2d6d6f992",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.rand.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "密码生成、随机数、抽签、掷骰子与抛硬币",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.draw",
-      "name": "随机抽签",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6557,
-      "sha256": "92cd9c3b5d7f22ad5b2017e4a57fa594853b4376cb627c3f0288ab04de845e53",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.draw.kqpg",
-      "category": "工具",
-      "author": "田园蜥蜴工作室",
-      "desc": "名单抽签不重复，适合课堂点名与分组",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.cron",
-      "name": "Cron 解析",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7217,
-      "sha256": "ceb54dee1a8c069a338d47e210bcdd1c180562af85d0851884c7ae5514abf1bf",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.cron.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "解析定时表达式，预览接下来五次执行时间",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.json",
-      "name": "JSON 工具",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6498,
-      "sha256": "00635f79cd1578eb2eef7ce4be2383fd6e33da0044ebed41a837b7b2c46f8481",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.json.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "格式化、压缩、校验、键排序与转义，错误定位到行列",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.urlparse",
-      "name": "URL 解析",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7005,
-      "sha256": "b846f43950a4c9c3278e77f9aa96c292beb6efbc2559ae6eeaae13c8f85ce714",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.urlparse.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "拆解地址各组成部分，支持编码与解码",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.diff",
-      "name": "文本对比",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6785,
-      "sha256": "082a8a7e134ce48e61b80329d64634fa76e814513bea2bb07ab808ff290552a5",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.diff.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "逐行比对两段文本，标注新增、删除与相同行",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.timestamp",
-      "name": "时间戳",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6846,
-      "sha256": "7c2b6d22137e1af1ee69cb098ae7590197641d2a8ffafe3d3052c37f10fd1688",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.timestamp.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "秒与毫秒时间戳互转，日期与相对时间换算",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.uuid",
-      "name": "标识生成",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6179,
-      "sha256": "3ea09e083513141aea5b4743cbd8d8e8775eea32a7f02a0e65e5f1dd4e31fcde",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.uuid.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "UUID v4、短码、十六进制批量生成与一键复制",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.regex",
-      "name": "正则测试",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7418,
-      "sha256": "d2e798df6606c8551aca716d875809714cdfb6e7c182d41367b637a21c3d6c7f",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.regex.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "正则匹配、分组高亮、替换预览与常用模板",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.base64",
-      "name": "编码转换",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6726,
-      "sha256": "0268b616dc2dfe0f3209c92517da130d5511c7dd034cb0942dcc5dc7ee399437",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.base64.kqpg",
-      "category": "开发",
-      "author": "田园蜥蜴工作室",
-      "desc": "文本与 Base64、URL、HTML 实体、十六进制、Unicode 转义互转",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.markdown",
-      "name": "Markdown 笔记",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 8227,
-      "sha256": "f79255a9be8aa860459f2b2c04a1d74dce2b59e1978500ce7c1e6708bfbd6da7",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.markdown.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "多文档 Markdown 编辑与即时预览，自动保存，支持标题、列表、引用、代码块与表格",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.focus",
-      "name": "专注时钟",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 35052,
-      "sha256": "cd76ddc733656cc4f12d46dc55dc9f990fbb68a58c63fdeebdebf54c1197e6a7",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.focus.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "番茄钟、秒表与专注统计，带白噪音和完成提醒",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.vibrate",
-        "cap.keepawake"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.worldclock",
-      "name": "世界时钟",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7350,
-      "sha256": "fbf04bd40a9412d6a87fda78a482c6f3ed40cd53771419eb3e3a8a2fe670841f",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.worldclock.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "三十个城市的当地时间与时差，可收藏常用城市",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.water",
-      "name": "习惯打卡",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 30359,
-      "sha256": "606bf2f4ee90b26a57a15dd2a398ade8914e099d5362d40e248f3629bcb8e4ca",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.water.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "自定义习惯打卡、连续天数、近七天进度图表",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.timer",
-      "name": "倒计时",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6806,
-      "sha256": "2ffe02a2428651823ae7d5d9cdf14885ad8b12a3dacc776aae2b8d8f69d05ef4",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.timer.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "多组倒计时并行，名称与分钟自定，到时提醒",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.clipboard",
-      "name": "剪贴板",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 34819,
-      "sha256": "531f0a09b4231ad2e4aed38de120f4c642b77dc73526a4d7b0432737cd956da8",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.clipboard.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "自动记录剪贴板历史，支持搜索、置顶、分类；可把任意一条发送到「速记」",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_read",
-        "cap.clip_write",
-        "cap.vibrate",
-        "sys.storage",
-        "cap.link"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.todo",
-      "name": "待办清单",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 42398,
-      "sha256": "3e43517eaeefec159f94689d8af0800f9c360cf291e918ca553c86713e6eae53",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.todo.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "任务与子任务、项目分组、优先级与截止日期，支持今日/逾期/本周筛选、完成率统计与文本导出",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.clip_write",
-        "cap.vibrate"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.date",
-      "name": "日期计算",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7264,
-      "sha256": "a737fd48d861e31bdbc9ac5efa0366bd6e7cadc8f4c670ee11a6669027d872d3",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.date.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "两个日期相差多少天与工作日，日期加减天数、周数、月数，今日进度",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.stopwatch",
-      "name": "秒表",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6689,
-      "sha256": "c917017d2fc64d93cf824753285d78e72c3ec6e8da5c17c2656c7131e5ebaf6c",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.stopwatch.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "分段计时、暂停续计、最佳与最差分段标记，记录可留存",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.cash",
-      "name": "记账本",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6404,
-      "sha256": "53f695cb8def133a276f159062ba843169aff8d6e05416f426fab84f0e6c0bf2",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.cash.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "收支随手记，分类统计与结余一眼看清",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.ledger",
-      "name": "记账本",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 37249,
-      "sha256": "ed61efdbd147e9826bcea4b73c07a852cd42d6134875f488ec93e9888b1cfcc6",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.ledger.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "离线记账，分类统计、月度预算、CSV 导出，数据只存在本机",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write",
-        "cap.vibrate",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.note",
-      "name": "速记",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 30743,
-      "sha256": "5458ad31aa20910624881c0487b1a7503f21852d56971440e34b13211513c203",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.note.kqpg",
-      "category": "效率",
-      "author": "田园蜥蜴工作室",
-      "desc": "本地便签：标签分类、全文搜索、置顶、自动保存；可从其他快程序接收文本直接新建笔记",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage",
-        "cap.clip_write",
-        "cap.vibrate",
-        "cap.link"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.periodic",
-      "name": "元素周期表",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 9250,
-      "sha256": "82cce5ce3bad45ad5f1c88c002d244067ffeaf0a2cb3eb4973b605a6dc67b33d",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.periodic.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "118 种元素的中文名、符号、原子量与分类，支持按序数、符号、名称检索",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.geometry",
-      "name": "几何计算",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6998,
-      "sha256": "3c5e34cf26686ed416903b975804d29357c4b08fc05417aba02b8f1c6404a7cf",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.geometry.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "三角形、圆、矩形、梯形与立体图形的面积体积",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.spelling",
-      "name": "单词拼写",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 9162,
-      "sha256": "876edeeafd66a285146ae0bcc387f5782b7469e8d0faef9236e61da71f9cfbf8",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.spelling.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "按中文释义拼写英文单词，错词本与正确率",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.words",
-      "name": "单词本",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 32908,
-      "sha256": "08c8ab9ff29ebcf06e0f77d632e02ba694f33e62aa8623320a473bf7faa0a976",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.words.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "高频英语单词卡片记忆、四选一测验与间隔重复复习",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.multiplication",
-      "name": "口算练习",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7167,
-      "sha256": "3c817e0c3ee25e13c912ef722d4b07e246dd91bc153e09129797dc7ded2dc27a",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.multiplication.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "乘法口诀限时练习，错题回顾与成绩留存",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.poetry",
-      "name": "古诗文背诵",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 33879,
-      "sha256": "2c47849a186ae14aad37781b65aaa3ee5aa350fa86e190e4b4647f02613cb3cf",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.poetry.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "课内古诗文阅读、遮罩自测与默写评分，自动标记已背",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.typing",
-      "name": "打字练习",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7601,
-      "sha256": "71e4e1555b7f4921a5a0b4dc3b5f75587cab73d64f7634904efa3a57d6b96921",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.typing.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "中英文对照练习，实时标错，统计速度、准确率与历史成绩",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.morse",
-      "name": "摩斯电码",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6872,
-      "sha256": "60503724bc936b545cd18e526d9bd96451a05dd2e9a7cf6b024696aed6f37a0f",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.morse.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "文本与摩斯码双向转换，可按节奏蜂鸣播放",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.sudoku",
-      "name": "数独",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7467,
-      "sha256": "71320a741deef34d935172b40899346ebb922941f96a9ef49c7f37c1e551314c",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.sudoku.kqpg",
-      "category": "教育",
-      "author": "田园蜥蜴工作室",
-      "desc": "生成题目，填数实时查冲突，可提示一格",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.bmi",
-      "name": "健康计算",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 30317,
-      "sha256": "c707fa9ae5f61e8abd96883c45e85679291e625915a1af6319dedaf9d513579b",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.bmi.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "BMI、基础代谢、每日所需热量、饮水与蛋白建议",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.bill",
-      "name": "分账助手",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6589,
-      "sha256": "a70e62ce0a531e86afa1565d470557301803e8057f65d6b9d97817b1bf1d49bf",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.bill.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "多人 AA 分账、小费与抹零，一键复制明细",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.weather",
-      "name": "天气",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 29938,
-      "sha256": "8382134bd49f5245c7ed530b46c1cb7babd2d628acc99ebc7d888e85d35ad507",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.weather.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "实时天气与 7 天预报，城市可搜索并记住",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.net",
-        "cap.file_app",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.spin",
-      "name": "幸运转盘",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7194,
-      "sha256": "f677eddcea0de556b653a6919ba2213fc8275bfa55fca3991ed48850a52535ba",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.spin.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "自定义奖项与权重，指针抽奖并留存记录",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.checklist",
-      "name": "清单模板",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7252,
-      "sha256": "fefcfcba978f451292e9e00628d8faa8233b42c7933310f2495397685a54046a",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.checklist.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "出行、搬家、考试等模板，勾选进度",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.birthday",
-      "name": "生日提醒",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6485,
-      "sha256": "c11653a1486cf0c63c56d668b8323a577ab99ac347ab67e3a5e1060bc111aeaf",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.birthday.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "记录生日，显示年龄与距下次生日天数",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.noise",
-      "name": "白噪音",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6754,
-      "sha256": "1ea68d3672b47cf80278c03a6dc38156dc51497c14efb33561e886ce3f0eabd0",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.noise.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "实时生成白噪音与棕噪音，可调音量并定时停止",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.countdown",
-      "name": "纪念日",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 30189,
-      "sha256": "81a7784c4c446ad19fd942e63cedfff73069324355d23018221a505496ab6891",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.countdown.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "生日、考试、假期等倒计时，支持周年重复提醒",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "sys.storage"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.recipe",
-      "name": "菜谱",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 8760,
-      "sha256": "9a00fe2a71a5b6760b4607f51897c5b2ac9320b5c26377b61a94e90365c9d3fc",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.recipe.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "家常菜谱，配料与步骤，可按耗时和口味筛选",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.shopping",
-      "name": "购物清单",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6958,
-      "sha256": "63cf4452a1f82e582404ff1db87e19f4c6649fd307a6361ecde431e28e93da24",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.shopping.kqpg",
-      "category": "生活",
-      "author": "田园蜥蜴工作室",
-      "desc": "多张清单、数量与单价、勾选合计",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.appmgr",
-      "name": "应用管理",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 28421,
-      "sha256": "2919bd4cf3afa4821dc906d67cae1e9533a876346e43c98490e7d9acba6849c7",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.appmgr.kqpg",
-      "category": "系统",
-      "author": "田园蜥蜴工作室",
-      "desc": "列出已装应用，搜索、停止、卸载与跳转设置",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.app_list",
-        "cap.app_stop",
-        "cap.app_uninstall",
-        "cap.settings",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.devinfo",
-      "name": "设备信息",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 29091,
-      "sha256": "d85dc60651225e0985263dd36c43c00aa63894d6383751ede67dc4d1d537423f",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.devinfo.kqpg",
-      "category": "系统",
-      "author": "田园蜥蜴工作室",
-      "desc": "机型、系统、CPU、内存与授权状态一页看全",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.sysinfo",
-        "cap.settings",
-        "cap.clip_write"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.gradient",
-      "name": "渐变生成",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 6633,
-      "sha256": "9a4c9847d6f9d605ee155aa7e5e909005bb47dedbbb454c31b3156586cf4f061",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.gradient.kqpg",
-      "category": "设计",
-      "author": "田园蜥蜴工作室",
-      "desc": "双色渐变预览，角度可调，复制 CSS 代码",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.scheme",
-      "name": "配色方案",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7044,
-      "sha256": "ce7513e7e28f3ea8a6af05938ea4bed1f79e870d86e007f7199cb578cdeaca94",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.scheme.kqpg",
-      "category": "设计",
-      "author": "田园蜥蜴工作室",
-      "desc": "主色生成邻近、互补、三角配色，复制色值",
-      "type": "web",
-      "perms": [
-        "cap.ui"
-      ]
-    },
-    {
-      "pkg": "com.tyxy.palette",
-      "name": "配色板",
-      "version": "1.2.1",
-      "vcode": 121,
-      "size": 7660,
-      "sha256": "3d738205252feef2d2e01d9bd20d8e228d8b1964f91e8cbf7463223742f36c57",
-      "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.palette.kqpg",
-      "category": "设计",
-      "author": "田园蜥蜴工作室",
-      "desc": "HEX、RGB、HSL 互转，自动生成同色系色阶，检测文字对比度",
-      "type": "web",
-      "perms": [
-        "cap.ui",
-        "cap.file_app",
-        "cap.clip_write"
-      ]
-    }
-  ]
+ "name": "蜥蜴快程序 · 官方程序集",
+ "updated": "2027-01-02",
+ "note": "官方程序集 · 1.2.5 框架 · 全部 72 个包已逐个校验 sha256",
+ "builtin": false,
+ "items": [
+  {
+   "pkg": "com.tyxy.breath",
+   "name": "呼吸训练",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6754,
+   "sha256": "6290c9cea8ae352a305430f048b89af72f95811b03282f1172f4be65408020fc",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.breath.kqpg",
+   "category": "健康",
+   "author": "田园蜥蜴工作室",
+   "desc": "4-7-8、箱式、放松三种节奏，环形提示与轮数记录",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.plank",
+   "name": "平板支撑",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6609,
+   "sha256": "d6bd3bd19dc39599f2e081e32f482dbd490711523f82eac050e301011ec72574",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.plank.kqpg",
+   "category": "健康",
+   "author": "田园蜥蜴工作室",
+   "desc": "按组计时、目标进度、最佳成绩与历史记录",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.calorie",
+   "name": "热量记录",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7431,
+   "sha256": "8f1fb50b6224445302eff958b8d9e8b0535ee9bd0089287d5d313fbf012db4a4",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.calorie.kqpg",
+   "category": "健康",
+   "author": "田园蜥蜴工作室",
+   "desc": "常见食物热量查询，记录当日摄入与目标",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.meds",
+   "name": "用药提醒",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7150,
+   "sha256": "ffde06ed7626180787a4b95dc631ae441622fdfe14f6ed6c55ff35c02454493e",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.meds.kqpg",
+   "category": "健康",
+   "author": "田园蜥蜴工作室",
+   "desc": "药品与服用时间，今日待服清单可勾选",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.sleep",
+   "name": "睡眠记录",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6864,
+   "sha256": "de71e852c3230fed1b27268f7a5063723fc9792e199e8f3f4f5f6ef861ccfe02",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.sleep.kqpg",
+   "category": "健康",
+   "author": "田园蜥蜴工作室",
+   "desc": "记录入睡与起床时间，统计时长与一周规律",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.bp",
+   "name": "血压记录",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7601,
+   "sha256": "5c1a3748c9205be31c752753e93acab0fef6f11dc20863d84809ed7812cac956",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.bp.kqpg",
+   "category": "健康",
+   "author": "田园蜥蜴工作室",
+   "desc": "收缩压、舒张压与脉搏记录，范围判定与趋势",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.vault",
+   "name": "密码本",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 41090,
+   "sha256": "5afc4372a9fed52b2ae2e9596ae740d3a72a8b1c0eb4ed77a2c4bb9624e25a2b",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.vault.kqpg",
+   "category": "安全",
+   "author": "田园蜥蜴工作室",
+   "desc": "本地加密保存账号密码，主密码解锁，支持生成器、标签与加密备份",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write",
+    "cap.clip_read",
+    "cap.vibrate",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.qr",
+   "name": "二维码",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 40007,
+   "sha256": "9f70ac102ed6055fa73de48002a9bcd87be074c8264a5cbecffeeb90c4e35186",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.qr.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "把文本、网址、WiFi 和名片做成二维码，可保存图片与历史复用",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.clip_write",
+    "cap.clip_read",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.choice",
+   "name": "决策骰子",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6578,
+   "sha256": "78e6d560a2283ba8ba8028f7d58c7a643287488febaea2363707fe87d0521a46",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.choice.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "自定义选项随机抽取，结果自动留存",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.unit",
+   "name": "单位换算",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 28851,
+   "sha256": "cc59be2e578fde0ff46236f9c33a6bd1e5497701661b017f9fefaf3444240d14",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.unit.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "长度、质量、面积、体积、温度、速度、数据、时间、货币换算",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.hub",
+   "name": "合集中心",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 27548,
+   "sha256": "82aebb1401a4982ab1de690ba539495b65f5098e9dc2d0c06b0ee362c592f7eb",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.hub.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "一屏看全已安装的快程序，点一下直接打开",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.imagebox",
+   "name": "图片工坊",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 38191,
+   "sha256": "5c537c630c1201a5dcedc0b7450e03fa39968fbbef0f1b0fbe567ca98dae67c3",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.imagebox.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "浏览本地图片，旋转裁剪调色加水印，批量压缩导出",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.mediahub",
+   "name": "媒体库",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 75922,
+   "sha256": "eb69b0d82e3b756a8dcdb3b6ba2304e98162c8c75339668976496ae213611b70",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.mediahub.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "扫描共享存储建媒体索引，抽屉式筛选检索，缩略图与图片/视频/音频内置查看",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.vibrate",
+    "cap.clip_write",
+    "sys.storage",
+    "sys.wallpaper"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.password",
+   "name": "密码生成",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6992,
+   "sha256": "028305da2f4b86ba8ac2d7714ddd5ec92d1053e9f64c2706368c93c1f00573e3",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.password.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "按长度与字符集生成密码，评估强度并支持批量",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.ruler",
+   "name": "屏幕尺子",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6933,
+   "sha256": "bdf2ebc578ebdce0d538d35836b2c4bba63d2bba718a013a7d5b6fa4072818f9",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.ruler.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "毫米校准后可量长度，支持横竖与对角线",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.screen",
+   "name": "屏幕检测",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 27318,
+   "sha256": "0095de7e866a6add16c8452f2ca7769ef7ffde305143b2aea3ece813365ea4bc",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.screen.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "纯色、灰阶、坏点与触控测试",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.screen",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.devkit",
+   "name": "开发者工具箱",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 42831,
+   "sha256": "b8ab7db00ecc0f289feda50c7148f99c765e783b4a4d077a699fe9d0179a1a2d",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.devkit.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "Base64、URL、JSON、SHA-256、时间戳、UUID、颜色、正则与文本统计，全部本地离线计算",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.clip_write",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.files",
+   "name": "文件管家",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 36677,
+   "sha256": "e6d0b087122ba3f585ac9d9c61930250e93b25fa9af644f35c08470e63fc172b",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.files.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "浏览共享存储、按类型排序与搜索，文本和图片直接预览，支持新建、重命名与受控删除",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.file_delete",
+    "cap.clip_write",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.formula",
+   "name": "理科公式",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 31160,
+   "sha256": "d1e69b6814b99cb451744d7451d6c1b872d494ef8ca2574e68ac71e234f2b260",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.formula.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "物理、化学、数学常用公式速查与代入计算",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.calc",
+   "name": "科学计算器",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 29627,
+   "sha256": "106bffffbd3faddc315ec6250dde6dd2a7981b729983ee56715e3883a9c7def7",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.calc.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "科学函数计算、角度弧度制、历史记录",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.sysmon",
+   "name": "系统仪表盘",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 34679,
+   "sha256": "c65592ea25d9d8148ac03f6869b593637e903746a26e97dba8b1a1bd1cd380bb",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.sysmon.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "设备、内存、存储、网络与已装应用一屏看清，支持自检与报告导出",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.sysinfo",
+    "cap.screen",
+    "cap.net_state",
+    "cap.app_list",
+    "cap.settings",
+    "cap.clip_write",
+    "cap.file_app"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.term",
+   "name": "终端",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 28356,
+   "sha256": "e4eb98a22a1ccf7b4d0cfa3ebe9f1a65db7c7a7d600bd0aed507030f868c5401",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.term.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "在框架内执行 shell 命令，可切换 Root / Shizuku / 应用身份",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.shell_app",
+    "cap.shell_shell",
+    "cap.shell_root",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.netprobe",
+   "name": "网络探测",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 37816,
+   "sha256": "3f71d780173ae2a029f093159d0504acfaca2b404003b86fa1476be8e224c4ef",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.netprobe.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "单条与批量 HTTP 探测：状态码、耗时、大小、响应头与响应体预览，支持历史记录与结果导出",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.net",
+    "cap.file_app",
+    "sys.storage",
+    "cap.clip_write",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.metronome",
+   "name": "节拍器",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6823,
+   "sha256": "37a1771a862182f1bf21222841fe44b479ddcc9ae89823fd97b7a6f34383427f",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.metronome.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "每分钟四十到二百四十拍，拍号自定，重音提示",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.loan",
+   "name": "贷款计算",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6782,
+   "sha256": "c83684e9d31ad5554c955e2c2db876ec08a69002df1f83ced2fae343a0567237",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.loan.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "等额本息与等额本金两种还款方式，算出月供、总利息与每期明细",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.number",
+   "name": "进制转换",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6460,
+   "sha256": "d8468222e2d759fab2702bfa46b654bd0b4487a937b290e9168a4996c1750bfa",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.number.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "二、八、十、十六进制互转，支持大数与位宽显示",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.rand",
+   "name": "随机工具",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 31131,
+   "sha256": "8231ee97129717b7454871a28cff45ae6768e82756379c1fbe456f19b7f4b70f",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.rand.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "密码生成、随机数、抽签、掷骰子与抛硬币",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.draw",
+   "name": "随机抽签",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6560,
+   "sha256": "d8d15e6fad0ceb35da007f3e5db8161330bb6890fdc5b3b46006d23f85f98edf",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.draw.kqpg",
+   "category": "工具",
+   "author": "田园蜥蜴工作室",
+   "desc": "名单抽签不重复，适合课堂点名与分组",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.cron",
+   "name": "Cron 解析",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7216,
+   "sha256": "cc2915fa55ac29827a8e32bf630f2b6d1f27a66d2ca9fd0039deffea1fb59d5e",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.cron.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "解析定时表达式，预览接下来五次执行时间",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.json",
+   "name": "JSON 工具",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6496,
+   "sha256": "79a6df8c68e2abc6a739469697e4affde71432cdcd8b5e2023f18e44d4ec6972",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.json.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "格式化、压缩、校验、键排序与转义，错误定位到行列",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.urlparse",
+   "name": "URL 解析",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7011,
+   "sha256": "162082e123133eb60bd84fbb935f726eb0cf406e4a0bc353a95fb1b973c3dac0",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.urlparse.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "拆解地址各组成部分，支持编码与解码",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.diff",
+   "name": "文本对比",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6785,
+   "sha256": "c90d6b67ab91efddcf0e2d86ba9d5cc757935e19f654f0741303b939a822d627",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.diff.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "逐行比对两段文本，标注新增、删除与相同行",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.timestamp",
+   "name": "时间戳",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6847,
+   "sha256": "9f7e511ec26f24266b077dd64618091f9eb02a3faf94d3204a384a582f1392e6",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.timestamp.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "秒与毫秒时间戳互转，日期与相对时间换算",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.uuid",
+   "name": "标识生成",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6182,
+   "sha256": "b93680f68303ddcc655231c15c0c9752c31df195b8055ed1adb40d5f294dc125",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.uuid.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "UUID v4、短码、十六进制批量生成与一键复制",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.regex",
+   "name": "正则测试",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7419,
+   "sha256": "082df896b726a0437d9133103ccc187733b8a8669114bdf0c4797b9109b64413",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.regex.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "正则匹配、分组高亮、替换预览与常用模板",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.base64",
+   "name": "编码转换",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6730,
+   "sha256": "c8011c53efe19ef137bad29d70143e48283a8adea9a196eefccfa52215eba037",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.base64.kqpg",
+   "category": "开发",
+   "author": "田园蜥蜴工作室",
+   "desc": "文本与 Base64、URL、HTML 实体、十六进制、Unicode 转义互转",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.markdown",
+   "name": "Markdown 笔记",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 8225,
+   "sha256": "756d2a6e4125be609d4baac074f2b84c971ee81eaaabcf3a076e52a453e52a6e",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.markdown.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "多文档 Markdown 编辑与即时预览，自动保存，支持标题、列表、引用、代码块与表格",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.focus",
+   "name": "专注时钟",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 35057,
+   "sha256": "7e8edcdc2e728696c0ba7c90a5cd514e330fa11450b6dd87dcce62a07d158f04",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.focus.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "番茄钟、秒表与专注统计，带白噪音和完成提醒",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.vibrate",
+    "cap.keepawake"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.worldclock",
+   "name": "世界时钟",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7345,
+   "sha256": "bd430f4ddc6602d12151c7e9ed56beb092ebae7a12ddbdd8cd42e4e11dccdcc2",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.worldclock.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "三十个城市的当地时间与时差，可收藏常用城市",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.water",
+   "name": "习惯打卡",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 30359,
+   "sha256": "e83ba884fdd977068279e4c43a51dca9c7b370a9592cd7877ca91377fb54f8bc",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.water.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "自定义习惯打卡、连续天数、近七天进度图表",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.timer",
+   "name": "倒计时",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6809,
+   "sha256": "4f73765abee85bcaef5e655cdce7b19a3f88bcac8add079d8acd39041fc0dfac",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.timer.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "多组倒计时并行，名称与分钟自定，到时提醒",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.clipboard",
+   "name": "剪贴板",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 34819,
+   "sha256": "338e39b5fc518704982e9018370d3e329e288c4e87f037a555dbf5b3606186ee",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.clipboard.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "自动记录剪贴板历史，支持搜索、置顶、分类；可把任意一条发送到「速记」",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_read",
+    "cap.clip_write",
+    "cap.vibrate",
+    "sys.storage",
+    "cap.link"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.todo",
+   "name": "待办清单",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 42397,
+   "sha256": "4919b19dd91f92ca53401ce09345140cb90616da4adc4ed49c8e93587431e9ec",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.todo.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "任务与子任务、项目分组、优先级与截止日期，支持今日/逾期/本周筛选、完成率统计与文本导出",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.clip_write",
+    "cap.vibrate"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.date",
+   "name": "日期计算",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7265,
+   "sha256": "e85da6ac916771654efbf26b31f8f66fab51ea14c4aeb54c8a28ba63f0882a48",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.date.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "两个日期相差多少天与工作日，日期加减天数、周数、月数，今日进度",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.stopwatch",
+   "name": "秒表",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6689,
+   "sha256": "5484ead0c3de2abc7e9fd2bda0b88b08853a13bfb752b5680144e030d656fbb8",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.stopwatch.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "分段计时、暂停续计、最佳与最差分段标记，记录可留存",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.cash",
+   "name": "记账本",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6405,
+   "sha256": "407f3e09c0a5b878b9d80578bd916d2e80bb1563472df3234b91a138b30282de",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.cash.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "收支随手记，分类统计与结余一眼看清",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.ledger",
+   "name": "记账本",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 37246,
+   "sha256": "96bfbf0aa878c0c0bd0c6af08a9c5e90f36ad0a7a522c0716d813a09d817a7eb",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.ledger.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "离线记账，分类统计、月度预算、CSV 导出，数据只存在本机",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write",
+    "cap.vibrate",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.note",
+   "name": "速记",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 30742,
+   "sha256": "9acac068da6e052a0c51562fa8ed8d44b2d4a67309c36b44d48d65dfdc71be85",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.note.kqpg",
+   "category": "效率",
+   "author": "田园蜥蜴工作室",
+   "desc": "本地便签：标签分类、全文搜索、置顶、自动保存；可从其他快程序接收文本直接新建笔记",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage",
+    "cap.clip_write",
+    "cap.vibrate",
+    "cap.link"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.periodic",
+   "name": "元素周期表",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 9252,
+   "sha256": "5c0c35ea24e30bfe78078ab01b752fa5c5aba8ecf440cba6dd209dcb004ba5ed",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.periodic.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "118 种元素的中文名、符号、原子量与分类，支持按序数、符号、名称检索",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.geometry",
+   "name": "几何计算",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7003,
+   "sha256": "7d52732323abb1dd7951805980710cc6c439f0f03be12e16869c3225d5619ce7",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.geometry.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "三角形、圆、矩形、梯形与立体图形的面积体积",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.spelling",
+   "name": "单词拼写",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 9163,
+   "sha256": "8e96ef82311a8174a3b1fa28c0c04165bc1ff227d2526a833412b722b82b09e3",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.spelling.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "按中文释义拼写英文单词，错词本与正确率",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.words",
+   "name": "单词本",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 32907,
+   "sha256": "5b04ca5a7f6a7e1605bb20ef88753d73e9972f93d6efd0eb5a490178804afa06",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.words.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "高频英语单词卡片记忆、四选一测验与间隔重复复习",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.multiplication",
+   "name": "口算练习",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7168,
+   "sha256": "347a3c062b8e8e149f958dd1331febe8c59dcc54455889290710d5504bbff98e",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.multiplication.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "乘法口诀限时练习，错题回顾与成绩留存",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.poetry",
+   "name": "古诗文背诵",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 33876,
+   "sha256": "ec58cea77e4c854d20939d12391609c0353f66cb31b99766f842433e1fb2edd1",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.poetry.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "课内古诗文阅读、遮罩自测与默写评分，自动标记已背",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.typing",
+   "name": "打字练习",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7601,
+   "sha256": "d3834fd3df122b511ae0997776bca7f68b64eb1de43ecac35dcb183bd2e0ccb7",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.typing.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "中英文对照练习，实时标错，统计速度、准确率与历史成绩",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.morse",
+   "name": "摩斯电码",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6863,
+   "sha256": "6a3918029894d1efbb01fde2add052a209506dd8d5a545d9d2b9b2067fc212b6",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.morse.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "文本与摩斯码双向转换，可按节奏蜂鸣播放",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.sudoku",
+   "name": "数独",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7463,
+   "sha256": "0be537447c8d6e8f0c6ece6892445d2e00fce3ebcd50c42bcfcd4b7ff121a81d",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.sudoku.kqpg",
+   "category": "教育",
+   "author": "田园蜥蜴工作室",
+   "desc": "生成题目，填数实时查冲突，可提示一格",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.bmi",
+   "name": "健康计算",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 30318,
+   "sha256": "f4de9e287e10c688d075f098d5ef341d2736cc4cb668d9e13d48776a8cd028f1",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.bmi.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "BMI、基础代谢、每日所需热量、饮水与蛋白建议",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.bill",
+   "name": "分账助手",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6589,
+   "sha256": "8306ee1f881d582aaccef89a0f7725a3de60437ce392cadf45d080b440e5a201",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.bill.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "多人 AA 分账、小费与抹零，一键复制明细",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.weather",
+   "name": "天气",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 29937,
+   "sha256": "52f1c2945b360c7571fbbe4f29dfd090a94e7e6dd866815594fad2f2dac08b68",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.weather.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "实时天气与 7 天预报，城市可搜索并记住",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.net",
+    "cap.file_app",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.spin",
+   "name": "幸运转盘",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7193,
+   "sha256": "3c94db9f9fe265d749b1181ee471dd9ac33d525e552654de99adab6ba17d8eba",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.spin.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "自定义奖项与权重，指针抽奖并留存记录",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.checklist",
+   "name": "清单模板",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7251,
+   "sha256": "4cb10455760a751b4e3fcad369c31f691f28abdd191e9f56094f235b03a8b8c6",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.checklist.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "出行、搬家、考试等模板，勾选进度",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.birthday",
+   "name": "生日提醒",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6485,
+   "sha256": "d6b8d8b8e6a55e729329dcc543d6a865c2094446bc325a9babd29d0ad0635c69",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.birthday.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "记录生日，显示年龄与距下次生日天数",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.noise",
+   "name": "白噪音",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6762,
+   "sha256": "cf8f009ab6b233ee2628b05bf58b866ee89a7c4b80ce3267a9b321e847bdc14d",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.noise.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "实时生成白噪音与棕噪音，可调音量并定时停止",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.countdown",
+   "name": "纪念日",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 30186,
+   "sha256": "aceb97be08f2635c77d1e23ac4c1d96bdda513f746e4f7f8e7c7033cb0f80ebd",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.countdown.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "生日、考试、假期等倒计时，支持周年重复提醒",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "sys.storage"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.recipe",
+   "name": "菜谱",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 8759,
+   "sha256": "348e8f00d6ce963ed0a3c9f334ec73da34c8495bc027f5185e13e773a019dd9e",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.recipe.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "家常菜谱，配料与步骤，可按耗时和口味筛选",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.shopping",
+   "name": "购物清单",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6959,
+   "sha256": "627294032f4a90a71e87d97d783c805ad7b0382457eee7e344b28325dc69dae2",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.shopping.kqpg",
+   "category": "生活",
+   "author": "田园蜥蜴工作室",
+   "desc": "多张清单、数量与单价、勾选合计",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.appmgr",
+   "name": "应用管理",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 28424,
+   "sha256": "0307f8963a44c77cfb002e7ccaa21f7e6d43710ff9a3c28db40b6cf91a3d6d28",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.appmgr.kqpg",
+   "category": "系统",
+   "author": "田园蜥蜴工作室",
+   "desc": "列出已装应用，搜索、停止、卸载与跳转设置",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.app_list",
+    "cap.app_stop",
+    "cap.app_uninstall",
+    "cap.settings",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.devinfo",
+   "name": "设备信息",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 29089,
+   "sha256": "e8f89e219cbb652a6e8a6513f657bd099d0a0f073c5adfe7640be2f83147d401",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.devinfo.kqpg",
+   "category": "系统",
+   "author": "田园蜥蜴工作室",
+   "desc": "机型、系统、CPU、内存与授权状态一页看全",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.sysinfo",
+    "cap.settings",
+    "cap.clip_write"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.gradient",
+   "name": "渐变生成",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 6631,
+   "sha256": "72b5444bfa51afb25300dc00190dbe3ad428ca1453b9eaa5801cb2ab05fcce37",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.gradient.kqpg",
+   "category": "设计",
+   "author": "田园蜥蜴工作室",
+   "desc": "双色渐变预览，角度可调，复制 CSS 代码",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.scheme",
+   "name": "配色方案",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7043,
+   "sha256": "7ee0c0d681b7a428f0cdb6819038a2061828e8cb0856f3c5965b2da005fa0ee0",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.scheme.kqpg",
+   "category": "设计",
+   "author": "田园蜥蜴工作室",
+   "desc": "主色生成邻近、互补、三角配色，复制色值",
+   "type": "web",
+   "perms": [
+    "cap.ui"
+   ]
+  },
+  {
+   "pkg": "com.tyxy.palette",
+   "name": "配色板",
+   "version": "1.2.5",
+   "vcode": 125,
+   "size": 7661,
+   "sha256": "89243a03096ac5cd5aae0d189cf546f298ba49e6223d1f5dcd20f5a9ca386340",
+   "url": "https://nobady.bbroot.com/kq/pkgs/com.tyxy.palette.kqpg",
+   "category": "设计",
+   "author": "田园蜥蜴工作室",
+   "desc": "HEX、RGB、HSL 互转，自动生成同色系色阶，检测文字对比度",
+   "type": "web",
+   "perms": [
+    "cap.ui",
+    "cap.file_app",
+    "cap.clip_write"
+   ]
+  }
+ ]
 }

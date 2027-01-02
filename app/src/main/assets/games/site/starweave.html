@@ -4,7 +4,7 @@
 <link rel="icon" href="./favicon.ico?v=3" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
-<link rel="apple-touch-icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -875,6 +875,10 @@ var SKILLS=[
     d:"足下开渊，渊中敌被拽向渊心、体势渐削、持续剥血，井中游尘吞之得灵；渊开之时，缚星者自底上浮。术位·困杀夺能",
     ev:["渊口引力更沉，曳敌更急。","渊期增一成五，吸力乘一四。","渊心每一息脉冲，强吸并剥血于域中诸敌。"],
     l:"深渊并不吞人，它只是耐心。你走得越近，它就越久。"},
+  {n:"星涡",c:44,cd:28,lv:24,p:7,f:doStarwhirl,
+    d:"于指处开一道星涡，二息余内将星寇、重缚者、噬星者尽数卷向涡心并持续剥损，收束时再爆一次并回灵。术位·聚杀收束",
+    ev:["涡径增三成，卷吸更急。","涡期延一息二，剥血加倍。","收束爆更盛，另附不纳伤之隙一息。"],
+    l:"涡不是门。它只是一个地方，所有东西都愿意在那里停一下。"},
   {n:"星刺",c:38,cd:18,lv:22,p:7,f:doStarspike,
     d:"朝身前一线连射九道星刺，逐段贯行，沿途噬星者、蛭寇、缚星者与陨石尽被刺穿。术位·远距贯穿",
     ev:["刺数增至十二，出手更疾。","每段刺锋另附一次小环爆。","刺锋愈长，可越三层星域之外。"],
@@ -1225,7 +1229,7 @@ function resetGame(){
   G.perks={};G.draftOn=false;G.draftQ=0;G.draftPicks=null;G.pactOn={};G.pactN=0;G.pactPicks=null;G.pactOn2=false;G.pactDue=0;G.pactLog=[];G.pairAt={};G.pairN=0;G.pairLog=[];G.lastSkI=-1;G.lastSk=0;
   if(el.draftBox) el.draftBox.classList.add("hide");G.spirit.a=0;G.stormT=0;G.stormOn=0;G.bub=null;G.bubT=6;
   G.wish=null;G.wishN=0;G.wishDone=false;
-  G.eater=null;G.eaterT=6;G.eaterCd=0;G.bounty=null;G.bountyT=0;G.bountyN=0;G.eaterKill=0;G.bountyDone=0;G.raidKill=0;
+  G.whirl=null;G.eater=null;G.eaterT=6;G.eaterCd=0;G.bounty=null;G.bountyT=0;G.bountyN=0;G.eaterKill=0;G.bountyDone=0;G.raidKill=0;
   G.chainOn=false;G.chainT=0;G.chainFired=false;G.chainDone=0;
   G.tideT=0;G.tideCd=30;G.tideDir=0;G.tidePow=0;
   G.relic=null;G.relicT=0;G.relicDone=0;
@@ -3202,6 +3206,69 @@ function doMagnet(){
   addRing(spark.x,spark.y,20,"#ffd36e",3.2);
   tone(320,.28,"triangle",.05);
 }
+function doStarwhirl(){
+  var idx=10;
+  var lv=skLv(idx);
+  var x=(G.fx!==undefined&&G.fx!==null)?G.fx:spark.x;
+  var y=(G.fy!==undefined&&G.fy!==null)?G.fy:spark.y;
+  var R=150+(lv>=2?45:0)+lv*8;
+  var dur=2.2+(lv>=2?1.2:0);
+  G.whirl={x:x,y:y,r:R,t:dur,lv:lv,rot:0};
+  addRing(x,y,R,"#9fe6ff",5);
+  addParts(x,y,18,"#9fe6ff");
+  addFloat(x,y-24,"星 涡","#9fe6ff");
+  G.shake=Math.max(G.shake,6);
+  tone(420,.5,"sine",.05);
+}
+function tickWhirl(dt){
+  var w=G.whirl;
+  if(!w) return;
+  w.t-=dt;
+  w.rot=(w.rot||0)+dt*4.2;
+  var n=w.r;
+  for(var i=raiders.length-1;i>=0;i--){
+    var rd=raiders[i];
+    var dx=w.x-rd.x,dy=w.y-rd.y,dd=hyp(dx,dy)||1;
+    if(dd<n){
+      rd.vx+=dx/dd*300*dt;rd.vy+=dy/dd*300*dt;
+      rd.x+=dx/dd*40*dt;rd.y+=dy/dd*40*dt;
+      var hurt=dt*(1.3+0.9*w.lv)*(w.lv>=2?2:1);
+      if(rd.hpCnt===undefined) rd.hpCnt=rd.hp;
+      rd.hpCnt-=hurt;
+      rd.hit=.3;
+      if(rd.hpCnt<=0){dropRaider(i);continue;}
+    }
+  }
+  for(var b=binds.length-1;b>=0;b--){
+    var bd=binds[b],bx=w.x-bd.x,by=w.y-bd.y,bdd=hyp(bx,by)||1;
+    if(bdd<n){bd.x+=bx/bdd*110*dt;bd.y+=by/bdd*110*dt;}
+  }
+  if(G.eater){
+    var ex=w.x-G.eater.x,ey=w.y-G.eater.y,ed=hyp(ex,ey)||1;
+    if(ed<n){
+      G.eater.r=Math.max(16,G.eater.r-dt*8);
+      G.eater.vx+=ex/ed*220*dt;G.eater.vy+=ey/ed*220*dt;
+    }
+  }
+  for(var dj=dust.length-1;dj>=0;dj--){
+    var du=dust[dj],ux=w.x-du.x,uy=w.y-du.y,ud=hyp(ux,uy)||1;
+    if(ud<n&&ud>1){du.vx+=ux/ud*140*dt;du.vy+=uy/ud*140*dt;}
+  }
+  if(Math.random()<dt*10) addRing(w.x,w.y,w.r*0.72,"#9fe6ff",2);
+  if(w.t<=0){
+    var R2=w.r*1.5;
+    for(var k=raiders.length-1;k>=0;k--){var rr=raiders[k];if(hyp(rr.x-w.x,rr.y-w.y)<R2){dropRaider(k);}}
+    if(G.eater&&hyp(G.eater.x-w.x,G.eater.y-w.y)<R2) hitEater(8+3*w.lv);
+    G.energy=clamp(G.energy+6+2*w.lv,0,eCap());
+    if(w.lv>=3) G.invuln=Math.max(G.invuln,1);
+    addRing(w.x,w.y,R2,"#ffd36e",6);
+    addParts(w.x,w.y,26,"#9fe6ff");
+    addFloat(w.x,w.y-26,"星 涡 收 束","#9fe6ff");
+    G.shake=Math.max(G.shake,9);
+    tone(620,.32,"triangle",.05);
+    G.whirl=null;
+  }
+}
 function doStarspike(){
   var idx=SKILLS.length-3;
   var lv=skLv(idx);
@@ -5003,6 +5070,7 @@ function step(rdt){
   }
   if(G.energy<eCap())G.energy=clamp(G.energy+rdt*((G.overT>0?5.8:1.6)+Math.min(1.7,0.028*(G.lv-1))+(G.lv>=SKILLS[9].lv?0.3:0)+0.12*rv("rec")+0.12*resoN(RESO[1])+(G.slowT>0&&evo(4)>=3?0.8:0))*(1+Math.min(.3,G.round*0.014))*(omis("haste")?0.9:1)*(pactOn("still")?1.15:1)*(pactOn("allin")?0.92:1),0,eCap());
   spark.boost=Math.max(0,spark.boost-rdt*2.2);
+  if(G.whirl) tickWhirl(rdt);
 
   updateStatus(dt);
   if(G.hp>0&&G.hp<MAXHP*.3&&G.running&&!G.over){
@@ -5321,6 +5389,7 @@ function step(rdt){
     var dhx=h.x-spark.x,dhy=h.y-spark.y,dh=hyp(dhx,dhy)||0.001;
     var pullR=Math.min(h.r*(3.4+Math.min(24,G.round)*0.44)*(1+0.12*pk("gravm"))*(1+0.05*Math.max(0,Math.min(G.lv,91)-6))*(1+echoP("pull"))*(1+0.55*(areaK()-1)),Math.min(W,H)*0.62);
     if(h.lord) pullR*=0.9;
+    if(h.p2) pullR*=1.22;
     if(h.fedT>0) pullR*=0.82;
     h.pr=pullR;
     if(dh<pullR&&dh>1&&G.purgeT<=0&&G.escT<=0){
@@ -5364,6 +5433,40 @@ function step(rdt){
     }
     if(dh>=pullR) G.sling=Math.max(0,G.sling-dt*16);
     h.r=Math.min(holeCap(),h.r+(0.17+G.round*0.05)*(1+0.3*pk("holeg"))*dt*(G.evOn==="hole"?1.5:1));
+    if(!h.p2&&!h.lord&&h.r>=holeCap()*0.82){
+      h.p2=true;h.p2T=6;h.p2Tick=1.2;
+      h.r=Math.min(holeCap()*1.08,h.r*1.1);
+      h.col="#ff8fb1";
+      addRing(h.x,h.y,h.r*2.6,"#ff8fb1",5);
+      addParts(h.x,h.y,26,"#ff8fb1");
+      addFloat(h.x,h.y-h.r-26,"渊 相 变","#ff8fb1");
+      showBanner("深 渊 相 变 · 二 阶 渊","#ff8fb1");
+      G.shake=Math.max(G.shake,12);
+      tone(92,.7,"sawtooth",.08);
+      codex("hole","黑洞");
+    }
+    if(h.p2){
+      h.p2Tick-=dt;
+      if(h.p2Tick<=0){
+        h.p2Tick=2.6;
+        var pr2=h.r*2.4;
+        for(var q2=raiders.length-1;q2>=0;q2--){
+          var rd2=raiders[q2];
+          if(hyp(rd2.x-h.x,rd2.y-h.y)<pr2){
+            if(rd2.hpCnt===undefined) rd2.hpCnt=rd2.hp;
+            rd2.hpCnt-=2.4;rd2.hit=.35;
+            if(rd2.hpCnt<=0){dropRaider(q2);continue;}
+          }
+        }
+        for(var dq2=dust.length-1;dq2>=0;dq2--){
+          var du2=dust[dq2];
+          if(hyp(du2.x-h.x,du2.y-h.y)<pr2){du2.vx+=(h.x-du2.x)*1.8;du2.vy+=(h.y-du2.y)*1.8;}
+        }
+        if(hyp(spark.x-h.x,spark.y-h.y)<pr2&&G.invuln<=0) G.agv=Math.min(100,G.agv+3);
+        G.energy=clamp(G.energy+1,0,eCap());
+        addRing(h.x,h.y,h.r*1.9,"#ff8fb1",2.6);
+      }
+    }
     h.wt=(h.wt===undefined?rnd(2,5):h.wt)-dt;
     if(h.wt<=0||h.tx===undefined||hyp(h.tx-h.x,h.ty-h.y)<60){
       h.wt=rnd(3.5,7.5);
@@ -7373,7 +7476,7 @@ function auditSnap(){
   }
   return {bad:bad.slice(0,20),n:bad.length,hp:+G.hp.toFixed(1),score:G.score,round:G.round,lv:G.lv,over:G.over,running:G.running};
 }
-window.__sw={G:function(){return G},step:step,start:startGame,use:useSkill,reset:resetGame,clear:roundClear,gain:gainXp,anti:doAntiGrav,hurt:damage,cfg:function(){return CFG},save:function(){return SAVE},
+window.__sw={G:function(){return G},step:step,start:startGame,use:useSkill,skills:function(){return SKILLS},whirl:function(){return G.whirl},holeCap:holeCap,reset:resetGame,clear:roundClear,gain:gainXp,anti:doAntiGrav,hurt:damage,cfg:function(){return CFG},save:function(){return SAVE},
  stats:statsSnap,audit:auditSnap,reso:resoText,evo:evoText,pool:function(){return [POOL_PART.length,POOL_FLOAT.length,POOL_RING.length,tmrTick]},sect:function(){return SECT},perf:perfToggle,prof:function(){return PROF},diag:diagText,errs:function(){return ERRS},
  saveX:saveEncode,saveI:saveImport,saveW:saveWipe,saveDoc:function(){return SAVE},perfLog:function(){return PERF_LOG},
  holes:function(){return holes},worm:function(){return worm},mines:function(){return mines},rifts:function(){return rifts},dust:function(){return dust},comets:function(){return comets},spark:function(){return spark},
@@ -7427,6 +7530,5 @@ _RAF(loop);
  window.addEventListener("pageshow",fixAll);
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

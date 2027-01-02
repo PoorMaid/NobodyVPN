@@ -4,7 +4,7 @@
 <link rel="icon" href="./favicon.ico?v=3" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
-<link rel="apple-touch-icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -168,7 +168,7 @@ var P={
   hitChain:0,hitChainT:0,
   up:{}
 };
-var G={wave:1,waveT:0,waveDur:26,spawnT:0,time:0,running:false,over:false,paused:false,
+var G={wave:1,waveT:0,waveDur:26,evT:0,evName:"",evRate:1,evExtra:0,evExp:1,evMeteor:0,spawnT:0,time:0,running:false,over:false,paused:false,
   boss:null,bossCount:0,shake:0,flash:0,kills:0,levelPaused:false};
 
 var enemies=[],bullets=[],ebullets=[],orbs=[],missiles=[],swords=[],parts=[],floats=[],rings=[],slows=[],bolts=[],hazards=[],lasers=[],picks=[];
@@ -282,6 +282,7 @@ function reset(){
   P.hitChain=0;P.hitChainT=0;
   P.up={};
   G.wave=1;G.waveT=0;G.spawnT=0;G.time=0;G.running=true;G.over=false;G.paused=false;
+  G.evT=0;G.evName="";G.evRate=1;G.evExtra=0;G.evExp=1;G.evMeteor=0;
   G.boss=null;G.bossCount=0;G.shake=0;G.flash=0;G.kills=0;G.chain=0;G.chainT=0;G.levelPaused=false;
   enemies=[];bullets=[];ebullets=[];orbs=[];missiles=[];swords=[];parts=[];floats=[];rings=[];slows=[];bolts=[];hazards=[];
   el.overlay.className="";
@@ -538,7 +539,7 @@ function killEnemy(e){
   }
 }
 function dropExp(e){
-  var val=e.exp||3;
+  var val=(e.exp||3)*G.evExp;
   var n=Math.min(4,Math.max(1,Math.round(val/6)));
   for(var i=0;i<n;i++){
     if(orbs.length>=MAXX) return;
@@ -1252,12 +1253,40 @@ function updatePicks(dt){
   }
 }
 
+function startEvent(){
+  var evs=[
+    {k:"meteor",n:"陨石雨",d:"陨石持续砸落，伤害更高",rate:1,extra:0,exp:1},
+    {k:"swarm",n:"星蚀敌潮",d:"刷怪加速，数量翻倍",rate:.55,extra:1,exp:1},
+    {k:"bounty",n:"赏金风暴",d:"经验与掉落加成",rate:.9,extra:0,exp:1.7}
+  ];
+  var ev=evs[Math.floor(Math.random()*evs.length)];
+  G.evName=ev.k;G.evT=26;G.evRate=ev.rate;G.evExtra=ev.extra;G.evExp=ev.exp;G.evMeteor=1.2;
+  addFloat(P.x,P.y-78,ev.n,"#ffd36e");
+  addFloat(P.x,P.y-58,ev.d,"#8fe0ff");
+  G.shake=Math.max(G.shake,8);
+}
+function endEvent(){
+  G.evName="";G.evT=0;G.evRate=1;G.evExtra=0;G.evExp=1;G.evMeteor=0;
+  addFloat(P.x,P.y-60,"星蚀退去","#8fe0ff");
+}
 function updateWaves(dt){
+  if(G.evT>0){
+    G.evT-=dt;
+    if(G.evName==="meteor"){
+      G.evMeteor-=dt;
+      if(G.evMeteor<=0){
+        G.evMeteor=rnd(0.8,1.5);
+        hazards.push({x:P.x+rnd(-170,170),y:P.y+rnd(-170,170),r:70,t:0,delay:.9,dmg:P.dmg*1.4+8,kind:"meteor"});
+      }
+    }
+    if(G.evT<=0) endEvent();
+  }
   G.waveT+=dt;
   if(G.waveT>=G.waveDur){
     G.waveT=0;
     G.wave++;
     G.waveDur=26;
+    if(G.wave%4===0&&G.wave%5!==0&&G.wave>1) startEvent();
     if(G.wave%5===0) spawnBoss();
     else if(G.wave%3===0){
       var ca=Math.random()*Math.PI*2;
@@ -1267,9 +1296,9 @@ function updateWaves(dt){
   }
   G.spawnT-=dt;
   if(G.spawnT<=0){
-    var rate=Math.max(0.26,0.9-G.wave*0.026);
+    var rate=Math.max(0.16,(0.9-G.wave*0.026)*G.evRate);
     G.spawnT=rate;
-    var budget=1+(G.wave>=7?1:0)+(G.wave>=13?1:0);
+    var budget=1+(G.wave>=7?1:0)+(G.wave>=13?1:0)+G.evExtra;
     for(var i=0;i<budget;i++){
       var pool=["slime","runner"];
       if(G.wave>=2) pool.push("brute");
@@ -1714,6 +1743,8 @@ function tone(freq,dur,type,vol){
 }
 
 showHome();
+window.__ss={G:function(){return G},P:function(){return P},start:startGame,ev:startEvent,wave:function(n){G.wave=n;G.waveT=G.waveDur},run:function(dt){updateWaves(dt)}};
+
 })();
 </script>
 <script data-extensionless-routes>
@@ -1755,6 +1786,5 @@ showHome();
  window.addEventListener("pageshow",fixAll);
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

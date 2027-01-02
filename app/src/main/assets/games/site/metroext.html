@@ -4,7 +4,7 @@
 <link rel="icon" href="./favicon.ico?v=3" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
-<link rel="apple-touch-icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -1225,8 +1225,9 @@ var MAPS=[
  {k:"m9",n:"湮灭王座",d:"城市最底层的湮灭反应堆，守卫与首领都像城墙一样厚。这里没有试错空间。",en:52,tier:4,size:3400,lv:13,radP:23,c:"#fb7185",boss:1,hard:5.20,bossHp:6.6,bossDmg:4.20,dmgHard:2.15,elite:.55,bossType:"boss3"},
  {k:"m10",n:"终焉反应堆",d:"城市毁灭后的终焉层。空气里只剩高能辐射和会思考的杀戮机器，首领拥有激光、定身、剥夺装备、陨石与领域压制。没有毕业装，不要下来。",en:92,tier:4,size:3900,lv:20,radP:30,c:"#ff2d55",boss:1,hard:18.0,bossHp:50,bossDmg:6.2,dmgHard:3.9,elite:.85,bossType:"boss2"},
  {k:"m11",n:"星门废墟",d:"城市最后一道星门被撕开，残骸里混着不属于这个时代的东西。守卫会成群压上，箱子里的货也比终焉层再高半档。",en:108,tier:4,size:4100,lv:22,radP:34,c:"#7dd3fc",boss:1,hard:21.5,bossHp:58,bossDmg:6.9,dmgHard:4.35,elite:.90,bossType:"boss4"},
- {k:"m12",n:"龙族祭坛",d:"祭坛悬浮在熔岩之上，言灵在空气里炸响。这里没有杂兵，只有成队的重装与一位不肯退的王。",en:120,tier:4,size:4300,lv:24,radP:38,c:"#ffd36e",boss:1,hard:25.5,bossHp:66,bossDmg:7.4,dmgHard:4.8,elite:.95,bossType:"boss3"}
-];
+ {k:"m12",n:"龙族祭坛",d:"祭坛悬浮在熔岩之上，言灵在空气里炸响。这里没有杂兵，只有成队的重装与一位不肯退的王。",en:120,tier:4,size:4300,lv:24,radP:38,c:"#ffd36e",boss:1,hard:25.5,bossHp:66,bossDmg:7.4,dmgHard:4.8,elite:.95,bossType:"boss3"},
+{k:"m13",n:"天穹裂隙",d:"城市上空被撕开一道垂直裂谷，风压把碎石一直往下拽。守卫会在裂谷两侧成群出现，撤离点被强气流压缩，读条更久，但箱子里的东西比祭坛再高半档。",en:132,tier:4,size:4500,lv:26,radP:42,c:"#a78bfa",boss:1,hard:28.5,bossHp:74,bossDmg:7.9,dmgHard:5.2,elite:1.0,bossType:"boss4"},
+ ];
 function fresh(){return{money:8000,lv:1,xp:0,items:[],eq:{helmet:null,armor:null,bag:null,gun:null,gun2:null,melee:null,pl1:null,pl2:null,pl3:null,pl4:null,pl5:null},uid:1,raids:0,ext:0,kills:0,best:0,gacha:0,pts:0,talentOn:true,perk:{ext:0,radres:0,hp:0,dmg:0,spd:0,luck:0,plug:0,safe:0,bag:0,armor:0,regen:0,crit:0,pick:0,open:0,fire:0,frost:0,leech:0,thorn:0,rpm:0,mag:0,cdmg:0,pierce:0,aim:0,detect:0,smart:0,skill:0,skillpow:0,shield:0,turret:0,boss:0,lootspd:0,bullet:0,dash:0,slowres:0,weakres:0,block:0,medic:0,demo:0,greed:0,tenacity:0,maint:0,salvage:0,keepgear:0,forge:0,temper:0,shieldmaster:0,chaincast:0,ammopow:0,toxinpow:0,blastpow:0,vamppow:0,chainpow:0,execpow:0,killheal:0,overload:0},protect:0,durProtect:0,pity:0,gift:0,ws:0,set:{mini:true,alpha:85,sound:true,vibrate:true,shake:true},gachaLog:[],purplePity:0,act:{date:"",signDate:"",signDay:0,signClaimed:false,coin:0,dailyDate:"",daily:{kills:0,opens:0,extracts:0,raids:0,gacha:0,claim:{}},weeklyKey:"",weekly:{kills:0,opens:0,extracts:0,raids:0,gacha:0,claim:{}},seasonId:"CH14",seasonXp:0,seasonLevel:1,seasonClaim:{},elite:false,supplyDate:"",supplyLast:"",supplyStreak:0,supplyClaim:false}}}
 var S=fresh();
 function mergeObj(dst,src){for(var k in src)if(Object.prototype.hasOwnProperty.call(src,k))dst[k]=src[k];return dst}
@@ -3868,6 +3869,57 @@ function talentLv(k){
 function exitHold(){
  return Math.max(.5,4-.35*talentLv("ext"));
 }
+function exitR(e){
+ return e.r*((e.sealT||0)>0?0.66:1);
+}
+function exitMul(e){
+ return (e.sealT||0)>0?1.6:1;
+}
+function updateExitEvents(dt){
+ if(!R||R.over||!R.exitOn)return;
+ var i,e;
+ for(i=0;i<R.exits.length;i++){
+  e=R.exits[i];
+  if(e.sealT>0)e.sealT=Math.max(0,e.sealT-dt);
+ }
+ if(R.exitEvNext===undefined)R.exitEvNext=R.t+20+Math.random()*10;
+ if(R.t<R.exitEvNext)return;
+ R.exitEvNext=R.t+34+Math.random()*16;
+ var kind=pick(["seal","escort","jackpot","relocate"]),tier2=(R.map&&R.map.tier)||1;
+ try{
+  if(kind==="seal"){
+   for(i=0;i<R.exits.length;i++)R.exits[i].sealT=18;
+   toast("撤离事件：封锁令 - 撤离点收缩，读条时间乘以 1.6，持续 18 秒",2800);
+   addFx(R.p.x,R.p.y-30,"text","封锁令","#ff6b7b");
+   sfx("boom");
+  }else if(kind==="escort"){
+   var ex0=R.exits[0],n2=3+Math.min(3,Math.floor(R.t/70)),k,ae,ee;
+   for(k=0;k<n2;k++){
+    ae=Math.random()*6.283;
+    var dist=Math.max(150,180+Math.random()*120);
+    var px2=Math.max(70,Math.min(R.size-70,ex0.x+Math.cos(ae)*dist));
+    var py2=Math.max(70,Math.min(R.size-70,ex0.y+Math.sin(ae)*dist));
+    ee=mkEnemy(px2,py2);
+    if(ee){ee.alert=9;ee.hp=Math.round(ee.hp*1.2);pushOut(ee);R.enemies.push(ee)}
+   }
+   toast("撤离事件：截断部队 - 撤离点被包围，清理完再读条",2800);
+   addFx(ex0.x,ex0.y-42,"text","截断部队","#ff9d9d");
+  }else if(kind==="jackpot"){
+   var ex1=R.exits[Math.floor(Math.random()*R.exits.length)];
+   R.crates.push({x:Math.max(60,Math.min(R.size-60,ex1.x+ri(-26,26))),y:Math.max(60,Math.min(R.size-60,ex1.y+ri(-26,26))),
+    tier:Math.min(4,tier2+1),items:enrichItems(capLootItems(rollLoot(Math.min(4,tier2+1),ri(5,7)))),opened:false,supply:1,big:1});
+   toast("撤离事件：撤离点空投 - 顶格物资直接落在绿圈里",2800);
+   addFx(ex1.x,ex1.y-30,"text","顶格空投","#9dffcf");
+  }else{
+   var ex2=R.exits[0],q2=freeSpot(90);
+   ex2.x=q2.x;ex2.y=q2.y;ex2.hold=0;ex2.sealT=0;
+   R.fx.push({x:q2.x,y:q2.y,t:0,type:"ring",c:"#5ce08a",rad:0,max:170});
+   toast("撤离事件：点位迁移 - 原撤离点失压，新点位已重新标定",3000);
+   addFx(q2.x,q2.y-30,"text","点位迁移","#5ce08a");
+   sfx("hit");
+  }
+ }catch(err){}
+}
 function aimRange(){
  var lv=talentLv("aim");
  var base=lv>=20?99999:260+lv*55;
@@ -5377,9 +5429,9 @@ function updateExits(dt){
   var e=R.exits[i];
   if(!e.act&&R.t>=40)e.act=true;
   if(!e.act)continue;
-  if(Math.hypot(e.x-p.x,e.y-p.y)<e.r){
+  if(Math.hypot(e.x-p.x,e.y-p.y)<exitR(e)){
    e.hold+=dt;
-   if(e.hold>=exitHold())endRaid(true);
+   if(e.hold>=exitHold()*exitMul(e))endRaid(true);
   }else e.hold=Math.max(0,e.hold-dt*1.6);
  }
 }
@@ -5406,6 +5458,7 @@ function update(dt){
  updateBullets(dt);if(!R||R.over)return;
  updateOpen(dt);if(!R||R.over)return;
  updateExits(dt);if(!R||R.over)return;
+ updateExitEvents(dt);if(!R||R.over)return;
  updateRad(dt);if(!R||R.over)return;
  updateGravity(dt);if(!R||R.over)return;
  updateMagnet(dt);if(!R||R.over)return;
@@ -5725,14 +5778,20 @@ function render(){
  for(i=0;i<R.exits.length;i++){
   var e=R.exits[i];
   if(e.x+e.r<vx0||e.x-e.r>vx1||e.y+e.r<vy0||e.y-e.r>vy1)continue;
-  var col=e.act?"#5ce08a":"#4a6b58";
-  ctx.fillStyle=e.act?"rgba(92,224,138,.14)":"rgba(80,110,95,.07)";
-  ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,6.283);ctx.fill();
+  var sealOn=(e.sealT||0)>0;
+  var eR=exitR(e);
+  var col=sealOn?"#ff6b7b":(e.act?"#5ce08a":"#4a6b58");
+  ctx.fillStyle=sealOn?"rgba(255,107,123,.16)":(e.act?"rgba(92,224,138,.14)":"rgba(80,110,95,.07)");
+  ctx.beginPath();ctx.arc(e.x,e.y,eR,0,6.283);ctx.fill();
   ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.setLineDash([9,7]);
-  ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,6.283);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(e.x,e.y,eR,0,6.283);ctx.stroke();ctx.setLineDash([]);
+  if(sealOn){
+   ctx.strokeStyle="rgba(255,107,123,.55)";ctx.lineWidth=1.6;ctx.setLineDash([4,10]);
+   ctx.beginPath();ctx.arc(e.x,e.y,eR+14,0,6.283);ctx.stroke();ctx.setLineDash([]);
+  }
   if(e.hold>0){
-   ctx.strokeStyle="#7cf2a6";ctx.lineWidth=4;
-   ctx.beginPath();ctx.arc(e.x,e.y,e.r-7,-1.57,-1.57+6.283*Math.min(1,e.hold/exitHold()));ctx.stroke();
+   ctx.strokeStyle=sealOn?"#ffb3bd":"#7cf2a6";ctx.lineWidth=4;
+   ctx.beginPath();ctx.arc(e.x,e.y,eR-7,-1.57,-1.57+6.283*Math.min(1,e.hold/(exitHold()*exitMul(e))));ctx.stroke();
   }
   ctx.fillStyle=col;ctx.font="10px sans-serif";ctx.textAlign="center";
   ctx.fillText(e.act?"撤离点":"未激活",e.x,e.y-e.r-6);
@@ -7558,7 +7617,7 @@ function boot(){
  showScreen("home");
  raf(loop);
 }
-window.__g={get R(){return R},get S(){return S},damagePlayer:damagePlayer,startRaid:startRaid,update:update,render:render,addItem:addItem,equip:equipItem,repack:settle,gacha:doGacha,bagDim:dimBag,stashDim:dimStash,safeDim:dimSafe,endRaid:endRaid,alloc:allocPerk,useProtect:useProtect,openContainer:openContainer,takeC:takeC,dropBag:dropBag,hasShield:hasShield,openBagPanel:openBagPanel,openBigSafe:openBigSafe,cardCount:cardCount};
+window.__g={get R(){return R},exitEv:updateExitEvents,exitR:exitR,exitHold:exitHold,maps:function(){return MAPS},get S(){return S},damagePlayer:damagePlayer,startRaid:startRaid,update:update,render:render,addItem:addItem,equip:equipItem,repack:settle,gacha:doGacha,bagDim:dimBag,stashDim:dimStash,safeDim:dimSafe,endRaid:endRaid,alloc:allocPerk,useProtect:useProtect,openContainer:openContainer,takeC:takeC,dropBag:dropBag,hasShield:hasShield,openBagPanel:openBagPanel,openBigSafe:openBigSafe,cardCount:cardCount};
 window.addEventListener("error",function(ev){if(ev&&ev.message)fatalUI("脚本错误："+ev.message)},false);
 window.addEventListener("unhandledrejection",function(ev){var m=ev&&ev.reason?(ev.reason.message||String(ev.reason)):"异步任务失败";fatalUI("异步错误："+m)},false);
 try{boot()}catch(e){console.error(e);fatalUI("启动失败："+(e&&e.message?e.message:String(e)))}
@@ -7602,6 +7661,5 @@ try{boot()}catch(e){console.error(e);fatalUI("启动失败："+(e&&e.message?e.m
  window.addEventListener("pageshow",fixAll);
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

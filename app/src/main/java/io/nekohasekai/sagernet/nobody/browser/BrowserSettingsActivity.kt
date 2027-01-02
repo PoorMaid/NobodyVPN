@@ -78,6 +78,10 @@ class BrowserSettingsActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityNobodyBrowserSettingsBinding
 
+    private var missRow: TextView? = null
+    private var pendingFocus: String = ""
+    private var focusNotified = false
+
     private fun showTermFont() {
         val options = intArrayOf(11, 12, 13, 14, 16, 18, 20)
         val actions = ArrayList<NbSheet.Action>()
@@ -192,6 +196,7 @@ class BrowserSettingsActivity : ThemedActivity() {
 
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
+        pendingFocus = NbFocus.word(intent)
         render()
     }
 
@@ -262,6 +267,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         active = true
         if (group.isBlank()) {
             renderIndex()
+            afterRender()
             return
         }
         section(GENERAL, "账户")
@@ -1109,19 +1115,91 @@ class BrowserSettingsActivity : ThemedActivity() {
     private fun filter(query: String) {
         val q = query.trim()
         val container = binding.settingsContainer
+        var shown = 0
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
+            if (child === missRow) continue
             val tag = child.tag as? String
             if (tag == null) {
                 child.visibility = if (q.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
             } else {
-                child.visibility = if (q.isEmpty() || tag.contains(q, true)) {
-                    android.view.View.VISIBLE
-                } else {
-                    android.view.View.GONE
-                }
+                val hit = q.isEmpty() || foldText(tag).contains(foldText(q))
+                child.visibility = if (hit) android.view.View.VISIBLE else android.view.View.GONE
+                if (hit && !q.isEmpty()) shown++
             }
         }
+        if (q.isEmpty()) {
+            missRow?.visibility = android.view.View.GONE
+            return
+        }
+        val row = missRow
+        if (row == null) {
+            if (shown == 0) NbUi.toast(this, "本页没有「" + q + "」，试试顶部的全站搜索")
+            return
+        }
+        row.text = "本页没有「" + q + "」 · 点这里在全站搜索并直达"
+        row.visibility = if (shown == 0) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private fun rowTag(title: String, subtitle: String?, value: String?): String {
+        val parts = ArrayList<String>()
+        parts.add(title)
+        if (!subtitle.isNullOrBlank()) parts.add(subtitle)
+        if (!value.isNullOrBlank()) parts.add(value)
+        return parts.joinToString(" | ")
+    }
+
+    private fun foldText(text: String): String =
+        text.lowercase().replace(Regex("[\\s·:：,，。.、/|_\\-（）()\\[\\]【】]"), "")
+
+    private fun afterRender() {
+        ensureMissRow()
+        val word = pendingFocus
+        if (word.isNotBlank()) {
+            NbFocus.apply(this, binding.settingsContainer, binding.settingsScroll, word, !focusNotified)
+            focusNotified = true
+        }
+        runCatching {
+            BrowserSearchIndex.register(pageLabel(), this::class.java, group.ifBlank { null })
+            val texts = ArrayList<String>()
+            val container = binding.settingsContainer
+            for (i in 0 until container.childCount) {
+                val tag = container.getChildAt(i).tag as? String
+                if (!tag.isNullOrBlank()) texts.add(tag)
+            }
+            BrowserSearchIndex.record(pageLabel(), texts)
+        }
+    }
+
+    private fun pageLabel(): String {
+        if (group.isBlank()) return "浏览器设置"
+        return "浏览器设置 · " + groupTitle(group)
+    }
+
+    private fun groupTitle(key: String): String = when (key) {
+        GENERAL -> "通用"
+        PRIVACY -> "隐私与安全"
+        MEDIA -> "下载与媒体"
+        PRO -> "高级"
+        SCRIPT -> "脚本与定制"
+        ACCOUNT -> "账号与关于"
+        else -> "通用"
+    }
+
+    private fun ensureMissRow() {
+        if (missRow != null) return
+        val view = TextView(this)
+        view.textSize = 13f
+        view.setTextColor(NbPalette.accent(this))
+        view.setPadding(dp(14), dp(14), dp(14), dp(14))
+        view.gravity = Gravity.CENTER
+        view.visibility = android.view.View.GONE
+        view.setOnClickListener {
+            val query = binding.settingsSearch.text?.toString().orEmpty().trim()
+            if (query.isNotEmpty()) BrowserSearchIndex.showHits(this, query)
+        }
+        binding.settingsContainer.addView(view)
+        missRow = view
     }
 
     private fun cacheText(): String {
@@ -1504,7 +1582,7 @@ class BrowserSettingsActivity : ThemedActivity() {
             root.addView(badge)
         }
         root.setOnClickListener { onClick() }
-        root.tag = title
+        root.tag = rowTag(title, subtitle, value)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)
@@ -1533,7 +1611,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.setOnClickListener { onClick() }
-        root.tag = title
+        root.tag = rowTag(title, subtitle, value)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)
@@ -1565,7 +1643,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         switch.isChecked = checked
         switch.setOnCheckedChangeListener { _, value -> onChange(value) }
         root.addView(switch)
-        root.tag = title
+        root.tag = rowTag(title, subtitle, null)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)

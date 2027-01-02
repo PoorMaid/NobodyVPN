@@ -555,8 +555,9 @@ var libBusy=false;
 var AUDIUS='https://api.audius.co';
 function mmss(v){v=Math.max(0,Math.round(v||0));var m=Math.floor(v/60),x=v%60;return m+':'+(x<10?'0':'')+x}
 
-var MS_GD='https://music-api.gdstudio.xyz/api.php';
 var MS_MT='https://api.qijieya.cn/meting/';
+function msParse(t){var cut=t.indexOf('[');if(cut<0)return [];try{return JSON.parse(t.substring(cut))}catch(e){return []}}
+function msIdOf(u){var m=/[?&]id=([^&]+)/.exec(u||'');return m?decodeURIComponent(m[1]):''}
 var msBusy=false,msSeq=0;
 function msState(pct,msg){
   var f=document.getElementById('msFill');
@@ -593,34 +594,22 @@ function msRender(rows){
 function msSearch(){
   var q=(document.getElementById('msQ').value||'').trim();
   if(!q){document.getElementById('msQ').focus();return}
-  var seq=++msSeq,got=[],done=0,total=3;
+  var seq=++msSeq,got=[],done=0,total=2;
   document.getElementById('msList').innerHTML='<div class="tip">并行搜索中…</div>';
-  msState(6,'正在并行搜索 网易云 320K + 聚音网易 + Audius …');
+  msState(6,'正在并行搜索 网易 320K + Audius …');
   function fin(){
     done++;
     msState(done/total*100,'已完成 '+done+'/'+total+' 个源 · 命中 '+got.length+' 首');
     if(done>=total&&seq===msSeq)msRender(got);
   }
-  fetch(MS_GD+'?types=search&source=netease&name='+encodeURIComponent(q)+'&count=30&pages=1')
-   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
-   .then(function(d){
-     (Array.isArray(d)?d:[]).forEach(function(x){
-       if(!x||!x.id)return;
-       var ar=(x.artist&&x.artist.length)?x.artist.join(' / '):(x.album||'未知');
-       got.push({src:'ne',id:String(x.id),name:x.name,artist:ar});
-     });
-   }).catch(function(){}).then(fin);
   fetch(MS_MT+'?server=netease&type=search&id='+encodeURIComponent(q))
    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})
    .then(function(t){
-     var cut=t.indexOf('[');
-     if(cut<0)return;
-     var d=JSON.parse(t.substring(cut));
-     (Array.isArray(d)?d:[]).forEach(function(x){
+     msParse(t).forEach(function(x){
        if(!x||!x.url)return;
-       var m=/[?&]id=([^&]+)/.exec(x.url);
-       if(!m)return;
-       got.push({src:'mt',id:decodeURIComponent(m[1]),name:x.name,artist:(x.artist||'未知').replace(/&nbsp;/g,' ')});
+       var id=msIdOf(x.url);
+       if(!id)return;
+       got.push({src:'mt',id:id,name:x.name,artist:(x.artist||'未知').replace(/&nbsp;/g,' ')});
      });
    }).catch(function(){}).then(fin);
   fetch(AUDIUS+'/v1/tracks/search?query='+encodeURIComponent(q)+'&app_name=KQBeatline&limit=40')
@@ -636,16 +625,17 @@ function msChart(id,name){
   var seq=++msSeq;
   document.getElementById('msList').innerHTML='<div class="tip">读取榜单…</div>';
   msState(10,'正在读取「'+(name||'榜单')+'」…');
-  fetch(MS_GD+'?types=playlist&source=netease&id='+id)
-   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
-   .then(function(d){
+  fetch(MS_MT+'?server=netease&type=playlist&id='+id)
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})
+   .then(function(t){
      if(seq!==msSeq)return;
-     var p=d&&d.playlist,t=(p&&(p.tracks||(p.tracks&&p.tracks.items)))||[];
-     var rows=t.slice(0,40).map(function(x){
-       var ar=(x.ar&&x.ar.length)?x.ar.map(function(a){return a.name}).join(' / '):'未知';
-       return {src:'ne',id:String(x.id),name:x.name,artist:ar,dur:x.dt?(x.dt/1000):0};
-     }).filter(function(x){return x.id&&x.id!=='undefined'});
-     msState(100,'榜单 '+(p?p.name:name)+' · '+rows.length+' 首');
+     var rows=msParse(t).map(function(x){
+       if(!x||!x.url)return null;
+       var tid=msIdOf(x.url);
+       if(!tid)return null;
+       return {src:'mt',id:tid,name:x.name,artist:(x.artist||'未知').replace(/&nbsp;/g,' ')};
+     }).filter(function(x){return x}).slice(0,40);
+     msState(100,'榜单 '+(name||'网易')+' · '+rows.length+' 首');
      msRender(rows);
    }).catch(function(e){msState(0,'榜单读取失败：'+((e&&e.message)||'网络限制'))});
 }
@@ -998,10 +988,74 @@ function msDone(buf,ch,row,btn,srcName){
   cur={key:'local',name:row.name||'在线曲目',artist:srcName+' · 全曲 '+mmss(ch.duration),color:'#6ee7ff'};
   msState(100,'已就绪 · '+ncount(ch)+' 音符 · 时长 '+mmss(ch.duration)+' · 点「开始」即可游玩');
 }
+function msLoadNE(row,btn){
+  var hit=msCache['ne:'+row.id];
+  if(hit&&hit.ch&&hit.buf){
+    btn.textContent='已缓存';
+    msState(100,'这首已分析过，直接复用缓存谱面（不重新下载、不重新分析）');
+    msDone(hit.buf,hit.ch,row,btn,hit.src||'网易云');
+    return;
+  }
+  if(msBusy)return;msBusy=true;btn.disabled=true;btn.textContent='解析';
+  msState(3,'解析播放地址 · 网易云');
+  msPipeline(MS_MT+'?server=netease&type=url&id='+encodeURIComponent(row.id)+'&br=320','网易云',row,btn,'网易云');
+}
 function b64ToBytes(b64){
   var bin=atob(b64),n=bin.length,out=new Uint8Array(n);
   for(var i=0;i<n;i++)out[i]=bin.charCodeAt(i);
   return out;
+}
+function msFetchFull(url,row,name,btn){
+  if(window.NBApps&&NBApps.getB64){
+    msState(8,'通过应用内通道下载整首…');
+    setTimeout(function(){
+      var data='';
+      try{data=NBApps.getB64(url)}catch(e){data=''}
+      if(!data||data.length<8000){
+        dlAudio(url,function(pct,l,t){
+          btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
+          msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
+        },function(err,buf){
+          if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
+          btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+          analyzeBuffer(buf,row.name,function(ok,ch){
+            if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+            if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
+              msBusy=false;btn.disabled=false;btn.textContent='换源';
+              msState(0,name+' 只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
+              msFallback(row,btn);return;
+            }
+            msDone(buf,ch,row,btn,name);
+          });
+        },180000);
+        return;
+      }
+      var bytes=b64ToBytes(data);
+      var buf=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+      btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+      analyzeBuffer(buf,row.name,function(ok,ch){
+        if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+        if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
+          msBusy=false;btn.disabled=false;btn.textContent='换源';
+          msState(0,name+' 只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
+          msFallback(row,btn);return;
+        }
+        msDone(buf,ch,row,btn,name);
+      });
+    },40);
+    return;
+  }
+  dlAudio(url,function(pct,l,t){
+    btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
+    msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
+  },function(err,buf){
+    if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
+    btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+    analyzeBuffer(buf,row.name,function(ok,ch){
+      if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+      msDone(buf,ch,row,btn,name);
+    });
+  },180000);
 }
 function msLoadMT(row,btn){
   var hit=msCache['mt:'+row.id];
@@ -1013,80 +1067,7 @@ function msLoadMT(row,btn){
   }
   if(msBusy)return;msBusy=true;btn.disabled=true;btn.textContent='解析';
   msState(3,'解析播放地址 · 网易云 320K');
-  var url=MS_MT+'?server=netease&type=url&id='+encodeURIComponent(row.id)+'&br=320';
-  function use(buf){
-    btn.textContent='分析';msState(64,'解码并现场生成谱面…');
-    analyzeBuffer(buf,row.name,function(ok,ch){
-      if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
-      if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
-        msBusy=false;btn.disabled=false;btn.textContent='换源';
-        msState(0,'网易320K 只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
-        msFallback(row,btn);return;
-      }
-      msDone(buf,ch,row,btn,'网易云 320K');
-    });
-  }
-  if(window.NBApps&&NBApps.getB64){
-    msState(8,'通过应用内通道下载整首…');
-    setTimeout(function(){
-      var data='';
-      try{data=NBApps.getB64(url)}catch(e){data=''}
-      if(!data||data.length<8000){
-        msBusy=false;btn.disabled=false;btn.textContent='换源';
-        msState(0,'应用内通道没有取到音频，自动换源…');
-        msFallback(row,btn);
-        return;
-      }
-      var bytes=b64ToBytes(data);
-      var buf=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-      use(buf);
-    },40);
-    return;
-  }
-  dlAudio(url,function(pct,l,t){
-    btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
-    msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
-  },function(err,buf){
-    if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
-    use(buf);
-  },180000);
-}
-function msLoadNE(row,btn){
-  var hit=msCache['ne:'+row.id];
-  if(hit&&hit.ch&&hit.buf){
-    btn.textContent='已缓存';
-    msState(100,'这首已分析过，直接复用缓存谱面（不重新下载、不重新分析）');
-    msDone(hit.buf,hit.ch,row,btn,hit.src||'网易云');
-    return;
-  }
-  if(msBusy)return;msBusy=true;btn.disabled=true;btn.textContent='解析';
-  msState(3,'解析播放地址 · 网易云');
-  fetch(MS_GD+'?types=url&source=netease&id='+encodeURIComponent(row.id)+'&br=320')
-   .then(function(r){return r.json()})
-   .then(function(d){
-     if(!d||!d.url)throw new Error('这首没有可用音频（可能需要会员或已下架）');
-     msState(6,'拿到直链 · 开始下载整首');
-     dlAudio(d.url,function(pct,l,t){
-       btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
-       msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
-     },function(err,buf){
-       if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
-       btn.textContent='分析';msState(64,'解码并现场生成谱面…');
-       analyzeBuffer(buf,row.name,function(ok,ch){
-         if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
-         if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
-           msBusy=false;btn.disabled=false;btn.textContent='换源';
-           msState(0,'网易只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
-           msFallback(row,btn);return;
-         }
-         msDone(buf,ch,row,btn,'网易云');
-       });
-     },180000);
-   }).catch(function(e){
-     msBusy=false;btn.disabled=false;btn.textContent='换源';
-     msState(0,'网易解析失败（'+((e&&e.message)||'网络限制')+'），自动换源…');
-     msFallback(row,btn);
-   });
+  msFetchFull(MS_MT+'?server=netease&type=url&id='+encodeURIComponent(row.id)+'&br=320','网易云 320K',row,btn);
 }
 function msLoadAU(row,btn){
   var hit2=msCache['au:'+row.id];
@@ -1122,6 +1103,39 @@ function msFallback(row,btn){
    }).catch(function(){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,'换源失败，请重试')});
 }
 
+function cloudAudio(song,ch){
+  var queries=[song.name, song.name+' '+song.artist];
+  var qi=0;
+  function fail(){if(window.msState)msState(0,'内置曲目没取到音频，可用「本地音频」导入这一首');}
+  function tryCandidate(rows,k){
+    if(k>=rows.length||k>=4){nextQuery();return}
+    var id=msIdOf(rows[k].url);
+    if(!id){tryCandidate(rows,k+1);return}
+    var url=MS_MT+'?server=netease&type=url&id='+id+'&br=320';
+    var settled=false;
+    au.onloadedmetadata=function(){
+      if(settled)return;settled=true;
+      var d=au.duration||0,want=ch.duration||0;
+      if(isFinite(d)&&d>0&&want>10&&Math.abs(d-want)>Math.max(8,want*0.2)){tryCandidate(rows,k+1);return}
+      au.currentTime=ch.skip||0;
+      au.play().catch(function(){});
+    };
+    au.onerror=function(){if(!settled){settled=true;tryCandidate(rows,k+1)}};
+    au.src=url;
+  }
+  function nextQuery(){
+    if(qi>=queries.length){fail();return}
+    var q=queries[qi++];
+    fetch(MS_MT+'?server=netease&type=search&id='+encodeURIComponent(q))
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})
+      .then(function(t){
+        var rows=msParse(t).filter(function(x){return x&&x.url&&msIdOf(x.url)});
+        if(!rows.length){nextQuery();return}
+        tryCandidate(rows,0);
+      }).catch(function(){nextQuery()});
+  }
+  nextQuery();
+}
 function libSearch(){
   var q=(document.getElementById('libQ').value||'').trim();
   if(!q){document.getElementById('libQ').focus();return}
@@ -1341,11 +1355,16 @@ function start(){
     document.getElementById('hName').textContent=cur.name+" · "+cur.artist;
     layout();buildLanes();
     au.muted=false;au.volume=1;
-    au.src=cur.key==='local'?localURL:('./audio/'+cur.key+'.mp3');
-    au.currentTime=ch.skip||0;
+    if(cur.key==='local'){
+      au.src=localURL;
+      au.currentTime=ch.skip||0;
+      au.onloadedmetadata=null;
+    }else{
+      cloudAudio(cur,ch);
+    }
     playing=true;paused=false;
     au.onended=finish;
-    au.play().catch(function(){});
+    if(cur.key==='local')au.play().catch(function(){});
     requestAnimationFrame(loop);
   });
 }
@@ -1548,9 +1567,6 @@ au.addEventListener('pause',function(){
   if(playing&&!au.ended&&!paused)paused=true;
 });
 au.addEventListener('play',function(){paused=false});
-window.__bl={start:start,notes:function(){return notes},state:function(){return {score:score,perfect:perfect,great:great,miss:miss,off:off,bad:bad,judged:judged(),acc:accNow(),total:total,playing:playing,idx:idx,chart:chart&&chart.name}},song:function(k){cur=SONGS.filter(function(s){return s.key===k})[0]},auto:function(v){ap=!!v},lxLoad:lxLoad,lxResolve:lxResolve,lxState:function(){return {ready:lxSrc.ready,name:lxSrc.name,sources:Object.keys(lxSrc.sources||{})}},lxTest:lxTest,lxUse:lxUse,lxList:function(){return LX_SRC.map(function(s){return s.n})},dens:function(v){if(v){density=v/100;applyDiff()}return Math.round(density*100)}};
-buildMenu();
-})();
 (function(){
   var m=/[?&]q=([^&]*)/.exec(location.search||'');
   if(!m)return;
@@ -1564,7 +1580,7 @@ buildMenu();
     var box=document.getElementById('msQ');
     var go=document.getElementById('msGo');
     if(!card||!panel||!box||!go)return;
-    if(panel.style.display!=='block')card.onclick&&card.onclick();
+    if(panel.style.display!=='block'&&card.onclick)card.onclick();
     box.value=q;
     try{box.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}
     if(card.scrollIntoView)card.scrollIntoView({block:'center'});
@@ -1573,7 +1589,9 @@ buildMenu();
   if(document.readyState==='complete')setTimeout(run,360);
   else window.addEventListener('load',function(){setTimeout(run,360)});
 })();
+window.__bl={start:start,notes:function(){return notes},state:function(){return {score:score,perfect:perfect,great:great,miss:miss,off:off,bad:bad,judged:judged(),acc:accNow(),total:total,playing:playing,idx:idx,chart:chart&&chart.name}},song:function(k){cur=SONGS.filter(function(s){return s.key===k})[0]},auto:function(v){ap=!!v},lxLoad:lxLoad,lxResolve:lxResolve,lxState:function(){return {ready:lxSrc.ready,name:lxSrc.name,sources:Object.keys(lxSrc.sources||{})}},lxTest:lxTest,lxUse:lxUse,lxList:function(){return LX_SRC.map(function(s){return s.n})},dens:function(v){if(v){density=v/100;applyDiff()}return Math.round(density*100)}};
+buildMenu();
+})();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

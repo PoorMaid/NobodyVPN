@@ -437,6 +437,5 @@ spawn();draw();hud();
 window.__sf={state:function(){return {score:score,rows:rows,level:level,over:over,won:won,paused:paused,combo:combo,skills:skillB.slice(),time:timeLeft,run:running}},start:start,cur:function(){return cur&&{k:cur.k,x:cur.x,y:cur.y}},set:function(k){cur=mkPiece(k);cur.x=3;cur.y=-1},move:tryMove,rot:tryRot,drop:hardDrop,skill:useSkill,stackH:stackH,fill:function(n){for(var i=0;i<n;i++){for(var x=0;x<BW;x++)if(!grid[BH-1-i][x])grid[BH-1-i][x]='I'}},grid:function(){return grid.map(function(r){return r.map(function(c){return c?1:0}).join('')})},levels:GOALS.length};
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

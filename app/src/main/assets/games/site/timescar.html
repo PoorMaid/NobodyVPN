@@ -4,7 +4,7 @@
 <link rel="icon" href="./favicon.ico?v=3" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
-<link rel="apple-touch-icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -235,6 +235,7 @@ function resetGame(){
   G.shake=0;G.flash=0;G.t=0;
   G.waveCd=1.2;G.over=false;G.paused=false;G.running=false;G.boss=null;
   G.banner=null;G.waveId=0;
+  G.elite=null;G.timeBranch="";G.timeStopPrev=0;
   el.bossbar.classList.remove("show");
   buildHearts();
   lastScore=-1;lastHp=-1;lastLv=-1;lastSand=-1;lastShard=-1;lastTime=-1;
@@ -249,6 +250,9 @@ function buildHearts(){
   }
 }
 function syncHUD(){
+  if(G.elite&&G.running&&!G.over){
+    el.wave.textContent="精英 "+Math.max(0,G.elite.t).toFixed(1)+"s · "+G.elite.got+"/"+G.elite.need;
+  }
   if(G.score!==lastScore){el.score.textContent=G.score;lastScore=G.score;}
   if(G.hp!==lastHp){
     var hs=el.hp.children;
@@ -343,7 +347,10 @@ var UPG=[
   {k:"hourglass",n:"永恒沙漏",d:"时之沙存在时间 +6 秒，吸附范围 +28",max:5,f:function(){G.p.sandLife=(G.p.sandLife||0)+6;G.p.magnetR+=28;}},
   {k:"condense",n:"击杀凝沙",d:"击杀有 8%/级概率直接凝结 1 点时之沙",max:5,f:function(){G.p.condense=(G.p.condense||0)+0.08;}},
   {k:"crit",n:"时隙暴击",d:"5%/级 概率造成双倍伤害",max:5,f:function(){G.p.crit=(G.p.crit||0)+0.05;}},
-  {k:"shatter",n:"时序碎裂",d:"暴击时额外释放 8/级 范围伤害",max:4,f:function(){G.p.shatter=(G.p.shatter||0)+1;}}
+  {k:"shatter",n:"时序碎裂",d:"暴击时额外释放 8/级 范围伤害",max:4,f:function(){G.p.shatter=(G.p.shatter||0)+1;}},
+  {k:"tbFreeze",n:"时域 · 冻结",d:"时停期间全伤害 +65%，锁定一支时域分支",max:1,f:function(){G.timeBranch="freeze";}},
+  {k:"tbEcho",n:"时域 · 余响",d:"时停结束时引爆全屏冲击，伤害为冲击波 2.2 倍",max:1,f:function(){G.timeBranch="echo";}},
+  {k:"tbBlade",n:"时域 · 锋刃",d:"时停期间子弹额外穿透 3 个目标，射速 +40%",max:1,f:function(){G.timeBranch="blade";}}
 ];
 
 function gainExp(n){
@@ -405,6 +412,60 @@ function doRewind(){
   addFloat(p.x,p.y-40,"时 间 回 溯","#ffd36e");
   tone(320,900,0.42,"sine",0.07);
   return true;
+}
+
+function shockwaveEcho(){
+  var p=G.p;
+  var base=p.waveDmg*2.2;
+  G.waveId++;
+  G.rings.push({x:p.x,y:p.y,r:26,max:390,life:0.76,lm:0.76,t:0,w:7,c:"rgba(140,240,255,"});
+  for(var i=G.enemies.length-1;i>=0;i--){
+    var e=G.enemies[i];
+    if(!e||e.dead) continue;
+    hitEnemy(e,base,e.x,e.y);
+  }
+  G.shake=Math.max(G.shake,15);
+  G.flash=Math.max(G.flash,0.28);
+  addFloat(p.x,p.y-52,"余 响","#9fe8ff");
+  tone(240,60,0.5,"sine",0.07);
+}
+
+function startElite(w){
+  var n=2+Math.min(3,Math.floor(w/6));
+  var need=n;
+  G.elite={t:24,need:need,got:0,w:w};
+  banner("精英 · 计时关","24 秒内击破 "+need+" 个精英");
+  for(var i=0;i<n;i++) G.spawnQ.push({t:0.5+i*0.65,fn:spawnElite});
+  tone(190,120,0.32,"square",0.06);
+}
+
+function spawnElite(){
+  var w=G.wave;
+  var x=rnd(50,Math.max(80,W-50));
+  var e={type:"warden",elite:true,x:x,ox:x,y:-52,ty:rnd(110,Math.min(H*0.4,300)),amp:rnd(80,Math.max(130,W*0.32)),vx:0,vy:34,t:0,hit:0,dead:false,angle:rnd(0,TAU),spin:rnd(-1.2,1.2),shootCd:rnd(1.1,1.9),verts:[],_sw:-1,ph:0};
+  e.r=27;
+  e.hp=e.maxHp=Math.round(26+w*3.4);
+  e.score=90;
+  G.enemies.push(e);
+}
+
+function eliteDone(ok){
+  var w=G.elite?G.elite.w:G.wave;
+  G.elite=null;
+  el.wave.textContent="WAVE "+(G.wave||1);
+  if(ok){
+    var bonus=Math.round(150+w*28);
+    G.score+=bonus;
+    G.energy=Math.min(G.maxEnergy,G.energy+45);
+    gainSand(6);
+    banner("计时达成","+"+bonus+" 分 · 时之沙 +6");
+    G.flash=0.34;
+    tone(880,1320,0.26,"sine",0.08);
+  }else{
+    banner("计时耗尽","奖励未达成");
+    G.shake=14;
+    tone(210,90,0.42,"sawtooth",0.06);
+  }
 }
 
 function useTimeStop(){
@@ -547,6 +608,10 @@ function startWave(){
   var w=G.wave;
   el.wave.textContent="WAVE "+w;
   G.waveCd=2.3;
+  if(w%3===0&&w%5!==0&&w>=3){
+    startElite(w);
+    return;
+  }
   if(w%5===0){
     banner("WAVE "+w,"警告 · 首领出现");
     G.spawnQ.push({t:0.9,fn:spawnBoss});
@@ -577,6 +642,7 @@ function shootAngle(x,y,a,sp,color){
 
 function hitEnemy(e,dmg,x,y){
   if(e.dead) return;
+  if(G.timeStop>0&&G.timeBranch==="freeze") dmg*=1.65;
   if(e.maxHp&&e.hp/e.maxHp<.35)dmg*=1+.12*(G.p.execute||0);
   var crit=Math.random()<(G.p.crit||0);
   if(crit){
@@ -598,6 +664,7 @@ function hitEnemy(e,dmg,x,y){
 function killEnemy(e){
   if(e.dead) return;
   e.dead=true;
+  if(G.elite&&e.elite) G.elite.got++;
   var base=e.score||10;
   var pts=Math.round(base*G.combo);
   G.score+=pts;
@@ -743,7 +810,7 @@ function updatePlayer(dt){
   p.ty=clamp(p.ty,84,H-110);
   p.fireCd-=dt;
   if(p.fireCd<=0){
-    p.fireCd=1/Math.max(1,p.rate);
+    p.fireCd=1/(Math.max(1,p.rate)*((G.timeBranch==="blade"&&G.timeStop>0)?1.4:1));
     fireAuto();
   }
 }
@@ -822,10 +889,11 @@ function fireAuto(){
   var ang=-Math.PI/2;
   if(tgt){ang=Math.atan2(tgt.y-p.y,tgt.x-p.x);}
   var n=2+p.multi;
+  var pr=p.pierce+((G.timeBranch==="blade"&&G.timeStop>0)?3:0);
   for(var k=0;k<n;k++){
     var a=ang+(k-(n-1)/2)*0.075;
     G.bullets.push({x:p.x+Math.cos(a)*18,y:p.y+Math.sin(a)*18,
-      vx:Math.cos(a)*720,vy:Math.sin(a)*720,r:3.6,dmg:p.dmgMul,life:1.5,pierce:p.pierce});
+      vx:Math.cos(a)*720,vy:Math.sin(a)*720,r:3.6,dmg:p.dmgMul,life:1.5,pierce:pr});
   }
 }
 function updateBullets(dt){
@@ -1030,6 +1098,13 @@ function step(dt){
   if(G.timeCd>0) G.timeCd-=dt;
   if(G.rewindCd>0) G.rewindCd-=dt;
   if(G.timeStop>0) G.timeStop-=dt;
+  if(G.timeBranch==="echo"&&G.timeStopPrev>0&&G.timeStop<=0) shockwaveEcho();
+  G.timeStopPrev=G.timeStop;
+  if(G.elite){
+    G.elite.t-=dt;
+    if(G.elite.got>=G.elite.need) eliteDone(true);
+    else if(G.elite.t<=0) eliteDone(false);
+  }
   if(G.p.regen>0){
     G.regenT-=dt;
     if(G.regenT<=0){G.regenT=3;if(G.hp<G.maxHp){G.hp++;addFloat(G.p.x,G.p.y-24,"+1","#8effc9");}}
@@ -1299,6 +1374,15 @@ function drawEnemies(){
       ctx.fill();
       ctx.shadowBlur=0;
       ctx.restore();
+    }
+    if(e.elite){
+      ctx.beginPath();
+      ctx.arc(0,0,e.r+8,0,TAU);
+      ctx.strokeStyle="rgba(255,96,128,0.85)";
+      ctx.setLineDash([6,4]);
+      ctx.lineWidth=2;
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.restore();
   }
@@ -1645,11 +1729,19 @@ function showOverlay(kind){
       '</div>'+
     '</div>';
   }else if(kind==="upgrade"){
-    var avail=UPG.filter(function(u){return (G.upCount[u.k]||0)<u.max;});
+    var avail=UPG.filter(function(u){
+      if((G.upCount[u.k]||0)>=u.max) return false;
+      if(u.k.indexOf("tb")===0&&G.timeBranch) return false;
+      return true;
+    });
     if(!avail.length){G.pendingLevel=0;G.paused=false;hideOverlay();return;}
     var picks=avail.slice();
     for(var i=picks.length-1;i>0;i--){var j=(Math.random()*(i+1))|0;var t=picks[i];picks[i]=picks[j];picks[j]=t;}
     picks=picks.slice(0,3);
+    if(!G.timeBranch&&G.level>=4){
+      var bc=avail.filter(function(u){return u.k.indexOf("tb")===0;});
+      if(bc.length&&picks.length) picks[0]=bc[(Math.random()*bc.length)|0];
+    }
     html='<div class="panel"><h1 style="font-size:25px;letter-spacing:5px;">时 痕 觉 醒</h1>'+
       '<div class="sub">LV '+G.level+' · 选择一项强化</div><div class="rewards">';
     for(var q=0;q<picks.length;q++){
@@ -1740,6 +1832,7 @@ function loop(ts){
   draw();
 }
 
+window.__ts={G:G,start:startGame,reset:resetGame,wave:function(n){G.wave=n-1;startWave();},step:step,stop:useTimeStop,dmg:hitEnemy,elites:function(){return G.enemies.filter(function(e){return e.elite;});},branch:function(b){G.timeBranch=b;},elite:function(){return G.elite;}};
 resize();
 resetGame();
 showOverlay("start");
@@ -1785,6 +1878,5 @@ requestAnimationFrame(loop);
  window.addEventListener("pageshow",fixAll);
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

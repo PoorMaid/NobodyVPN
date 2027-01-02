@@ -154,11 +154,21 @@ class NbKqBridge(
             gate("cap.ui")
             val title = input.optString("title", item.name)
             val text = input.optString("text")
-            val shown = NbKqNotify.notify(activity, title, text)
+            val event = JSONObject()
+                .put("type", "notify")
+                .put("title", title)
+                .put("text", text)
+                .put("at", System.currentTimeMillis())
+            NbKqStore.putPendingNotify(item.pkg, event.toString())
+            val shown = NbKqNotify.notify(activity, title, text, event.toString(), item.pkg)
             if (!shown) ui { io.nekohasekai.sagernet.nobody.NbUi.toast(activity, if (title.isBlank()) text else title + " · " + text) }
             JSONObject().put("ok", true).put("system", shown)
         }
-        "ui.notify.pending" -> JSONObject().put("event", null)
+        "ui.notify.pending" -> {
+            val pending = NbKqStore.takePendingNotify(item.pkg)
+            if (pending.isNullOrBlank()) JSONObject().put("event", JSONObject.NULL)
+            else JSONObject().put("event", runCatching { JSONObject(pending) }.getOrElse { JSONObject.NULL })
+        }
         "sys.info" -> sysInfo()
         "sys.storage" -> storageInfo()
         "sys.open" -> {

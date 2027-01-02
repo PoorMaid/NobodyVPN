@@ -37,10 +37,12 @@ class NbKqRunActivity : ThemedActivity() {
     private var errorView: TextView? = null
     private var pkg = ""
     private var bridge: NbKqBridge? = null
+    private var pendingEvent: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pkg = intent.getStringExtra(EXTRA_PKG) ?: ""
+        pkg = intent.getStringExtra(EXTRA_PKG) ?: intent.getStringExtra("pkg") ?: ""
+        pendingEvent = intent.getStringExtra("nb_kq_event").orEmpty()
         NbPalette.apply(this)
         val dark = NbPalette.isNight(this)
         val root = LinearLayout(this)
@@ -162,6 +164,7 @@ class NbKqRunActivity : ThemedActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 view?.evaluateJavascript(SHIM, null)
                 progress?.visibility = View.GONE
+                deliverEvent(view)
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
@@ -186,6 +189,26 @@ class NbKqRunActivity : ThemedActivity() {
             val clip = getSharedPreferences("nobody_kq_entry", MODE_PRIVATE)
             clip.edit().putInt("count", clip.getInt("count", 0) + 1).apply()
         }
+    }
+
+    private fun deliverEvent(view: WebView?) {
+        val raw = pendingEvent
+        if (raw.isBlank() || view == null) return
+        pendingEvent = ""
+        val js = "(function(){try{var ev=" + raw + ";if(typeof window.kqNotify==='function'){window.kqNotify(ev);return true}return false}catch(e){return false}})()"
+        runCatching { view.evaluateJavascript(js, null) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val other = intent.getStringExtra(EXTRA_PKG) ?: intent.getStringExtra("pkg") ?: ""
+        if (other.isNotBlank() && other != pkg) {
+            finish()
+            startActivity(intent)
+            return
+        }
+        pendingEvent = intent.getStringExtra("nb_kq_event").orEmpty()
+        deliverEvent(web)
     }
 
     private fun handleLink(url: Uri): Boolean {

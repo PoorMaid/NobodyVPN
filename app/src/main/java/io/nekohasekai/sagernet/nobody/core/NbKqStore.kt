@@ -113,6 +113,23 @@ object NbKqStore {
 
     fun kvPrefs(pkg: String) = app.getSharedPreferences("kq_kv_" + pkg, Context.MODE_PRIVATE)
 
+    fun putPendingNotify(pkg: String, event: String) {
+        runCatching {
+            app.getSharedPreferences("kq_notify_" + pkg, Context.MODE_PRIVATE)
+                .edit()
+                .putString("pending", event)
+                .apply()
+        }
+    }
+
+    fun takePendingNotify(pkg: String): String? {
+        val prefs = runCatching { app.getSharedPreferences("kq_notify_" + pkg, Context.MODE_PRIVATE) }.getOrNull() ?: return null
+        val value = prefs.getString("pending", "") ?: ""
+        if (value.isBlank()) return null
+        prefs.edit().remove("pending").apply()
+        return value
+    }
+
     fun sharedDir(): File {
         val candidates = ArrayList<File>()
         if (Build.VERSION.SDK_INT < 29) {

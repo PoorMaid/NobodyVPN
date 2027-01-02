@@ -4,7 +4,7 @@
 <link rel="icon" href="./favicon.ico?v=3" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
-<link rel="apple-touch-icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -58,6 +58,9 @@ background:radial-gradient(circle at 50% 40%,rgba(10,40,80,.86),rgba(3,5,14,.97)
 .iconbtn{width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid rgba(110,200,255,.3);display:flex;align-items:center;justify-content:center;pointer-events:auto;color:#a8d8ff;font-size:13px;}
 .iconbtn:active{transform:scale(.94);}
 .rw2{right:100px;width:64px;height:64px;font-size:10px;}
+#blastBtn{right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 100px);width:64px;height:64px;font-size:10px;border-color:rgba(124,246,255,.5);}
+#blastBtn em{font-size:9px;color:#9fd8ff;}
+#blastBtn.ready{border-color:#7cf6ff;box-shadow:0 0 22px rgba(90,220,255,.7);}
 .rw2 em{font-size:9px;}
 .upgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0 4px;}
 .upcard{text-align:left;border:1px solid rgba(110,200,255,.18);background:rgba(255,255,255,.045);border-radius:12px;padding:9px;}
@@ -114,9 +117,12 @@ color:#ffe45e;text-shadow:0 0 24px rgba(255,200,60,.95);}
     </div>
   </div>
   <div class="rw rw2 dis" id="purifyBtn"><span>净化</span><em id="purifyVal">0%</em></div>
+  <div class="rw dis" id="blastBtn"><span>冲击</span><em id="blastVal">0</em></div>
+  <div id="goalLine">目标：合成 Lv.5 · 3000 分 · 连击 x8</div>
   <div class="rw dis" id="rwBtn"><span>坍缩</span><em id="rwVal">0%</em></div>
 </div>
 <div class="comboBig" id="comboBig"></div>
+<style>#goalLine{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 96px);font-size:11px;letter-spacing:.4px;color:#9fd8ff;background:rgba(8,20,40,.72);border:1px solid rgba(124,246,255,.22);border-radius:999px;padding:4px 12px;z-index:8;pointer-events:none}#goalLine.done{color:#9dff6b;border-color:rgba(157,255,107,.5)}</style>
 <div id="overlay"></div>
 <script src="./kqrec.js?v=1"></script>
 <script>
@@ -132,6 +138,9 @@ var el={
   rwVal:document.getElementById("rwVal"),
   purifyBtn:document.getElementById("purifyBtn"),
   purifyVal:document.getElementById("purifyVal"),
+  blastBtn:document.getElementById("blastBtn"),
+  blastVal:document.getElementById("blastVal"),
+  goalLine:document.getElementById("goalLine"),
   dust:document.getElementById("dust"),
   muteBtn:document.getElementById("muteBtn"),
   comboBig:document.getElementById("comboBig"),
@@ -183,7 +192,7 @@ var LEVELS=[
 
 var G={rise:0,drops:0};
 var boxX=0,boxY=0,boxW=0,boxH=0,lineY=0;
-var stars=[],lastScore=-1,lastEnergy=-1;
+var stars=[],lastScore=-1,lastEnergy=-1,lastBlast=-1;
 
 function layout(){
   DPR=Math.min(window.devicePixelRatio||1,2);
@@ -257,6 +266,7 @@ function resetGame(){
   G.dropCd=0;G.over=false;G.paused=false;G.running=false;
   G.danger=0;G.shake=0;G.flash=0;G.t=0;
   G.mergeCount=0;G.chainT=0;G.wildMerges=0;G.maxLevel=0;
+  G.blast=0;G.blastUsed=0;G.goalDone=false;G.peakCombo=0;
   G.held={x:boxX+boxW/2,y:boxY-46,level:randLevel(),pop:1,wild:false};
   G.held.y=boxY-(LEVELS[G.held.level].r+16);
   G.next={level:randLevel(),wild:Math.random()<.08};
@@ -278,7 +288,17 @@ function syncHUD(){
     el.purifyBtn.classList.toggle("dis",e<50);
     lastEnergy=e;
   }
-  el.dust.textContent="✦ "+meta.dust;
+  if(G.blast!==lastBlast){
+    el.blastVal.textContent=String(G.blast);
+    el.blastBtn.classList.toggle("ready",G.blast>0);
+    el.blastBtn.classList.toggle("dis",G.blast<=0);
+    lastBlast=G.blast;
+  }
+  var g1=(G.maxLevel>=5),g2=(G.score>=3000),g3=(G.peakCombo>=8);
+  var txt="目标："+(g1?"✔":"")+"合成 Lv.5 · "+(g2?"✔":"")+"3000 分 · "+(g3?"✔":"")+"连击 x8";
+  if(el.goalLine.textContent!==txt)el.goalLine.textContent=txt;
+  var all=g1&&g2&&g3;
+  el.goalLine.classList.toggle("done",all);
   if(G.combo>1){
     el.comboBig.textContent="连击 x"+G.combo;
     el.comboBig.classList.add("on");
@@ -330,6 +350,11 @@ function mergeBalls(a,b,forcedLv,wild){
   G.maxLevel=Math.max(G.maxLevel,lv);
   var dustGain=1+Math.floor(lv/2)+(crit?2:0)+(wild?4:0);
   addDust(dustGain);
+  G.peakCombo=Math.max(G.peakCombo,G.combo);
+  if(G.mergeCount%10===0){
+    G.blast=Math.min(3,G.blast+1);
+    addFloat(mx,my-42,"冲击 +1","#7cf6ff");
+  }
   if(G.mergeCount%5===0)saveMeta();
   addFloat(mx,my-10,(wild?"共鸣 ":"")+(crit?"暴击 +":"+")+gain,crit?"#ff9f43":(mult>1?"#ffe45e":"#bfefff"));
   addFloat(mx,my+12,"✦"+dustGain,"#ffd76a");
@@ -375,6 +400,23 @@ function purify(){
   if(navigator.vibrate)navigator.vibrate(12);
 }
 
+function blast(){
+  if(G.blast<=0||G.balls.length===0)return;
+  G.blast--;G.blastUsed++;
+  var n=0;
+  for(var i=G.balls.length-1;i>=0;i--){
+    var b=G.balls[i];
+    if(b.dead||b.level>2)continue;
+    burst(b.x,b.y,"#7cf6ff",16,250);
+    G.rings.push({x:b.x,y:b.y,r:b.r,max:b.r*2.8,life:0.5,lm:0.5,w:3,c:"rgba(124,246,255,",t:0});
+    b.dead=true;n++;
+  }
+  if(n){G.score+=n*18;addDust(n);}
+  G.shake=12;G.flash=0.28;
+  tone(180,420,0.26,"square",0.08);
+  addFloat(W/2,boxY+boxH*0.42,"冲 击 ×"+n,"#7cf6ff");
+  if(navigator.vibrate)navigator.vibrate(14);
+}
 function dropBall(px){
   if(G.dropCd>0||G.over||G.paused) return;
   var lv=G.held.level;
@@ -507,6 +549,13 @@ function step(dt){
   if(danger) G.danger+=dt;
   else G.danger=Math.max(0,G.danger-dt*1.6);
   if(G.danger>2.2+0.35*meta.up.stability) gameOver();
+  if(!G.goalDone&&G.maxLevel>=5&&G.score>=3000&&G.peakCombo>=8){
+    G.goalDone=true;G.score+=800;
+    addDust(60);
+    addFloat(W/2,boxY+boxH*0.3,"目标全部达成 +800 分 +60 ✦","#9dff6b");
+    tone(520,1040,0.4,"sine",0.09);
+    G.flash=0.4;
+  }
   syncHUD();
 }
 function updateStars(dt){
@@ -820,6 +869,12 @@ el.purifyBtn.addEventListener("pointerdown",function(e){
   if(!G.running||G.paused||G.over) return;
   purify();
 },{passive:false});
+el.blastBtn.addEventListener("pointerdown",function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  if(!G.running||G.paused||G.over) return;
+  blast();
+},{passive:false});
 el.muteBtn.addEventListener("pointerdown",function(e){
   e.preventDefault();e.stopPropagation();
   muted=!muted;
@@ -899,6 +954,8 @@ function showOverlay(kind){
         '<div><b>共鸣</b><span>金色✦核可与任意等级合成，额外获得星尘</span></div>'+
         '<div><b>连击</b><span>短时间连续合成，倍率最高 x5</span></div>'+
         '<div><b>技能</b><span>净化清除最小两颗；坍缩清除最大星核</span></div>'+
+        '<div><b>冲击</b><span>每合成 10 次自动蓄 1 枚，点「冲击」炸掉所有 Lv.3 以下的星核（最多存 3 枚）</span></div>'+
+        '<div><b>目标</b><span>每局三个目标：合成到 Lv.5、3100 分、连击 x8，全部达成额外加 800 分与 60 ✦</span></div>'+
         '<div><b>警戒</b><span>越线超时结束，虚线随投放缓缓下压</span></div>'+
         '<div class="pc-only"><b>键盘</b><span>A/D 或方向键瞄准 · 空格投放 · Q 净化 · E 坍缩 · Esc 暂停</span></div>'+
       '</div>'+
@@ -981,6 +1038,8 @@ resetGame();
 layout();
 showOverlay("start");
 requestAnimationFrame(loop);
+window.__cm={G:function(){return G},reset:resetGame,blast:blast,give:function(n){G.blast=n},level:function(){return LEVELS.length}};
+
 })();
 </script>
 <script data-extensionless-routes>
@@ -1022,6 +1081,5 @@ requestAnimationFrame(loop);
  window.addEventListener("pageshow",fixAll);
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>

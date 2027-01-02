@@ -134,9 +134,9 @@ abstract class BrowserPageActivity : ThemedActivity() {
             runCatching {
                 BrowserSearchIndex.register(pageTitle, this::class.java)
                 BrowserSearchIndex.record(pageTitle, rowTexts())
-                val focus = intent?.getStringExtra(EXTRA_FOCUS).orEmpty()
-                if (focus.isNotBlank()) focusRow(focus)
             }
+            val focus = NbFocus.word(intent)
+            if (focus.isNotBlank()) NbFocus.apply(this, pageBody, scroll, focus)
         }
         if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
             scroll.alpha = 0f
@@ -189,26 +189,6 @@ abstract class BrowserPageActivity : ThemedActivity() {
             node = node.parent as? View
         }
         return total
-    }
-
-    private fun focusRow(query: String) {
-        val matched = findText(pageBody, query) ?: return
-        var holder: View = matched
-        while (true) {
-            val parent = holder.parent as? View ?: break
-            if (parent === pageBody) break
-            holder = parent
-        }
-        val top = offsetInBody(holder)
-        pageScroll.postDelayed({ runCatching { pageScroll.smoothScrollTo(0, (top - dp(72)).coerceAtLeast(0)) } }, 260L)
-        val accent = NbPalette.accent(this)
-        val glow = android.graphics.drawable.GradientDrawable()
-        glow.cornerRadius = dp(14).toFloat()
-        glow.setColor((accent and 0x00FFFFFF) or 0x30FFFFFF)
-        glow.setStroke(dp(2).coerceAtLeast(2), accent)
-        val original = holder.background
-        holder.background = glow
-        holder.postDelayed({ runCatching { holder.background = original } }, 2200L)
     }
 
     private fun showPageFailure(e: Throwable) {
@@ -274,7 +254,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
     fun toast(text: String) = NbUi.toast(this, text)
 
     companion object {
-        const val EXTRA_FOCUS = "nb_focus"
+        const val EXTRA_FOCUS = NbFocus.EXTRA
     }
 }
 object BrowserA11y {

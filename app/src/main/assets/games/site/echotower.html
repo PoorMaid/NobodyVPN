@@ -4,7 +4,7 @@
 <link rel="icon" href="./favicon.ico?v=3" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png?v=3">
-<link rel="apple-touch-icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -343,7 +343,13 @@ var RELICS={
   bloodstone:{n:"血石",d:"每场战斗开始回复 10 生命"},
   soul:{n:"噬魂灯",d:"每击杀一个敌人回复 3 生命"},
   aegis:{n:"星盾核心",d:"每回合开始获得 5 护甲"},
-  hunter:{n:"猎手印记",d:"对生命低于 30% 的敌人额外造成 4 伤害"}
+  hunter:{n:"猎手印记",d:"对生命低于 30% 的敌人额外造成 4 伤害"},
+  tempo:{n:"节拍器",d:"每回合少抽 1 张，但 +2 能量"},
+  breaker:{n:"破甲钉",d:"攻击对带护甲目标额外 +6 伤害"},
+  echoheart:{n:"回响之心",d:"回响结算 +20% 强度"},
+  siphon:{n:"虹吸管",d:"每打出 4 张牌回复 2 生命"},
+  bulwark:{n:"壁垒石",d:"回合结束保留 6 护甲"},
+  gambler:{n:"赌徒骰",d:"战斗胜利时 25% 几率 +30 星尘"}
 };
 var RELIC_IDS=Object.keys(RELICS);
 
@@ -513,10 +519,12 @@ function planIntents(){
 function startTurn(first){
   G.turn++;
   G.phase="player";
-  if(!G.keep&&!G.fortify) G.block=0;
+  if(!G.keep&&!G.fortify&&!hasRelic("bulwark")) G.block=0;
+  if(hasRelic("bulwark")) G.block=Math.max(G.block,6);
   G.keep=false;G.fortify=false;G.discount=0;G.veilUsed=false;
   if(hasRelic("aegis"))G.block+=5;
   G.energy=hasRelic("core")?G.maxEnergy+1:G.maxEnergy;
+  if(hasRelic("tempo")){G.energy+=2;G.drawPenalty=1;}else G.drawPenalty=0;
   if(G.regen>0&&G.hp<G.maxHp){G.hp=Math.min(G.maxHp,G.hp+G.regen);}
   if(G.orbit>0){
     var targets=aliveEnemies();
@@ -535,7 +543,7 @@ function startTurn(first){
     G.echoCard=null;
     echoApply(echoId);
   }
-  drawCards(metaDraw());
+  drawCards(Math.max(1,metaDraw()-(G.drawPenalty||0)));
   renderAll();
 }
 
@@ -555,7 +563,7 @@ function log(txt){G.log=txt;if(el.log)el.log.textContent=txt;}
 
 function echoApply(id){
   var c=CARDS[id];
-  var pct=Math.min(0.95,(hasRelic("mirror")?0.7:0.5)+(META.up.echo||0)*0.08);
+  var pct=Math.min(0.95,(hasRelic("mirror")?0.7:0.5)+(META.up.echo||0)*0.08)*(hasRelic("echoheart")?1.2:1);
   log("回响 · "+c.n);
   applyCard(id,true,pct);
 }
@@ -576,6 +584,7 @@ function playCard(idx){
   if(!G.echoCard) G.echoCard=id;
   applyCard(id,false,1);
   if(hasRelic("engine")&&G.cardCount%3===0){G.energy++;addFloat("回响 +1⚡","#8fe0ff");}
+  if(hasRelic("siphon")&&G.cardCount%4===0){G.hp=Math.min(G.maxHp,G.hp+2);addFloat("虹吸 +2","#9dff6b");}
   if(!G.over&&G.phase==="player") renderAll();
 }
 
@@ -600,6 +609,7 @@ function hitEnemy(e,amt,pure){
   var a=amt;
   if(e.mark>0) a=Math.round(a*1.3);
   if(hasRelic("hunter")&&e.hp/e.maxHp<=0.3)a+=4;
+  if(hasRelic("breaker")&&(e.block||0)>0)a+=6;
   if(!pure&&e.block>0){var ab=Math.min(e.block,a);e.block-=ab;a-=ab;}
   e.hp-=a;
   e.hit=1;
@@ -835,6 +845,7 @@ function winBattle(){
   if(hasRelic("ember")) G.hp=Math.min(G.maxHp,G.hp+8);
   G.hp=Math.min(G.maxHp,G.hp+6);
   if(hasRelic("seed")){G.maxHp++;G.hp++;}
+  if(hasRelic("gambler")&&Math.random()<0.25){G.dustBonus=(G.dustBonus||0)+30;}
   G.charge=Math.min(100,G.charge+20);
   render();
   if(nodeType(G.floor)==="boss"){setTimeout(victory,600);return;}
@@ -845,6 +856,7 @@ function lose(){
   if(G.over) return;
   G.over=true;G.phase="over";
   var gain=Math.round((G.floor*9+G.score/120)*(1+META.up.luck*0.25)*(hasRelic("coin")?1.5:1));
+  if(G.dustBonus){gain+=G.dustBonus;G.dustBonus=0;}
   META.dust+=gain;G.dustGain=gain;
   var sc=G.score+G.hp*2;
   if(sc>best){best=sc;try{localStorage.setItem("et_best",best);}catch(e){}}
@@ -1332,6 +1344,8 @@ function loop(ts){
 
 showStart();
 requestAnimationFrame(loop);
+window.__et={G:function(){return G},run:newRun,relics:function(){return Object.keys(RELICS)},setRelic:function(arr){G.relics=arr},startBattle:startBattle,enter:enterNode,nodes:function(){return nodeType},turn:startTurn};
+
 })();
 </script>
 <script data-extensionless-routes>
@@ -1373,6 +1387,5 @@ requestAnimationFrame(loop);
  window.addEventListener("pageshow",fixAll);
 })();
 </script>
-<script src="./sitebar.js" defer></script>
 </body>
 </html>
