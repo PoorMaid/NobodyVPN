@@ -69,8 +69,8 @@ internal fun BrowserActivity.revalidatePreview(
         val result = fetched ?: return@io
         val info = result.first
         val etag = result.second
-        val changed = BrowserCache.changed(this, url, info.third)
-        BrowserCache.store(this, url, info.first, info.second, info.third, etag)
+        val changed = BrowserCache.changed(this, BrowserCache.normalize(url), info.third)
+        BrowserCache.store(this, BrowserCache.normalize(url), info.first, info.second, info.third, etag)
         if (!changed || !mainFrame) return@io
         NbUi.post {
             if (isFinishing || isDestroyed) return@post
@@ -148,9 +148,11 @@ internal fun BrowserActivity.capturePreview(url: String) {
             val encoding = contentType.substringAfter("charset=", "").substringBefore(';').trim()
                 .ifBlank { "utf-8" }
             val etag = conn.getHeaderField("ETag").orEmpty()
+            val finalUrl = runCatching { conn.url.toString() }.getOrDefault(url)
             val bytes = conn.inputStream.use { it.readBytes() }
             conn.disconnect()
-            BrowserCache.store(this, url, mime, encoding, bytes, etag)
+            if (BrowserCache.normalize(finalUrl) != BrowserCache.normalize(url)) return@runCatching
+            BrowserCache.store(this, BrowserCache.normalize(url), mime, encoding, bytes, etag)
         }
     }
 }

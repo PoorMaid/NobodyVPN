@@ -43,18 +43,35 @@ object BrowserCache {
         return sb.toString()
     }
 
+    fun keyOf(url: String): String = name(normalize(url))
+
+    fun normalize(url: String): String {
+        val cut = url.trim().substringBefore('#')
+        return if (cut.endsWith("/") && cut.length > 8) cut.removeSuffix("/") else cut
+    }
+
     fun lookup(context: Context, url: String): Entry? {
-        val key = name(url)
+        val safe = normalize(url)
+        val key = name(safe)
         val body = File(root(context), key + ".bin")
         val meta = File(root(context), key + ".meta")
         if (!body.exists() || !meta.exists() || body.length() <= 0L) return null
         val parts = runCatching { meta.readText().split('\n') }.getOrNull() ?: return null
-        if (parts.size < 5) return null
-        val mime = parts[0].ifBlank { "application/octet-stream" }
-        val encoding = parts[1].ifBlank { "utf-8" }
-        val at = parts[2].toLongOrNull() ?: 0L
-        val digest = parts[3]
-        val etag = parts[4]
+        if (parts.size < 6) {
+            body.delete()
+            meta.delete()
+            return null
+        }
+        if (normalize(parts[0]) != safe) {
+            body.delete()
+            meta.delete()
+            return null
+        }
+        val mime = parts[1].ifBlank { "application/octet-stream" }
+        val encoding = parts[2].ifBlank { "utf-8" }
+        val at = parts[3].toLongOrNull() ?: 0L
+        val digest = parts[4]
+        val etag = parts[5]
         return Entry(body, mime, encoding, at, digest, etag)
     }
 
@@ -68,7 +85,9 @@ object BrowserCache {
     ): Boolean {
         if (bytes.isEmpty() || bytes.size > MAX_ITEM) return false
         return runCatching {
-            val key = name(url)
+            val safe = normalize(url)
+            if (safe.isBlank()) return false
+            val key = name(safe)
             val dir = root(context)
             val digest = sha1(bytes)
             val body = File(dir, key + ".bin")
@@ -76,6 +95,7 @@ object BrowserCache {
             body.writeBytes(bytes)
             meta.writeText(
                 listOf(
+                    safe,
                     mime.ifBlank { "application/octet-stream" },
                     encoding.ifBlank { "utf-8" },
                     System.currentTimeMillis().toString(),

@@ -797,7 +797,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             ): WebResourceResponse? {
                 val tapped = BrowserNetTap.intercept(request)
                 if (tapped != null) return tapped
-                if (BrowserStore.devtoolsIntercept && !request.isForMainFrame) {
+                if (request.isForMainFrame) return this@BrowserActivity.serveFromPreview(request)
+                if (BrowserStore.devtoolsIntercept) {
                     DevtoolsStore.recordResource(
                         view,
                         request.method,
@@ -818,7 +819,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     AdBlockStats.hitHost(host)
                     return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
-                return this@BrowserActivity.serveFromPreview(request)
+                return null
             }
 
             override fun onReceivedError(
@@ -928,7 +929,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 injectPage(view, url)
                 if (url != null && url.startsWith("http")) BrowserAiLocks.replay(view, url)
                 applySiteMute(view, url)
-                if (url != null && url == pendingPreviewUrl) {
+                if (url != null && pendingPreviewUrl.isNotBlank() &&
+                    BrowserCache.normalize(url) == BrowserCache.normalize(pendingPreviewUrl)
+                ) {
                     pendingPreviewUrl = ""
                     this@BrowserActivity.showPreviewBar("正在显示本地缓存，已开始获取最新内容", false)
                 } else if (!url.isNullOrBlank()) {
