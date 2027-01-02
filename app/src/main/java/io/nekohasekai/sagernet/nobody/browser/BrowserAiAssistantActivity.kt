@@ -129,7 +129,17 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row("打开通道页面", "直接进入内置通道正在使用的那个网页，登录或验证都在这里做", "") { openChannelPage() }
 
-        row("通道诊断", "查看该站点的地址、输入框数量、回答容器、正文长度", "") { diagnoseChannel() }
+        row("通道诊断", "查看该站点的地址、输入框数量、发送按钮、拦截与正文长度", "") { diagnoseChannel() }
+
+        switchRow(
+            "显示执行浏览器",
+            "把内部正在执行提问的那个网页放大显示在这里，可手动切站、登录或过验证",
+            BrowserAiWeb.isLive(),
+        ) { checked ->
+            BrowserAiWeb.attach(pageRoot)
+            BrowserAiWeb.showLive(checked)
+            toast(if (checked) "已显示执行浏览器" else "已收起执行浏览器")
+        }
 
         button("测试内置通道") { testChannel() }
 
@@ -282,11 +292,6 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     }
 
     private fun pickSite() {
-        val all = BrowserAiWeb.sites()
-        if (all.isEmpty()) {
-            toast("先填写内置站点或备用站点")
-            return
-        }
         val actions = ArrayList<NbSheet.Action>()
         actions.add(
             NbSheet.Action("按列表顺序（自动）", detail = BrowserStore.aiWebManual.ifBlank { "当前" }) {
@@ -295,16 +300,40 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
                 recreate()
             },
         )
-        for (item in all) {
+        val free = BrowserAiSites.free()
+        for (item in free) {
+            val inUse = BrowserAiWeb.currentUrl().let { cur -> BrowserUrl.hostOf(cur).contains(item.host) }
             actions.add(
-                NbSheet.Action(item, detail = BrowserAiWeb.currentUrl().let { cur -> if (cur == item) "使用中" else null }) {
-                    BrowserAiWeb.pickSite(item)
-                    toast("已切到该站点")
-                    recreate()
+                NbSheet.Action(item.name + " · 免登录", section = "免登录站点", detail = if (inUse) "使用中 · " + item.note else item.note) {
+                    switchTo(item.url)
                 },
             )
         }
-        NbSheet.showMenu(this, "优先站点", "选一个站点，这次先用它提问", actions)
+        for (item in BrowserAiSites.presets.filter { it.login }) {
+            val inUse = BrowserAiWeb.currentUrl().let { cur -> BrowserUrl.hostOf(cur).contains(item.host) }
+            actions.add(
+                NbSheet.Action(item.name + " · 需登录", section = "需登录站点", detail = if (inUse) "使用中 · " + item.note else item.note) {
+                    switchTo(item.url)
+                },
+            )
+        }
+        for (item in BrowserAiWeb.sites()) {
+            if (BrowserAiSites.byHost(item) != null) continue
+            actions.add(
+                NbSheet.Action(item, section = "自定义站点", detail = if (BrowserAiWeb.currentUrl() == item) "使用中" else null) {
+                    switchTo(item)
+                },
+            )
+        }
+        NbSheet.showMenu(this, "优先站点", "选一个站点，这次先用它提问；切换会立即生效", actions, searchable = true)
+    }
+
+    private fun switchTo(url: String) {
+        BrowserStore.aiWebManual = url
+        BrowserAiWeb.pickSite(url)
+        BrowserAiWeb.showLive(BrowserAiWeb.isLive())
+        toast("已切到 " + BrowserAiSites.label(url))
+        recreate()
     }
 
     private fun openChannelPage() {

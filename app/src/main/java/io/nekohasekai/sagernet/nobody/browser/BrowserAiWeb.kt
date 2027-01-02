@@ -43,6 +43,10 @@ object BrowserAiWeb {
 
     private var siteTask: Runnable? = null
 
+    private var engineJs = ""
+    private var askChecks = 0
+    private var liveShown = false
+
     private var waited = 0
 
     private val timeoutTask = Runnable { finish(false, "内置通道超时，站点可能在排队、需要验证或改版") }
@@ -74,6 +78,11 @@ object BrowserAiWeb {
         for (line in BrowserStore.aiWebFallbacks.split("\n")) {
             val clean = line.trim()
             if (clean.isNotBlank()) base.add(normalize(clean))
+        }
+        if (base.size < 4) {
+            for (preset in BrowserAiSites.free()) {
+                if (base.none { BrowserUrl.hostOf(it) == preset.host || BrowserUrl.hostOf(it).endsWith("." + preset.host) }) base.add(preset.url)
+            }
         }
         val manual = BrowserStore.aiWebManual.trim()
         if (manual.isBlank()) return base.toList()
@@ -110,7 +119,7 @@ object BrowserAiWeb {
             done("内置通道没有启动，先打开「内置免费通道」开关")
             return
         }
-        eval(view, DIAG_JS) { raw ->
+        eval(view, diagJs()) { raw ->
             done(plain(raw).ifBlank { "页面没有返回诊断信息" })
         }
     }
@@ -124,6 +133,67 @@ object BrowserAiWeb {
         val h = handler ?: io.nekohasekai.sagernet.nobody.NbUi.handler().also { handler = it }
         return h
     }
+
+    private fun afterLoad() {
+        val question = pendingQuestion
+        if (question != null) {
+            pendingQuestion = null
+            submit(question)
+            return
+        }
+        if (autoMode) {
+            autoMode = false
+            captureAndPoll()
+            return
+        }
+        if (!pollStopped) {
+            stableText = ""
+            stableHits = 0
+            main().postDelayed(pollTask, 600)
+        }
+    }
+
+    private fun loadEngine(context: android.content.Context): String {
+        if (engineJs.isNotBlank()) return engineJs
+        engineJs = runCatching {
+            context.assets.open("nb_ai_site.js").bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+        return engineJs
+    }
+
+    private fun injectEngine(view: WebView, after: () -> Unit) {
+        val js = loadEngine(view.context)
+        if (js.isBlank()) {
+            after()
+            return
+        }
+        eval(view, js) { after() }
+    }
+
+    fun showLive(on: Boolean) {
+        val view = web ?: return
+        liveShown = on
+        NbUi.post {
+            runCatching {
+                val params = view.layoutParams
+                if (on) {
+                    params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    params.height = 900
+                    view.layoutParams = params
+                    view.isFocusable = true
+                    view.isFocusableInTouchMode = true
+                    view.bringToFront()
+                    view.requestFocus()
+                } else {
+                    params.width = 1
+                    params.height = 1
+                    view.layoutParams = params
+                }
+            }
+        }
+    }
+
+    fun isLive(): Boolean = liveShown
 
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(parent: ViewGroup) {
@@ -140,22 +210,7 @@ object BrowserAiWeb {
         view.webViewClient = object : WebViewClient() {
             override fun onPageFinished(target: WebView, url: String?) {
                 loadedUrl = url.orEmpty()
-                val question = pendingQuestion
-                if (question != null) {
-                    pendingQuestion = null
-                    submit(question)
-                    return
-                }
-                if (autoMode) {
-                    autoMode = false
-                    captureAndPoll()
-                    return
-                }
-                if (!pollStopped) {
-                    stableText = ""
-                    stableHits = 0
-                    main().postDelayed(pollTask, 600)
-                }
+                injectEngine(target) { afterLoad() }
             }
 
             override fun onRenderProcessGone(target: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
@@ -331,27 +386,47 @@ object BrowserAiWeb {
     }
 
     private fun attemptSubmit(view: WebView, question: String, attempt: Int) {
-        eval(view, READ_JS) { raw ->
+        eval(view, readJs()) { raw ->
             val base = parseRead(raw)
             if (base != null) {
                 baselineCount = base.first
                 baselineText = base.second
             }
-            eval(view, ASK_JS + JSONObject.quote(question) + ")") { result ->
-                val tag = plain(result)
-                if (tag == "sent") {
-                    startPoll()
-                    return@eval
-                }
-                if (tag.startsWith("need-input") && attempt < 12) {
+            askChecks = 0
+            eval(view, askJs(question)) { result ->
+                handleAsk(view, question, attempt, result)
+            }
+        }
+    }
+
+    private fun handleAsk(view: WebView, question: String, attempt: Int, raw: String?) {
+        val obj = runCatching { JSONObject(plain(raw)) }.getOrNull()
+        val phase = obj?.optString("phase").orEmpty()
+        val msg = obj?.optString("msg").orEmpty()
+        when {
+            phase == "sent" -> startPoll()
+            phase.isEmpty() && plain(raw) == "sent" -> startPoll()
+            phase == "need-input" -> {
+                if (attempt < 3) {
                     onProgress?.invoke("等页面出现输入框 · 第 " + (attempt + 1) + " 次")
-                    main().postDelayed({ attemptSubmit(view, question, attempt + 1) }, 1000L)
-                    return@eval
+                    main().postDelayed({
+                        injectEngine(view) { attemptSubmit(view, question, attempt + 1) }
+                    }, 1200L)
+                } else {
+                    failSite(activeSite + " 找不到输入框 · " + msg)
                 }
-                val detail = tag.removePrefix("need-input").replace("|", " · ").trim()
-                failSite(
-                    activeSite + (if (tag.startsWith("need-input")) " 找不到输入框" else " 输入框没接收内容") + detail.take(60),
-                )
+            }
+            phase == "error" -> failSite(activeSite + " 写入失败 · " + msg)
+            else -> {
+                if (msg.isNotBlank()) onProgress?.invoke(msg)
+                askChecks++
+                if (askChecks > 30) {
+                    failSite(activeSite + " 发送阶段超时")
+                } else {
+                    main().postDelayed({
+                        eval(view, "NbAI.state()") { next -> handleAsk(view, question, attempt, next) }
+                    }, 500L)
+                }
             }
         }
     }
@@ -362,7 +437,7 @@ object BrowserAiWeb {
             return
         }
         pollStopped = true
-        eval(view, READ_JS) { raw ->
+        eval(view, readJs()) { raw ->
             parseRead(raw)?.let {
                 baselineCount = it.first
                 baselineText = it.second
@@ -388,7 +463,7 @@ object BrowserAiWeb {
             finish(false, "内置通道没启动")
             return
         }
-        eval(view, READ_JS) { raw ->
+        eval(view, readJs()) { raw ->
             if (pollStopped) return@eval
             var again = true
             val pair = parseRead(raw)
@@ -475,7 +550,13 @@ object BrowserAiWeb {
         return output
     }
 
-    private const val READ_JS = """(function(){
+    private fun readJs(): String = "(function(){try{if(window.NbAI)return NbAI.read();}catch(e){}}return " + LEGACY_READ + ";})()"
+
+    private fun diagJs(): String = "(function(){try{if(window.NbAI)return NbAI.diag();}catch(e){}}return " + LEGACY_DIAG + ";})()"
+
+    private fun askJs(q: String): String = "(function(){try{if(window.NbAI)return NbAI.ask(" + JSONObject.quote(q) + ");}catch(e){}}return " + LEGACY_ASK + "(" + JSONObject.quote(q) + ");})()"
+
+    private const val LEGACY_READ = """(function(){
  var sels=['[data-message-author-role="assistant"]','.prose-chat','[class*="prose"]','[class*="markdown"]','[class*="answer"]','[class*="message"]','article','main'];
  var nodes=[];var last='';var s=0;
  for(;s<sels.length;s++){
@@ -494,7 +575,7 @@ object BrowserAiWeb {
  return JSON.stringify({c:nodes.length,t:body.slice(-4000),b:1});
 })()"""
 
-    private const val DIAG_JS = """(function(){
+    private const val LEGACY_DIAG = """(function(){
  function collect(root,out){
   try{
    var all=root.querySelectorAll('textarea,div[contenteditable],input[type="text"],input:not([type]),[role="textbox"]');
@@ -513,7 +594,7 @@ object BrowserAiWeb {
  return '地址 ' + location.href + '\n标题 ' + ((document.title||'').slice(0,60)) + '\n输入框 ' + out.length + ' 个，其中可见 ' + vis + ' 个\n回答容器 ' + (ans||'未匹配') + '\n正文 ' + body.length + ' 字\n正文开头 ' + body.slice(0,80);
 })()"""
 
-    private const val ASK_JS = """(function(q){
+    private const val LEGACY_ASK = """(function(q){
  var visited=[];
  function pushRoot(root){
   if(root&&visited.indexOf(root)<0) visited.push(root);
