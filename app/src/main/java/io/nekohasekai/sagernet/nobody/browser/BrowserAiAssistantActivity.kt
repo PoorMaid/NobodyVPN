@@ -16,6 +16,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbAiFs
+import io.nekohasekai.sagernet.nobody.core.NbPriv
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,6 +30,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private lateinit var outputBox: TextView
     private var running = false
     private var probeText = ""
+    private var logTask = ""
+    private var logAt = 0L
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
     private val MAX_STEPS_TEXT = "60 步 · 每步最长 75 秒 · 连续两步相同自动停"
 
@@ -133,6 +137,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row("通道体检", "启动、页面加载、输入框、发送按钮，最后真问一句，给可用或不可用的结论", "运行") { diagnoseChannel() }
 
+        row("AI 空间", "AI 自己的数据目录：可建文件夹、读写改文件、写记忆，换通道后照样衔接", NbAiFs.items(this, "").size.toString() + " 项") { openSpace("") }
+
         row("强锁管理", "刷新后自动重放的强锁记录，可逐条取消", BrowserAiLocks.forUrl(currentPageUrl()).size.toString() + " 条") { manageLocks() }
 
         switchRow(
@@ -185,10 +191,11 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             append("! 已请求停止，等当前这一步结束")
         }
 
+        button("复制全部执行过程") { copyLog() }
+
         button("历史记录") { showHistory() }
 
-        section("执行过程", "每一行都是一步，工具调用与结果都会列出来")
-        button("复制全部执行过程") { copyLog() }
+        section("执行过程", "每一行都是一步，工具调用与结果都会列出来，可整段复制")
         button("继续上次任务") { resumeTask() }
         outputBox = TextView(this)
         outputBox.setTextColor(NbPalette.textPrimary(this))
@@ -289,7 +296,10 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     }
 
     private fun copyLog() {
-        val text = outputBox.text.toString()
+        val body = outputBox.text.toString()
+        val text = if (body.isBlank()) body else {
+            "任务：" + logTask + "\n时间：" + timeFormat.format(Date(logAt)) + "\n版本：" + io.nekohasekai.sagernet.BuildConfig.VERSION_NAME + "\n\n" + body
+        }
         if (text.isBlank()) {
             toast("执行记录还是空的")
             return
@@ -360,14 +370,17 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         toast("开始体检")
         BrowserAiWeb.checkup({ step -> NbUi.post { append(step) } }) { text ->
             NbUi.post {
-                append(text)
-                probeText = text
+                append(text.ifBlank { "通道没有返回任何结果" })
+                probeText = text.ifBlank { "通道没有返回任何结果" }
                 val actions = arrayListOf(
                     NbSheet.Action("复制结果", detail = "整段结果复制到剪贴板", onClick = { copyProbe() }),
                     NbSheet.Action("再测一次", onClick = { diagnoseChannel() }),
                     NbSheet.Action("打开通道页面", onClick = { openChannelPage() }),
                 )
-                NbSheet.showMenu(this, "通道体检结果", text, actions)
+                val body = text.ifBlank {
+                    "通道没有返回任何结果：页面可能还没加载完，或站点改版。先点「打开通道页面」确认能正常对话，再回来体检。"
+                }
+                NbSheet.showMenu(this, "通道体检结果", body, actions)
             }
         }
     }
@@ -411,6 +424,128 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             },
         )
         NbSheet.showMenu(this, "强锁管理", BrowserAiLocks.summary(url), actions)
+    }
+
+    private fun openSpace(path: String) {
+        val entries = NbAiFs.items(this, path)
+        val actions = ArrayList<NbSheet.Action>()
+        val up = if (path.contains("/")) path.substringBeforeLast("/") else ""
+        if (path.isNotBlank()) {
+            actions.add(NbSheet.Action("返回上级", detail = if (up.isBlank()) "根目录" else up, section = "导航", onClick = { openSpace(up) }))
+        }
+        actions.add(NbSheet.Action("新建文件", section = "操作", onClick = { newSpaceFile(path) }))
+        actions.add(NbSheet.Action("新建文件夹", section = "操作", onClick = { newSpaceFolder(path) }))
+        actions.add(NbSheet.Action("复制全文清单", detail = "把这一层内容复制到剪贴板", section = "操作", onClick = {
+            copyText("AI 空间", NbAiFs.list(this, path))
+        }))
+        if (path.isBlank()) {
+            actions.add(NbSheet.Action("恢复种子文件", detail = "补回教程与说明，已有文件不覆盖", section = "操作", onClick = { reseedSpace() }))
+            actions.add(NbSheet.Action("清空 AI 空间", detail = "删除全部文件，含记忆与教程", section = "操作", danger = true, onClick = { wipeSpace() }))
+        }
+        for ((name, dir) in entries.take(40)) {
+            val child = if (path.isBlank()) name else path + "/" + name
+            if (dir) {
+                actions.add(NbSheet.Action(name, detail = "目录 · 点进查看", section = "内容", onClick = { openSpace(child) }))
+            } else {
+                actions.add(NbSheet.Action(name, detail = "文件", section = "内容", onClick = { fileSpace(child, name) }))
+            }
+        }
+        NbSheet.showMenu(this, if (path.isBlank()) "AI 空间" else "AI 空间 · " + path, NbAiFs.usage(this), actions, searchable = true)
+    }
+
+    private fun fileSpace(path: String, name: String) {
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(NbSheet.Action("打开编辑", detail = "带保存，可只读", onClick = {
+            val file = NbAiFs.resolve(this, path)
+            if (file == null) toast("路径不合法") else startActivity(
+                Intent(this, BrowserEditorActivity::class.java)
+                    .putExtra(BrowserEditorActivity.EXTRA_PATH, file.absolutePath)
+                    .putExtra(BrowserEditorActivity.EXTRA_TITLE, name)
+            )
+        }))
+        actions.add(NbSheet.Action("查看内容", detail = "按行读，最多 200 行", onClick = {
+            NbSheet.showMenu(this, name, NbAiFs.read(this, path, 1, 200), arrayListOf(
+                NbSheet.Action("复制内容", onClick = { copyText(name, NbAiFs.read(this, path, 1, 0)) }),
+            ))
+        }))
+        actions.add(NbSheet.Action("按行读", detail = "只看其中一段", onClick = {
+            NbSheet.showInput(this, "按行读 " + name, "起始行与结束行，例如 20-60", "", "1-80", multiline = false) { input ->
+                val range = input.trim()
+                val from = range.substringBefore("-").trim().toIntOrNull() ?: 1
+                val to = range.substringAfter("-", "").trim().toIntOrNull() ?: (from + 79)
+                NbSheet.showMenu(this, name + " · " + from + "-" + to, NbAiFs.read(this, path, from, to), emptyList())
+            }
+        }))
+        actions.add(NbSheet.Action("删除文件", detail = "不可恢复", danger = true, onClick = { deleteSpace(path, name) }))
+        NbSheet.showMenu(this, name, "所在目录：" + path.substringBeforeLast("/", ""), actions)
+    }
+
+    private fun newSpaceFile(path: String) {
+        NbSheet.showInput(this, "新建文件", "相对路径，可以带子目录，例如 notes/2027/计划.md", "", "notes/a.md", multiline = false) { input ->
+            val name = input.trim()
+            if (name.isBlank()) {
+                toast("名字不能为空")
+                return@showInput
+            }
+            val child = if (path.isBlank()) name else path + "/" + name
+            val result = NbAiFs.write(this, child, "", false)
+            toast(result)
+            openSpace(path)
+        }
+    }
+
+    private fun newSpaceFolder(path: String) {
+        NbSheet.showInput(this, "新建文件夹", "相对路径，例如 notes/2027", "", "notes/2027", multiline = false) { input ->
+            val name = input.trim()
+            if (name.isBlank()) {
+                toast("名字不能为空")
+                return@showInput
+            }
+            val child = if (path.isBlank()) name else path + "/" + name
+            toast(NbAiFs.mkdir(this, child))
+            openSpace(path)
+        }
+    }
+
+    private fun deleteSpace(path: String, name: String) {
+        NbSheet.showConfirm(this, "删除 " + name, "文件会从 AI 空间直接删除，不能恢复。", "删除", "取消", true, null) {
+            toast(NbAiFs.delete(this, path))
+            openSpace(path.substringBeforeLast("/", ""))
+        }
+    }
+
+    private fun reseedSpace() {
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val result = NbAiFs.seedMissing(this)
+            NbUi.post {
+                toast(result)
+                openSpace("")
+            }
+        }
+    }
+
+    private fun wipeSpace() {
+        NbSheet.showConfirm(this, "清空 AI 空间", "会删除 AI 写的全部记忆、笔记、教程与脚本，不能恢复。", "清空", "取消", true, null) {
+            io.nekohasekai.sagernet.nobody.core.NbTask.io {
+                val result = NbAiFs.wipe(this)
+                NbUi.post {
+                    toast(result)
+                    openSpace("")
+                }
+            }
+        }
+    }
+
+    private fun copyText(label: String, text: String) {
+        if (text.isBlank()) {
+            toast("没有内容")
+            return
+        }
+        runCatching {
+            val board = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            board.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+            toast("已复制")
+        }.onFailure { toast("复制失败：" + (it.message ?: "未知原因")) }
     }
 
     private fun resumeTask() {
@@ -490,6 +625,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         }
         running = true
         outputBox.text = ""
+        logTask = task
+        logAt = System.currentTimeMillis()
         append("开始：" + task)
         BrowserAiAgent.run(
             task,

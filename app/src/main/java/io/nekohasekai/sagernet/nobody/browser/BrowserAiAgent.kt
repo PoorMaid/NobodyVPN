@@ -44,19 +44,35 @@ object BrowserAiAgent {
             return
         }
         NbTask.io {
-            onEvent("① 读取当前页面")
-            val info = pageInfo()
-            if (info.first.isBlank() || info.first == "about:blank") {
-                onDone(false, "现在没有打开的网页，先在浏览器里打开一个页面")
-                return@io
+            val trail = StringBuilder()
+            val emit: (String) -> Unit = { line ->
+                trail.append(line).append("\n")
+                if (trail.length > 4000) trail.delete(0, trail.length - 4000)
+                onEvent(line)
             }
-            val digest = runTool("read_page", JSONObject()).take(DIGEST_LIMIT)
-            onEvent("   页面：" + info.first.take(120))
-            BrowserAiWeb.onProgress = { note -> onEvent("   " + note) }
-            BrowserAiHttp.onProgress = { note -> onEvent("   " + note) }
+            val finish: (Boolean, String) -> Unit = { ok, text ->
+                runCatching {
+                    io.nekohasekai.sagernet.nobody.core.NbAiFs.sessionSave(
+                        io.nekohasekai.sagernet.SagerNet.application, task, ok, text, trail.toString()
+                    )
+                }
+                onDone(ok, text)
+            }
+            emit("① 读取当前页面")
+            val info = pageInfo()
+            val noPage = info.first.isBlank() || info.first == "about:blank"
+            val digest = if (noPage) "（当前没有打开的页面，只能用文件、命令、导航类工具；要操作网页先用 open_url 打开）"
+            else runTool("read_page", JSONObject()).take(DIGEST_LIMIT)
+            emit("   页面：" + info.first.take(120))
+            BrowserAiWeb.onProgress = { note -> emit("   " + note) }
+            BrowserAiHttp.onProgress = { note -> emit("   " + note) }
             val history = ArrayList<Pair<String, String>>()
             history.add("system" to systemPrompt(info.first, info.second))
-            history.add("user" to openPrompt(task, digest))
+            val app = io.nekohasekai.sagernet.SagerNet.application
+            val memory = runCatching { io.nekohasekai.sagernet.nobody.core.NbAiFs.memoryBrief(app) }.getOrDefault("")
+            val resume = if (task.contains("继续") || task.contains("接着") || task.contains("再来"))
+                runCatching { io.nekohasekai.sagernet.nobody.core.NbAiFs.sessionRead(app) }.getOrDefault("") else ""
+            history.add("user" to openPrompt(task, digest, memory, resume))
             var steps = 0
             var denied = 0
             var repairs = 0
@@ -67,9 +83,9 @@ object BrowserAiAgent {
             var repeatHits = 0
             var stall = 0
             while (!stopped) {
-                onEvent("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
+                emit("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
                 val reply = try {
-                    askWithTimeout(trimHistory(history), onEvent)
+                    askWithTimeout(trimHistory(history), emit)
                 } catch (error: Throwable) {
                     failure = error.message ?: "AI 调用失败"
                     break
@@ -82,7 +98,7 @@ object BrowserAiAgent {
                 if (call == null) {
                     if (repairs < REPAIR_LIMIT) {
                         repairs++
-                        onEvent("… 输出不是命令，纠正第 " + repairs + " 次")
+                        emit("… 输出不是命令，纠正第 " + repairs + " 次")
                         history.add("assistant" to reply.take(600))
                         history.add("user" to repairPrompt(repairs))
                         continue
@@ -100,7 +116,7 @@ object BrowserAiAgent {
                 if (toolMissing(name)) {
                     if (repairs < REPAIR_LIMIT) {
                         repairs++
-                        onEvent("… 工具名不存在：" + name)
+                        emit("… 工具名不存在：" + name)
                         history.add("assistant" to reply.take(400))
                         history.add("user" to "没有名为 " + name + " 的工具。只能从这些工具里选：" + toolNames() + "。重新输出一行 JSON 命令。")
                         continue
@@ -115,7 +131,7 @@ object BrowserAiAgent {
                 val block = blockedReason(name)
                 if (block.isNotEmpty()) {
                     denied++
-                    onEvent("! 需要「" + block + "」权限：" + name)
+                    emit("! 需要「" + block + "」权限：" + name)
                     if (denied > 3) {
                         answer = "这一步要「" + block + "」，在 AI 助手页面把对应权限打开后重试。"
                         break
@@ -127,7 +143,7 @@ object BrowserAiAgent {
                 if (name in BrowserAiTools.writable && !BrowserStore.aiFullPower &&
                     BrowserStore.aiConfirmWrites && onConfirm != null
                 ) {
-                    onEvent("? " + name + " 等待确认")
+                    emit("? " + name + " 等待确认")
                     if (!askConfirm(name, args, onConfirm)) {
                         history.add("assistant" to reply)
                         history.add("user" to "用户拒绝了 " + name + " 这一次操作。不要重复同一动作，换个思路或说明需要用户手动做什么。")
@@ -139,14 +155,14 @@ object BrowserAiAgent {
                         continue
                     }
                 }
-                onEvent("→ " + name + " " + args.toString().take(160))
+                emit("→ " + name + " " + args.toString().take(160))
                 val result = runTool(name, args)
                 val brief = if (result.length > 240) result.take(240) + "…" else result
-                onEvent("← " + brief)
+                emit("← " + brief)
                 val key = name + "|" + args.toString()
                 if (key == lastKey) {
                     repeatHits++
-                    onEvent("… 与上一步完全相同的动作，页面没有推进")
+                    emit("… 与上一步完全相同的动作，页面没有推进")
                 } else {
                     repeatHits = 0
                 }
@@ -165,15 +181,15 @@ object BrowserAiAgent {
             BrowserAiWeb.onProgress = null
             BrowserAiHttp.onProgress = null
             if (stopped) {
-                onDone(false, "已停止")
+                finish(false, "已停止")
                 return@io
             }
             if (answer.isNotBlank() && answerOk) {
-                onDone(true, answer)
+                finish(true, answer)
             } else if (answer.isNotBlank()) {
-                onDone(false, "AI 没有按命令格式执行，只回了话：" + answer.take(320))
+                finish(false, "AI 没有按命令格式执行，只回了话：" + answer.take(320))
             } else {
-                onDone(false, failure.ifBlank { "AI 没有给出答复" })
+                finish(false, failure.ifBlank { "AI 没有给出答复" })
             }
         }
     }
@@ -323,6 +339,10 @@ object BrowserAiAgent {
             "8. click 返回 changed=false 表示页面没反应，元素不是真正的按钮：先 query 列候选，用返回的 sel 或 index 再点，同一写法最多试两次。\n" +
             "9. 不要连续重复同一个动作；连续两步完全一样就会被判定卡死。\n" +
             "10. 游戏类页面改完数值，用户要刷新也不掉，就在 set_number 里保持 deep=true，它会连带改写本地存档。\n" +
+            "11. 你有一个不会被清理的 AI 空间目录：fs_list/fs_read/fs_write/fs_append/fs_replace/fs_delete/fs_mkdir/fs_move/fs_grep 都能直接用，path 是相对 ai_space 的路径。\n" +
+            "12. 不知道哪条命令怎么写、有什么工具，就发 {\"tool\":\"help\",\"args\":{}} 看索引，再 fs_read 读 help/ 下对应那一篇；不要凭猜测硬试。\n" +
+            "13. 要跑系统命令用 sh，args 形如 {\"cmd\":\"id\"}，channel 可取 app/root/shizuku/dhizuku/auto，没有提权也能跑受限命令。\n" +
+            "14. 学到下次还用得上的事实（站点状态变量路径、存档键名、用户偏好、踩过的坑），用 fs_append 追加到 memory/ 下按主题命名的 md，一次一条。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "示范：\n" +
             "任务：把金币改成 17 亿并锁值\n" +
@@ -333,10 +353,15 @@ object BrowserAiAgent {
             "当前页面：" + url + "\n页面标题：" + title
     }
 
-    private fun openPrompt(task: String, digest: String): String {
-        return "任务：" + task + "\n\n【当前页面正文摘要】\n" + digest +
-            "\n\n【可用工具】\n" + BrowserAiTools.spec() +
-            "\n\n" + REMIND + " 先决定第一步用哪个工具。"
+    private fun openPrompt(task: String, digest: String, memory: String, resume: String): String {
+        val head = StringBuilder()
+        head.append("任务：").append(task).append("\n")
+        if (memory.isNotBlank()) head.append("\n【AI 空间记忆】\n").append(memory).append("\n")
+        if (resume.isNotBlank()) head.append("\n【上次进度】\n").append(resume).append("\n")
+        head.append("\n【当前页面正文摘要】\n").append(digest)
+        head.append("\n\n【可用工具】\n").append(BrowserAiTools.spec())
+        head.append("\n\n").append(REMIND).append(" 先决定第一步用哪个工具。需要先查资料可发 {\"tool\":\"help\",\"args\":{}}。")
+        return head.toString()
     }
 
     private fun repairPrompt(round: Int): String {

@@ -55,7 +55,23 @@ object BrowserAiTools {
         Tool("copy_text", "把一段文字复制到剪贴板", "{\"text\":\"要复制的文字\"}"),
         Tool("cookies", "读取当前站点的 Cookie", "{}"),
         Tool("page_info", "当前页面的地址、标题、能否返回前进、加载进度", "{}"),
+        Tool("help", "查看 AI 空间教程索引与命令清单，args 带 topic 可直读某一篇", "{}"),
+        Tool("fs_list", "列出 AI 空间里的目录内容", "{\"path\":\"\"}"),
+        Tool("fs_read", "按行读 AI 空间里的文件，from 起始行，to 结束行", "{\"path\":\"help/10-fs.md\",\"from\":1,\"to\":80}"),
+        Tool("fs_write", "整文件写入 AI 空间里的文件，父目录会自动创建", "{\"path\":\"notes/a.md\",\"text\":\"内容\"}"),
+        Tool("fs_append", "往 AI 空间文件末尾追加内容，适合写记忆", "{\"path\":\"memory/a.md\",\"text\":\"一条事实\"}"),
+        Tool("fs_replace", "在 AI 空间文件里按文本替换", "{\"path\":\"notes/a.md\",\"find\":\"旧\",\"repl\":\"新\"}"),
+        Tool("fs_delete", "删除 AI 空间里的文件或目录", "{\"path\":\"tmp/a.md\"}"),
+        Tool("fs_mkdir", "在 AI 空间建目录", "{\"path\":\"notes/2027\"}"),
+        Tool("fs_move", "移动或重命名 AI 空间里的文件", "{\"from\":\"tmp/a.md\",\"to\":\"notes/a.md\"}"),
+        Tool("fs_grep", "在 AI 空间目录里搜索文本，返回文件与行号", "{\"path\":\"memory\",\"pattern\":\"金币\"}"),
+        Tool("sh", "执行系统命令，channel 取 app/root/shizuku/dhizuku/auto", "{\"cmd\":\"id\",\"channel\":\"auto\"}"),
         Tool("done", "任务结束，把最终答复给用户", "{\"answer\":\"已经打开下载页\"}"),
+    )
+
+    val localTools: Set<String> = setOf(
+        "help", "fs_list", "fs_read", "fs_write", "fs_append", "fs_replace",
+        "fs_delete", "fs_mkdir", "fs_move", "fs_grep", "sh",
     )
 
     val writable: Set<String> = setOf(
@@ -63,7 +79,7 @@ object BrowserAiTools {
         "set_text", "remove_element", "set_number", "page_data", "edit_mode",
     )
 
-    val needScript: Set<String> = setOf("eval", "storage")
+    val needScript: Set<String> = setOf("eval", "storage", "sh")
 
     val needNav: Set<String> = setOf("open_url", "back", "forward", "reload", "new_tab", "desktop_mode")
 
@@ -347,6 +363,10 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
     }
 
     fun run(view: WebView?, name: String, args: JSONObject, onResult: (String) -> Unit) {
+        if (name in localTools) {
+            runLocal(name, args, onResult)
+            return
+        }
         if (view == null) {
             onResult("{\"ok\":false,\"error\":\"没有可操作的页面\"}")
             return
@@ -434,6 +454,96 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
         }.onFailure {
             onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
         }
+    }
+
+    private fun runLocal(name: String, args: JSONObject, onResult: (String) -> Unit) {
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val out = runCatching { localText(name, args) }.getOrElse {
+                failText(it.message ?: "执行失败")
+            }
+            io.nekohasekai.sagernet.nobody.NbUi.post { onResult(out) }
+        }
+    }
+
+    private fun localContext(): android.content.Context = io.nekohasekai.sagernet.SagerNet.application
+
+    private fun okText(tool: String, body: String): String = JSONObject()
+        .put("ok", true)
+        .put("tool", tool)
+        .put("result", body)
+        .toString()
+
+    private fun failText(text: String): String = JSONObject()
+        .put("ok", false)
+        .put("error", text)
+        .toString()
+
+    private fun localText(name: String, args: JSONObject): String {
+        val context = localContext()
+        val fs = io.nekohasekai.sagernet.nobody.core.NbAiFs
+        return when (name) {
+            "help" -> {
+                val topic = args.optString("topic").trim()
+                if (topic.isBlank()) {
+                    okText("help", fs.helpIndex(context) + "\n\n命令格式：{\"tool\":\"工具名\",\"args\":{...}}，全部工具见上一条提示里的清单。")
+                } else {
+                    val path = if (topic.contains("/")) topic else "help/" + topic
+                    val clean = if (path.endsWith(".md")) path else path + ".md"
+                    okText("help", fs.read(context, clean, 1, 0))
+                }
+            }
+            "fs_list" -> okText("fs_list", fs.list(context, args.optString("path")))
+            "fs_read" -> okText(
+                "fs_read",
+                fs.read(context, args.optString("path"), args.optInt("from", 1), args.optInt("to", 0)),
+            )
+            "fs_write" -> okText("fs_write", fs.write(context, args.optString("path"), args.optString("text"), false))
+            "fs_append" -> okText("fs_append", fs.write(context, args.optString("path"), args.optString("text"), true))
+            "fs_replace" -> okText(
+                "fs_replace",
+                fs.replace(context, args.optString("path"), args.optString("find"), args.optString("repl")),
+            )
+            "fs_delete" -> {
+                if (!args.optBoolean("confirm", true)) failText("删除要在 args 里带 confirm=true")
+                else okText("fs_delete", fs.delete(context, args.optString("path")))
+            }
+            "fs_mkdir" -> okText("fs_mkdir", fs.mkdir(context, args.optString("path")))
+            "fs_move" -> okText("fs_move", fs.move(context, args.optString("from"), args.optString("to")))
+            "fs_grep" -> okText(
+                "fs_grep",
+                fs.grep(context, args.optString("path"), args.optString("pattern"), args.optInt("limit", 60)),
+            )
+            "sh" -> runShell(args)
+            else -> failText("未知工具")
+        }
+    }
+
+    private fun runShell(args: JSONObject): String {
+        val command = args.optString("cmd").trim()
+        if (command.isBlank()) return failText("cmd 不能为空")
+        val context = localContext()
+        val priv = io.nekohasekai.sagernet.nobody.core.NbPriv
+        val timeout = args.optInt("timeout", 20).coerceIn(3, 60)
+        val cwd = args.optString("cwd", "/").ifBlank { "/" }
+        val channelName = args.optString("channel", "auto").lowercase().trim()
+        val result = if (channelName.isBlank() || channelName == "auto") {
+            priv.execAny(context, command, timeout, cwd)
+        } else {
+            val channel = when (channelName) {
+                "app" -> priv.APP
+                "root" -> priv.ROOT
+                "shizuku" -> priv.SHIZUKU
+                "dhizuku" -> priv.DHIZUKU
+                else -> priv.best(context)
+            }
+            priv.exec(context, command, channel, timeout, cwd)
+        }
+        return JSONObject()
+            .put("ok", result.ok)
+            .put("code", result.code)
+            .put("channel", priv.label(result.channel))
+            .put("output", result.output.take(6000))
+            .toString()
     }
 
     private fun numeric(raw: Any?): Any {
