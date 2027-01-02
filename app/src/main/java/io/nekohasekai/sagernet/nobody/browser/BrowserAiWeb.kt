@@ -31,6 +31,16 @@ object BrowserAiWeb {
 
     @Volatile var onProgress: ((String) -> Unit)? = null
 
+    @Volatile var activeSite: String = ""
+
+    private val queue = ArrayDeque<String>()
+
+    private val reasons = ArrayList<String>()
+
+    private var siteTask: Runnable? = null
+
+    private var siteSeconds = 34
+
     private var waited = 0
 
     private val timeoutTask = Runnable { finish(false, "内置通道超时，站点可能在排队、需要验证或改版") }
@@ -53,7 +63,23 @@ object BrowserAiWeb {
 
     fun isReady(): Boolean = web != null
 
-    fun currentUrl(): String = BrowserStore.aiWebUrl
+    fun currentUrl(): String = if (activeSite.isNotBlank()) activeSite else BrowserStore.aiWebUrl
+
+    fun sites(): List<String> {
+        val list = LinkedHashSet<String>()
+        val head = BrowserStore.aiWebUrl.trim()
+        if (head.isNotBlank()) list.add(normalize(head))
+        for (line in BrowserStore.aiWebFallbacks.split("\n")) {
+            val clean = line.trim()
+            if (clean.isNotBlank()) list.add(normalize(clean))
+        }
+        return list.toList()
+    }
+
+    private fun normalize(raw: String): String {
+        val text = raw.trim()
+        return if (text.startsWith("http")) text else "https://" + text
+    }
 
     private fun main(): Handler {
         val h = handler ?: io.nekohasekai.sagernet.nobody.NbUi.handler().also { handler = it }
@@ -139,6 +165,8 @@ object BrowserAiWeb {
 
     private fun finish(ok: Boolean, text: String) {
         stopPoll()
+        siteTask?.let { main().removeCallbacks(it) }
+        siteTask = null
         handler?.removeCallbacks(timeoutTask)
         handler?.removeCallbacks(progressTask)
         val cb = callback
@@ -176,16 +204,57 @@ object BrowserAiWeb {
         main().removeCallbacks(timeoutTask)
         main().removeCallbacks(progressTask)
         waited = 0
-        main().postDelayed(timeoutTask, 75_000L)
-        val target = BrowserStore.aiWebUrl
-        if (loadedUrl.isBlank() || BrowserUrl.hostOf(loadedUrl) != BrowserUrl.hostOf(target)) {
-            pendingQuestion = clean
-            runCatching { view.loadUrl(target) }.onFailure {
-                finish(false, "打不开站点：" + NbErr.text(it))
-            }
+        main().postDelayed(timeoutTask, 130_000L)
+        queue.clear()
+        queue.addAll(sites())
+        reasons.clear()
+        pendingQuestion = clean
+        tryNext()
+    }
+
+    private fun tryNext() {
+        val view = web ?: run {
+            finish(false, "内置通道没启动")
             return
         }
-        submit(clean)
+        val question = pendingQuestion ?: run {
+            finish(false, "没有待提交的问题")
+            return
+        }
+        val site = if (queue.isEmpty()) null else queue.removeFirst()
+        if (site == null) {
+            val detail = reasons.joinToString("；").ifBlank { "没有配置可用站点" }
+            finish(false, "内置通道的站点都没走通：" + detail)
+            return
+        }
+        activeSite = site
+        val index = sites().indexOf(site) + 1
+        val total = sites().size.coerceAtLeast(1)
+        onProgress?.invoke("内置站点 " + index + "/" + total + " · " + site)
+        siteSeconds = 34
+        siteTask?.let { main().removeCallbacks(it) }
+        val guard = Runnable {
+            failSite(site + " 回答超时")
+        }
+        siteTask = guard
+        main().postDelayed(guard, siteSeconds * 1000L)
+        runCatching { view.loadUrl(site) }.onFailure {
+            failSite(site + " 打不开：" + NbErr.text(it))
+        }
+    }
+
+    private fun failSite(reason: String) {
+        siteTask?.let { main().removeCallbacks(it) }
+        siteTask = null
+        stopPoll()
+        reasons.add(reason)
+        onProgress?.invoke("换下一个站点 · " + reason)
+        if (queue.isEmpty()) {
+            val detail = reasons.joinToString("；")
+            finish(false, "内置通道的站点都没走通：" + detail)
+            return
+        }
+        tryNext()
     }
 
     private fun submit(question: String) {
@@ -209,19 +278,14 @@ object BrowserAiWeb {
                     startPoll()
                     return@eval
                 }
-                if (tag.startsWith("need-input") && attempt < 14) {
+                if (tag.startsWith("need-input") && attempt < 12) {
                     onProgress?.invoke("等页面出现输入框 · 第 " + (attempt + 1) + " 次")
                     main().postDelayed({ attemptSubmit(view, question, attempt + 1) }, 1000L)
                     return@eval
                 }
                 val detail = tag.removePrefix("need-input").replace("|", " · ").trim()
-                finish(
-                    false,
-                    if (tag.startsWith("need-input")) {
-                        "页面上找不到输入框" + detail + "。把「内置站点」换成可对话的地址，或在浏览器里打开该站点登录一次再试"
-                    } else {
-                        "输入框没有接收内容" + detail
-                    },
+                failSite(
+                    activeSite + (if (tag.startsWith("need-input")) " 找不到输入框" else " 输入框没接收内容") + detail.take(60),
                 )
             }
         }
@@ -321,7 +385,7 @@ object BrowserAiWeb {
                 latch.countDown()
             }
         }
-        if (!latch.await(82, java.util.concurrent.TimeUnit.SECONDS)) {
+        if (!latch.await(135, java.util.concurrent.TimeUnit.SECONDS)) {
             throw IllegalStateException("内置通道没有在限时内返回，换 API 密钥通道更稳")
         }
         if (!success) throw IllegalStateException(output.ifBlank { "内置通道没有返回内容" })

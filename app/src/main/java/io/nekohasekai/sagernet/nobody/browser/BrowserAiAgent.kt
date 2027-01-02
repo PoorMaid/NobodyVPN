@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 object BrowserAiAgent {
 
     private const val MAX_STEPS = 16
-    private const val STEP_TIMEOUT = 78L
+    private const val STEP_TIMEOUT = 140L
     private const val MAX_HISTORY = 14
     private const val TOOL_RESULT_LIMIT = 1200
 

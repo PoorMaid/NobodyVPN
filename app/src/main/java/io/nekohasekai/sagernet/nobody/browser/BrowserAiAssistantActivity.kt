@@ -95,6 +95,12 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row("内置站点", "站点结构变了可以换一个同类站点", BrowserStore.aiWebUrl) { editWebUrl() }
 
+        row(
+            "备用站点",
+            "内置站点失效时按顺序自动换下一个，一行一个地址",
+            BrowserAiWeb.sites().size.toString() + " 个",
+        ) { editFallbacks() }
+
         button("测试内置通道") { testChannel() }
 
         row("AI 服务设置", "密钥、模型、提示词都在这里", "打开") {
@@ -153,7 +159,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         section("通道与能力", "执行前先确认通道可用，工具与权限一览")
         row("可用工具", "读页面、点按、输入、执行脚本、下载、改设置都在里面", BrowserAiTools.tools.size.toString() + " 个")
         row("当前通道", "密钥通道优先，没有密钥时用内置网页通道", BrowserAi.channelName())
-        row("步骤上限", "单轮任务的最多工具调用次数", "16 步 · 每步 78 秒超时")
+        row("步骤上限", "单轮任务的最多工具调用次数", "16 步 · 每步最长 140 秒")
 
         hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程会逐行列出，卡住时可以直接停止。")
     }
@@ -181,6 +187,21 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             BrowserStore.aiWebUrl = normalized
             BrowserAiWeb.detach(force = true)
             toast("已保存，下次提问会用新站点")
+            recreate()
+        }
+    }
+
+    private fun editFallbacks() {
+        NbSheet.showInput(
+            this,
+            "备用站点",
+            "一行一个地址，内置站点失效时按顺序自动换；留空则只用内置站点",
+            BrowserStore.aiWebFallbacks,
+            "https://duck.ai",
+        ) { text ->
+            BrowserStore.aiWebFallbacks = text
+            BrowserAiWeb.detach(force = true)
+            toast("已保存备用站点")
             recreate()
         }
     }

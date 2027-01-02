@@ -1022,6 +1022,11 @@ object BrowserStore {
         get() = prefs.getString("ai_web_url", "")?.takeIf { it.isNotBlank() } ?: BrowserDefaults.AI_WEB_URL
         set(value) = prefs.edit().putString("ai_web_url", value).apply()
 
+    var aiWebFallbacks: String
+        get() = prefs.getString("ai_web_fallbacks", "")?.takeIf { it.isNotBlank() }
+            ?: "https://duck.ai\nhttps://huggingface.co/chat\nhttps://ai.com"
+        set(value) = prefs.edit().putString("ai_web_fallbacks", value.trim()).apply()
+
     var aiAllowDom: Boolean
         get() = prefs.getBoolean("ai_allow_dom", true)
         set(value) = prefs.edit().putBoolean("ai_allow_dom", value).apply()
