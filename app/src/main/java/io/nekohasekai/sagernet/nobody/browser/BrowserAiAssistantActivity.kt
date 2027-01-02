@@ -40,8 +40,23 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         ) { startActivity(Intent(this, BrowserAiActivity::class.java)) }
 
         switchRow(
-            "内置免费通道",
-            "后台开一个隐藏网页替你提问，不需要密钥（实验性）",
+            "免密钥接口",
+            "直连接口出回答，不打开网页：nokeep、chagpt.ai、gpt.me、Pollinations 按顺序自动换",
+            BrowserStore.aiHttpEnabled,
+        ) { checked ->
+            BrowserStore.aiHttpEnabled = checked
+            toast(if (checked) "已开启免密钥接口" else "已关闭免密钥接口")
+        }
+
+        row("接口引擎", "点开逐个开关；关掉的不会再被使用", BrowserAiHttp.countText()) { pickEngines() }
+
+        row("接口自检", "每个引擎真发一句「只回复两个字：在线」，显示耗时与回复", "") { pingEngines() }
+
+        row("复制执行记录", "把下面整段执行过程复制到剪贴板，方便反馈定位", "") { copyLog() }
+
+        switchRow(
+            "网页备用通道",
+            "接口全部失败时，后台开一个隐藏网页替你提问，不需要密钥",
             BrowserStore.aiWebEnabled,
         ) { checked ->
             BrowserStore.aiWebEnabled = checked
@@ -219,6 +234,51 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             toast("已保存备用站点")
             recreate()
         }
+    }
+
+    private fun pickEngines() {
+        val current = BrowserAiHttp.enabled().map { it.id }.toSet()
+        val actions = ArrayList<NbSheet.Action>()
+        for (engine in BrowserAiHttp.engines) {
+            val on = current.contains(engine.id)
+            actions.add(
+                NbSheet.Action(
+                    engine.label,
+                    detail = engine.note,
+                    checked = on,
+                    onToggle = { value ->
+                        val ids = BrowserAiHttp.enabled().map { it.id }.toMutableList()
+                        if (value) {
+                            if (!ids.contains(engine.id)) ids.add(engine.id)
+                        } else {
+                            ids.remove(engine.id)
+                        }
+                        BrowserStore.aiEngines = ids.joinToString(",")
+                        toast(if (value) "已开启 " + engine.label else "已关闭 " + engine.label)
+                        recreate()
+                    },
+                ) {},
+            )
+        }
+        NbSheet.showMenu(this, "接口引擎", "开关逐个生效，顺序固定", actions)
+    }
+
+    private fun pingEngines() {
+        toast("开始自检，最多等一分钟")
+        BrowserAiHttp.ping { text ->
+            NbSheet.showConfirm(this, "接口自检", text) {}
+        }
+    }
+
+    private fun copyLog() {
+        val text = outputBox.text.toString()
+        if (text.isBlank()) {
+            toast("执行记录还是空的")
+            return
+        }
+        val manager = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        manager.setPrimaryClip(android.content.ClipData.newPlainText("nobody-ai-log", text))
+        toast("执行记录已复制")
     }
 
     private fun pickSite() {

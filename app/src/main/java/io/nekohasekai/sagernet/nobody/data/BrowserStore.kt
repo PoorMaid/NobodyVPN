@@ -1027,6 +1027,14 @@ object BrowserStore {
             ?: "https://duckduckgo.com/?q=%s&ia=chat\nhttps://duck.ai\nhttps://ai.com"
         set(value) = prefs.edit().putString("ai_web_fallbacks", value.trim()).apply()
 
+    var aiHttpEnabled: Boolean
+        get() = prefs.getBoolean("ai_http_enabled", true)
+        set(value) = prefs.edit().putBoolean("ai_http_enabled", value).apply()
+
+    var aiEngines: String
+        get() = prefs.getString("ai_engines", "").orEmpty()
+        set(value) = prefs.edit().putString("ai_engines", value.trim()).apply()
+
     var aiWebManual: String
         get() = prefs.getString("ai_web_manual", "").orEmpty()
         set(value) = prefs.edit().putString("ai_web_manual", value.trim()).apply()

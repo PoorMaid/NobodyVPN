@@ -81,6 +81,21 @@ object BrowserAi {
     fun ask(question: String, context: String, onDone: (Boolean, String) -> Unit) {
         val payload = question + if (context.isBlank()) "" else "\n\n【页面内容】\n" + context.take(4000)
         if (kind() == KIND_BUILTIN) {
+            if (BrowserStore.aiHttpEnabled) {
+                val messages = ArrayList<Pair<String, String>>()
+                messages.add("system" to prompt())
+                messages.add("user" to payload)
+                BrowserAiHttp.chat(messages) { ok, text ->
+                    if (ok) {
+                        onDone(true, text)
+                    } else if (BrowserStore.aiWebEnabled) {
+                        BrowserAiWeb.ask(payload, onDone)
+                    } else {
+                        onDone(false, text)
+                    }
+                }
+                return
+            }
             if (!BrowserStore.aiWebEnabled) {
                 onDone(false, "内置 AI 已关闭。请在 AI 设置里重新打开，或填入自己的密钥。")
                 return
@@ -132,7 +147,17 @@ object BrowserAi {
                 if (BrowserStore.aiWebEnabled) BrowserAiWeb.chatSync(history) else throw it
             }
         }
-        if (kind() == KIND_BUILTIN && BrowserStore.aiWebEnabled) return BrowserAiWeb.chatSync(history)
+        if (kind() == KIND_BUILTIN) {
+            if (BrowserStore.aiHttpEnabled) {
+                val result = runCatching { BrowserAiHttp.chatSync(history) }
+                val text = result.getOrNull().orEmpty().trim()
+                if (text.isNotBlank()) return text
+                val reason = result.exceptionOrNull()
+                if (BrowserStore.aiWebEnabled) return BrowserAiWeb.chatSync(history)
+                throw IllegalStateException(reason?.message ?: "免密钥接口没有返回内容")
+            }
+            if (BrowserStore.aiWebEnabled) return BrowserAiWeb.chatSync(history)
+        }
         throw IllegalStateException("AI 当前不可用：请在内置 AI 与自有密钥之间选择一项")
     }
 

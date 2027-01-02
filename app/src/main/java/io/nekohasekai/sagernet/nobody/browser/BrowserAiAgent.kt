@@ -49,6 +49,7 @@ object BrowserAiAgent {
             }
             onEvent("   页面：" + info.first.take(120))
             BrowserAiWeb.onProgress = { note -> onEvent("   " + note) }
+            BrowserAiHttp.onProgress = { note -> onEvent("   " + note) }
             val history = ArrayList<Pair<String, String>>()
             history.add("system" to systemPrompt(info.first, info.second))
             history.add("user" to task)
@@ -119,6 +120,7 @@ object BrowserAiAgent {
                 steps++
             }
             BrowserAiWeb.onProgress = null
+            BrowserAiHttp.onProgress = null
             if (stopped) {
                 onDone(false, "已停止")
                 return@io
