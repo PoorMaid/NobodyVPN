@@ -18,7 +18,7 @@ object BrowserAiWeb {
     private var loadedUrl = ""
     private var pendingQuestion: String? = null
 
-    private var question = ""
+    private var pendingText = ""
 
     private var autoMode = false
     private var callback: ((Boolean, String) -> Unit)? = null
@@ -254,7 +254,7 @@ object BrowserAiWeb {
         main().removeCallbacks(progressTask)
         waited = 0
         main().postDelayed(timeoutTask, 190_000L)
-        question = clean
+        pendingText = clean
         queue.clear()
         queue.addAll(buildQueue())
         reasons.clear()
@@ -266,7 +266,7 @@ object BrowserAiWeb {
             finish(false, "内置通道没启动")
             return
         }
-        val text = question
+        val text = pendingText
         if (text.isBlank()) {
             finish(false, "没有待提交的问题")
             return
