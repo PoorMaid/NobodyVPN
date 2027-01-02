@@ -88,7 +88,7 @@ object BrowserAiAgent {
             while (!stopped) {
                 emit("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
                 val reply = try {
-                    askWithTimeout(trimHistory(history), emit)
+                    askResilient(trimHistory(history), emit)
                 } catch (error: Throwable) {
                     failure = error.message ?: "AI 调用失败"
                     break
@@ -258,6 +258,33 @@ object BrowserAiAgent {
         out.add(head)
         out.addAll(tail)
         return out
+    }
+
+    private fun askResilient(history: List<Pair<String, String>>, onTick: ((String) -> Unit)?): String {
+        var last: Throwable? = null
+        for (attempt in 1..3) {
+            try {
+                return askWithTimeout(history, onTick)
+            } catch (error: Throwable) {
+                if (stopped) throw error
+                val message = error.message.orEmpty()
+                if (message.contains("已停止")) throw error
+                last = error
+                if (attempt == 1) {
+                    onTick?.invoke("这一步超时 · 刷新通道页面后重试")
+                    BrowserAiWeb.reloadChannel()
+                } else if (attempt == 2) {
+                    val next = BrowserAiWeb.rotateSite()
+                    if (next.isBlank()) throw error
+                    onTick?.invoke("刷新仍不行 · 自动换站点：" + BrowserAiSites.label(next))
+                    onTick?.invoke("新站点没有旧对话，任务、要求与上次回答已一并重新发送")
+                } else {
+                    throw error
+                }
+                Thread.sleep(2000L)
+            }
+        }
+        throw last ?: IllegalStateException("通道没有返回内容")
     }
 
     private fun askWithTimeout(history: List<Pair<String, String>>, onTick: ((String) -> Unit)? = null): String {

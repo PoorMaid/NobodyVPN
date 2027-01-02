@@ -386,6 +386,52 @@ object BrowserAiWeb {
         handler?.removeCallbacks(pollTask)
     }
 
+    fun resetIdle() {
+        stopPoll()
+        siteTask?.let { main().removeCallbacks(it) }
+        siteTask = null
+        queue.clear()
+        handler?.removeCallbacks(timeoutTask)
+        handler?.removeCallbacks(progressTask)
+        callback = null
+        pendingQuestion = null
+        pendingText = ""
+        autoMode = false
+        waited = 0
+        baselineCount = 0
+        baselineText = ""
+        stableText = ""
+        stableHits = 0
+    }
+
+    fun reloadChannel(): Boolean {
+        val view = web ?: return false
+        resetIdle()
+        val target = activeSite.ifBlank { currentUrl() }
+        runCatching { view.loadUrl(target) }
+        return true
+    }
+
+    fun rotateSite(): String {
+        val all = sites()
+        if (all.isEmpty()) return ""
+        resetIdle()
+        val current = activeSite.ifBlank { currentUrl() }
+        var index = -1
+        for ((position, item) in all.withIndex()) {
+            if (normalize(item) == normalize(current)) {
+                index = position
+                break
+            }
+        }
+        val next = all[(index + 1) % all.size]
+        if (normalize(next) == normalize(current) && all.size == 1) return ""
+        activeSite = next
+        BrowserStore.aiWebManual = next
+        runCatching { web?.loadUrl(next) }
+        return next
+    }
+
     fun ask(question: String, onDone: (Boolean, String) -> Unit) {
         val view = web
         if (view == null) {
