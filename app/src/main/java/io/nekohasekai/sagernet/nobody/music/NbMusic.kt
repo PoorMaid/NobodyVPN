@@ -337,6 +337,11 @@ object NbMusic {
 
     fun resolve(song: Song): Play {
         if (song.localPath.isNotBlank()) return Play("", song.localPath, "")
+        if (song.sourceId.startsWith("meting-")) {
+            val pick = metingPick(song)
+            if (pick.url.isBlank()) return Play("", "", pick.error.ifBlank { "这首暂时取不到音频" })
+            return Play(pick.url, "", "")
+        }
         if (song.directUrl.startsWith("http") || song.directUrl.startsWith("content://")) {
             return Play(song.directUrl, "", "")
         }
@@ -786,6 +791,29 @@ object NbMusic {
             )
         }
         return out
+    }
+
+    private fun metingPick(song: Song): Pick {
+        if (song.id.isBlank()) return Pick("", "这首没有可用于解析的编号")
+        val server = song.sourceId.removePrefix("meting-").ifBlank { "netease" }
+        val url = METING + "?server=" + server + "&type=url&id=" + song.id + "&br=320"
+        val builder = okhttp3.Request.Builder().url(url)
+            .header("User-Agent", UA)
+            .header("Range", "bytes=0-2047")
+        return runCatching {
+            NbHttp.of(9, 20L, 15).newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@use Pick("", "云曲库暂时取不到这一首（HTTP " + response.code + "），换一首试试")
+                }
+                val type = (response.header("Content-Type") ?: "").lowercase()
+                val audio = type.contains("audio") || type.contains("mpeg") || type.contains("octet-stream")
+                if (!audio) {
+                    Pick("", "这一首在云曲库里没有开放播放，换一首或换用其他源试试")
+                } else {
+                    Pick(url, "")
+                }
+            }
+        }.getOrElse { Pick("", "云曲库连接失败：" + shortProblem(it)) }
     }
 
     private fun candidateUrl(song: Song): Pick {
