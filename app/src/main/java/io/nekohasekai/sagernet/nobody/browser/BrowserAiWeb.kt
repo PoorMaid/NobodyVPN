@@ -193,6 +193,10 @@ object BrowserAiWeb {
             finish(false, "内置通道没启动")
             return
         }
+        attemptSubmit(view, question, 0)
+    }
+
+    private fun attemptSubmit(view: WebView, question: String, attempt: Int) {
         eval(view, READ_JS) { raw ->
             val base = parseRead(raw)
             if (base != null) {
@@ -201,15 +205,24 @@ object BrowserAiWeb {
             }
             eval(view, ASK_JS + JSONObject.quote(question) + ")") { result ->
                 val tag = plain(result)
-                if (tag == "need-input") {
-                    finish(false, "页面上找不到输入框，站点可能改版或要登录")
+                if (tag == "sent") {
+                    startPoll()
                     return@eval
                 }
-                if (tag != "sent") {
-                    finish(false, "输入框没写进去，站点可能改版了")
+                if (tag.startsWith("need-input") && attempt < 14) {
+                    onProgress?.invoke("等页面出现输入框 · 第 " + (attempt + 1) + " 次")
+                    main().postDelayed({ attemptSubmit(view, question, attempt + 1) }, 1000L)
                     return@eval
                 }
-                startPoll()
+                val detail = tag.removePrefix("need-input").replace("|", " · ").trim()
+                finish(
+                    false,
+                    if (tag.startsWith("need-input")) {
+                        "页面上找不到输入框" + detail + "。把「内置站点」换成可对话的地址，或在浏览器里打开该站点登录一次再试"
+                    } else {
+                        "输入框没有接收内容" + detail
+                    },
+                )
             }
         }
     }
@@ -335,16 +348,36 @@ object BrowserAiWeb {
 })()"""
 
     private const val ASK_JS = """(function(q){
+ var visited=[];
+ function pushRoot(root){
+  if(root&&visited.indexOf(root)<0) visited.push(root);
+ }
+ function collect(root,out){
+  try{
+   var all=root.querySelectorAll('textarea,div[contenteditable],input[type="text"],input:not([type]),[role="textbox"]');
+   for(var i=0;i<all.length;i++) out.push(all[i]);
+   var hosts=root.querySelectorAll('*');
+   for(var j=0;j<hosts.length&&j<800;j++){ if(hosts[j].shadowRoot) collect(hosts[j].shadowRoot,out); }
+   var frames=root.querySelectorAll('iframe');
+   for(var k=0;k<frames.length;k++){ try{ var d=frames[k].contentDocument; if(d) collect(d,out); }catch(e){} }
+  }catch(e){}
+ }
  function inputEl(){
-  var list=document.querySelectorAll('textarea,div[contenteditable="true"],input[type="text"]');
-  for(var i=0;i<list.length;i++){
-   var e=list[i];
+  var out=[];collect(document,out);
+  for(var i=0;i<out.length;i++){
+   var e=out[i];
    if(e.offsetParent!==null&&!e.disabled&&!e.readOnly) return e;
   }
   return null;
  }
+ function diag(){
+  var out=[];collect(document,out);
+  var title=(document.title||'').slice(0,40);
+  var body=((document.body&&document.body.innerText)||'').replace(/\s+/g,' ').slice(0,60);
+  return '|' + title + '|输入框候选 ' + out.length + ' 个|' + body;
+ }
  var el=inputEl();
- if(!el) return 'need-input';
+ if(!el) return 'need-input' + diag();
  if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){
   var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;
   var setter=Object.getOwnPropertyDescriptor(proto,'value').set;
@@ -368,6 +401,7 @@ object BrowserAiWeb {
    var t=(btns[j].innerText||btns[j].getAttribute('aria-label')||'').toLowerCase();
    if(t.indexOf('send')>=0||t.indexOf('发送')>=0){ btns[j].click(); return; }
   }
+  try{ if(el.form&&el.form.requestSubmit) el.form.requestSubmit(); }catch(e){}
   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));
  },450);
  return 'sent';

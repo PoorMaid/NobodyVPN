@@ -238,6 +238,19 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
                 running = false
                 append(if (ok) "完成：\n" + text else "失败：" + text)
                 BrowserStore.addAiHistory(task, text, ok)
+                if (!ok && (text.contains("输入框") || text.contains("内置通道") || text.contains("内置站点"))) {
+                    NbSheet.showConfirm(
+                        this,
+                        "内置通道没走通",
+                        text + "\n\n可以在浏览器里打开内置站点登录或完成验证一次，内置通道会共用这次登录状态。",
+                        "打开站点",
+                        "稍后",
+                    ) {
+                        val intent = Intent(this, BrowserActivity::class.java)
+                            .putExtra(BrowserActivity.EXTRA_URL, BrowserStore.aiWebUrl)
+                        startActivity(intent)
+                    }
+                }
             }
         }
     }
