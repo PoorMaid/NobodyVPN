@@ -1206,6 +1206,10 @@ object BrowserStore {
         get() = prefs.getLong("sync_at", 0L)
         set(value) = prefs.edit().putLong("sync_at", value).apply()
 
+    var syncLocalAt: Long
+        get() = prefs.getLong("sync_local_at", 0L)
+        set(value) = prefs.edit().putLong("sync_local_at", value).apply()
+
     var cloudKeep: Int
         get() = prefs.getInt("cloud_keep", 5).coerceIn(BrowserCloud.KEEP_MIN, BrowserCloud.KEEP_MAX)
         set(value) = prefs.edit().putInt("cloud_keep", value.coerceIn(BrowserCloud.KEEP_MIN, BrowserCloud.KEEP_MAX)).apply()

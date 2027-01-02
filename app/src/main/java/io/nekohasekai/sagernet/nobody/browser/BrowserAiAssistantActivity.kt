@@ -124,6 +124,15 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         button("让 AI 执行") { runTask() }
 
+        button("停止当前任务", danger = true) {
+            if (!running) {
+                toast("现在没有在跑的任务")
+                return@button
+            }
+            BrowserAiAgent.cancel()
+            append("! 已请求停止，等当前这一步结束")
+        }
+
         button("历史记录") { showHistory() }
 
         section("执行过程", "每一行都是一步，工具调用与结果都会列出来")
@@ -141,7 +150,12 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             },
         )
 
-        hint("这个功能是实验性的：内置通道靠网页里的输入框与回答区域工作，站点改版可能失效，换一个同类站点即可；API 通道更稳，建议长期用 API。")
+        section("通道与能力", "执行前先确认通道可用，工具与权限一览")
+        row("可用工具", "读页面、点按、输入、执行脚本、下载、改设置都在里面", BrowserAiTools.tools.size.toString() + " 个")
+        row("当前通道", "密钥通道优先，没有密钥时用内置网页通道", BrowserAi.channelName())
+        row("步骤上限", "单轮任务的最多工具调用次数", "16 步 · 每步 78 秒超时")
+
+        hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程会逐行列出，卡住时可以直接停止。")
     }
 
     override fun onDestroy() {
@@ -230,6 +244,9 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
     private fun append(line: String) {
         outputBox.append(line + "\n\n")
+        pageScroll.post {
+            runCatching { pageScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        }
     }
 
     private fun showHistory() {

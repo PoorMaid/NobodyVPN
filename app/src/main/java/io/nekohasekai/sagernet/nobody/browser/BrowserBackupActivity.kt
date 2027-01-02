@@ -123,6 +123,7 @@ class BrowserBackupActivity : BrowserPageActivity() {
         }
         row("自动备份状态", "仅在已连接账号时生效", BrowserAutoBackup.describe())
         row("最近一次同步", "本机记录的时间", if (BrowserStore.syncAt <= 0L) "从未同步" else BrowserCloud.timeText(BrowserStore.syncAt))
+        row("最近本地导出", "导出为 zip 的时间", if (BrowserStore.syncLocalAt <= 0L) "从未导出" else BrowserCloud.timeText(BrowserStore.syncLocalAt))
 
         hint("覆盖模式会用备份包里的内容替换本机同类数据，操作前建议先导出一份当前数据。")
     }
@@ -470,7 +471,13 @@ class BrowserBackupActivity : BrowserPageActivity() {
             }
             temp.delete()
             NbUi.post {
-                if (result.isSuccess) toast("导出完成") else toast("导出失败：" + NbErr.text(result.exceptionOrNull()))
+                if (result.isSuccess) {
+                    BrowserStore.syncLocalAt = System.currentTimeMillis()
+                    toast("导出完成")
+                    render()
+                } else {
+                    toast("导出失败：" + NbErr.text(result.exceptionOrNull()))
+                }
             }
         }
     }

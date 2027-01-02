@@ -115,12 +115,22 @@ object BrowserBackup {
         return urls.toList()
     }
 
+    private fun sha256(data: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val bytes = digest.digest(data)
+        val builder = StringBuilder(bytes.size * 2)
+        for (byte in bytes) builder.append(String.format("%02x", byte))
+        return builder.toString()
+    }
+
     fun export(context: Context, target: File, kinds: Set<String>): Int {
         val gson = Gson()
         var count = 0
+        val hashes = LinkedHashMap<String, String>()
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             fun put(name: String, text: String) {
                 val data = text.toByteArray()
+                hashes[name] = sha256(data)
                 val entry = ZipEntry(name)
                 entry.size = data.size.toLong()
                 entry.crc = java.util.zip.CRC32().apply { update(data) }.value
@@ -163,9 +173,12 @@ object BrowserBackup {
             if (DATA_SITES in kinds) put("sites.json", gson.toJson(SiteOptions.exportMap(context)))
             if (DATA_VPN in kinds) put("vpn.json", io.nekohasekai.sagernet.nobody.core.NbBackup.exportJson())
             if (DATA_TOOLS in kinds) put("tools.json", io.nekohasekai.sagernet.nobody.core.NbToolsBackup.exportJson(context))
+            zip.putNextEntry(ZipEntry("checksums.json"))
+            zip.write(gson.toJson(hashes).toByteArray())
+            zip.closeEntry()
             zip.putNextEntry(ZipEntry("meta.json"))
             zip.write(gson.toJson(mapOf(
-                "version" to 1,
+                "version" to 2,
                 "at" to System.currentTimeMillis(),
                 "kinds" to kinds.toList(),
             )).toByteArray())
@@ -258,6 +271,7 @@ object BrowserBackup {
         val themes: Boolean = false,
         val tools: Int = 0,
         val toolsSecrets: Boolean = false,
+        val broken: Long = 0L,
     )
 
     fun import(context: Context, source: File, kinds: Set<String>, overwrite: Boolean): ImportResult {
@@ -495,6 +509,19 @@ object BrowserBackup {
                 toolsSecrets = result.secrets
             }
         }
+        var broken = 0L
+        val sums = entries["checksums.json"]
+        if (!sums.isNullOrBlank()) {
+            val map = runCatching {
+                gson.fromJson<HashMap<String, String>>(sums, object : TypeToken<HashMap<String, String>>() {}.type)
+            }.getOrNull()
+            if (map != null) {
+                for ((name, value) in map) {
+                    val text = entries[name] ?: continue
+                    if (sha256(text.toByteArray()) != value) broken++
+                }
+            }
+        }
         entries.clear()
         return ImportResult(
             history = history,
@@ -509,6 +536,7 @@ object BrowserBackup {
             themes = themes,
             tools = tools,
             toolsSecrets = toolsSecrets,
+            broken = broken,
         )
     }
 
@@ -615,6 +643,7 @@ object BrowserBackup {
         if (result.vpn) parts.add("连接配置已还原")
         if (result.themes) parts.add("主题与头像已还原")
         if (result.tools > 0) parts.add("本机工具台 " + result.tools + " 项")
+        if (result.broken > 0) parts.add("校验不一致 " + result.broken + " 项，建议重新导出")
         return if (parts.isEmpty()) "没有可导入的数据" else parts.joinToString("、")
     }
 }

@@ -6,10 +6,15 @@ import io.nekohasekai.sagernet.nobody.core.NbTask
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 object BrowserAiAgent {
 
-    private const val MAX_STEPS = 12
+    private const val MAX_STEPS = 16
+    private const val STEP_TIMEOUT = 78L
+    private const val MAX_HISTORY = 14
+    private const val TOOL_RESULT_LIMIT = 1200
 
     @Volatile private var stopped = false
 
@@ -36,11 +41,14 @@ object BrowserAiAgent {
             return
         }
         NbTask.io {
+            onEvent("① 读取当前页面")
             val info = pageInfo()
             if (info.first.isBlank() || info.first == "about:blank") {
                 onDone(false, "现在没有打开的网页，先在浏览器里打开一个页面")
                 return@io
             }
+            onEvent("   页面：" + info.first.take(120))
+            BrowserAiWeb.onProgress = { note -> onEvent("   " + note) }
             val history = ArrayList<Pair<String, String>>()
             history.add("system" to systemPrompt(info.first, info.second))
             history.add("user" to task)
@@ -49,10 +57,15 @@ object BrowserAiAgent {
             var answer = ""
             var failure = ""
             while (!stopped) {
+                onEvent("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
                 val reply = try {
-                    BrowserAi.chat(history)
+                    askWithTimeout(trimHistory(history))
                 } catch (error: Throwable) {
                     failure = error.message ?: "AI 调用失败"
+                    break
+                }
+                if (reply.isBlank()) {
+                    failure = "AI 返回了空内容"
                     break
                 }
                 val call = parseCall(reply)
@@ -67,20 +80,19 @@ object BrowserAiAgent {
                     break
                 }
                 if (steps >= MAX_STEPS) {
-                    answer = "走到步骤上限了，先把当前进展给你：\n" + reply.trim().take(800)
+                    answer = "到步骤上限了，当前进展：\n" + reply.trim().take(600)
                     break
                 }
                 val block = blockedReason(name)
                 if (block.isNotEmpty()) {
                     denied++
+                    onEvent("! 需要「" + block + "」权限：" + name)
                     if (denied > 3) {
-                        answer = "这一步要" + block + "，先在 AI 助手设置里把对应权限放开来。"
+                        answer = "这一步要「" + block + "」，在 AI 助手页面把对应权限打开后重试。"
                         break
                     }
                     history.add("assistant" to reply)
-                    history.add(
-                        "user" to "用户关掉了「" + block + "」权限，$name 现在不能执行。请只用已允许的工具，或者直接给答案。",
-                    )
+                    history.add("user" to "用户关掉了「" + block + "」权限，$name 现在不能执行。请只用已允许的工具，或直接给答案。")
                     continue
                 }
                 if (name in BrowserAiTools.writable && !BrowserStore.aiFullPower &&
@@ -89,10 +101,10 @@ object BrowserAiAgent {
                     onEvent("? " + name + " 等待确认")
                     if (!askConfirm(name, args, onConfirm)) {
                         history.add("assistant" to reply)
-                        history.add("user" to "用户拒绝了 $name 这一次操作。请不要重复同一动作，换个思路或直接说明需要用户手动做什么。")
+                        history.add("user" to "用户拒绝了 $name 这一次操作。不要重复同一动作，换个思路或说明需要用户手动做什么。")
                         denied++
                         if (denied > 3) {
-                            answer = "连续被拒绝，先停在这里。需要你手动操作后再让我继续。"
+                            answer = "连续被拒绝，先停在这里。"
                             break
                         }
                         continue
@@ -100,13 +112,15 @@ object BrowserAiAgent {
                 }
                 onEvent("→ " + name + " " + args.toString().take(160))
                 val result = runTool(name, args)
-                onEvent("← " + result.take(220))
+                val brief = if (result.length > 240) result.take(240) + "…" else result
+                onEvent("← " + brief)
                 history.add("assistant" to reply)
-                history.add("user" to "工具结果（$name）：" + result)
+                history.add("user" to "工具结果（" + name + "）：" + result.take(TOOL_RESULT_LIMIT))
                 steps++
             }
+            BrowserAiWeb.onProgress = null
             if (stopped) {
-                onDone(false, "已取消")
+                onDone(false, "已停止")
                 return@io
             }
             if (answer.isNotBlank()) {
@@ -115,6 +129,45 @@ object BrowserAiAgent {
                 onDone(false, failure.ifBlank { "AI 没有给出答复" })
             }
         }
+    }
+
+    private fun trimHistory(history: List<Pair<String, String>>): List<Pair<String, String>> {
+        if (history.size <= MAX_HISTORY) return history
+        val head = history.first()
+        val tail = history.subList(history.size - (MAX_HISTORY - 1), history.size)
+        val out = ArrayList<Pair<String, String>>(MAX_HISTORY)
+        out.add(head)
+        out.addAll(tail)
+        return out
+    }
+
+    private fun askWithTimeout(history: List<Pair<String, String>>): String {
+        val result = AtomicReference<String?>(null)
+        val error = AtomicReference<Throwable?>(null)
+        val finished = AtomicBoolean(false)
+        val worker = Thread({
+            try {
+                result.set(BrowserAi.chat(history))
+            } catch (throwable: Throwable) {
+                error.set(throwable)
+            } finally {
+                finished.set(true)
+            }
+        }, "nobody-ai-step")
+        worker.isDaemon = true
+        worker.start()
+        val deadline = System.currentTimeMillis() + STEP_TIMEOUT * 1000
+        while (System.currentTimeMillis() < deadline) {
+            if (finished.get()) break
+            if (stopped) throw IllegalStateException("已停止")
+            Thread.sleep(120L)
+        }
+        if (!finished.get()) {
+            worker.interrupt()
+            throw IllegalStateException("AI 在 " + STEP_TIMEOUT + " 秒内没有返回，检查网络或换一个通道")
+        }
+        error.get()?.let { throw it }
+        return result.get().orEmpty()
     }
 
     private fun blockedReason(name: String): String {
@@ -147,7 +200,7 @@ object BrowserAiAgent {
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "输出规则：\n" +
             "1. 要用工具时只输出一行 JSON：{\"tool\":\"工具名\",\"args\":{...}}，不要解释、不要代码围栏。\n" +
-            "2. 一次只调用一个工具，等结果再决定下一步；最多 12 步，够用就停。\n" +
+            "2. 一次只调用一个工具，等结果再决定下一步；最多 16 步，够用就停。\n" +
             "3. 任务完成，或用户只是问信息，就用 {\"tool\":\"done\",\"args\":{\"answer\":\"答复\"}} 结束。\n" +
             "4. 不要编造页面内容；不确定就先 read_page 或 page_info。\n" +
             "5. 点按输入前先用 query 确认元素在，找不到就换文字匹配，或直接用 eval 操作。\n" +

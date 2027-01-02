@@ -29,7 +29,20 @@ object BrowserAiWeb {
 
     private var handler: Handler? = null
 
-    private val timeoutTask = Runnable { finish(false, "内置通道超时，站点可能在排队或需要验证") }
+    @Volatile var onProgress: ((String) -> Unit)? = null
+
+    private var waited = 0
+
+    private val timeoutTask = Runnable { finish(false, "内置通道超时，站点可能在排队、需要验证或改版") }
+
+    private val progressTask = object : Runnable {
+        override fun run() {
+            if (pollStopped) return
+            waited += 5
+            onProgress?.invoke("等待站点回答 · 已等 " + waited + " 秒")
+            main().postDelayed(this, 5000L)
+        }
+    }
 
     private val pollTask = object : Runnable {
         override fun run() {
@@ -127,6 +140,7 @@ object BrowserAiWeb {
     private fun finish(ok: Boolean, text: String) {
         stopPoll()
         handler?.removeCallbacks(timeoutTask)
+        handler?.removeCallbacks(progressTask)
         val cb = callback
         callback = null
         pendingQuestion = null
@@ -160,7 +174,9 @@ object BrowserAiWeb {
         stableHits = 0
         pollStopped = true
         main().removeCallbacks(timeoutTask)
-        main().postDelayed(timeoutTask, 160_000L)
+        main().removeCallbacks(progressTask)
+        waited = 0
+        main().postDelayed(timeoutTask, 75_000L)
         val target = BrowserStore.aiWebUrl
         if (loadedUrl.isBlank() || BrowserUrl.hostOf(loadedUrl) != BrowserUrl.hostOf(target)) {
             pendingQuestion = clean
@@ -200,6 +216,9 @@ object BrowserAiWeb {
 
     private fun startPoll() {
         pollStopped = false
+        onProgress?.invoke("已提交问题，等待站点回答")
+        main().removeCallbacks(progressTask)
+        main().postDelayed(progressTask, 5000L)
         stableText = ""
         stableHits = 0
         main().removeCallbacks(pollTask)
@@ -222,7 +241,7 @@ object BrowserAiWeb {
                 if (fresh && text.length >= 6) {
                     if (text == stableText) {
                         stableHits++
-                        if (stableHits >= 2) {
+                        if (stableHits >= 3) {
                             again = false
                             finish(true, text.take(4000))
                         }
@@ -232,7 +251,7 @@ object BrowserAiWeb {
                     }
                 }
             }
-            if (again && !pollStopped) main().postDelayed(pollTask, 1000L)
+            if (again && !pollStopped) main().postDelayed(pollTask, 700L)
         }
     }
 
@@ -289,20 +308,28 @@ object BrowserAiWeb {
                 latch.countDown()
             }
         }
-        if (!latch.await(170, java.util.concurrent.TimeUnit.SECONDS)) {
-            throw IllegalStateException("内置通道没有在限时内返回")
+        if (!latch.await(82, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw IllegalStateException("内置通道没有在限时内返回，换 API 密钥通道更稳")
         }
         if (!success) throw IllegalStateException(output.ifBlank { "内置通道没有返回内容" })
         return output
     }
 
     private const val READ_JS = """(function(){
- var nodes=document.querySelectorAll('.prose-chat');
- var last='';
- if(nodes.length){ last=(nodes[nodes.length-1].innerText||'').trim(); }
- else {
-  var alt=document.querySelectorAll('[class*="prose"]');
-  if(alt.length){ nodes=alt; last=(alt[alt.length-1].innerText||'').trim(); }
+ var sels=['.prose-chat','[class*="prose"]','[class*="markdown"]','article','main'];
+ var nodes=[];var last='';
+ for(var s=0;s<sels.length;s++){
+  var found=document.querySelectorAll(sels[s]);
+  if(found.length){
+   nodes=found;
+   var picked='';
+   for(var i=found.length-1;i>=0;i--){
+    var txt=(found[i].innerText||'').replace(/\s+/g,' ').trim();
+    if(txt.length>8){ picked=txt; break; }
+   }
+   last=picked;
+   break;
+  }
  }
  return JSON.stringify({c:nodes.length,t:last.slice(0,4000)});
 })()"""

@@ -3153,10 +3153,10 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun applyZoom(reload: Boolean) {
         val web = binding.web
-        web.settings.useWideViewPort = BrowserStore.adaptWidth
+        web.settings.useWideViewPort = true
         web.settings.loadWithOverviewMode = BrowserStore.adaptWidth
         web.settings.textZoom = BrowserA11y.textZoom()
-        web.setInitialScale(BrowserStore.zoomPercent)
+        web.setInitialScale(if (BrowserStore.zoomPercent == 100) 0 else BrowserStore.zoomPercent)
         if (reload && binding.startPage.visibility != View.VISIBLE) {
             web.reload()
         }
@@ -4276,6 +4276,17 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         })
         items.add(NbSheet.BoardItem("提权与权限", "Root、Shizuku、Dhizuku 通道状态与稳定性策略", R.drawable.ic_baseline_security_24, "本机") {
             startActivity(Intent(this, BrowserPrivilegeActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("运行状态", "内存、线程、页面内核、下载与存储的结构化看板", R.drawable.ic_baseline_view_list_24, "运行") {
+            startActivity(Intent(this, BrowserRuntimeActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("内存明细", "逐个进程看 PSS、RSS、前后台与可清理项", R.drawable.ic_baseline_layers_24, "运行") {
+            startActivity(Intent(this, BrowserMemoryActivity::class.java))
+        })
+        items.add(NbSheet.BoardItem("缓存清理", "清网页缓存并回收可释放的图片与页面缓存", R.drawable.ic_baseline_bug_report_24, "运行") {
+            runCatching { android.webkit.WebView(this).clearCache(true) }
+            io.nekohasekai.sagernet.nobody.core.NbMem.release(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+            NbUi.toast(this, "已清理缓存并回收内存")
         })
         items.add(NbSheet.BoardItem("网站证书", "查看当前站点的证书信息", R.drawable.ic_action_lock, "站点与调试") {
             startActivity(Intent(this, BrowserCertificateActivity::class.java))
