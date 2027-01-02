@@ -1273,7 +1273,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         BrowserPermRule.ask(
             this,
             "「" + label + "」请求打开",
-            "链接：" + url.toString(),
+            briefLink(url),
             listOf(SitePerms.LINK_APP),
             siteHost,
             "该网站",
@@ -1284,6 +1284,23 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             onDeny = { NbUi.toast(this, "已设为不打开外部应用") },
         )
         return true
+    }
+
+    private fun briefLink(url: Uri): String {
+        val scheme = url.scheme.orEmpty()
+        val host = url.host.orEmpty()
+        val path = url.path.orEmpty()
+        val core = if (host.isNotBlank()) {
+            scheme + "://" + host + path
+        } else {
+            val tail = url.toString().substringAfter("://", "").substringBefore("?").substringBefore("&")
+            scheme + "://" + tail.take(48)
+        }
+        val head = if (core.length > 56) core.take(53) + "…" else core
+        val count = url.queryParameterNames.size
+        val body = if (count > 0) "要打开 " + head + "\n带 " + count + " 个参数（跟踪参数已折叠）" else "要打开 " + head
+        val full = url.toString().length
+        return if (full > 120) body + "\n链接总长 " + full + " 字符" else body
     }
 
     private fun openExternal(url: Uri): Boolean = try {

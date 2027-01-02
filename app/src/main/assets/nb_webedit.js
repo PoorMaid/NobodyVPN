@@ -386,6 +386,7 @@
 
   function onPointerDown(ev) {
     if (!mode) return;
+    if (ev && ev.pointerType === 'touch') return;
     if (host && host.contains(ev.target)) return;
     if (press) endPress();
     var raw = pickFromPoint(ev.clientX, ev.clientY);
@@ -426,18 +427,46 @@
     if (moved) stopDrag();
   }
 
-  function guardTouchMove(ev) {
-    if (press && press.moved && ev.cancelable) ev.preventDefault();
+  function touchAt(ev) {
+    if (!ev.touches || !ev.touches.length) return null;
+    return ev.touches[0];
   }
 
-  function guardTouchStart(ev) {
-    if (!mode || !ev.touches || !ev.touches.length) return;
-    var touch = ev.touches[0];
+  function onTouchStart(ev) {
+    if (!mode) return;
     if (host && host.contains(ev.target)) return;
+    if (press) return;
+    var touch = touchAt(ev);
+    if (!touch) return;
     var raw = pickFromPoint(touch.clientX, touch.clientY);
     if (!raw) return;
     var node = findDraggable(raw) || raw;
+    if (node !== picked) select(node);
     node.style.touchAction = 'none';
+    press = { x: touch.clientX, y: touch.clientY, node: node, id: -1, moved: false, touch: true };
+  }
+
+  function onTouchMove(ev) {
+    if (!press || !press.touch) return;
+    var touch = touchAt(ev);
+    if (!touch) return;
+    var dx = touch.clientX - press.x;
+    var dy = touch.clientY - press.y;
+    if (!press.moved && Math.abs(dx) + Math.abs(dy) > 5) {
+      press.moved = true;
+      beginDragMove({ pointerId: -1, clientX: touch.clientX, clientY: touch.clientY }, press.node, press.x, press.y);
+    }
+    if (press.moved) {
+      applyDrag({ clientX: touch.clientX, clientY: touch.clientY });
+      if (ev.cancelable) ev.preventDefault();
+    }
+  }
+
+  function onTouchEnd(ev) {
+    if (!press || !press.touch) return;
+    var moved = press.moved;
+    press = null;
+    if (moved) stopDrag();
   }
 
   function beginDragMove(ev, node, startX, startY) {
@@ -513,15 +542,19 @@
     mode = !!key;
     if (mode) {
       document.addEventListener('pointerdown', onPointerDown, true);
-      document.addEventListener('touchstart', guardTouchStart, true);
-      document.addEventListener('touchmove', guardTouchMove, { passive: false, capture: true });
+      document.addEventListener('touchstart', onTouchStart, true);
+      document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+      document.addEventListener('touchend', onTouchEnd, true);
+      document.addEventListener('touchcancel', onTouchEnd, true);
       repaintAll();
       showBar();
       say('编辑模式已开启 · 点元素即可操作');
     } else {
       document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('touchstart', guardTouchStart, true);
-      document.removeEventListener('touchmove', guardTouchMove, true);
+      document.removeEventListener('touchstart', onTouchStart, true);
+      document.removeEventListener('touchmove', onTouchMove, true);
+      document.removeEventListener('touchend', onTouchEnd, true);
+      document.removeEventListener('touchcancel', onTouchEnd, true);
       endPress();
       unpaintAll();
       if (bar) bar.style.display = 'none';
