@@ -251,7 +251,7 @@ object BrowserSearchIndex {
     private fun open(activity: Activity, hit: Hit, word: String) {
         val target = hit.target ?: classes[hit.page]
         if (target == null) {
-            NbSheet.showConfirm(activity, hit.page, "这个页面还没登记跳转方式，先在工具面板里打开一次就能记住。", "知道了", "关闭")
+            NbSheet.showConfirm(activity, hit.page, "这个页面还没登记跳转方式，先在工具面板里打开一次就能记住。", "知道了", "关闭", onConfirm = {})
             return
         }
         runCatching {
