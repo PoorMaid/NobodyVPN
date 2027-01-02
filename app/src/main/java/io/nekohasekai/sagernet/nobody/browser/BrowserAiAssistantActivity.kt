@@ -230,13 +230,12 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         row("可用工具", "读页面、点按、输入、执行脚本、下载、改设置都在里面", BrowserAiTools.tools.size.toString() + " 个")
         row("当前通道", "密钥通道优先，没有密钥时用内置网页通道", BrowserAi.channelName())
         switchRow(
-            "步数上限",
-            "打开后单轮最多 60 步就停；默认关闭，不数步数，靠卡住检测与停止按钮收尾",
+            "60 次来回上限",
+            "默认关闭：不数来回次数，靠「连续无进展自动停」与停止按钮收尾；打开后每轮最多 60 次工具调用就停",
             BrowserStore.aiStepLimit,
         ) { checked ->
             BrowserStore.aiStepLimit = checked
-            toast(if (checked) "已限制 60 步" else "已取消步数上限")
-            recreate()
+            toast(if (checked) "已打开，每轮最多 60 次" else "已关闭，不限来回次数")
         }
 
         hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程可一键复制，卡住时点停止，或先跑「通道体检」看是通道问题还是页面问题。")

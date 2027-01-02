@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 object BrowserAiAgent {
 
     private const val MAX_STEPS = 60
-    private const val MAX_STEPS_FREE = 400
+    private const val MAX_STEPS_FREE = Int.MAX_VALUE
 
     private fun stepCap(): Int = if (BrowserStore.aiStepLimit) MAX_STEPS else MAX_STEPS_FREE
     private const val STEP_TIMEOUT = 75L
