@@ -6,7 +6,9 @@ import io.nekohasekai.sagernet.nobody.data.BrowserStore
 import android.content.Intent
 import android.graphics.Typeface
 import android.text.InputType
+import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -32,6 +34,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private var probeText = ""
     private var logTask = ""
     private var logAt = 0L
+    private var channelPanel: FrameLayout? = null
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
     private val MAX_STEPS_TEXT = "60 步 · 每步最长 75 秒 · 连续两步相同自动停"
 
@@ -133,7 +136,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             toast(if (checked) "已开启自动换站点" else "已关闭，只使用优先站点")
         }
 
-        row("打开通道页面", "直接进入内置通道正在使用的那个网页，登录或验证都在这里做", "") { openChannelPage() }
+        row("通道页面", "就在这里显示内置通道正在用的那个网页，登录、过验证、手动对话都在同一页面", "") { openChannelPage() }
 
         row("通道体检", "启动、页面加载、输入框、发送按钮，最后真问一句，给可用或不可用的结论", "运行") { diagnoseChannel() }
 
@@ -353,12 +356,87 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         BrowserAiWeb.pickSite(url)
         BrowserAiWeb.showLive(BrowserAiWeb.isLive())
         toast("已切到 " + BrowserAiSites.label(url))
-        recreate()
+        if (channelPanel != null) {
+            closeChannelPanel()
+            openChannelPage()
+        } else {
+            recreate()
+        }
     }
 
     private fun openChannelPage() {
-        val url = BrowserAiWeb.currentUrl()
-        startActivity(Intent(this, BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL, url))
+        if (!BrowserStore.aiWebEnabled) {
+            toast("先打开「内置免费通道」，通道没启动就没有页面可看")
+            return
+        }
+        BrowserAiWeb.attach(pageRoot)
+        if (BrowserAiWeb.view() == null) {
+            toast("通道页面还没建好，等两秒再点一次")
+            return
+        }
+        val host = window.decorView.findViewById<ViewGroup>(android.R.id.content)
+        val panel = channelPanel
+        if (panel != null && panel.parent != null) {
+            panel.bringToFront()
+            return
+        }
+        val frame = FrameLayout(this)
+        frame.setBackgroundColor(if (NbPalette.isNight(this)) 0xFF101114.toInt() else 0xFFF7F8FA.toInt())
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        val bar = LinearLayout(this)
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.setPadding(dp(12), dp(8), dp(12), dp(6))
+        val back = TextView(this)
+        back.text = "← 回到对话"
+        back.textSize = 15f
+        back.setTextColor(NbPalette.accent(this))
+        back.setPadding(0, dp(6), dp(10), dp(6))
+        back.setOnClickListener { closeChannelPanel() }
+        bar.addView(back)
+        val label = TextView(this)
+        label.text = BrowserAiSites.label(BrowserAiWeb.currentUrl())
+        label.textSize = 14f
+        label.setTextColor(NbPalette.textPrimary(this))
+        label.maxLines = 1
+        label.ellipsize = android.text.TextUtils.TruncateAt.END
+        bar.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val reload = TextView(this)
+        reload.text = "刷新"
+        reload.textSize = 14f
+        reload.setTextColor(NbPalette.accent(this))
+        reload.setPadding(dp(10), dp(6), dp(4), dp(6))
+        reload.setOnClickListener { BrowserAiWeb.reload() }
+        bar.addView(reload)
+        val sites = TextView(this)
+        sites.text = "换站"
+        sites.textSize = 14f
+        sites.setTextColor(NbPalette.accent(this))
+        sites.setPadding(dp(10), dp(6), 0, dp(6))
+        sites.setOnClickListener { pickSite() }
+        bar.addView(sites)
+        column.addView(bar)
+        val box = FrameLayout(this)
+        column.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        frame.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        channelPanel = frame
+        host.addView(frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        BrowserAiWeb.moveTo(box)
+    }
+
+    private fun closeChannelPanel() {
+        val panel = channelPanel ?: return
+        BrowserAiWeb.moveBack(pageRoot)
+        runCatching { (panel.parent as? ViewGroup)?.removeView(panel) }
+        channelPanel = null
+    }
+
+    override fun onBackPressed() {
+        if (channelPanel != null) {
+            closeChannelPanel()
+            return
+        }
+        super.onBackPressed()
     }
 
     private fun diagnoseChannel() {

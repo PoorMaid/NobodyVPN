@@ -69,6 +69,38 @@ object BrowserAiWeb {
 
     fun isReady(): Boolean = web != null
 
+    fun view(): WebView? = web
+
+    fun moveTo(container: ViewGroup) {
+        val target = web ?: return
+        liveShown = true
+        NbUi.post {
+            runCatching {
+                (target.parent as? ViewGroup)?.removeView(target)
+                container.addView(target, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                target.isFocusable = true
+                target.isFocusableInTouchMode = true
+                target.bringToFront()
+                target.requestFocus()
+            }
+        }
+    }
+
+    fun moveBack(parent: ViewGroup) {
+        val target = web ?: return
+        liveShown = false
+        NbUi.post {
+            runCatching {
+                (target.parent as? ViewGroup)?.removeView(target)
+                parent.addView(target, ViewGroup.LayoutParams(1, 1))
+            }
+        }
+    }
+
+    fun reload() {
+        runCatching { web?.reload() }
+    }
+
     fun currentUrl(): String = if (activeSite.isNotBlank()) activeSite else BrowserStore.aiWebUrl
 
     fun sites(): List<String> {
