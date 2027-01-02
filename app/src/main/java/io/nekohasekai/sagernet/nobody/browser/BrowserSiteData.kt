@@ -132,7 +132,9 @@ object BrowserSiteData {
             val cookies = countCookies(origin)
             var size = 0L
             try {
-                size = storage.getUsageForOrigin(origin)
+                val method = WebStorage::class.java.getMethod("getUsageForOrigin", String::class.java)
+                val value = method.invoke(storage, origin)
+                size = (value as? Long) ?: 0L
             } catch (e: Throwable) {
                 size = 0L
             }
