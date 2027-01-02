@@ -3057,7 +3057,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
 
         override fun newTab(url: String): String {
-            newTab()
+            this@BrowserActivity.newTab()
             val clean = url.trim()
             if (clean.isNotBlank()) openInput(clean)
             return "{\"ok\":true,\"tabs\":" + tabs.size + "}"
@@ -4124,6 +4124,14 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     private fun showToolPanel() {
         val items = arrayListOf<NbSheet.BoardItem>()
+        items.add(
+            NbSheet.BoardItem(
+                "全文搜索",
+                "搜功能、开关、说明，直接跳到那个页面并高亮那一行",
+                R.drawable.ic_baseline_manage_search_24,
+                "搜索",
+            ) { BrowserSearchIndex.present(this) }
+        )
         items.add(NbSheet.BoardItem("返回上一页", "回到本标签的上一个页面", R.drawable.baseline_arrow_back_24, "导航") { goBack() })
         items.add(NbSheet.BoardItem("前进下一页", "回到本标签的下一个页面", R.drawable.baseline_arrow_forward_24, "导航") {
             if (binding.web.canGoForward()) binding.web.goForward()

@@ -408,6 +408,8 @@ object NbSheet {
         }
     }
 
+    var crossSearch: ((Activity, String) -> List<BoardItem>)? = null
+
     fun showBoard(
         activity: Activity,
         title: CharSequence,
@@ -460,6 +462,14 @@ object NbSheet {
                 list.addView(boardGroupHeader(activity, group, matched.size))
                 list.addView(boardGrid(activity, matched, dialog))
                 shown += matched.size
+            }
+            if (shown == 0 && word.isNotEmpty()) {
+                val extra = runCatching { crossSearch?.invoke(activity, word) }.getOrNull().orEmpty()
+                if (extra.isNotEmpty()) {
+                    list.addView(boardGroupHeader(activity, "全站搜索", extra.size))
+                    list.addView(boardGrid(activity, extra, dialog))
+                    shown += extra.size
+                }
             }
             if (shown == 0) {
                 val empty = TextView(activity)

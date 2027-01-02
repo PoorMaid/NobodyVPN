@@ -36,6 +36,11 @@ class BrowserSettingsActivity : ThemedActivity() {
 
     private fun renderIndex() {
         active = true
+        section("search", "搜索")
+        row("搜索功能与设置", "输入开关名或功能名，直达对应页面并高亮那一行", null) {
+            BrowserSearchIndex.present(this@BrowserSettingsActivity)
+        }
+        active = true
         section("index", "设置分类")
         entry(GENERAL, "通用", "账户、默认浏览器、搜索引擎、主页、浏览习惯")
         entry(PRIVACY, "隐私与安全", "隐私开关、清除浏览数据、站点数据")

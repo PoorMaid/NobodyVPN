@@ -211,7 +211,7 @@
             android:layout_height="match_parent"
             android:background="@android:color/transparent"
             android:visibility="visible" />
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </io.nekohasekai.sagernet.nobody.browser.NbPullRefresh>
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/start_page"

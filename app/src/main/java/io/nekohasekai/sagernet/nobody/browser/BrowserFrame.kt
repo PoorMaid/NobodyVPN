@@ -130,6 +130,14 @@ abstract class BrowserPageActivity : ThemedActivity() {
             showPageFailure(e)
         }
         scroll.post { runCatching { scroll.scrollTo(0, 0) } }
+        scroll.post {
+            runCatching {
+                BrowserSearchIndex.register(pageTitle, this::class.java)
+                BrowserSearchIndex.record(pageTitle, rowTexts())
+                val focus = intent?.getStringExtra(EXTRA_FOCUS).orEmpty()
+                if (focus.isNotBlank()) focusRow(focus)
+            }
+        }
         if (io.nekohasekai.sagernet.nobody.ui.NbAppearance.motion()) {
             scroll.alpha = 0f
             scroll.translationY = dp(12).toFloat()
@@ -138,6 +146,70 @@ abstract class BrowserPageActivity : ThemedActivity() {
     }
 
     protected open fun onBarExtra(bar: LinearLayout) = Unit
+
+    private fun rowTexts(): List<String> {
+        val out = ArrayList<String>()
+        collectTexts(pageBody, out)
+        return out
+    }
+
+    private fun collectTexts(root: View, out: MutableList<String>) {
+        if (root is TextView) {
+            val text = root.text?.toString().orEmpty().trim()
+            if (text.isNotEmpty()) out.add(text)
+            val hint = root.hint?.toString().orEmpty().trim()
+            if (hint.isNotEmpty()) out.add(hint)
+        }
+        val desc = root.contentDescription?.toString().orEmpty().trim()
+        if (desc.isNotEmpty()) out.add(desc)
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) collectTexts(root.getChildAt(index), out)
+        }
+    }
+
+    private fun findText(root: View, query: String): TextView? {
+        if (root is TextView) {
+            val text = root.text?.toString().orEmpty()
+            if (text.contains(query, ignoreCase = true)) return root
+        }
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                val hit = findText(root.getChildAt(index), query)
+                if (hit != null) return hit
+            }
+        }
+        return null
+    }
+
+    private fun offsetInBody(view: View): Int {
+        var total = 0
+        var node: View? = view
+        while (node != null && node !== pageBody) {
+            total += node.top
+            node = node.parent as? View
+        }
+        return total
+    }
+
+    private fun focusRow(query: String) {
+        val matched = findText(pageBody, query) ?: return
+        var holder: View = matched
+        while (true) {
+            val parent = holder.parent as? View ?: break
+            if (parent === pageBody) break
+            holder = parent
+        }
+        val top = offsetInBody(holder)
+        pageScroll.postDelayed({ runCatching { pageScroll.smoothScrollTo(0, (top - dp(72)).coerceAtLeast(0)) } }, 260L)
+        val accent = NbPalette.accent(this)
+        val glow = android.graphics.drawable.GradientDrawable()
+        glow.cornerRadius = dp(14).toFloat()
+        glow.setColor((accent and 0x00FFFFFF) or 0x30FFFFFF)
+        glow.setStroke(dp(2).coerceAtLeast(2), accent)
+        val original = holder.background
+        holder.background = glow
+        holder.postDelayed({ runCatching { holder.background = original } }, 2200L)
+    }
 
     private fun showPageFailure(e: Throwable) {
         runCatching { android.util.Log.e("NbPage", "onPageCreate failed: " + pageTitle, e) }
@@ -200,6 +272,10 @@ abstract class BrowserPageActivity : ThemedActivity() {
     fun hint(text: String) = NbB.hint(pageBody, text)
 
     fun toast(text: String) = NbUi.toast(this, text)
+
+    companion object {
+        const val EXTRA_FOCUS = "nb_focus"
+    }
 }
 object BrowserA11y {
 

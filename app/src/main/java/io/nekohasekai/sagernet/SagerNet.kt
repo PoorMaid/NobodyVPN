@@ -75,6 +75,7 @@ class SagerNet : Application(),
 
         if (isMainProcess) {
             runCatching { io.nekohasekai.sagernet.nobody.browser.NbDownloader.restore(this) }
+            runCatching { io.nekohasekai.sagernet.nobody.browser.BrowserSearchIndex.install() }
         }
 
         runCatching {
