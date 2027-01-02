@@ -143,6 +143,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         button("测试内置通道") { testChannel() }
 
+        row("命令协议自检", "真发一次探测，检查当前 AI 是否按 {\"tool\":...} 的格式回命令", "运行") { runProbe() }
+
         row("AI 服务设置", "密钥、模型、提示词都在这里", "打开") {
             startActivity(Intent(this, BrowserAiActivity::class.java))
         }
@@ -344,6 +346,17 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private fun diagnoseChannel() {
         BrowserAiWeb.diagnose { text ->
             NbSheet.showConfirm(this, "通道诊断", text) {}
+        }
+    }
+
+    private fun runProbe() {
+        if (!BrowserAiAgent.available()) {
+            toast("先打开内置免费通道或填好 API 密钥")
+            return
+        }
+        toast("正在探测…")
+        BrowserAiAgent.probeProtocol { ok, text ->
+            NbUi.post { NbSheet.showConfirm(this, if (ok) "命令协议正常" else "命令协议异常", text) {} }
         }
     }
 

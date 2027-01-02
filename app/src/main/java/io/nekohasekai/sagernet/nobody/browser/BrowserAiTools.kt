@@ -29,6 +29,7 @@ object BrowserAiTools {
         Tool("query", "用 CSS 选择器查元素，返回数量与前几个的标签和文字", "{\"selector\":\"a.download\"}"),
         Tool("click", "按文字或选择器点击元素，会先滚动到可见处", "{\"text\":\"立即下载\"}"),
         Tool("fill", "往输入框写内容并触发 input/change 事件", "{\"selector\":\"#q\",\"text\":\"关键词\"}"),
+        Tool("press_enter", "在输入框或页面里按回车提交，可用 selector 或文字定位", "{\"selector\":\"#cmd\"}"),
         Tool("scroll", "滚动页面，dir 取 down/up/top/bottom", "{\"dir\":\"down\"}"),
         Tool("highlight", "把匹配元素描红加框，让用户看见位置", "{\"text\":\"价格\"}"),
         Tool("links", "列出页面前 40 条链接的标题与地址", "{}"),
@@ -58,7 +59,7 @@ object BrowserAiTools {
     )
 
     val writable: Set<String> = setOf(
-        "click", "fill", "scroll", "highlight", "eval", "select_option", "storage",
+        "click", "fill", "press_enter", "scroll", "highlight", "eval", "select_option", "storage",
         "set_text", "remove_element", "set_number", "page_data", "edit_mode",
     )
 
@@ -69,6 +70,17 @@ object BrowserAiTools {
     val needSettings: Set<String> = setOf("zoom", "set_setting")
 
     val needClipboard: Set<String> = setOf("copy_text", "download_page")
+
+    private const val ENTER_BODY =
+        "var el=null;if(sel){el=document.querySelector(sel);}" +
+            "if(!el&&t){var all=document.querySelectorAll('textarea,input,button,a,[contenteditable=\"true\"]');" +
+            "for(var i=0;i<all.length;i++){var s=(all[i].innerText||all[i].value||all[i].getAttribute('aria-label')||'');" +
+            "if(s.indexOf(t)>=0){el=all[i];break;}}}" +
+            "if(!el){return JSON.stringify({ok:false,error:'找不到要按回车的元素'});}" +
+            "try{el.focus();}catch(e){}" +
+            "['keydown','keypress','keyup'].forEach(function(tp){el.dispatchEvent(new KeyboardEvent(tp,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));});" +
+            "var f=el.form;if(f&&f.requestSubmit){try{f.requestSubmit();}catch(e){}}" +
+            "return JSON.stringify({ok:true,tag:el.tagName});"
 
     private val hostTools: Set<String> = setOf(
         "open_url", "back", "forward", "reload", "new_tab", "zoom", "desktop_mode",
@@ -117,6 +129,8 @@ object BrowserAiTools {
             "click" -> "(function(t,sel){" + CLICK_BODY + "})(" +
                 JSONObject.quote(args.optString("text")) + "," + JSONObject.quote(args.optString("selector")) + ")"
             "fill" -> "(function(sel,t){" + FILL_BODY + "})(" +
+                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
+            "press_enter" -> "(function(sel,t){" + ENTER_BODY + "})(" +
                 JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
             "scroll" -> "(function(dir){" + SCROLL_BODY + "})(" + JSONObject.quote(args.optString("dir", "down")) + ")"
             "highlight" -> "(function(t,sel){" + HIGHLIGHT_BODY + "})(" +

@@ -11,10 +11,12 @@ import java.util.concurrent.atomic.AtomicReference
 
 object BrowserAiAgent {
 
-    private const val MAX_STEPS = 16
+    private const val MAX_STEPS = 20
     private const val STEP_TIMEOUT = 200L
-    private const val MAX_HISTORY = 14
-    private const val TOOL_RESULT_LIMIT = 1200
+    private const val MAX_HISTORY = 18
+    private const val TOOL_RESULT_LIMIT = 1400
+    private const val DIGEST_LIMIT = 1400
+    private const val REPAIR_LIMIT = 3
 
     @Volatile private var stopped = false
 
@@ -47,15 +49,18 @@ object BrowserAiAgent {
                 onDone(false, "现在没有打开的网页，先在浏览器里打开一个页面")
                 return@io
             }
+            val digest = runTool("read_page", JSONObject()).take(DIGEST_LIMIT)
             onEvent("   页面：" + info.first.take(120))
             BrowserAiWeb.onProgress = { note -> onEvent("   " + note) }
             BrowserAiHttp.onProgress = { note -> onEvent("   " + note) }
             val history = ArrayList<Pair<String, String>>()
             history.add("system" to systemPrompt(info.first, info.second))
-            history.add("user" to task)
+            history.add("user" to openPrompt(task, digest))
             var steps = 0
             var denied = 0
+            var repairs = 0
             var answer = ""
+            var answerOk = true
             var failure = ""
             while (!stopped) {
                 onEvent("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
@@ -71,13 +76,32 @@ object BrowserAiAgent {
                 }
                 val call = parseCall(reply)
                 if (call == null) {
+                    if (repairs < REPAIR_LIMIT) {
+                        repairs++
+                        onEvent("… 输出不是命令，纠正第 " + repairs + " 次")
+                        history.add("assistant" to reply.take(600))
+                        history.add("user" to repairPrompt(repairs))
+                        continue
+                    }
                     answer = reply.trim()
+                    answerOk = !looksActionable(task)
                     break
                 }
                 val name = call.first
                 val args = call.second
                 if (name == "done") {
                     answer = args.optString("answer").ifBlank { "完成" }
+                    break
+                }
+                if (toolMissing(name)) {
+                    if (repairs < REPAIR_LIMIT) {
+                        repairs++
+                        onEvent("… 工具名不存在：" + name)
+                        history.add("assistant" to reply.take(400))
+                        history.add("user" to "没有名为 " + name + " 的工具。只能从这些工具里选：" + toolNames() + "。重新输出一行 JSON 命令。")
+                        continue
+                    }
+                    answer = "AI 用了一个不存在的工具，先停在这里：" + name
                     break
                 }
                 if (steps >= MAX_STEPS) {
@@ -93,7 +117,7 @@ object BrowserAiAgent {
                         break
                     }
                     history.add("assistant" to reply)
-                    history.add("user" to "用户关掉了「" + block + "」权限，$name 现在不能执行。请只用已允许的工具，或直接给答案。")
+                    history.add("user" to "用户关掉了「" + block + "」权限，" + name + " 现在不能执行。请只用已允许的工具，或直接给答案。")
                     continue
                 }
                 if (name in BrowserAiTools.writable && !BrowserStore.aiFullPower &&
@@ -102,7 +126,7 @@ object BrowserAiAgent {
                     onEvent("? " + name + " 等待确认")
                     if (!askConfirm(name, args, onConfirm)) {
                         history.add("assistant" to reply)
-                        history.add("user" to "用户拒绝了 $name 这一次操作。不要重复同一动作，换个思路或说明需要用户手动做什么。")
+                        history.add("user" to "用户拒绝了 " + name + " 这一次操作。不要重复同一动作，换个思路或说明需要用户手动做什么。")
                         denied++
                         if (denied > 3) {
                             answer = "连续被拒绝，先停在这里。"
@@ -115,8 +139,8 @@ object BrowserAiAgent {
                 val result = runTool(name, args)
                 val brief = if (result.length > 240) result.take(240) + "…" else result
                 onEvent("← " + brief)
-                history.add("assistant" to reply)
-                history.add("user" to "工具结果（" + name + "）：" + result.take(TOOL_RESULT_LIMIT))
+                history.add("assistant" to "{\"tool\":\"" + name + "\",\"args\":" + args.toString() + "}")
+                history.add("user" to "工具结果（" + name + "）：" + result.take(TOOL_RESULT_LIMIT) + "\n" + REMIND)
                 steps++
             }
             BrowserAiWeb.onProgress = null
@@ -125,12 +149,38 @@ object BrowserAiAgent {
                 onDone(false, "已停止")
                 return@io
             }
-            if (answer.isNotBlank()) {
+            if (answer.isNotBlank() && answerOk) {
                 onDone(true, answer)
+            } else if (answer.isNotBlank()) {
+                onDone(false, "AI 没有按命令格式执行，只回了话：" + answer.take(320))
             } else {
                 onDone(false, failure.ifBlank { "AI 没有给出答复" })
             }
         }
+    }
+
+    fun probeProtocol(onDone: (Boolean, String) -> Unit) {
+        NbTask.io {
+            val probe = "这是一次格式自检。请只输出一条命令，内容是读取当前页面，不要任何解释。"
+            val history = ArrayList<Pair<String, String>>()
+            history.add("system" to "你只能输出一行 JSON 命令：{\"tool\":\"工具名\",\"args\":{...}}，不许输出解释文字。\n可用工具：\n" + BrowserAiTools.spec())
+            history.add("user" to probe)
+            val reply = runCatching { askWithTimeout(trimHistory(history)) }.getOrElse {
+                onDone(false, "调用失败：" + (it.message ?: "未知错误"))
+                return@io
+            }
+            val call = parseCall(reply)
+            if (call == null) {
+                onDone(false, "没有按命令格式回答：" + reply.trim().take(200))
+            } else {
+                onDone(true, "命令解析正常：{\"tool\":\"" + call.first + "\",\"args\":" + call.second.toString().take(120) + "}")
+            }
+        }
+    }
+
+    private fun looksActionable(task: String): Boolean {
+        val keys = listOf("改", "设", "点", "输入", "填", "提交", "打开", "下载", "复制", "锁", "删", "切", "跳", "执行", "帮我", "弄", "修")
+        return keys.any { task.contains(it) }
     }
 
     private fun trimHistory(history: List<Pair<String, String>>): List<Pair<String, String>> {
@@ -172,6 +222,10 @@ object BrowserAiAgent {
         return result.get().orEmpty()
     }
 
+    private fun toolNames(): String = BrowserAiTools.tools.joinToString("、") { it.name }
+
+    private fun toolMissing(name: String): Boolean = BrowserAiTools.tools.none { it.name == name }
+
     private fun blockedReason(name: String): String {
         if (BrowserStore.aiFullPower) return ""
         if (name in BrowserAiTools.writable && !BrowserStore.aiAllowDom) return "操作页面"
@@ -196,19 +250,38 @@ object BrowserAiAgent {
         }
     }
 
+    private val REMIND =
+        "下一步只输出一行 JSON 命令，例如 {\"tool\":\"read_page\",\"args\":{}}。不要解释、不要空话。"
+
     private fun systemPrompt(url: String, title: String): String {
-        return "你是手机浏览器里的操作助手，本轮权限：" + levelText() + "。\n" +
-            "能用工具就直接做，不要反问、不要申请权限、不要输出计划，做完再一句话汇报结果。\n" +
+        return "你是手机浏览器里的执行助手，能直接操作网页，不是聊天机器人。本轮权限：" + levelText() + "。\n" +
+            "硬性规则：\n" +
+            "1. 你有工具，工具一定可用，不存在“我没有工具”“我只能聊天”这种情况。\n" +
+            "2. 缺信息就用工具查（read_page、query、links、page_data、storage），不要反问用户。\n" +
+            "3. 每一步只输出一行 JSON：{\"tool\":\"工具名\",\"args\":{...}}。不要解释文字，不要代码围栏。\n" +
+            "4. 用户要是在网页里输入某条命令（例如 help 之类），用 fill 写进输入框，再 press_enter 提交，然后 read_page 看返回。\n" +
+            "5. 任务完成输出 {\"tool\":\"done\",\"args\":{\"answer\":\"一句话结果\"}}，答复用中文，短、直接、分点。\n" +
+            "6. 不编造页面里没有的内容；改数值优先用 page_data 找到变量名，再用 set_number 改，需要锁值就带 lock=true。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
-            "输出规则：\n" +
-            "1. 要用工具时只输出一行 JSON：{\"tool\":\"工具名\",\"args\":{...}}，不要解释、不要代码围栏。\n" +
-            "2. 一次只调用一个工具，等结果再决定下一步；最多 16 步，够用就停。\n" +
-            "3. 任务完成，或用户只是问信息，就用 {\"tool\":\"done\",\"args\":{\"answer\":\"答复\"}} 结束。\n" +
-            "4. 不要编造页面内容；不确定就先 read_page 或 page_info。\n" +
-            "5. 点按输入前先用 query 确认元素在，找不到就换文字匹配，或直接用 eval 操作。\n" +
-            "6. 要打开新地址用 open_url；要存文件用 download_page；要记住数值用 storage。\n" +
-            "7. 答复用中文，短、直接、分点，不要客套。\n" +
+            "示范：\n" +
+            "任务：把金币改成 17 亿并锁值\n" +
+            "{\"tool\":\"page_data\",\"args\":{}}\n" +
+            "工具结果给出变量名 gold 之后：\n" +
+            "{\"tool\":\"set_number\",\"args\":{\"path\":\"gold\",\"value\":1700000000,\"lock\":true}}\n" +
+            "{\"tool\":\"done\",\"args\":{\"answer\":\"金币已改为 17 亿并锁定\"}}\n" +
             "当前页面：" + url + "\n页面标题：" + title
+    }
+
+    private fun openPrompt(task: String, digest: String): String {
+        return "任务：" + task + "\n\n【当前页面正文摘要】\n" + digest +
+            "\n\n【可用工具】\n" + BrowserAiTools.spec() +
+            "\n\n" + REMIND + " 先决定第一步用哪个工具。"
+    }
+
+    private fun repairPrompt(round: Int): String {
+        val tail = if (round >= 2) "如果已经能回答，就输出 {\"tool\":\"done\",\"args\":{\"answer\":\"...\"}}。" else "不要输出任何中文解释。"
+        return "格式错误：刚才不是一条命令。只能输出一行 JSON，形如 {\"tool\":\"read_page\",\"args\":{}}。" +
+            "可选工具：" + toolNames() + "。" + tail
     }
 
     private fun pageInfo(): Pair<String, String> {
@@ -255,32 +328,90 @@ object BrowserAiAgent {
                 latch.countDown()
             }
         }
-        if (!latch.await(10, TimeUnit.SECONDS)) return "{\"ok\":false,\"error\":\"工具执行超时\"}"
+        if (!latch.await(12, TimeUnit.SECONDS)) return "{\"ok\":false,\"error\":\"工具执行超时\"}"
         return output
     }
 
     private fun parseCall(reply: String): Pair<String, JSONObject>? {
-        val text = reply.trim()
-        val start = text.indexOf('{')
-        if (start < 0) return null
-        var depth = 0
-        var end = -1
-        for (index in start until text.length) {
-            when (text[index]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) {
-                        end = index
-                        break
+        val text = reply.replace("```json", "```").replace("```", "").trim()
+
+        var index = 0
+        while (index < text.length) {
+            val start = text.indexOf('{', index)
+            if (start < 0) break
+            val end = balanceEnd(text, start)
+            if (end > start) {
+                val obj = tryObject(text.substring(start, end + 1))
+                if (obj != null) {
+                    val tool = obj.optString("tool").ifBlank { obj.optString("name") }
+                    if (tool.isNotBlank()) {
+                        val args = obj.optJSONObject("args")
+                            ?: obj.optJSONObject("arguments")
+                            ?: obj.optJSONObject("params")
+                            ?: JSONObject()
+                        return normalize(tool) to args
                     }
                 }
             }
+            index = start + 1
         }
-        if (end < 0) return null
-        val json = runCatching { JSONObject(text.substring(start, end + 1)) }.getOrNull() ?: return null
-        val tool = json.optString("tool")
-        if (tool.isBlank()) return null
-        return tool to (json.optJSONObject("args") ?: JSONObject())
+
+        val tagged = Regex("""<\s*(?:tool|command|call)\s+name\s*=\s*["']?([A-Za-z_]+)["']?\s*>([\s\S]*?)<\s*/\s*(?:tool|command|call)\s*>""").find(text)
+        if (tagged != null) {
+            val body = tagged.groupValues[2].trim()
+            val args = if (body.startsWith("{")) tryObject(body) ?: JSONObject() else JSONObject()
+            return normalize(tagged.groupValues[1]) to args
+        }
+
+        val named = Regex("""(?i)(?:tool|工具|调用)\s*[:：=]\s*([A-Za-z_]+)\s*(?:\{|args|参数)""").find(text)
+        if (named != null) {
+            val tool = normalize(named.groupValues[1])
+            val brace = text.indexOf('{', named.range.last)
+            val args = if (brace >= 0) {
+                val end = balanceEnd(text, brace)
+                if (end > brace) tryObject(text.substring(brace, end + 1)) ?: JSONObject() else JSONObject()
+            } else {
+                JSONObject()
+            }
+            return tool to args
+        }
+
+        return null
+    }
+
+    private fun normalize(raw: String): String {
+        return raw.trim().lowercase().replace("-", "_").replace(" ", "_").removePrefix("tool.").removePrefix("tools.")
+    }
+
+    private fun tryObject(raw: String): JSONObject? {
+        return runCatching { JSONObject(raw) }.getOrNull()
+    }
+
+    private fun balanceEnd(text: String, start: Int): Int {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (index in start until text.length) {
+            val ch = text[index]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return index
+                }
+            }
+        }
+        return -1
     }
 }
