@@ -74,7 +74,6 @@ object NbTag {
             when (id) {
                 "APIC", "PIC" -> if (cover == null) cover = parseApic(payload, major <= 2)
                 "USLT", "ULT" -> if (lyric.isBlank()) lyric = parseUslt(payload)
-                "SYLT" -> if (lyric.isBlank()) lyric = parseSylt(payload)
             }
             offset = payloadOffset + frameSize
             if (major >= 4) {
@@ -119,35 +118,6 @@ object NbTag {
         index = if (stop < 0) 4 else stop + if (encoding == 1 || encoding == 2) 2 else 1
         if (index >= payload.size) return ""
         return decode(payload, index, payload.size, encoding)
-    }
-
-    private fun parseSylt(payload: ByteArray): String {
-        if (payload.size < 7) return ""
-        val encoding = payload[0].toInt() and 0xFF
-        var index = 6
-        val builder = StringBuilder()
-        while (index < payload.size) {
-            val stop = if (encoding == 1 || encoding == 2) {
-                indexOfDoubleZero(payload, index)
-            } else {
-                indexOfZero(payload, index)
-            }
-            if (stop < 0 || stop + 1 + (if (encoding == 1 || encoding == 2) 2 else 1) + 4 > payload.size) break
-            val text = decode(payload, index, stop, encoding)
-            val timeIndex = stop + (if (encoding == 1 || encoding == 2) 2 else 1)
-            val ms = beInt(payload, timeIndex)
-            builder.append("[").append(timeStamp(ms)).append("]").append(text).append("\n")
-            index = timeIndex + 5
-        }
-        return builder.toString()
-    }
-
-    private fun timeStamp(ms: Int): String {
-        val safe = if (ms < 0) 0 else ms
-        val minute = safe / 60000
-        val second = (safe % 60000) / 1000
-        val milli = safe % 1000
-        return String.format("%02d:%02d.%03d", minute, second, milli)
     }
 
     private fun readFlac(handle: RandomAccessFile, total: Long): Tags {
@@ -244,10 +214,10 @@ object NbTag {
     }
 
     private fun indexOfDoubleZero(data: ByteArray, from: Int): Int {
-        var index = from
+        var index = if (from < 0) 0 else from
         while (index + 1 < data.size) {
             if (data[index].toInt() == 0 && data[index + 1].toInt() == 0) return index
-            index += 2
+            index++
         }
         return -1
     }

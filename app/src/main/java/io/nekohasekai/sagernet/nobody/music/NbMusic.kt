@@ -170,6 +170,7 @@ object NbMusic {
         }.getOrElse { emptyList() }
         val songs = ArrayList<Song>()
         val seen = HashSet<String>()
+        val alternates = HashMap<String, ArrayList<Song>>()
         val problems = ArrayList<String>()
         val names = ArrayList<String>()
         for (index in sources.indices) {
@@ -183,14 +184,19 @@ object NbMusic {
             }
             var added = 0
             for (song in cleanAndRank(payload, key)) {
+                val slot = normalizeName(song.name) + "|" + normalizeName(song.artist)
                 if (seen.add(song.name + "|" + song.artist)) {
                     songs.add(song)
                     added += 1
+                } else {
+                    val list = alternates.getOrPut(slot) { ArrayList() }
+                    if (list.size < 4 && list.none { it.key == song.key }) list.add(song)
                 }
             }
             names.add(source.name + " " + added + " 首")
         }
         lastResult = songs
+        lastAlternates = alternates
         val cost = System.currentTimeMillis() - started
         val head = if (songs.isEmpty()) "没有搜到「" + key + "」" else "找到 " + songs.size + " 首"
         val detail = (names + problems).joinToString("；")
@@ -249,6 +255,8 @@ object NbMusic {
 
     private var lastResult: List<Song> = emptyList()
 
+    private var lastAlternates: Map<String, List<Song>> = emptyMap()
+
     fun results(): List<Song> = lastResult
 
     fun loadChart(id: String, limit: Int = 50): Pair<List<Song>, String> {
@@ -285,6 +293,12 @@ object NbMusic {
         if (first.ok) return first
         val target = normalizeName(song.name)
         if (target.isBlank()) return first
+        val slot = target + "|" + normalizeName(song.artist)
+        for (other in lastAlternates[slot] ?: emptyList()) {
+            if (other.key == song.key) continue
+            val next = resolve(other)
+            if (next.ok) return next
+        }
         var tried = 0
         for (other in lastResult) {
             if (other.key == song.key) continue
