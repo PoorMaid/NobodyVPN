@@ -1480,6 +1480,28 @@ au.addEventListener('play',function(){paused=false});
 window.__bl={start:start,notes:function(){return notes},state:function(){return {score:score,perfect:perfect,great:great,miss:miss,off:off,bad:bad,judged:judged(),acc:accNow(),total:total,playing:playing,idx:idx,chart:chart&&chart.name}},song:function(k){cur=SONGS.filter(function(s){return s.key===k})[0]},auto:function(v){ap=!!v},lxLoad:lxLoad,lxResolve:lxResolve,lxState:function(){return {ready:lxSrc.ready,name:lxSrc.name,sources:Object.keys(lxSrc.sources||{})}},lxTest:lxTest,lxUse:lxUse,lxList:function(){return LX_SRC.map(function(s){return s.n})},dens:function(v){if(v){density=v/100;applyDiff()}return Math.round(density*100)}};
 buildMenu();
 })();
+(function(){
+  var m=/[?&]q=([^&]*)/.exec(location.search||'');
+  if(!m)return;
+  var q='';
+  try{q=decodeURIComponent(m[1].replace(/\+/g,'%20'))}catch(e){q=m[1]}
+  q=(q||'').trim();
+  if(!q)return;
+  function run(){
+    var card=document.getElementById('msCard');
+    var panel=document.getElementById('msPanel');
+    var box=document.getElementById('msQ');
+    var go=document.getElementById('msGo');
+    if(!card||!panel||!box||!go)return;
+    if(panel.style.display!=='block')card.onclick&&card.onclick();
+    box.value=q;
+    try{box.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}
+    if(card.scrollIntoView)card.scrollIntoView({block:'center'});
+    go.click();
+  }
+  if(document.readyState==='complete')setTimeout(run,360);
+  else window.addEventListener('load',function(){setTimeout(run,360)});
+})();
 </script>
 <script src="./sitebar.js" defer></script>
 </body>

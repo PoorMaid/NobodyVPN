@@ -703,6 +703,21 @@ class NbMusicActivity : BrowserPageActivity() {
                 }
             )
             actions.add(
+                NbSheet.Action(
+                    label = "在律动轨道里听这首",
+                    detail = "跳进音游，用它的多源曲库整首取歌并现场生成谱面",
+                ) {
+                    if (song.isLocal && song.localPath.isBlank()) {
+                        NbUi.toast(this, "这首没有可用的本地路径")
+                    } else {
+                        NbGameActivity.openPage(
+                            this,
+                            NbGameActivity.gameUrl("site/beatline.html", song.name + " " + song.artist),
+                        )
+                    }
+                }
+            )
+            actions.add(
                 NbSheet.Action(label = "复制歌名", detail = song.name + " - " + song.artist) {
                     copyText(song.name + " " + song.artist)
                 }

@@ -242,6 +242,11 @@ object NbMusic {
                 }
                 collected.take(limit)
             }
+            NbMusicStore.KIND_AUDIUS -> {
+                val url = AUDIUS + "/v1/tracks/search?query=" + encoded +
+                    "&app_name=" + AUDIUS_APP + "&limit=" + limit
+                parseAudiusSearch(request(url, 15L), source.id).take(limit)
+            }
             NbMusicStore.KIND_JSON -> {
                 val template = source.searchUrl
                 if (template.isBlank()) return emptyList()
@@ -315,6 +320,7 @@ object NbMusic {
     fun lyric(song: Song): Pair<List<Line>, String> {
         if (song.isLocal) return localLyric(song)
         if (song.id.isBlank()) return emptyList<Line>() to "这首没有可用于取歌词的编号"
+        if (song.sourceId == NbMusicStore.KIND_AUDIUS) return emptyList<Line>() to "Audius 免费曲库本身不带歌词"
         if (song.sourceId == NbMusicStore.KIND_WY) return wyLyric(song)
         if (isGdsId(song.sourceId)) return gdsLyric(song)
         val text = runCatching { request(String.format(KUWO_LYRIC, song.id), 12L) }.getOrElse {
@@ -655,6 +661,10 @@ object NbMusic {
         if (isGdsId(song.sourceId)) {
             return gdsPick(song)
         }
+        if (song.sourceId == NbMusicStore.KIND_AUDIUS) {
+            if (song.id.isBlank()) return Pick("", "这首没有曲目编号")
+            return Pick(AUDIUS + "/v1/tracks/" + song.id + "/stream?app_name=" + AUDIUS_APP, "")
+        }
         val text = runCatching { request(String.format(KUWO_RESOLVE, song.id), 12L, "text/plain, */*") }.getOrElse {
             return Pick("", "解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
         }
@@ -663,6 +673,9 @@ object NbMusic {
     }
 
     private fun isGdsId(sourceId: String): Boolean = sourceId.startsWith("gds-")
+
+    private const val AUDIUS = "https://api.audius.co"
+    private const val AUDIUS_APP = "NobodyVPN"
 
     private fun engineOf(source: MusicSource): String {
         val declared = source.engine.trim()
@@ -788,6 +801,35 @@ object NbMusic {
             if (kbps < 48) return "这个音源给的是 " + kbps + " kbps 的低码率试听文件，不是完整歌曲"
         }
         return ""
+    }
+
+    private fun parseAudiusSearch(text: String, sourceId: String): List<Song> {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        val data = root.optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<Song>()
+        for (index in 0 until data.length()) {
+            val item = data.optJSONObject(index) ?: continue
+            val id = item.optString("id").trim()
+            val title = item.optString("title").trim()
+            if (id.isEmpty() || title.isEmpty()) continue
+            if (item.has("is_streamable") && !item.optBoolean("is_streamable", true)) continue
+            val user = item.optJSONObject("user")
+            val artist = (user?.optString("name") ?: "").trim().ifBlank { "Audius" }
+            val artwork = item.optJSONObject("artwork")
+            val cover = (artwork?.optString("480x480") ?: artwork?.optString("150x150") ?: "").trim()
+            out.add(
+                Song(
+                    id = id,
+                    sourceId = sourceId,
+                    name = title,
+                    artist = artist,
+                    album = item.optString("genre").trim().ifBlank { "Audius" },
+                    durationSec = item.optInt("duration", 0),
+                    cover = cover,
+                )
+            )
+        }
+        return out
     }
 
     private fun parseKuwoSearch(text: String, sourceId: String): List<Song> {

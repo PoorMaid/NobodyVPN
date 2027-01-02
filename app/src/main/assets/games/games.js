@@ -744,6 +744,52 @@
     });
   }
 
+  const SITE_BASE = 'https://1phone.cc.cd/game/';
+  const SITE_GAMES = [
+    { file: 'beatline.html', name: '律动轨道', desc: '真实音乐节奏版 · 多源曲库整首取歌 · 现场生成谱面' },
+    { file: 'brickwall.html', name: '弹球破阵', desc: '霓虹矩阵打砖块 · 挡板接球打光整屏' },
+    { file: 'coremerge.html', name: '星核合成', desc: '同阶星核合并升级 · 撑到最高阶' },
+    { file: 'echotower.html', name: '回响之塔', desc: '逐层登塔 · 回声记住你的每一步' },
+    { file: 'lightpath.html', name: '光影迷宫', desc: '用光划出路径 · 避开暗格走到出口' },
+    { file: 'metroext.html', name: '地铁逃生 2D', desc: '撤离行动 · 收集物资后从闸门脱身' },
+    { file: 'neonrush.html', name: '霓虹疾行', desc: '无尽跑酷 · 快慢档位自己选' },
+    { file: 'skyclimb.html', name: '跃迁攀登', desc: '云塔逐层向上 · 错一步重来' },
+    { file: 'stackfall.html', name: '坠星方块', desc: '二十关战役 · 堆叠决定生死' },
+    { file: 'starfort.html', name: '深空方舟', desc: '防御阵线 · 摆炮位挡满屏来袭' },
+    { file: 'starleap.html', name: '星海跃迁', desc: '星点之间连续跳跃' },
+    { file: 'starsurv.html', name: '星蚀幸存者', desc: '四选一升级越打越强' },
+    { file: 'starweave.html', name: '绘星者', desc: '连星成图 · 笔断即重画' },
+    { file: 'timescar.html', name: '时痕', desc: '时间裂痕 · 回溯才能通关' }
+  ];
+
+  function mountWeb() {
+    const head = el('div', 'tip', '网页游戏 · 在线版跟官网同步更新，本地版离线也能开局');
+    app.appendChild(head);
+    const list = el('div', 'sites');
+    for (const item of SITE_GAMES) {
+      const card = el('div', 'site-card');
+      const name = el('div', 'site-name', item.name);
+      const desc = el('div', 'site-desc', item.desc);
+      const group = el('div', 'site-group');
+      const online = el('button', 'btn small', '在线最新');
+      online.addEventListener('click', function () {
+        if (window.NBApps && NBApps.open) NBApps.open(SITE_BASE + item.file);
+        else location.href = SITE_BASE + item.file;
+      });
+      const local = el('button', 'btn small', '本地版');
+      local.addEventListener('click', function () {
+        location.href = '/assets/games/site/' + item.file;
+      });
+      group.appendChild(online);
+      group.appendChild(local);
+      card.appendChild(name);
+      card.appendChild(desc);
+      card.appendChild(group);
+      list.appendChild(card);
+    }
+    app.appendChild(list);
+  }
+
   const registry = {
     'g2048': mount2048,
     snake: mountSnake,
@@ -751,7 +797,7 @@
     memory: mountMemory,
     guess: mountGuess,
     onestroke: mountOnestroke,
-    web: function () { location.href = 'site/hub.html'; },
+    web: mountWeb,
     sites: mountSites
   };
 
@@ -762,7 +808,7 @@
     memory: '记忆翻牌 · 找出全部 8 对',
     guess: '猜数字 · 100 到 999 里猜出答案',
     onestroke: '一笔画 · 每条边只走一次，画完即通关',
-    web: '网页游戏 · 本机离线运行的完整游戏',
+    web: '网页游戏 · 官网在线版与本地离线版都在这里',
     sites: '在线站点 · 免登录网页游戏站，点开即玩'
   };
 

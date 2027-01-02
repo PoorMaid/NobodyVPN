@@ -46,6 +46,7 @@ object NbMusicStore {
     const val KIND_KUWO = "kuwo"
     const val KIND_WY = "wy"
     const val KIND_GDS = "gds"
+    const val KIND_AUDIUS = "audius"
     const val KIND_JSON = "json"
     const val KIND_LOCAL = "local"
 
@@ -96,6 +97,14 @@ object NbMusicStore {
         engine = "joox",
     )
 
+    val builtinAudius: MusicSource = MusicSource(
+        id = "audius",
+        name = "Audius 免费曲库",
+        kind = KIND_AUDIUS,
+        enabled = true,
+        searchUrl = "https://api.audius.co",
+    )
+
     fun sources(context: Context): List<MusicSource> {
         val raw = prefs(context).getString(KEY_SOURCES, "") ?: ""
         val list = ArrayList<MusicSource>()
@@ -131,6 +140,7 @@ object NbMusicStore {
         if (list.none { it.id == KIND_WY }) list.add(builtinWy)
         if (list.none { it.engine == "netease" && it.isGds }) list.add(0, builtinGdsWy)
         if (list.none { it.engine == "joox" && it.isGds }) list.add(1, builtinGdsJoox)
+        if (list.none { it.kind == KIND_AUDIUS }) list.add(builtinAudius)
         list.addAll(NbMusicOnline.extras(context, list))
         val ordered = ArrayList<MusicSource>()
         for (item in list) if (item.isGds) ordered.add(item)

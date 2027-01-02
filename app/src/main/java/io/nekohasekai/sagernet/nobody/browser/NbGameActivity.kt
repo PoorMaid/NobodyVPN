@@ -7,12 +7,12 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.webkit.WebViewAssetLoader
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
@@ -20,6 +20,7 @@ import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.core.NbWebHost
 import io.nekohasekai.sagernet.nobody.games.NbGameSites
 import io.nekohasekai.sagernet.ui.ThemedActivity
+import java.io.ByteArrayInputStream
 
 class NbGameActivity : ThemedActivity() {
 
@@ -76,15 +77,12 @@ class NbGameActivity : ThemedActivity() {
         val view = WebView(this)
         web = view
         root.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
         NbWebHost.configure(view, dark, true)
         view.addJavascriptInterface(SiteBridge(), "NBApps")
         view.webViewClient = object : android.webkit.WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                if (request == null) return null
-                return loader.shouldInterceptRequest(request.url)
+                val url = request?.url ?: return null
+                return assetResponse(url)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -99,7 +97,8 @@ class NbGameActivity : ThemedActivity() {
             }
         }
         view.webChromeClient = NbWebHost.chrome(onProgress = { })
-        view.loadUrl("https://appassets.androidplatform.net/assets/games/index.html")
+        val target = intent.getStringExtra(EXTRA_URL)
+        view.loadUrl(if (target.isNullOrBlank()) DEFAULT_URL else target)
     }
 
     private inner class SiteBridge {
@@ -223,15 +222,78 @@ class NbGameActivity : ThemedActivity() {
         super.onDestroy()
     }
 
+    private fun assetResponse(url: Uri): WebResourceResponse? {
+        if (url.host != HOST) return null
+        var path = url.path ?: return null
+        if (!path.startsWith("/assets/")) return null
+        var relative = path.removePrefix("/assets").trimStart('/')
+        if (relative.isEmpty()) relative = "games/index.html"
+        if (relative.endsWith("/")) relative += "index.html"
+        val bytes = runCatching { assets.open(relative).use { it.readBytes() } }.getOrNull()
+        if (bytes == null) {
+            val hint = "<html><head><meta charset=charset></head><body style=\"background:#101114;color:#e9edf2;font:14px/1.7 sans-serif;padding:18px\">" +
+                "找不到内置文件：<br><code style=\"color:#e8c25a\">" + relative + "</code><br>这个地址没有打进安装包，换一个入口再试。</body></html>"
+            return response("text/html", hint.toByteArray(), 404, "Not Found")
+        }
+        return response(mimeOf(relative), bytes, 200, "OK")
+    }
+
+    private fun response(mime: String, bytes: ByteArray, code: Int, phrase: String): WebResourceResponse {
+        val headers = HashMap<String, String>()
+        headers["Content-Type"] = if (mime == "text/html") "text/html; charset=utf-8" else mime
+        headers["Content-Length"] = bytes.size.toString()
+        headers["Cache-Control"] = "no-store"
+        return WebResourceResponse(mime, "utf-8", code, phrase, headers, ByteArrayInputStream(bytes))
+    }
+
+    private fun mimeOf(path: String): String = when {
+        path.endsWith(".html") || path.endsWith(".htm") -> "text/html"
+        path.endsWith(".js") -> "application/javascript"
+        path.endsWith(".css") -> "text/css"
+        path.endsWith(".json") -> "application/json"
+        path.endsWith(".png") -> "image/png"
+        path.endsWith(".jpg") || path.endsWith(".jpeg") -> "image/jpeg"
+        path.endsWith(".svg") -> "image/svg+xml"
+        path.endsWith(".woff2") -> "font/woff2"
+        path.endsWith(".woff") -> "font/woff"
+        path.endsWith(".ttf") -> "font/ttf"
+        path.endsWith(".mp3") -> "audio/mpeg"
+        path.endsWith(".m4a") -> "audio/mp4"
+        path.endsWith(".wav") -> "audio/wav"
+        path.endsWith(".ogg") -> "audio/ogg"
+        else -> "application/octet-stream"
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        const val HOST = "appassets.androidplatform.net"
+        const val DEFAULT_URL = "https://appassets.androidplatform.net/assets/games/index.html"
+        const val EXTRA_URL = "nb_game_url"
+
         fun open(context: Context) {
             try {
                 context.startActivity(Intent(context, NbGameActivity::class.java))
             } catch (e: Throwable) {
                 NbUi.toast(context, "无法打开小游戏")
             }
+        }
+
+        fun openPage(context: Context, url: String) {
+            try {
+                context.startActivity(
+                    Intent(context, NbGameActivity::class.java).putExtra(EXTRA_URL, url)
+                )
+            } catch (e: Throwable) {
+                NbUi.toast(context, "无法打开小游戏")
+            }
+        }
+
+        fun gameUrl(relative: String, query: String = ""): String {
+            val base = "https://" + HOST + "/assets/games/" + relative
+            if (query.isBlank()) return base
+            val encoded = java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+            return base + "?q=" + encoded
         }
     }
 }
