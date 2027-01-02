@@ -82,6 +82,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
     protected lateinit var pageScroll: ScrollView
 
     open val pageTitle: String = ""
+    open val backGlyph: String = "←"
 
     open fun onPageCreate() = Unit
 
@@ -104,11 +105,12 @@ abstract class BrowserPageActivity : ThemedActivity() {
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(12), dp(10), dp(12), dp(4))
         val back = TextView(this)
-        back.text = "←"
+        back.text = backGlyph
         back.textSize = 22f
         back.setTextColor(NbPalette.textPrimary(this))
         back.setPadding(dp(4), dp(2), dp(14), dp(2))
-        back.setOnClickListener { finish() }
+        back.contentDescription = "返回"
+        back.setOnClickListener { onBackPressed() }
         bar.addView(back)
         val title = TextView(this)
         title.text = pageTitle

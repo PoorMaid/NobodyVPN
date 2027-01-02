@@ -36,7 +36,6 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private var logAt = 0L
     private var channelPanel: FrameLayout? = null
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-    private val MAX_STEPS_TEXT = "60 步 · 每步最长 75 秒 · 连续两步相同自动停"
 
     override fun onPageCreate() {
         if (BrowserStore.aiWebEnabled) BrowserAiWeb.attach(pageRoot)
@@ -216,18 +215,50 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             },
         )
 
+        if (BrowserAiLive.running) {
+            running = true
+            outputBox.text = BrowserAiLive.dump()
+            BrowserAiLive.attach { line ->
+                NbUi.post {
+                    if (running && aliveNow()) append(line)
+                }
+            }
+            toast("上次的任务还在后台跑，进度已接上")
+        }
+
         section("通道与能力", "执行前先确认通道可用，工具与权限一览")
         row("可用工具", "读页面、点按、输入、执行脚本、下载、改设置都在里面", BrowserAiTools.tools.size.toString() + " 个")
         row("当前通道", "密钥通道优先，没有密钥时用内置网页通道", BrowserAi.channelName())
-        row("步骤上限", "单轮任务的最多工具调用次数", MAX_STEPS_TEXT)
+        switchRow(
+            "步数上限",
+            "打开后单轮最多 60 步就停；默认关闭，不数步数，靠卡住检测与停止按钮收尾",
+            BrowserStore.aiStepLimit,
+        ) { checked ->
+            BrowserStore.aiStepLimit = checked
+            toast(if (checked) "已限制 60 步" else "已取消步数上限")
+            recreate()
+        }
 
         hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程可一键复制，卡住时点停止，或先跑「通道体检」看是通道问题还是页面问题。")
     }
 
     override fun onDestroy() {
-        BrowserAiAgent.cancel()
-        BrowserAiWeb.detach()
+        BrowserAiLive.attach(null)
+        if (!BrowserAiLive.running) {
+            BrowserAiAgent.cancel()
+            BrowserAiWeb.detach()
+        }
         super.onDestroy()
+    }
+
+    override val backGlyph: String = "−"
+
+    private fun aliveNow(): Boolean = !isFinishing && !isDestroyed
+
+    private fun minimize() {
+        BrowserAiLive.attach(null)
+        toast("已最小化，AI 继续在后台跑，点网页右下角的 AI 球回来")
+        finish()
     }
 
     private fun editWebUrl() {
@@ -434,6 +465,10 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     override fun onBackPressed() {
         if (channelPanel != null) {
             closeChannelPanel()
+            return
+        }
+        if (running || BrowserAiLive.running) {
+            minimize()
             return
         }
         super.onBackPressed()
@@ -744,10 +779,16 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         outputBox.text = ""
         logTask = task
         logAt = System.currentTimeMillis()
-        append("开始：" + task)
+        BrowserAiLive.start(task)
+        BrowserAiLive.attach { line ->
+            NbUi.post {
+                if (running && aliveNow()) append(line)
+            }
+        }
+        BrowserAiLive.push("开始：" + task)
         BrowserAiAgent.run(
             task,
-            onEvent = { line -> NbUi.post { append(line) } },
+            onEvent = { line -> BrowserAiLive.push(line) },
             onConfirm = { name, args, reply ->
                 NbUi.post {
                     NbSheet.showConfirm(
@@ -761,10 +802,14 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
                 }
             },
         ) { ok, text ->
+            BrowserAiLive.push(if (ok) "完成：\n" + text else "失败：" + text)
+            BrowserAiLive.finish()
+            BrowserStore.addAiHistory(task, text, ok)
+            if (!aliveNow()) return@run
             NbUi.post {
                 running = false
+                if (!aliveNow()) return@post
                 append(if (ok) "完成：\n" + text else "失败：" + text)
-                BrowserStore.addAiHistory(task, text, ok)
                 if (!ok && (text.contains("输入框") || text.contains("内置通道") || text.contains("内置站点"))) {
                     NbSheet.showConfirm(
                         this,
@@ -783,9 +828,12 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     }
 
     private fun append(line: String) {
+        val nearBottom = pageScroll.scrollY + pageScroll.height >= pageScroll.getChildAt(0).height - dp(48)
         outputBox.append(line + "\n\n")
-        pageScroll.post {
-            runCatching { pageScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        if (nearBottom) {
+            pageScroll.post {
+                runCatching { pageScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+            }
         }
     }
 

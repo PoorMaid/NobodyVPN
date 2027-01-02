@@ -1629,6 +1629,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             return
         }
         fab.visibility = android.view.View.VISIBLE
+        fab.text = if (BrowserAiLive.running) "跑" else "AI"
+        fab.contentDescription = if (BrowserAiLive.running) "AI 正在后台执行，点开看进度" else "AI 助手"
         fab.background = io.nekohasekai.sagernet.nobody.ui.NbKit.tintedBackground(
             this,
             io.nekohasekai.sagernet.nobody.NbPalette.accent(this),
@@ -5203,6 +5205,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
     override fun onResume() {
         super.onResume()
+        BrowserAiLive.onState = { syncAiFab() }
         syncAiFab()
         applyPullRefresh()
         startAutoRefreshLoop(false)
@@ -5428,8 +5431,11 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         runCatching { BrowserTranslator.stopLive() }
         runCatching { binding.web.let { DevtoolsAgent.detach(it) } }
         if (BrowserAiTools.host === aiHost) BrowserAiTools.host = null
-        runCatching { BrowserAiAgent.cancel() }
-        runCatching { BrowserAiWeb.detach() }
+        BrowserAiLive.onState = null
+        if (!BrowserAiLive.running) {
+            runCatching { BrowserAiAgent.cancel() }
+            runCatching { BrowserAiWeb.detach() }
+        }
         gestureEngine.release()
         runCatching {
             binding.web.stopLoading()
