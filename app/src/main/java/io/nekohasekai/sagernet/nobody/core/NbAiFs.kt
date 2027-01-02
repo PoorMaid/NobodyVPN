@@ -284,6 +284,29 @@ object NbAiFs {
         return runCatching { file.readText().take(1500) }.getOrDefault("")
     }
 
+    fun dialogAppend(context: Context, task: String, answer: String) {
+        if (task.isBlank() && answer.isBlank()) return
+        val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
+        val builder = StringBuilder()
+        builder.append("[").append(stamp).append("] 用户：").append(task.trim().take(300)).append("\n")
+        builder.append("[").append(stamp).append("] 助手：").append(answer.trim().take(500)).append("\n\n")
+        write(context, "memory/dialog.md", builder.toString(), true)
+    }
+
+    fun dialogBrief(context: Context, limit: Int = 2400): String {
+        val file = resolve(context, "memory/dialog.md") ?: return ""
+        if (!file.exists()) return ""
+        val text = runCatching { file.readText() }.getOrDefault("")
+        if (text.isBlank()) return ""
+        return if (text.length <= limit) text.trim() else text.substring(text.length - limit).trim()
+    }
+
+    fun dialogClear(context: Context): String {
+        val file = resolve(context, "memory/dialog.md") ?: return "找不到对话记录"
+        if (!file.exists()) return "没有对话记录"
+        return delete(context, "memory/dialog.md")
+    }
+
     fun helpIndex(context: Context): String {
         val dir = resolve(context, "help") ?: return ""
         val files = runCatching { dir.listFiles() }.getOrNull().orEmpty()

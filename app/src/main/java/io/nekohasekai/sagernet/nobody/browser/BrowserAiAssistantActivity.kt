@@ -141,6 +141,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row("搜索引擎", "AI 联网搜索用哪个引擎，默认必应，也可以填自定义模板", AiSearch.engineLabel(AiSearch.currentEngine())) { pickEngine() }
 
+        row("对话记忆", "走 API 密钥通道时自动记下每轮指令与结论，下一轮接着说", "查看/清空") { manageDialog() }
+
         row("AI 空间", "AI 自己的数据目录：可建文件夹、读写改文件、写记忆，换通道后照样衔接", NbAiFs.items(this, "").size.toString() + " 项") { openSpace("") }
 
         row("强锁管理", "刷新后自动重放的强锁记录，可逐条取消", BrowserAiLocks.forUrl(currentPageUrl()).size.toString() + " 条") { manageLocks() }
@@ -538,6 +540,27 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             },
         )
         NbSheet.showMenu(this, "强锁管理", BrowserAiLocks.summary(url), actions)
+    }
+
+    private fun manageDialog() {
+        val text = runCatching {
+            io.nekohasekai.sagernet.nobody.core.NbAiFs.dialogBrief(this, 20000)
+        }.getOrDefault("")
+        val actions = arrayListOf(
+            NbSheet.Action("复制最近记录", detail = if (text.isBlank()) "还没有记录" else text.length.toString() + " 字", onClick = { copyText("对话记忆", text) }),
+            NbSheet.Action("看最近一次", detail = "打开 dialog.md 片段", onClick = {
+                val tail = if (text.length <= 1200) text else text.substring(text.length - 1200)
+                NbSheet.showMenu(this, "最近一次对话", "memory/dialog.md", arrayListOf(
+                    NbSheet.Action("复制这段", onClick = { copyText("对话记忆", tail) }),
+                ))
+            }),
+            NbSheet.Action("清空对话记忆", danger = true, onClick = {
+                NbSheet.showConfirm(this, "清空对话记忆", "会删除记忆文件里的对话记录，不动其他记忆。", "清空", "取消", true, null) {
+                    toast(io.nekohasekai.sagernet.nobody.core.NbAiFs.dialogClear(this))
+                }
+            }),
+        )
+        NbSheet.showMenu(this, "对话记忆", if (text.isBlank()) "还没有记录，走 API 密钥跑一轮就会有" else "共 " + text.length + " 字", actions)
     }
 
     private fun pickEngine() {

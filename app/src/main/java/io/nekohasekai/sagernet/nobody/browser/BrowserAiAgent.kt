@@ -53,11 +53,18 @@ object BrowserAiAgent {
                 if (trail.length > 4000) trail.delete(0, trail.length - 4000)
                 onEvent(line)
             }
+            val apiMemory = BrowserAi.kind() == BrowserAi.KIND_API
             val finish: (Boolean, String) -> Unit = { ok, text ->
+                val app = io.nekohasekai.sagernet.SagerNet.application
                 runCatching {
-                    io.nekohasekai.sagernet.nobody.core.NbAiFs.sessionSave(
-                        io.nekohasekai.sagernet.SagerNet.application, task, ok, text, trail.toString()
-                    )
+                    io.nekohasekai.sagernet.nobody.core.NbAiFs.sessionSave(app, task, ok, text, trail.toString())
+                }
+                if (apiMemory) {
+                    runCatching {
+                        io.nekohasekai.sagernet.nobody.core.NbAiFs.dialogAppend(
+                            app, task, if (ok) text else "未完成：" + text
+                        )
+                    }
                 }
                 onDone(ok, text)
             }
@@ -75,6 +82,15 @@ object BrowserAiAgent {
             val memory = runCatching { io.nekohasekai.sagernet.nobody.core.NbAiFs.memoryBrief(app) }.getOrDefault("")
             val resume = if (task.contains("继续") || task.contains("接着") || task.contains("再来"))
                 runCatching { io.nekohasekai.sagernet.nobody.core.NbAiFs.sessionRead(app) }.getOrDefault("") else ""
+            if (apiMemory) {
+                val dialog = runCatching {
+                    io.nekohasekai.sagernet.nobody.core.NbAiFs.dialogBrief(app)
+                }.getOrDefault("")
+                if (dialog.isNotBlank()) {
+                    history.add("user" to "这是之前几轮对话的记录，作为上下文延续：\n" + dialog)
+                    history.add("assistant" to "已了解之前的对话，接着做这次的任务。")
+                }
+            }
             history.add("user" to openPrompt(task, digest, memory, resume))
             var steps = 0
             var denied = 0
