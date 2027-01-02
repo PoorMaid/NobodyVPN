@@ -245,7 +245,14 @@ object NbMusic {
             NbMusicStore.KIND_AUDIUS -> {
                 val url = AUDIUS + "/v1/tracks/search?query=" + encoded +
                     "&app_name=" + AUDIUS_APP + "&limit=" + limit
-                parseAudiusSearch(request(url, 15L), source.id).take(limit)
+                val target = normalizeName(keyword)
+                parseAudiusSearch(request(url, 15L), source.id)
+                    .filter { song ->
+                        val title = normalizeName(song.name)
+                        val artist = normalizeName(song.artist)
+                        title.contains(target) || target.contains(title) || artist.contains(target)
+                    }
+                    .take(limit)
             }
             NbMusicStore.KIND_JSON -> {
                 val template = source.searchUrl
