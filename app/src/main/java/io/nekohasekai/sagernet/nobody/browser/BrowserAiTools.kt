@@ -7,6 +7,23 @@ object BrowserAiTools {
 
     data class Tool(val name: String, val summary: String, val sample: String)
 
+    interface Host {
+        fun openUrl(url: String): String
+        fun back(): String
+        fun forward(): String
+        fun reload(): String
+        fun newTab(url: String): String
+        fun zoom(percent: Int): String
+        fun desktop(on: Boolean): String
+        fun switchSetting(key: String, on: Boolean): String
+        fun downloadPage(): String
+        fun copy(text: String): String
+        fun cookies(): String
+        fun pageInfo(): String
+    }
+
+    var host: Host? = null
+
     val tools: List<Tool> = listOf(
         Tool("read_page", "读取当前页面正文（最多 6000 字）", "{}"),
         Tool("query", "用 CSS 选择器查元素，返回数量与前几个的标签和文字", "{\"selector\":\"a.download\"}"),
@@ -21,12 +38,41 @@ object BrowserAiTools {
         Tool("set_number", "改网页里的数值或字符串变量，lock=true 时锁定不让页面改回", "{\"path\":\"player.gold\",\"value\":99999,\"lock\":true}"),
         Tool("page_data", "扫描网页里的数值与字符变量，用于 H5 游戏改数据", "{}"),
         Tool("edit_mode", "开启或关闭可视化编辑模式，on=false 关闭", "{\"on\":true}"),
+        Tool("text_of", "取某个元素或选择器的完整文字，比 query 更详细", "{\"selector\":\"h1\"}"),
+        Tool("html_of", "取某个元素的 HTML 源码片段，用来看结构", "{\"selector\":\"table\"}"),
+        Tool("select_option", "在下拉框里选中一项，text 或 value 匹配", "{\"selector\":\"#city\",\"text\":\"广州\"}"),
+        Tool("storage", "读写页面的本地存储，action 取 list/get/set/remove/clear", "{\"area\":\"local\",\"action\":\"list\"}"),
+        Tool("open_url", "在浏览器里打开一个网址，网页、搜索词都行", "{\"url\":\"https://example.com\"}"),
+        Tool("back", "浏览器返回上一页", "{}"),
+        Tool("forward", "浏览器前进到下一页", "{}"),
+        Tool("reload", "重新加载当前页面", "{}"),
+        Tool("new_tab", "开一个新标签页，可带网址", "{\"url\":\"https://example.com\"}"),
+        Tool("zoom", "设置网页缩放百分比，常用 100/120/150", "{\"percent\":120}"),
+        Tool("desktop_mode", "切换电脑版或手机版网页，on=true 电脑版", "{\"on\":true}"),
+        Tool("set_setting", "改浏览器开关，key 取 adblock/no_image/dark/desktop/third_cookie/dnt", "{\"key\":\"adblock\",\"on\":false}"),
+        Tool("download_page", "把当前页面或链接直接交给下载器", "{}"),
+        Tool("copy_text", "把一段文字复制到剪贴板", "{\"text\":\"要复制的文字\"}"),
+        Tool("cookies", "读取当前站点的 Cookie", "{}"),
+        Tool("page_info", "当前页面的地址、标题、能否返回前进、加载进度", "{}"),
         Tool("done", "任务结束，把最终答复给用户", "{\"answer\":\"已经打开下载页\"}"),
     )
 
     val writable: Set<String> = setOf(
-        "click", "fill", "scroll", "highlight", "eval",
+        "click", "fill", "scroll", "highlight", "eval", "select_option", "storage",
         "set_text", "remove_element", "set_number", "page_data", "edit_mode",
+    )
+
+    val needScript: Set<String> = setOf("eval", "storage")
+
+    val needNav: Set<String> = setOf("open_url", "back", "forward", "reload", "new_tab", "desktop_mode")
+
+    val needSettings: Set<String> = setOf("zoom", "set_setting")
+
+    val needClipboard: Set<String> = setOf("copy_text", "download_page")
+
+    private val hostTools: Set<String> = setOf(
+        "open_url", "back", "forward", "reload", "new_tab", "zoom", "desktop_mode",
+        "set_setting", "download_page", "copy_text", "cookies", "page_info",
     )
 
     private val editOps = mapOf(
@@ -51,6 +97,15 @@ object BrowserAiTools {
             onResult("{\"ok\":false,\"error\":\"没有可操作的页面\"}")
             return
         }
+        if (name in hostTools) {
+            val target = host
+            if (target == null) {
+                onResult("{\"ok\":false,\"error\":\"浏览器窗口没有就绪，先回到浏览器页面再试\"}")
+                return
+            }
+            onResult(runHost(target, name, args))
+            return
+        }
         val editOp = editOps[name]
         if (editOp != null) {
             runEdit(view, editOp, name, args, onResult)
@@ -67,6 +122,15 @@ object BrowserAiTools {
             "highlight" -> "(function(t,sel){" + HIGHLIGHT_BODY + "})(" +
                 JSONObject.quote(args.optString("text")) + "," + JSONObject.quote(args.optString("selector")) + ")"
             "links" -> LINKS_JS
+            "text_of" -> "(function(sel){" + TEXT_OF_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
+            "html_of" -> "(function(sel){" + HTML_OF_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
+            "select_option" -> "(function(sel,t){" + SELECT_BODY + "})(" +
+                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
+            "storage" -> "(function(area,action,key,value){" + STORAGE_BODY + "})(" +
+                JSONObject.quote(args.optString("area", "local")) + "," +
+                JSONObject.quote(args.optString("action", "list")) + "," +
+                JSONObject.quote(args.optString("key")) + "," +
+                JSONObject.quote(args.optString("value")) + ")"
             "eval" -> "(function(){try{var v=eval(" + JSONObject.quote(args.optString("js")) +
                 ");return JSON.stringify({ok:true,value:String(v).slice(0,2000)});}catch(e){return JSON.stringify({ok:false,error:String(e)});}})()"
             else -> {
@@ -126,6 +190,26 @@ object BrowserAiTools {
                 }
             }
         }
+    }
+
+    private fun runHost(target: Host, name: String, args: JSONObject): String = runCatching {
+        when (name) {
+            "open_url" -> target.openUrl(args.optString("url"))
+            "back" -> target.back()
+            "forward" -> target.forward()
+            "reload" -> target.reload()
+            "new_tab" -> target.newTab(args.optString("url"))
+            "zoom" -> target.zoom(args.optInt("percent", 100))
+            "desktop_mode" -> target.desktop(args.optBoolean("on", true))
+            "set_setting" -> target.switchSetting(args.optString("key"), args.optBoolean("on", true))
+            "download_page" -> target.downloadPage()
+            "copy_text" -> target.copy(args.optString("text"))
+            "cookies" -> target.cookies()
+            "page_info" -> target.pageInfo()
+            else -> "{\"ok\":false,\"error\":\"未知工具\"}"
+        }
+    }.getOrElse {
+        "{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}"
     }
 
     private fun decode(raw: String?): String {
@@ -220,6 +304,70 @@ function nbPick(text, sel){
     el.style.outline='2px solid #ff3b30';
     el.scrollIntoView({block:'center'});
     return JSON.stringify({ok:true,marked:true});
+  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+"""
+
+    private const val TEXT_OF_BODY = """
+  try{
+    var el=document.querySelector(sel);
+    if(!el){ return JSON.stringify({ok:false,error:'页面上没有这个元素'}); }
+    var t=(el.innerText||el.textContent||'').replace(/\s+\n/g,'\n').trim().slice(0,4000);
+    return JSON.stringify({ok:true,text:t});
+  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+"""
+
+    private const val HTML_OF_BODY = """
+  try{
+    var el=document.querySelector(sel);
+    if(!el){ return JSON.stringify({ok:false,error:'页面上没有这个元素'}); }
+    var h=(el.outerHTML||'').slice(0,4000);
+    return JSON.stringify({ok:true,html:h});
+  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+"""
+
+    private const val SELECT_BODY = """
+  try{
+    var el=document.querySelector(sel);
+    if(!el){ return JSON.stringify({ok:false,error:'没有找到下拉框'}); }
+    var tag=el.tagName.toLowerCase();
+    if(tag!=='select'){ return JSON.stringify({ok:false,error:'这个元素不是下拉框'}); }
+    var picked='';
+    for(var i=0;i<el.options.length;i++){
+      var op=el.options[i];
+      if((t&&op.text.trim().indexOf(t)>=0)||(t&&op.value===t)){ el.selectedIndex=i; picked=op.text.trim(); break; }
+    }
+    if(!picked){ return JSON.stringify({ok:false,error:'下拉框里没有这一项'}); }
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+    return JSON.stringify({ok:true,selected:picked});
+  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+"""
+
+    private const val STORAGE_BODY = """
+  try{
+    var box=area==='session'?window.sessionStorage:window.localStorage;
+    if(action==='list'){
+      var out={};
+      for(var i=0;i<box.length&&i<60;i++){ var k=box.key(i); out[k]=String(box.getItem(k)).slice(0,300); }
+      return JSON.stringify({ok:true,items:out,count:box.length});
+    }
+    if(action==='get'){
+      var v=box.getItem(key);
+      return JSON.stringify({ok:v!==null,value:v===null?'':String(v).slice(0,2000)});
+    }
+    if(action==='set'){
+      box.setItem(key,String(value));
+      return JSON.stringify({ok:true,key:key,value:String(value).slice(0,200)});
+    }
+    if(action==='remove'){
+      box.removeItem(key);
+      return JSON.stringify({ok:true,removed:key});
+    }
+    if(action==='clear'){
+      box.clear();
+      return JSON.stringify({ok:true,cleared:true});
+    }
+    return JSON.stringify({ok:false,error:'action 只支持 list/get/set/remove/clear'});
   }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
 """
 

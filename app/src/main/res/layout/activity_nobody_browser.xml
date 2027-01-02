@@ -194,7 +194,7 @@
             android:src="@drawable/ic_navigation_close" />
     </LinearLayout>
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    <io.nekohasekai.sagernet.nobody.browser.NbPullRefresh
         android:id="@+id/web_refresh"
         android:layout_width="0dp"
         android:layout_height="0dp"

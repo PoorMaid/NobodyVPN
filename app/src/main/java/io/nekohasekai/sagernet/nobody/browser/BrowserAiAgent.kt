@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 
 object BrowserAiAgent {
 
-    private const val MAX_STEPS = 6
+    private const val MAX_STEPS = 12
 
     @Volatile private var stopped = false
 
@@ -70,19 +70,22 @@ object BrowserAiAgent {
                     answer = "走到步骤上限了，先把当前进展给你：\n" + reply.trim().take(800)
                     break
                 }
-                if (name in BrowserAiTools.writable && !BrowserStore.aiAllowDom) {
+                val block = blockedReason(name)
+                if (block.isNotEmpty()) {
                     denied++
                     if (denied > 3) {
-                        answer = "这一步要改页面，得先在 AI 助手里打开「允许 AI 操作页面」。"
+                        answer = "这一步要" + block + "，先在 AI 助手设置里把对应权限放开来。"
                         break
                     }
                     history.add("assistant" to reply)
                     history.add(
-                        "user" to "用户没开启改页面权限，$name 不能执行。请只用只读工具，或者直接给答案。",
+                        "user" to "用户关掉了「" + block + "」权限，$name 现在不能执行。请只用已允许的工具，或者直接给答案。",
                     )
                     continue
                 }
-                if (name in BrowserAiTools.writable && BrowserStore.aiConfirmWrites && onConfirm != null) {
+                if (name in BrowserAiTools.writable && !BrowserStore.aiFullPower &&
+                    BrowserStore.aiConfirmWrites && onConfirm != null
+                ) {
                     onEvent("? " + name + " 等待确认")
                     if (!askConfirm(name, args, onConfirm)) {
                         history.add("assistant" to reply)
@@ -114,18 +117,43 @@ object BrowserAiAgent {
         }
     }
 
+    private fun blockedReason(name: String): String {
+        if (BrowserStore.aiFullPower) return ""
+        if (name in BrowserAiTools.writable && !BrowserStore.aiAllowDom) return "操作页面"
+        if (name in BrowserAiTools.needScript && !BrowserStore.aiAllowScript) return "执行脚本"
+        if (name in BrowserAiTools.needNav && !BrowserStore.aiAllowNav) return "打开链接与前进后退"
+        if (name in BrowserAiTools.needSettings && !BrowserStore.aiAllowSettings) return "改浏览器设置"
+        if (name in BrowserAiTools.needClipboard && !BrowserStore.aiAllowClipboard) return "下载与写剪贴板"
+        return ""
+    }
+
+    private fun levelText(): String = if (BrowserStore.aiFullPower) {
+        "全部放开：可以直接点、输入、执行脚本、开关浏览器功能、打开链接、下载、复制，不需要申请"
+    } else {
+        buildString {
+            append("按分项控制：")
+            append(if (BrowserStore.aiAllowDom) "可改页面" else "只能读页面")
+            append(if (BrowserStore.aiAllowScript) "、可执行脚本" else "")
+            append(if (BrowserStore.aiAllowNav) "、可跳转" else "")
+            append(if (BrowserStore.aiAllowSettings) "、可改设置" else "")
+            append(if (BrowserStore.aiAllowClipboard) "、可下载与复制" else "")
+            if (BrowserStore.aiAllowDom && BrowserStore.aiConfirmWrites) append("；每次动手前要用户确认")
+        }
+    }
+
     private fun systemPrompt(url: String, title: String): String {
-        val dom = if (BrowserStore.aiAllowDom) "已开启" else "未开启（只能读，不能点、不能输入）"
-        return "你是手机浏览器里的操作助手，可以用工具去读和改当前网页。\n" +
+        return "你是手机浏览器里的操作助手，本轮权限：" + levelText() + "。\n" +
+            "能用工具就直接做，不要反问、不要申请权限、不要输出计划，做完再一句话汇报结果。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "输出规则：\n" +
             "1. 要用工具时只输出一行 JSON：{\"tool\":\"工具名\",\"args\":{...}}，不要解释、不要代码围栏。\n" +
-            "2. 一次只调用一个工具，等结果再决定下一步。\n" +
+            "2. 一次只调用一个工具，等结果再决定下一步；最多 12 步，够用就停。\n" +
             "3. 任务完成，或用户只是问信息，就用 {\"tool\":\"done\",\"args\":{\"answer\":\"答复\"}} 结束。\n" +
-            "4. 不要编造页面内容；不确定就先 read_page。\n" +
-            "5. 点按输入前先用 query 确认元素在，找不到就换文字匹配。\n" +
-            "6. 答复用中文，短、直接、分点，不要客套。\n" +
-            "当前页面：" + url + "\n页面标题：" + title + "\n改页面权限：" + dom
+            "4. 不要编造页面内容；不确定就先 read_page 或 page_info。\n" +
+            "5. 点按输入前先用 query 确认元素在，找不到就换文字匹配，或直接用 eval 操作。\n" +
+            "6. 要打开新地址用 open_url；要存文件用 download_page；要记住数值用 storage。\n" +
+            "7. 答复用中文，短、直接、分点，不要客套。\n" +
+            "当前页面：" + url + "\n页面标题：" + title
     }
 
     private fun pageInfo(): Pair<String, String> {

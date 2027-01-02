@@ -742,6 +742,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         web.addJavascriptInterface(SaveBridge(), "NBSave")
         web.addJavascriptInterface(DevBridge(), "NBDev")
         DevtoolsAgent.attach(web)
+        BrowserAiTools.host = aiHost
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             if (BrowserStore.sniffEnabled) BrowserSniff.record(url, mimeType)
             startDownload(url, userAgent, contentDisposition, mimeType)
@@ -750,7 +751,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             binding.findCount.text = if (matchesCount <= 0) "0/0" else "$activeMatchOrdinal/$matchesCount"
         }
         applyZoom(false)
-        binding.webRefresh.isEnabled = BrowserStore.pullRefresh
+        applyPullRefresh()
         binding.webRefresh.setOnRefreshListener {
             if (!binding.webRefresh.isEnabled) {
                 binding.webRefresh.isRefreshing = false
@@ -3030,6 +3031,126 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         }
     }
 
+    private val aiHost = object : BrowserAiTools.Host {
+        override fun openUrl(url: String): String {
+            val clean = url.trim()
+            if (clean.isBlank()) return "{\"ok\":false,\"error\":\"网址为空\"}"
+            openInput(clean)
+            return "{\"ok\":true,\"target\":\"" + clean.replace("\"", "'").take(200) + "\"}"
+        }
+
+        override fun back(): String {
+            if (binding.startPage.visibility == View.VISIBLE) return "{\"ok\":true,\"note\":\"已在起始页\"}"
+            goBack()
+            return "{\"ok\":true}"
+        }
+
+        override fun forward(): String {
+            if (!binding.web.canGoForward()) return "{\"ok\":false,\"error\":\"没有可前进的页面\"}"
+            binding.web.goForward()
+            return "{\"ok\":true}"
+        }
+
+        override fun reload(): String {
+            if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
+            return "{\"ok\":true}"
+        }
+
+        override fun newTab(url: String): String {
+            newTab()
+            val clean = url.trim()
+            if (clean.isNotBlank()) openInput(clean)
+            return "{\"ok\":true,\"tabs\":" + tabs.size + "}"
+        }
+
+        override fun zoom(percent: Int): String {
+            val value = percent.coerceIn(50, 200)
+            BrowserStore.zoomPercent = value
+            applyZoom(true)
+            return "{\"ok\":true,\"zoom\":" + value + "}"
+        }
+
+        override fun desktop(on: Boolean): String {
+            BrowserStore.uaCustom = ""
+            BrowserStore.randomUa = false
+            BrowserStore.uaId = if (on) "windows" else "android"
+            applyDesktopMode(on)
+            return "{\"ok\":true,\"desktop\":" + on + "}"
+        }
+
+        override fun switchSetting(key: String, on: Boolean): String {
+            when (key) {
+                "adblock" -> BrowserStore.adBlock = on
+                "no_image" -> {
+                    BrowserStore.noImage = on
+                    binding.web.settings.blockNetworkImage = on
+                }
+                "dark" -> BrowserStore.forceDark = on
+                "third_cookie" -> {
+                    BrowserStore.thirdPartyCookie = on
+                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(binding.web, on)
+                }
+                "dnt" -> BrowserStore.doNotTrack = on
+                "desktop" -> return desktop(on)
+                else -> return "{\"ok\":false,\"error\":\"这个开关不存在，可用 adblock/no_image/dark/third_cookie/dnt/desktop\"}"
+            }
+            if (BrowserStore.adBlock || key == "adblock") reload()
+            return "{\"ok\":true,\"key\":\"" + key + "\",\"on\":" + on + "}"
+        }
+
+        override fun downloadPage(): String {
+            val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+            if (url.isBlank() || url.startsWith("about:")) return "{\"ok\":false,\"error\":\"当前没有可下载的地址\"}"
+            downloadCurrentUrl()
+            return "{\"ok\":true,\"handled\":true}"
+        }
+
+        override fun copy(text: String): String {
+            if (text.isBlank()) return "{\"ok\":false,\"error\":\"没有内容可复制\"}"
+            copyText(text)
+            return "{\"ok\":true,\"chars\":" + text.length + "}"
+        }
+
+        override fun cookies(): String {
+            val url = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+            if (url.isBlank()) return "{\"ok\":false,\"error\":\"当前没有页面\"}"
+            val raw = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+            if (raw.isNullOrBlank()) return "{\"ok\":true,\"cookie\":\"\"}"
+            return "{\"ok\":true,\"cookie\":\"" + raw.replace("\"", "'").take(1500) + "\"}"
+        }
+
+        override fun pageInfo(): String {
+            val web = binding.web
+            val url = runCatching { web.url.orEmpty() }.getOrDefault("")
+            val title = runCatching { web.title.orEmpty() }.getOrDefault("")
+            val info = org.json.JSONObject()
+            info.put("ok", true)
+            info.put("url", url)
+            info.put("title", title.replace("\"", "'"))
+            info.put("progress", web.progress)
+            info.put("canBack", web.canGoBack())
+            info.put("canForward", web.canGoForward())
+            info.put("home", binding.startPage.visibility == View.VISIBLE)
+            return info.toString()
+        }
+    }
+
+    private fun applyPullRefresh() {
+        val view = binding.webRefresh
+        view.isEnabled = BrowserStore.pullRefresh && !editMode
+        val zone = BrowserStore.pullRefreshZone
+        view.topZonePx = if (zone <= 0) 0 else (zone * resources.displayMetrics.density).toInt()
+    }
+
+    private fun togglePullRefresh() {
+        BrowserStore.pullRefresh = !BrowserStore.pullRefresh
+        applyPullRefresh()
+        NbUi.toast(
+            this,
+            if (BrowserStore.pullRefresh) "下拉刷新已开启，只从页面顶部下拉才触发" else "下拉刷新已关闭，下拉不再刷新页面",
+        )
+    }
+
     private fun applyZoom(reload: Boolean) {
         val web = binding.web
         web.settings.useWideViewPort = BrowserStore.adaptWidth
@@ -4019,6 +4140,16 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
         })
         items.add(NbSheet.BoardItem("自动刷新", "按间隔重新加载当前页面", R.drawable.ic_baseline_shutter_speed_24, "导航") { showAutoRefresh() })
+        items.add(
+            NbSheet.BoardItem(
+                "下拉刷新",
+                if (BrowserStore.pullRefresh) "只从页面顶部区域下拉才刷新，拖动页面元素不会误触" else "已关闭，下拉不再刷新页面",
+                R.drawable.ic_baseline_refresh_24,
+                "导航",
+                onOff(BrowserStore.pullRefresh),
+                active = BrowserStore.pullRefresh,
+            ) { togglePullRefresh() }
+        )
 
         items.add(NbSheet.BoardItem("翻译本页", "按段落翻译当前页面文字", R.drawable.baseline_translate_24, "页面增强") { translatePage() })
         items.add(NbSheet.BoardItem("恢复原文", "撤销本页译文，还原原始文本", R.drawable.ic_action_copyright, "页面增强") {
@@ -4222,7 +4353,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(binding.web, "toggle") { result ->
                 val on = result?.optBoolean("mode") == true
                 editMode = on
-                NbUi.toast(this, if (on) "编辑模式已开启 · 点页面元素操作" else "编辑模式已关闭")
+                applyPullRefresh()
+                NbUi.toast(this, if (on) "编辑模式已开启 · 按住元素即可拖动" else "编辑模式已关闭")
             }
         }
     }
@@ -5038,7 +5170,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         applyDarkMode()
         applyStatusBar()
         applyBarPosition()
-        binding.webRefresh.isEnabled = BrowserStore.pullRefresh
+        applyPullRefresh()
         binding.web.settings.userAgentString = currentUserAgent()
         if (BrowserStore.bgVideo) runCatching { binding.web.onResume() }
         warmUpFrequentSites()
@@ -5248,6 +5380,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         stopAutoRefreshLoop()
         runCatching { BrowserTranslator.stopLive() }
         runCatching { binding.web.let { DevtoolsAgent.detach(it) } }
+        if (BrowserAiTools.host === aiHost) BrowserAiTools.host = null
         runCatching { BrowserAiAgent.cancel() }
         runCatching { BrowserAiWeb.detach() }
         gestureEngine.release()

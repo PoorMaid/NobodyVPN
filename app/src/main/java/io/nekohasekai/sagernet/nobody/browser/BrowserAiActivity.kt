@@ -96,20 +96,49 @@ class BrowserAiActivity : BrowserPageActivity() {
         button("总结当前网页") { ask("把这一页的要点总结成 5 条以内，每条一句话。") }
         button("讲讲这页在说什么") { ask("用大白话解释这一页主要在讲什么，适合给完全不懂的人听。") }
 
-        section("页面能力", "决定它是只读，还是可以动手改页面")
+        section("执行权限", "默认全部放开：说了就做，不用每次点允许")
         switchRow(
-            "允许 AI 操作页面",
-            "打开后 AI 才能点击、输入、滚动、执行脚本；关着只能读",
-            BrowserStore.aiAllowDom,
+            "权限全部放开",
+            "AI 可以直接点、输入、执行脚本、跳转页面、改浏览器开关、下载与复制，不再逐项申请",
+            BrowserStore.aiFullPower,
         ) { checked ->
-            BrowserStore.aiAllowDom = checked
-            toast(if (checked) "已允许改页面" else "已收回改页面权限，只能读")
+            BrowserStore.aiFullPower = checked
+            toast(if (checked) "已全部放开，AI 可以直接动手" else "已改为分项控制")
+            recreate()
         }
-        switchRow(
-            "改页面前请求确认",
-            "每次点击、输入、滚动前都先问你一次，避免误操作",
-            BrowserStore.aiConfirmWrites,
-        ) { checked -> BrowserStore.aiConfirmWrites = checked }
+        if (!BrowserStore.aiFullPower) {
+            switchRow("操作页面", "点击、输入、滚动、改文字、删元素、改数值", BrowserStore.aiAllowDom) { checked ->
+                BrowserStore.aiAllowDom = checked
+            }
+            switchRow("执行脚本", "在页面里跑任意 JavaScript，能做页面上其它工具做不到的事", BrowserStore.aiAllowScript) { checked ->
+                BrowserStore.aiAllowScript = checked
+            }
+            switchRow("跳转与标签", "打开新地址、返回、前进、刷新、新标签页、切电脑版", BrowserStore.aiAllowNav) { checked ->
+                BrowserStore.aiAllowNav = checked
+            }
+            switchRow("改浏览器设置", "缩放、广告拦截、无图模式、深色、第三方 Cookie、DNT", BrowserStore.aiAllowSettings) { checked ->
+                BrowserStore.aiAllowSettings = checked
+            }
+            switchRow("下载与剪贴板", "把当前页面交给下载器、往剪贴板写文字", BrowserStore.aiAllowClipboard) { checked ->
+                BrowserStore.aiAllowClipboard = checked
+            }
+            switchRow(
+                "动手前问我一次",
+                "只有分项控制模式下才生效；放松管可以关掉",
+                BrowserStore.aiConfirmWrites,
+            ) { checked -> BrowserStore.aiConfirmWrites = checked }
+        }
+        row("恢复全部放开", "一键把上面所有权限打开，并关掉逐次确认", "恢复") {
+            BrowserStore.aiFullPower = true
+            BrowserStore.aiAllowDom = true
+            BrowserStore.aiAllowScript = true
+            BrowserStore.aiAllowNav = true
+            BrowserStore.aiAllowSettings = true
+            BrowserStore.aiAllowClipboard = true
+            BrowserStore.aiConfirmWrites = false
+            toast("已恢复全部放开")
+            recreate()
+        }
 
         section("回答")
         val status = TextView(this)

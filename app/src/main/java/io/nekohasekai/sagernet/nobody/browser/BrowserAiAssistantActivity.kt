@@ -54,36 +54,44 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             }
         }
 
-        var linkConfirm: (() -> Unit)? = null
-
         switchRow(
-            "允许 AI 操作页面",
-            "打开后 AI 才能点击、输入、滚动、执行脚本；关着只能读",
-            BrowserStore.aiAllowDom,
+            "权限全部放开",
+            "默认全开：AI 直接点、输入、执行脚本、跳转页面、改浏览器开关、下载与复制，不再逐次申请",
+            BrowserStore.aiFullPower,
         ) { checked ->
-            BrowserStore.aiAllowDom = checked
-            toast(if (checked) "已允许改页面（实验性）" else "已收回改页面权限，只能读")
-            linkConfirm?.invoke()
+            BrowserStore.aiFullPower = checked
+            toast(if (checked) "已全部放开，AI 可以直接动手" else "已改为分项控制")
+            recreate()
         }
 
-        val confirmToggle = switchRow(
-            "改页面前请求确认",
-            if (BrowserStore.aiAllowDom) {
-                "AI 每次点击、输入、滚动前都先问你一次，避免误操作"
-            } else {
-                "要先打开上面那一项，这里才有意义"
-            },
-            BrowserStore.aiConfirmWrites,
-        ) { checked ->
-            BrowserStore.aiConfirmWrites = checked
+        if (!BrowserStore.aiFullPower) {
+            switchRow(
+                "允许 AI 操作页面",
+                "点击、输入、滚动、改文字、删元素、改数值",
+                BrowserStore.aiAllowDom,
+            ) { checked -> BrowserStore.aiAllowDom = checked }
+            switchRow(
+                "执行脚本与下载",
+                "在页面里跑 JavaScript、把页面交给下载器、写剪贴板",
+                BrowserStore.aiAllowScript && BrowserStore.aiAllowClipboard,
+            ) { checked ->
+                BrowserStore.aiAllowScript = checked
+                BrowserStore.aiAllowClipboard = checked
+            }
+            switchRow(
+                "跳转与改设置",
+                "打开新地址、返回前进、新标签、缩放、广告拦截、无图、深色",
+                BrowserStore.aiAllowNav && BrowserStore.aiAllowSettings,
+            ) { checked ->
+                BrowserStore.aiAllowNav = checked
+                BrowserStore.aiAllowSettings = checked
+            }
+            switchRow(
+                "动手前问我一次",
+                "只有分项控制模式下才生效",
+                BrowserStore.aiConfirmWrites,
+            ) { checked -> BrowserStore.aiConfirmWrites = checked }
         }
-
-        linkConfirm = {
-            val allowed = BrowserStore.aiAllowDom
-            confirmToggle.isEnabled = allowed
-            confirmToggle.alpha = if (allowed) 1f else 0.42f
-        }
-        linkConfirm?.invoke()
 
         row("内置站点", "站点结构变了可以换一个同类站点", BrowserStore.aiWebUrl) { editWebUrl() }
 

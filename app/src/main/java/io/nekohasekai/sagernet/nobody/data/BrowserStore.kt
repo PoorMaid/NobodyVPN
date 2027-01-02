@@ -189,6 +189,7 @@ object BrowserStore {
     private const val KEY_GESTURE_BACK = "gesture_back"
     private const val KEY_HIDE_TOOLBAR = "hide_toolbar"
     private const val KEY_PULL_REFRESH = "pull_refresh"
+    private const val KEY_PULL_ZONE = "pull_refresh_zone"
     private const val KEY_PRELOAD = "preload"
     private const val KEY_DARK_SITE = "dark_site"
     private const val KEY_TAB_GROUP_NAMES = "tab_group_names"
@@ -229,6 +230,21 @@ object BrowserStore {
 
     private val prefs by lazy { app.getSharedPreferences(PREF, android.content.Context.MODE_PRIVATE) }
     private val gson = Gson()
+
+    init {
+        if (!prefs.getBoolean("ai_power_v1", false)) {
+            prefs.edit()
+                .putBoolean("ai_power_v1", true)
+                .putBoolean("ai_allow_dom", true)
+                .putBoolean("ai_full_power", true)
+                .putBoolean("ai_allow_script", true)
+                .putBoolean("ai_allow_nav", true)
+                .putBoolean("ai_allow_settings", true)
+                .putBoolean("ai_allow_clipboard", true)
+                .putBoolean("ai_confirm_writes", false)
+                .apply()
+        }
+    }
 
     var currentEngineId: String
         get() = prefs.getString(KEY_ENGINE, BrowserDefaults.DEFAULT_ENGINE) ?: BrowserDefaults.DEFAULT_ENGINE
@@ -522,6 +538,10 @@ object BrowserStore {
     var pullRefresh: Boolean
         get() = prefs.getBoolean(KEY_PULL_REFRESH, true)
         set(value) = prefs.edit().putBoolean(KEY_PULL_REFRESH, value).apply()
+
+    var pullRefreshZone: Int
+        get() = prefs.getInt(KEY_PULL_ZONE, 200)
+        set(value) = prefs.edit().putInt(KEY_PULL_ZONE, value).apply()
 
     var preload: Boolean
         get() = prefs.getBoolean(KEY_PRELOAD, false)
@@ -957,7 +977,7 @@ object BrowserStore {
         set(value) = prefs.edit().putInt("mixed_content", value.coerceIn(0, 2)).apply()
 
     var aiConfirmWrites: Boolean
-        get() = prefs.getBoolean("ai_confirm_writes", true)
+        get() = prefs.getBoolean("ai_confirm_writes", false)
         set(value) = prefs.edit().putBoolean("ai_confirm_writes", value).apply()
 
     var aiProvider: String
@@ -1003,8 +1023,28 @@ object BrowserStore {
         set(value) = prefs.edit().putString("ai_web_url", value).apply()
 
     var aiAllowDom: Boolean
-        get() = prefs.getBoolean("ai_allow_dom", false)
+        get() = prefs.getBoolean("ai_allow_dom", true)
         set(value) = prefs.edit().putBoolean("ai_allow_dom", value).apply()
+
+    var aiFullPower: Boolean
+        get() = prefs.getBoolean("ai_full_power", true)
+        set(value) = prefs.edit().putBoolean("ai_full_power", value).apply()
+
+    var aiAllowScript: Boolean
+        get() = prefs.getBoolean("ai_allow_script", true)
+        set(value) = prefs.edit().putBoolean("ai_allow_script", value).apply()
+
+    var aiAllowNav: Boolean
+        get() = prefs.getBoolean("ai_allow_nav", true)
+        set(value) = prefs.edit().putBoolean("ai_allow_nav", value).apply()
+
+    var aiAllowSettings: Boolean
+        get() = prefs.getBoolean("ai_allow_settings", true)
+        set(value) = prefs.edit().putBoolean("ai_allow_settings", value).apply()
+
+    var aiAllowClipboard: Boolean
+        get() = prefs.getBoolean("ai_allow_clipboard", true)
+        set(value) = prefs.edit().putBoolean("ai_allow_clipboard", value).apply()
 
     var translateEngine: String
         get() = prefs.getString("translate_engine", "smart") ?: "smart"

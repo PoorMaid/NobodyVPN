@@ -477,9 +477,14 @@ class BrowserSettingsActivity : ThemedActivity() {
         ) { checked -> BrowserStore.gestureBack = checked }
         switchRow(
             "下拉刷新",
-            "页面顶部下拉刷新当前网页",
+            "页面顶部下拉刷新当前网页；编辑模式开启时自动停用，避免抢走拖动",
             BrowserStore.pullRefresh,
         ) { checked -> BrowserStore.pullRefresh = checked }
+        row(
+            "下拉刷新触发区域",
+            "只有从这块区域开始下拉才会刷新，页面里拖动元素不会误触",
+            pullZoneLabel(),
+        ) { pickPullZone() }
         switchRow(
             getString(R.string.nobody_browser_hide_status),
             null,
@@ -1123,6 +1128,28 @@ class BrowserSettingsActivity : ThemedActivity() {
         return BrowserSiteData.format(size)
     }
 
+
+    private fun pullZoneLabel(): String = when (BrowserStore.pullRefreshZone) {
+        0 -> "整个屏幕（旧行为）"
+        120 -> "顶部 120dp"
+        320 -> "顶部 320dp"
+        else -> "顶部 200dp"
+    }
+
+    private fun pickPullZone() {
+        val values = listOf(120, 200, 320, 0)
+        val choices = listOf(
+            NbSheet.Choice("顶部 120dp", "最严，只有贴着页面最顶上一小段下拉才刷新"),
+            NbSheet.Choice("顶部 200dp", "推荐。约两指高，够得着又不会和页面拖动打架"),
+            NbSheet.Choice("顶部 320dp", "宽松，屏幕上方三分之一都可以下拉刷新"),
+            NbSheet.Choice("整个屏幕", "旧行为，任意位置都能下拉刷新，容易误触"),
+        )
+        val current = values.indexOf(BrowserStore.pullRefreshZone).let { if (it < 0) 1 else it }
+        NbSheet.showChoice(this, "下拉刷新触发区域", "决定从多高开始下拉才算刷新", choices, current) { index ->
+            BrowserStore.pullRefreshZone = values[index]
+            render()
+        }
+    }
 
     private fun downloaderLabel(): String = when (BrowserStore.downloaderKind) {
         BrowserStore.DOWNLOAD_BUILTIN -> "内建下载器"

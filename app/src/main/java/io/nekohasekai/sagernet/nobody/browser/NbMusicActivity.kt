@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbImg
 import io.nekohasekai.sagernet.nobody.music.NbMusic
+import io.nekohasekai.sagernet.nobody.music.NbMusicFetch
 import io.nekohasekai.sagernet.nobody.music.NbMusicService
 import io.nekohasekai.sagernet.nobody.music.NbMusicState
 import io.nekohasekai.sagernet.nobody.music.NbMusicOnline
@@ -51,6 +52,7 @@ class NbMusicActivity : BrowserPageActivity() {
     private var playButton: TextView? = null
     private var floatChip: TextView? = null
     private var lyricChip: TextView? = null
+    private var downloadChip: TextView? = null
     private var listHost: LinearLayout? = null
     private var statusLabel: TextView? = null
     private var chipsHost: LinearLayout? = null
@@ -258,6 +260,21 @@ class NbMusicActivity : BrowserPageActivity() {
         extras2.addView(queueChip, weightParams(8))
         extras2.addView(sources, weightParams(0))
         inner.addView(extras2)
+
+        val extras3 = LinearLayout(this)
+        extras3.orientation = LinearLayout.HORIZONTAL
+        extras3.setPadding(0, dp(8), 0, 0)
+        val downloadNow = accentChip("下载当前")
+        downloadChip = downloadNow
+        val downloadAllChip = ghostChip("下载全部")
+        val folderChip = ghostChip("下载目录")
+        downloadNow.setOnClickListener { downloadCurrent() }
+        downloadAllChip.setOnClickListener { downloadAll() }
+        folderChip.setOnClickListener { showDownloadFolder() }
+        extras3.addView(downloadNow, weightParams(8))
+        extras3.addView(downloadAllChip, weightParams(8))
+        extras3.addView(folderChip, weightParams(0))
+        inner.addView(extras3)
     }
 
     private fun weightParams(right: Int): LinearLayout.LayoutParams {
@@ -689,6 +706,16 @@ class NbMusicActivity : BrowserPageActivity() {
                     }
                 }
             )
+            if (!song.isLocal) {
+                actions.add(
+                    NbSheet.Action(
+                        label = "下载这首",
+                        detail = "存到 音乐/NobodyVPN，整首 mp3 与同名歌词",
+                    ) {
+                        downloadSong(song)
+                    }
+                )
+            }
             actions.add(
                 NbSheet.Action(label = "加入播放队列") {
                     val queue = NbMusicState.queue.toMutableList()
@@ -738,6 +765,123 @@ class NbMusicActivity : BrowserPageActivity() {
         val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         manager.setPrimaryClip(android.content.ClipData.newPlainText("music", text))
         NbUi.toast(this, "已复制")
+    }
+
+    private fun downloadCurrent() {
+        val song = NbMusicState.song
+        if (song == null) {
+            NbUi.toast(this, "先播一首，或者长按列表里的歌选「下载这首」")
+            return
+        }
+        downloadSong(song)
+    }
+
+    private fun downloadSong(song: NbMusic.Song) {
+        if (song.isLocal) {
+            NbUi.toast(this, "这首本来就是本地文件")
+            return
+        }
+        if (NbMusicFetch.busy(song.key)) {
+            NbUi.toast(this, "这首正在下载")
+            return
+        }
+        downloadChip?.text = "下载 0%"
+        setStatus("正在准备下载 " + song.name + " …")
+        NbTask.io {
+            val result = NbMusicFetch.download(this, song) { done, total ->
+                val percent = if (total > 0) (done * 100L / total).toInt() else 0
+                NbUi.postAlive(this) {
+                    downloadChip?.text = if (percent > 0) "下载 " + percent + "%" else "下载中"
+                    setStatus(
+                        "正在下载 " + song.name + " · " + sizeText(done) +
+                            if (total > 0) " / " + sizeText(total) else "",
+                    )
+                }
+            }
+            NbUi.postAlive(this) {
+                downloadChip?.text = "下载当前"
+                if (result.first != null) {
+                    setStatus(result.second)
+                } else {
+                    setStatus("下载失败：" + result.second)
+                }
+            }
+        }
+    }
+
+    private fun downloadAll() {
+        val list = if (source == "正在播放") listOfNotNull(NbMusicState.song) else songs
+        if (list.isEmpty()) {
+            NbUi.toast(this, "这个列表里还没有歌")
+            return
+        }
+        val targets = list.filter { !it.isLocal }.take(60)
+        if (targets.isEmpty()) {
+            NbUi.toast(this, "列表里都是本地文件")
+            return
+        }
+        downloadChip?.text = "下载 0/" + targets.size
+        var ok = 0
+        var failed = 0
+        NbTask.io {
+            for ((index, song) in targets.withIndex()) {
+                NbUi.postAlive(this) {
+                    downloadChip?.text = "下载 " + index + "/" + targets.size
+                    setStatus("正在下载 " + song.name + "（" + (index + 1) + "/" + targets.size + "）")
+                }
+                val result = NbMusicFetch.download(this, song) { done, total ->
+                    val percent = if (total > 0) (done * 100L / total).toInt() else 0
+                    NbUi.postAlive(this) {
+                        downloadChip?.text = (index + 1).toString() + "/" + targets.size + " · " + percent + "%"
+                    }
+                }
+                if (result.first != null) ok++ else failed++
+            }
+            NbUi.postAlive(this) {
+                downloadChip?.text = "下载当前"
+                setStatus("批量下载完成：成功 " + ok + " 首，失败 " + failed + " 首，保存在 音乐/NobodyVPN")
+            }
+        }
+    }
+
+    private fun showDownloadFolder() {
+        val dir = NbMusicFetch.folder(this)
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action(label = "复制保存路径", detail = dir.absolutePath) {
+                copyText(dir.absolutePath)
+            }
+        )
+        val files = dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        actions.add(
+            NbSheet.Action(label = "已下载列表", detail = files.size.toString() + " 个文件") {
+                showDownloaded(files)
+            }
+        )
+        NbSheet.showMenu(this, "下载目录", dir.absolutePath, actions, searchable = false)
+    }
+
+    private fun showDownloaded(files: List<java.io.File>) {
+        if (files.isEmpty()) {
+            NbUi.toast(this, "还没有下载过歌曲")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for (file in files.take(40)) {
+            actions.add(
+                NbSheet.Action(label = file.name, detail = sizeText(file.length())) {
+                    copyText(file.absolutePath)
+                }
+            )
+        }
+        NbSheet.showMenu(this, "已下载 " + files.size + " 个文件", "点一项复制它的完整路径", actions, searchable = true)
+    }
+
+    private fun sizeText(bytes: Long): String = when {
+        bytes >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1073741824.0)
+        bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+        bytes >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> bytes.toString() + " B"
     }
 
     private fun refreshHero() {
