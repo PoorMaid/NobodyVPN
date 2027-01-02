@@ -273,7 +273,10 @@ class NbRssActivity : BrowserPageActivity() {
         loading = true
         currentFeed = feed
         stateView?.text = "正在拉取 " + feed.title + " …"
-        val list = host ?: return
+        val list = host ?: run {
+            loading = false
+            return
+        }
         list.removeAllViews()
         NbTask.io {
             val result = fetchFeed(feed.url)
@@ -297,81 +300,75 @@ class NbRssActivity : BrowserPageActivity() {
                 renderEntries()
             }
         }
-        val back = TextView(this)
-        back.text = "← 返回源列表"
-        back.textSize = 12.5f
-        back.setTextColor(NbPalette.accent(this))
-        back.setPadding(0, dp(6), 0, dp(6))
-        back.setOnClickListener {
-            currentFeed = null
-            entries = emptyList()
-            renderFeeds()
-        }
-        list.addView(back)
     }
 
-    private fun renderFeeds() {
+    private fun renderEntries() {
         val list = host ?: return
         list.removeAllViews()
+        list.addView(backRow())
         try {
             val key = keyword.lowercase()
-            val matched = feeds.filter { feed ->
-                val inCat = category == "全部" || feed.category == category
-                val hit = key.isEmpty() || feed.title.lowercase().contains(key) ||
-                    feed.category.lowercase().contains(key) || feed.url.contains(key)
-                inCat && hit
-            }
-            stateView?.text = if (category == "全部") {
-                "共 " + feeds.size + " 个源，选一个开始"
-            } else {
-                category + " · " + matched.size + " 个源"
-            }
-            if (matched.isEmpty()) {
-                list.addView(emptyText("没有匹配的源", "换个关键词，点右上角「加源」也可以自己填 RSS 地址"))
+            val shown = entries.filter { key.isEmpty() || it.title.lowercase().contains(key) }
+            stateView?.text = (currentFeed?.title ?: "条目") + " · " + shown.size + " 条"
+            if (shown.isEmpty()) {
+                list.addView(emptyText("没有匹配条目", "清空搜索框再看全部"))
                 return
             }
-            val total = minOf(matched.size, feedPage * pageSize)
-            for (feed in matched.subList(0, total)) {
-                list.addView(feedRow(feed))
+            val total = minOf(shown.size, entryPage * pageSize)
+            for (entry in shown.subList(0, total)) {
+                list.addView(entryRow(list, entry))
             }
-            if (total < matched.size) {
-                list.addView(moreRow("还有 " + (matched.size - total) + " 个源 · 点这里继续加载") {
-                    feedPage += 1
-                    renderFeeds()
+            if (total < shown.size) {
+                list.addView(moreRow("还有 " + (shown.size - total) + " 条 · 点这里继续加载") {
+                    entryPage += 1
+                    renderEntries()
                 })
             }
         } catch (error: Throwable) {
             list.removeAllViews()
-            list.addView(emptyText("源列表渲染中断", error.message ?: error.javaClass.simpleName))
+            list.addView(backRow())
+            list.addView(emptyText("条目渲染中断", error.message ?: error.javaClass.simpleName))
         }
     }
 
-    private fun feedRow(feed: Feed): LinearLayout {
-        val card = NbKit.card(host ?: return NbKit.card(this))
-        val title = TextView(this)
-        title.text = feed.title
-        title.textSize = 13.5f
-        title.setTextColor(NbPalette.textPrimary(this))
-        card.addView(title)
-        val sub = TextView(this)
-        sub.text = feed.category + (if (feed.desc.isBlank()) "" else " · " + feed.desc)
-        sub.textSize = 11.5f
-        sub.setTextColor(NbPalette.textSecondary(this))
-        sub.setPadding(0, dp(4), 0, 0)
-        card.addView(sub)
-        card.setOnClickListener { openFeed(feed) }
-        return card
+    private fun backRow(): TextView {
+        val view = TextView(this)
+        view.text = "← 返回源列表"
+        view.textSize = 12.5f
+        view.setTextColor(NbPalette.accent(this))
+        view.setPadding(0, dp(6), 0, dp(6))
+        view.setOnClickListener {
+            currentFeed = null
+            entries = emptyList()
+            entryPage = 1
+            renderFeeds()
+        }
+        return view
     }
 
-    private fun moreRow(text: String, onClick: () -> Unit): TextView {
-        val view = TextView(this)
-        view.text = text
-        view.textSize = 12.5f
-        view.gravity = Gravity.CENTER
-        view.setTextColor(NbPalette.accent(this))
-        view.setPadding(dp(6), dp(12), dp(6), dp(12))
-        view.setOnClickListener { onClick() }
-        return view
+    private fun entryRow(parent: LinearLayout, entry: Entry): LinearLayout {
+        val card = NbKit.card(parent)
+        val title = TextView(this)
+        title.text = entry.title
+        title.textSize = 13f
+        title.setTextColor(NbPalette.textPrimary(this))
+        card.addView(title)
+        if (entry.date.isNotBlank()) {
+            val date = TextView(this)
+            date.text = entry.date
+            date.textSize = 11f
+            date.setTextColor(NbPalette.textSecondary(this))
+            date.setPadding(0, dp(4), 0, 0)
+            card.addView(date)
+        }
+        card.setOnClickListener {
+            if (entry.link.isBlank()) {
+                NbUi.toast(this, "这条没有原文链接")
+            } else {
+                NbWebToolActivity.open(this, entry.title, entry.link)
+            }
+        }
+        return card
     }
 
     private fun fetchFeed(url: String): Pair<Boolean, String> {
