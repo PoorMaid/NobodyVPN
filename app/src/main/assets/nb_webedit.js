@@ -1,5 +1,5 @@
 (function () {
-  var V = '1.0.0';
+  var V = '1.1.0';
   if (window.NBEdit && window.NBEdit.v === V) { return; }
   if (window.NBEdit && window.NBEdit.destroy) { try { window.NBEdit.destroy(); } catch (e) {} }
 
@@ -148,7 +148,9 @@
       bar.appendChild(row([btn('显示全部边框', function () { repaintAll(); say('已标记 ' + outlines.length + ' 个元素'); }), btn('退出编辑', function () { off(); })]));
       return;
     }
-    bar.appendChild(label(describe(picked)));
+    var info = describe(picked);
+    var r = picked.getBoundingClientRect();
+    bar.appendChild(label('已选中：' + info + ' · ' + Math.round(r.width) + '×' + Math.round(r.height)));
     bar.appendChild(row([
       btn('拖动', function () { startDrag(); }),
       btn('改文字', function () { editText(); }),
@@ -167,6 +169,64 @@
     ]));
   }
 
+  function askForm(opts, onOk) {
+    ensureHost();
+    var mask = el('div', 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2147483001;display:flex;align-items:flex-end;justify-content:center;padding:10px;pointer-events:auto;');
+    var card = el('div', 'width:100%;max-width:520px;box-sizing:border-box;background:' + BG + ';border:1px solid ' + LINE + ';border-radius:16px;padding:12px;color:' + TXT + ';font:13px/1.55 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;gap:8px;');
+    card.appendChild(el('div', 'font-size:14px;font-weight:600;', opts.title || ''));
+    if (opts.desc) card.appendChild(el('div', 'font-size:11px;color:' + SUB + ';word-break:break-all;white-space:pre-wrap;', opts.desc));
+    var inputs = [];
+    var fields = opts.fields || [];
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      if (f.label) card.appendChild(el('div', 'font-size:11px;color:' + SUB + ';', f.label));
+      var box = document.createElement(f.multiline ? 'textarea' : 'input');
+      box.value = f.value == null ? '' : f.value;
+      if (f.placeholder) box.setAttribute('placeholder', f.placeholder);
+      box.setAttribute('style', 'width:100%;box-sizing:border-box;min-height:' + (f.multiline ? '96px' : '38px') + ';max-height:34vh;resize:none;padding:9px 10px;border-radius:10px;border:1px solid ' + LINE + ';background:rgba(255,255,255,.06);color:' + TXT + ';font:13px/1.5 -apple-system,system-ui,sans-serif;outline:none;');
+      card.appendChild(box);
+      inputs.push(box);
+    }
+    if (opts.chips && opts.chips.length) {
+      var chipRow = el('div', 'display:flex;gap:6px;flex-wrap:wrap;');
+      for (var c = 0; c < opts.chips.length; c++) {
+        (function (text) {
+          var chip = btn(text, function () {
+            if (inputs.length) inputs[0].value = text;
+          });
+          chipRow.appendChild(chip);
+        })(opts.chips[c]);
+      }
+      card.appendChild(chipRow);
+    }
+    var actions = el('div', 'display:flex;gap:8px;justify-content:flex-end;padding-top:2px;');
+    actions.appendChild(btn('取消', function () { close(); }));
+    actions.appendChild(btn(opts.ok || '应用', function () {
+      var values = [];
+      for (var k = 0; k < inputs.length; k++) values.push(inputs[k].value);
+      close();
+      try { onOk(values); } catch (e) { say('操作失败：' + (e && e.message ? e.message : e)); }
+    }));
+    card.appendChild(actions);
+    mask.appendChild(card);
+    mask.onclick = function (ev) { if (ev.target === mask) close(); };
+    host.appendChild(mask);
+    function close() {
+      try { if (mask.parentNode) mask.parentNode.removeChild(mask); } catch (e) {}
+    }
+    if (inputs.length) {
+      inputs[0].focus();
+      setTimeout(function () {
+        try { inputs[0].setSelectionRange(inputs[0].value.length, inputs[0].value.length); } catch (e) {}
+      }, 80);
+    }
+  }
+
+  function textPreview(node) {
+    var t = (node.textContent || '').replace(/\s+/g, ' ').trim();
+    return t.length > 40 ? t.slice(0, 40) + '…' : (t || '（这个元素没有文字）');
+  }
+
   function startDrag() {
     if (!picked) return;
     var n = picked;
@@ -178,20 +238,28 @@
     if (cs.position === 'static') n.style.position = 'relative';
     if (!n.style.zIndex || cs.zIndex === 'auto') n.style.zIndex = '9998';
     n.style.cursor = 'move';
-    say('拖动模式：按住元素拖动，松手结束');
+    if (!n.__nbTouchAction) n.__nbTouchAction = n.style.touchAction || '';
+    n.style.touchAction = 'none';
+    say('拖动模式：按住元素任意位置拖动，松手落位');
   }
 
   function editText() {
     if (!picked) return;
-    snapshot();
-    var current = (picked.textContent || '').trim();
-    var value = window.prompt('修改文字（支持 HTML 片段）', current);
-    if (value == null) return;
-    var kids = picked.children.length;
-    if (kids > 0 && /<[a-z]/i.test(value)) picked.innerHTML = value;
-    else picked.textContent = value;
-    say('文字已修改');
-    showBar();
+    var target = picked;
+    var kids = target.children.length;
+    askForm({
+      title: '修改文字',
+      desc: '正在修改：' + describe(target) + '\n当前文字：' + textPreview(target),
+      fields: [{ value: (target.textContent || '').trim(), multiline: true, placeholder: '这里写新的文字，支持 <b>加粗</b> 这类 HTML 片段' }],
+      ok: '写入'
+    }, function (values) {
+      var value = values[0];
+      snapshot();
+      if (kids > 0 && /<[a-z][\s\S]*>/i.test(value)) target.innerHTML = value;
+      else target.textContent = value;
+      say('已写入：' + textPreview(target));
+      showBar();
+    });
   }
 
   function parseNum(text, base) {
@@ -236,27 +304,51 @@
 
   function editAttr() {
     if (!picked) return;
-    var name = window.prompt('属性名（如 data-id / id / class）', picked.id ? 'id' : '');
-    if (!name) return;
-    var old = picked.getAttribute(name);
-    var value = window.prompt('属性值（留空则删除）', old == null ? '' : old);
-    if (value == null) return;
-    snapshot();
-    if (value === '') picked.removeAttribute(name);
-    else picked.setAttribute(name, value);
-    say('属性已更新');
+    var target = picked;
+    askForm({
+      title: '修改属性',
+      desc: '正在修改：' + describe(target) + '\n值留空表示删除这个属性',
+      fields: [
+        { label: '属性名', value: target.id ? 'id' : '', placeholder: '如 id / class / data-id / src' },
+        { label: '属性值', value: '' }
+      ],
+      chips: ['id', 'class', 'href', 'src', 'title', 'alt', 'data-id', 'aria-label'],
+      ok: '写入'
+    }, function (values) {
+      var name = (values[0] || '').trim();
+      if (!name) { say('属性名不能为空'); return; }
+      var value = values[1] == null ? '' : values[1];
+      snapshot();
+      if (value === '') target.removeAttribute(name);
+      else target.setAttribute(name, value);
+      say(name + (value === '' ? ' 已删除' : ' = ' + value));
+      showBar();
+    });
   }
 
   function editCss() {
     if (!picked) return;
-    var prop = window.prompt('样式名（如 color / width / display / font-size）', 'color');
-    if (!prop) return;
-    var old = picked.style.getPropertyValue(prop) || getComputedStyle(picked).getPropertyValue(prop);
-    var value = window.prompt('样式值', old);
-    if (value == null) return;
-    snapshot();
-    picked.style.setProperty(prop, value, 'important');
-    say(prop + ' = ' + value);
+    var target = picked;
+    var cs = getComputedStyle(target);
+    askForm({
+      title: '修改样式',
+      desc: '正在修改：' + describe(target) + '\n当前 color=' + cs.color + ' · font-size=' + cs.fontSize + ' · display=' + cs.display,
+      fields: [
+        { label: '样式名', value: 'color', placeholder: '如 color / background / width / font-size' },
+        { label: '样式值', value: cs.color }
+      ],
+      chips: ['color', 'background', 'width', 'height', 'font-size', 'display', 'margin', 'padding', 'border-radius', 'opacity'],
+      ok: '写入'
+    }, function (values) {
+      var prop = (values[0] || '').trim();
+      var value = (values[1] || '').trim();
+      if (!prop) { say('样式名不能为空'); return; }
+      snapshot();
+      if (value === '') target.style.removeProperty(prop);
+      else target.style.setProperty(prop, value, 'important');
+      say(prop + (value === '' ? ' 已清除' : ' = ' + value));
+      showBar();
+    });
   }
 
   function restoreNode() {
@@ -272,54 +364,106 @@
     say('元素已还原');
   }
 
+  function findDraggable(node) {
+    var cur = node;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.__nbDrag) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  function translateOf(node) {
+    var t = node.style.transform || '';
+    var m = /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/.exec(t);
+    var rest = t.replace(/translate\(\s*-?[\d.]+px\s*,\s*-?[\d.]+px\s*\)\s*/, '').trim();
+    return { x: m ? parseFloat(m[1]) : 0, y: m ? parseFloat(m[2]) : 0, rest: rest };
+  }
+
   function onPointerDown(ev) {
     if (!mode) return;
     if (host && host.contains(ev.target)) return;
-    var node = pickFromPoint(ev.clientX, ev.clientY);
-    if (!node) return;
-    if (node === picked && node.__nbDrag && getComputedStyle(node).cursor === 'move') {
+    var raw = pickFromPoint(ev.clientX, ev.clientY);
+    if (!raw) return;
+    var node = findDraggable(raw);
+    if (node) {
+      if (node !== picked) select(node);
       beginDragMove(ev, node);
+      if (ev.cancelable) ev.preventDefault();
+      ev.stopPropagation();
       return;
     }
-    select(node);
-    if (node.__nbDrag) beginDragMove(ev, node);
-    ev.preventDefault();
+    select(raw);
+    if (ev.cancelable) ev.preventDefault();
   }
 
   function beginDragMove(ev, node) {
-    var rect = node.getBoundingClientRect();
+    if (drag) stopDrag();
+    var cs = getComputedStyle(node);
+    var base = translateOf(node);
+    var left = parseFloat(cs.left);
+    var top = parseFloat(cs.top);
+    var absolute = (cs.position === 'absolute' || cs.position === 'fixed') && !isNaN(left) && !isNaN(top);
+    if (!node.__nbTouchAction) node.__nbTouchAction = node.style.touchAction || '';
+    node.style.touchAction = 'none';
+    node.style.willChange = 'transform';
     drag = {
       node: node,
+      id: ev.pointerId,
       startX: ev.clientX,
       startY: ev.clientY,
-      baseLeft: parseFloat(node.style.left || '0'),
-      baseTop: parseFloat(node.style.top || '0'),
-      usedTransform: !node.style.left && !node.style.top,
-      baseTransform: node.style.transform || ''
+      baseX: base.x,
+      baseY: base.y,
+      rest: base.rest,
+      absolute: absolute,
+      baseLeft: isNaN(left) ? 0 : left,
+      baseTop: isNaN(top) ? 0 : top,
+      moved: 0
     };
+    try { node.setPointerCapture(ev.pointerId); } catch (e) {}
     document.addEventListener('pointermove', onMove, true);
     document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onUp, true);
+    say('按住元素拖动，松手落位');
+  }
+
+  function applyDrag(ev) {
+    if (!drag) return;
+    var dx = ev.clientX - drag.startX;
+    var dy = ev.clientY - drag.startY;
+    var travel = Math.abs(dx) + Math.abs(dy);
+    if (travel > drag.moved) drag.moved = travel;
+    if (drag.absolute) {
+      drag.node.style.left = (drag.baseLeft + dx) + 'px';
+      drag.node.style.top = (drag.baseTop + dy) + 'px';
+    } else {
+      drag.node.style.transform = 'translate(' + (drag.baseX + dx) + 'px,' + (drag.baseY + dy) + 'px)' + (drag.rest ? ' ' + drag.rest : '');
+    }
   }
 
   function onMove(ev) {
     if (!drag) return;
-    var dx = ev.clientX - drag.startX;
-    var dy = ev.clientY - drag.startY;
-    if (drag.usedTransform) {
-      drag.node.style.transform = 'translate(' + dx + 'px,' + dy + 'px) ' + drag.baseTransform;
-    } else {
-      drag.node.style.left = (drag.baseLeft + dx) + 'px';
-      drag.node.style.top = (drag.baseTop + dy) + 'px';
-    }
-    moved++;
-    ev.preventDefault();
+    applyDrag(ev);
+    if (ev.cancelable) ev.preventDefault();
   }
 
-  function onUp() {
-    if (drag) say('位置已更新');
+  function stopDrag() {
+    if (!drag) return;
+    var node = drag.node;
+    var moved = drag.moved;
+    try { if (drag.id != null) node.releasePointerCapture(drag.id); } catch (e) {}
     drag = null;
     document.removeEventListener('pointermove', onMove, true);
     document.removeEventListener('pointerup', onUp, true);
+    document.removeEventListener('pointercancel', onUp, true);
+    node.style.willChange = '';
+    if (moved > 2) say('位置已更新');
+  }
+
+  function onUp(ev) {
+    if (!drag) return;
+    if (ev && ev.type === 'pointercancel') applyDrag(ev);
+    stopDrag();
   }
 
   function on(key) {
