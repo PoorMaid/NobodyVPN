@@ -65,16 +65,22 @@ object BrowserAiTools {
         Tool("fs_mkdir", "在 AI 空间建目录", "{\"path\":\"notes/2027\"}"),
         Tool("fs_move", "移动或重命名 AI 空间里的文件", "{\"from\":\"tmp/a.md\",\"to\":\"notes/a.md\"}"),
         Tool("fs_grep", "在 AI 空间目录里搜索文本，返回文件与行号", "{\"path\":\"memory\",\"pattern\":\"金币\"}"),
-        Tool("sh", "执行系统命令，channel 取 app/root/shizuku/dhizuku/auto", "{\"cmd\":\"id\",\"channel\":\"auto\"}"),
+        Tool("sh", "执行系统命令，channel 取 app/root/shizuku/linux/auto", "{\"cmd\":\"id\",\"channel\":\"auto\"}"),
         Tool("run_sh", "执行 AI 空间 scripts/ 下的 shell 脚本，返回退出码与输出", "{\"path\":\"scripts/a.sh\"}"),
         Tool("run_js", "在当前页面执行 AI 空间 scripts/ 下的 js 脚本，return 的值就是结果", "{\"path\":\"scripts/probe.js\"}"),
+        Tool("search", "联网搜索，返回带序号的标题、网址与摘要；args 可带 query、page、engine", "{\"query\":\"地铁逃生 攻略\"}"),
+        Tool("search_open", "打开上次搜索结果里的第几条，随后用 read_page 读正文", "{\"index\":2}"),
+        Tool("search_next", "看搜索结果的下一页", "{}"),
+        Tool("search_prev", "看搜索结果的上一页", "{}"),
+        Tool("env", "看本机可用执行环境：应用身份、Root、Shizuku、Dhizuku 接口权限、Linux 容器", "{}"),
+        Tool("api", "走系统接口权限做事（应用启停等），不走 shell 语法；args 带 op 与 pkg", "{\"op\":\"app_disable\",\"pkg\":\"com.example\"}"),
         Tool("find_code", "在页面内联脚本里按正则搜索，一次返回命中位置与上下文，替代反复切片", "{\"pattern\":\"money\\\\s*:\",\"limit\":6}"),
         Tool("done", "任务结束，把最终答复给用户", "{\"answer\":\"已经打开下载页\"}"),
     )
 
     val localTools: Set<String> = setOf(
         "help", "fs_list", "fs_read", "fs_write", "fs_append", "fs_replace",
-        "fs_delete", "fs_mkdir", "fs_move", "fs_grep", "sh", "run_sh",
+        "fs_delete", "fs_mkdir", "fs_move", "fs_grep", "sh", "run_sh", "search", "search_next", "search_prev", "env", "api",
     )
 
     val writable: Set<String> = setOf(
@@ -396,6 +402,10 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
             runJsFile(view, args, onResult)
             return
         }
+        if (name == "search_open") {
+            runSearchOpen(args, onResult)
+            return
+        }
         val script = when (name) {
             "read_page" -> readJs
             "query" -> "(function(sel){" + SCAN + QUERY_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
@@ -462,6 +472,86 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
             }
         }.onFailure {
             onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
+        }
+    }
+
+    private fun runSearchOpen(args: JSONObject, onResult: (String) -> Unit) {
+        val index = args.optInt("index", 1)
+        val url = AiSearch.openUrl(index)
+        if (url.isBlank()) {
+            onResult(failText("没有这条结果：先 search 搜一次，序号从 1 开始，点开后再 read_page"))
+            return
+        }
+        io.nekohasekai.sagernet.nobody.NbUi.post {
+            val target = host
+            if (target == null) {
+                onResult(JSONObject().put("ok", true).put("url", url).put("note", "浏览器窗口没就绪，用 open_url 打开这个网址").toString())
+                return@post
+            }
+            onResult(JSONObject().put("ok", true).put("url", url).put("opened", target.openUrl(url)).toString())
+        }
+    }
+
+    private fun environmentReport(): String {
+        val context = localContext()
+        val priv = io.nekohasekai.sagernet.nobody.core.NbPriv
+        val status = priv.status(context)
+        val linux = io.nekohasekai.sagernet.nobody.core.NbLinux
+        val builder = StringBuilder()
+        builder.append("应用身份：可用，可读写本应用目录与共享存储，跑普通命令")
+        builder.append("\nRoot：").append(if (status.root) "可用，shell 最高权限" else "不可用")
+        builder.append("\nShizuku：").append(
+            when {
+                !status.shizukuInstalled -> "未安装"
+                !status.shizukuAlive -> "已安装但服务没启动"
+                !status.shizukuGranted -> "已安装，未授权"
+                else -> "可用，shell 权限接近 root"
+            }
+        )
+        builder.append("\nDhizuku：").append(
+            when {
+                !status.dhizukuInstalled -> "未安装"
+                !status.dhizukuReady -> "已安装但服务没就绪"
+                !status.dhizukuGranted -> "已安装，未授权"
+                else -> "可用，只给系统接口权限（应用启停等），不拿来自跑一般命令"
+            }
+        )
+        builder.append("\nLinux 容器：").append(
+            when {
+                !linux.abiSupported() -> "当前 CPU 不支持"
+                !linux.installed(context) -> "未安装，去「Linux 环境」装好后可用"
+                else -> "已安装（" + linux.version(context) + "），用 sh 的 channel=linux"
+            }
+        )
+        builder.append("\n\nsh 的 channel 可选：app、root、shizuku、linux、auto（默认按 Root → Shizuku → 应用身份挑，Linux 要显式指定）")
+        builder.append("\napi 工具走接口权限，op 支持 app_state、app_enable、app_disable")
+        return builder.toString()
+    }
+
+    private fun runApi(args: JSONObject): String {
+        val context = localContext()
+        val op = args.optString("op").trim().lowercase()
+        val pkg = args.optString("pkg").trim()
+        val ops = io.nekohasekai.sagernet.nobody.core.NbAppOps
+        if (op.isBlank()) return failText("op 不能为空，可用 app_state、app_enable、app_disable")
+        if (pkg.isBlank()) return failText("pkg 不能为空")
+        if (!ops.installed(context, pkg)) return failText("设备上找不到这个包：" + pkg)
+        return when (op) {
+            "app_state" -> JSONObject()
+                .put("ok", true)
+                .put("pkg", pkg)
+                .put("enabled", ops.isEnabled(context, pkg))
+                .toString()
+            "app_enable", "app_disable" -> {
+                val outcome = ops.setEnabled(context, pkg, op == "app_enable")
+                JSONObject()
+                    .put("ok", outcome.ok)
+                    .put("pkg", pkg)
+                    .put("channel", io.nekohasekai.sagernet.nobody.core.NbPriv.label(outcome.channel))
+                    .put("detail", outcome.detail)
+                    .toString()
+            }
+            else -> failText("op 只支持 app_state、app_enable、app_disable")
         }
     }
 
@@ -543,6 +633,11 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
             )
             "sh" -> runShell(args)
             "run_sh" -> runScriptFile(args)
+            "search" -> AiSearch.render(AiSearch.search(args.optString("query"), args.optInt("page", 1), args.optString("engine")))
+            "search_next" -> AiSearch.render(AiSearch.next(1))
+            "search_prev" -> AiSearch.render(AiSearch.next(-1))
+            "env" -> environmentReport()
+            "api" -> runApi(args)
             else -> failText("未知工具")
         }
     }
@@ -573,6 +668,20 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
         val timeout = args.optInt("timeout", 20).coerceIn(3, 60)
         val cwd = args.optString("cwd", "/").ifBlank { "/" }
         val channelName = args.optString("channel", "auto").lowercase().trim()
+        if (channelName == "linux" || channelName == "proot" || channelName == "container") {
+            val linux = io.nekohasekai.sagernet.nobody.core.NbLinux
+            if (!linux.installed(context)) return failText("Linux 容器还没安装，去「Linux 环境」装好再跑；本机命令先用 channel=app 或 auto")
+            val result = linux.execIn(context, command, timeout.coerceAtMost(60))
+            return JSONObject()
+                .put("ok", result.ok)
+                .put("code", result.code)
+                .put("channel", "Linux 容器")
+                .put("output", result.output.take(6000))
+                .toString()
+        }
+        if (channelName == "dhizuku") {
+            return failText("Dhizuku 只提供系统接口权限，不能当 shell 用；本机命令用 app、root、shizuku 或 linux，接口类操作改用 api 工具")
+        }
         val result = if (channelName.isBlank() || channelName == "auto") {
             priv.execAny(context, command, timeout, cwd)
         } else {
@@ -580,7 +689,6 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
                 "app" -> priv.APP
                 "root" -> priv.ROOT
                 "shizuku" -> priv.SHIZUKU
-                "dhizuku" -> priv.DHIZUKU
                 else -> priv.best(context)
             }
             priv.exec(context, command, channel, timeout, cwd)

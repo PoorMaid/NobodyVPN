@@ -137,6 +137,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row("通道体检", "启动、页面加载、输入框、发送按钮，最后真问一句，给可用或不可用的结论", "运行") { diagnoseChannel() }
 
+        row("搜索引擎", "AI 联网搜索用哪个引擎，默认必应，也可以填自定义模板", AiSearch.engineLabel(AiSearch.currentEngine())) { pickEngine() }
+
         row("AI 空间", "AI 自己的数据目录：可建文件夹、读写改文件、写记忆，换通道后照样衔接", NbAiFs.items(this, "").size.toString() + " 项") { openSpace("") }
 
         row("强锁管理", "刷新后自动重放的强锁记录，可逐条取消", BrowserAiLocks.forUrl(currentPageUrl()).size.toString() + " 条") { manageLocks() }
@@ -424,6 +426,43 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             },
         )
         NbSheet.showMenu(this, "强锁管理", BrowserAiLocks.summary(url), actions)
+    }
+
+    private fun pickEngine() {
+        val actions = ArrayList<NbSheet.Action>()
+        for (id in AiSearch.engineIds()) {
+            actions.add(
+                NbSheet.Action(
+                    AiSearch.engineLabel(id),
+                    detail = if (id == AiSearch.currentEngine()) "当前" else null,
+                    checked = id == AiSearch.currentEngine(),
+                    onClick = {
+                        if (id == "custom") editSearchTemplate() else {
+                            AiSearch.setEngine(id)
+                            toast("已切到 " + AiSearch.engineLabel(id))
+                            recreate()
+                        }
+                    },
+                )
+            )
+        }
+        NbSheet.showMenu(this, "搜索引擎", "AI 联网搜索用哪个引擎", actions)
+    }
+
+    private fun editSearchTemplate() {
+        NbSheet.showInput(
+            this,
+            "自定义搜索模板",
+            "把 {q} 换成搜索词占位，{page} 是页码，{offset} 是偏移；例如 https://www.bing.com/search?q={q}&first={offset}",
+            BrowserStore.aiSearchCustom,
+            "https://example.com/search?q={q}&page={page}",
+            multiline = true,
+        ) { input ->
+            BrowserStore.aiSearchCustom = input.trim()
+            AiSearch.setEngine("custom")
+            toast(if (input.isBlank()) "模板为空，先别用自定义" else "已保存自定义模板")
+            recreate()
+        }
     }
 
     private fun openSpace(path: String) {

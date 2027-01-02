@@ -1027,6 +1027,14 @@ object BrowserStore {
             ?: "https://gpt.me/zh/chat\nhttps://chagpt.ai/zh/chat\nhttps://nokeep.ai/chat?lang=zh"
         set(value) = prefs.edit().putString("ai_web_fallbacks", value.trim()).apply()
 
+    var aiSearchEngine: String
+        get() = prefs.getString("ai_search_engine", "").orEmpty().ifBlank { "bing" }
+        set(value) = prefs.edit().putString("ai_search_engine", value.trim()).apply()
+
+    var aiSearchCustom: String
+        get() = prefs.getString("ai_search_custom", "").orEmpty()
+        set(value) = prefs.edit().putString("ai_search_custom", value.trim()).apply()
+
     var aiLocks: String
         get() = prefs.getString("ai_locks", "").orEmpty().ifBlank { "[]" }
         set(value) = prefs.edit().putString("ai_locks", value).apply()

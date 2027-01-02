@@ -34,5 +34,7 @@
 - 导航：open_url、back、forward、reload、new_tab、page_info、cookies、download_page、copy_text
 - 文件：help、fs_list、fs_read、fs_write、fs_append、fs_replace、fs_delete、fs_mkdir、fs_move、fs_grep
 - 脚本：run_js（页面内）、run_sh（系统）、find_code（按正则找源码片段）
+- 搜索：search、search_open、search_next、search_prev（默认必应，免费无需密钥）
+- 环境：env（看有哪些执行通道）、api（走接口权限做应用启停等，不做 shell）
 - 系统：sh（可走 Root / Shizuku / DHizuku 通道）
 - 收尾：done
