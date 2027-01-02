@@ -126,17 +126,26 @@ object BrowserSiteData {
 
     fun details(): List<Site> {
         val out = ArrayList<Site>()
-        runCatching {
-            val storage = WebStorage.getInstance()
-            for (host in hostSet()) {
-                val origin = "https://" + host
-                val cookies = countCookies(origin)
-                val size = runCatching { storage.getUsageForOrigin(origin) }.getOrDefault(0L)
-                if (cookies <= 0 && size <= 0L) continue
-                out.add(Site(host, cookies, size, true))
+        val storage = WebStorage.getInstance()
+        for (host in hostSet()) {
+            val origin = "https://" + host
+            val cookies = countCookies(origin)
+            var size = 0L
+            try {
+                size = storage.getUsageForOrigin(origin)
+            } catch (e: Throwable) {
+                size = 0L
             }
+            if (cookies == 0 && size == 0L) continue
+            val site = Site(host, cookies, size, true)
+            out.add(site)
         }
-        return out.sortedByDescending { it.cookies * 4096L + it.size }
+        out.sortWith(Comparator { a, b ->
+            val left = a.cookies.toLong() * 4096L + a.size
+            val right = b.cookies.toLong() * 4096L + b.size
+            right.compareTo(left)
+        })
+        return out
     }
 
     fun cookiePairs(origin: String): List<Pair<String, String>> {

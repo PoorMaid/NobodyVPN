@@ -5,6 +5,7 @@ import android.content.Intent
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
