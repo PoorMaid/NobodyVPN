@@ -33,5 +33,6 @@
 - 数据：page_data、set_number、set_text、remove_element、storage、edit_mode
 - 导航：open_url、back、forward、reload、new_tab、page_info、cookies、download_page、copy_text
 - 文件：help、fs_list、fs_read、fs_write、fs_append、fs_replace、fs_delete、fs_mkdir、fs_move、fs_grep
+- 脚本：run_js（页面内）、run_sh（系统）、find_code（按正则找源码片段）
 - 系统：sh（可走 Root / Shizuku / DHizuku 通道）
 - 收尾：done

@@ -66,12 +66,15 @@ object BrowserAiTools {
         Tool("fs_move", "移动或重命名 AI 空间里的文件", "{\"from\":\"tmp/a.md\",\"to\":\"notes/a.md\"}"),
         Tool("fs_grep", "在 AI 空间目录里搜索文本，返回文件与行号", "{\"path\":\"memory\",\"pattern\":\"金币\"}"),
         Tool("sh", "执行系统命令，channel 取 app/root/shizuku/dhizuku/auto", "{\"cmd\":\"id\",\"channel\":\"auto\"}"),
+        Tool("run_sh", "执行 AI 空间 scripts/ 下的 shell 脚本，返回退出码与输出", "{\"path\":\"scripts/a.sh\"}"),
+        Tool("run_js", "在当前页面执行 AI 空间 scripts/ 下的 js 脚本，return 的值就是结果", "{\"path\":\"scripts/probe.js\"}"),
+        Tool("find_code", "在页面内联脚本里按正则搜索，一次返回命中位置与上下文，替代反复切片", "{\"pattern\":\"money\\\\s*:\",\"limit\":6}"),
         Tool("done", "任务结束，把最终答复给用户", "{\"answer\":\"已经打开下载页\"}"),
     )
 
     val localTools: Set<String> = setOf(
         "help", "fs_list", "fs_read", "fs_write", "fs_append", "fs_replace",
-        "fs_delete", "fs_mkdir", "fs_move", "fs_grep", "sh",
+        "fs_delete", "fs_mkdir", "fs_move", "fs_grep", "sh", "run_sh",
     )
 
     val writable: Set<String> = setOf(
@@ -389,6 +392,10 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
             runClick(view, args, onResult)
             return
         }
+        if (name == "run_js") {
+            runJsFile(view, args, onResult)
+            return
+        }
         val script = when (name) {
             "read_page" -> readJs
             "query" -> "(function(sel){" + SCAN + QUERY_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
@@ -409,6 +416,8 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
                 JSONObject.quote(args.optString("action", "list")) + "," +
                 JSONObject.quote(args.optString("key")) + "," +
                 JSONObject.quote(args.optString("value")) + ")"
+            "find_code" -> "(function(p,lim,c2){var out=[];var re;try{re=new RegExp(p,'g');}catch(e){return JSON.stringify({ok:false,error:'正则不合法 '+String(e)});}var ss=document.querySelectorAll('script:not([src])');for(var i=0;i<ss.length;i++){var t=ss[i].textContent||'';if(!t)continue;re.lastIndex=0;var m;var hits=0;while((m=re.exec(t))!==null&&hits<lim){var a=Math.max(0,m.index-c2);var b=Math.min(t.length,m.index+m[0].length+c2);out.push({script:i,offset:m.index,code:t.slice(a,b)});hits++;if(out.length>=lim)break;}if(out.length>=lim)break;}return JSON.stringify({ok:true,count:out.length,items:out});})(" +
+                JSONObject.quote(args.optString("pattern")) + "," + args.optInt("limit", 6).coerceIn(1, 20) + "," + args.optInt("context", 200).coerceIn(40, 800) + ")"
             "eval" -> "(function(){try{var v=eval(" + JSONObject.quote(args.optString("js")) +
                 ");return JSON.stringify({ok:true,value:String(v).slice(0,2000)});}catch(e){return JSON.stringify({ok:false,error:String(e)});}})()"
             else -> {
@@ -453,6 +462,25 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
             }
         }.onFailure {
             onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
+        }
+    }
+
+    private fun runJsFile(view: WebView, args: JSONObject, onResult: (String) -> Unit) {
+        io.nekohasekai.sagernet.nobody.core.NbTask.io {
+            val context = localContext()
+            val path = args.optString("path").trim()
+            val code = if (path.isBlank()) args.optString("code") else
+                io.nekohasekai.sagernet.nobody.core.NbAiFs.read(context, path, 1, 0)
+            if (code.isBlank() || code.startsWith("文件不存在") || code.startsWith("路径不合法")) {
+                io.nekohasekai.sagernet.nobody.NbUi.post { onResult(failText("脚本内容为空或文件不存在，先用 fs_write 写到 scripts/ 下")) }
+                return@io
+            }
+            io.nekohasekai.sagernet.nobody.NbUi.post {
+                val script = "(function(){try{var v=(function(){\n" + code + "\n})();var s=(typeof v==='string')?v:JSON.stringify(v);" +
+                    "return JSON.stringify({ok:true,value:String(s===undefined?'':s).slice(0,4000)});}catch(e){return JSON.stringify({ok:false,error:String(e)});}})()"
+                runCatching { view.evaluateJavascript(script) { raw -> onResult(decode(raw)) } }
+                    .onFailure { onResult(failText(it.message ?: "执行失败")) }
+            }
         }
     }
 
@@ -514,8 +542,27 @@ function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
                 fs.grep(context, args.optString("path"), args.optString("pattern"), args.optInt("limit", 60)),
             )
             "sh" -> runShell(args)
+            "run_sh" -> runScriptFile(args)
             else -> failText("未知工具")
         }
+    }
+
+    private fun runScriptFile(args: JSONObject): String {
+        val context = localContext()
+        val path = args.optString("path").trim()
+        if (path.isBlank()) return failText("path 不能为空，脚本放在 scripts/ 下")
+        val file = io.nekohasekai.sagernet.nobody.core.NbAiFs.resolve(context, path) ?: return failText("路径不合法")
+        if (!file.exists() || file.isDirectory) return failText("脚本不存在：" + path)
+        val command = "sh " + file.absolutePath
+        val timeout = args.optInt("timeout", 25).coerceIn(3, 60)
+        val result = io.nekohasekai.sagernet.nobody.core.NbPriv.execAny(context, command, timeout, "/")
+        return JSONObject()
+            .put("ok", result.ok)
+            .put("code", result.code)
+            .put("script", path)
+            .put("channel", io.nekohasekai.sagernet.nobody.core.NbPriv.label(result.channel))
+            .put("output", result.output.take(6000))
+            .toString()
     }
 
     private fun runShell(args: JSONObject): String {

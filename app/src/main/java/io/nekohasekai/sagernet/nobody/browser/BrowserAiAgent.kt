@@ -343,6 +343,8 @@ object BrowserAiAgent {
             "12. 不知道哪条命令怎么写、有什么工具，就发 {\"tool\":\"help\",\"args\":{}} 看索引，再 fs_read 读 help/ 下对应那一篇；不要凭猜测硬试。\n" +
             "13. 要跑系统命令用 sh，args 形如 {\"cmd\":\"id\"}，channel 可取 app/root/shizuku/dhizuku/auto，没有提权也能跑受限命令。\n" +
             "14. 只在用户当前这个页面操作：所有 click、fill、eval、set_number 都打在用户正在看的那个 WebView 上；不要用 new_tab 另开标签页，也不要把同一个网址再打开一遍，那会改到别处去。用户明确要求开新标签时才用 new_tab。\n" +
+            "16. 页面里源码很长、要找某一处定义时，用 find_code 按正则一次拿到命中与上下文，不要一段段 eval 切片。\n" +
+            "17. 要重复执行同一段逻辑，就 fs_write 写到 scripts/ 下再用 run_js 跑（网页内）或 run_sh 跑（系统脚本），脚本能 return 结果，比每步拼长代码省步数。\n" +
             "15. 学到下次还用得上的事实（站点状态变量路径、存档键名、用户偏好、踩过的坑），用 fs_append 追加到 memory/ 下按主题命名的 md，一次一条。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "示范：\n" +
