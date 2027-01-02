@@ -18,10 +18,12 @@ data class MusicSource(
     val urlKey: String = "url",
     val durationKey: String = "duration",
     val coverKey: String = "cover",
+    val engine: String = "",
 ) {
     val isKuwo: Boolean get() = kind == "kuwo"
     val isWy: Boolean get() = kind == "wy"
     val isJson: Boolean get() = kind == "json"
+    val isGds: Boolean get() = kind == "gds"
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -36,12 +38,14 @@ data class MusicSource(
         .put("url_key", urlKey)
         .put("duration_key", durationKey)
         .put("cover_key", coverKey)
+        .put("source", engine)
 }
 
 object NbMusicStore {
 
     const val KIND_KUWO = "kuwo"
     const val KIND_WY = "wy"
+    const val KIND_GDS = "gds"
     const val KIND_JSON = "json"
     const val KIND_LOCAL = "local"
 
@@ -74,6 +78,24 @@ object NbMusicStore {
         searchUrl = "https://music.163.com/api/search/get?s={kw}&type=1&limit={limit}&offset=0",
     )
 
+    val builtinGdsWy: MusicSource = MusicSource(
+        id = "gds-netease",
+        name = "聚音·网易云",
+        kind = KIND_GDS,
+        enabled = true,
+        searchUrl = NbMusic.GDS_API,
+        engine = "netease",
+    )
+
+    val builtinGdsJoox: MusicSource = MusicSource(
+        id = "gds-joox",
+        name = "聚音·JOOX",
+        kind = KIND_GDS,
+        enabled = true,
+        searchUrl = NbMusic.GDS_API,
+        engine = "joox",
+    )
+
     fun sources(context: Context): List<MusicSource> {
         val raw = prefs(context).getString(KEY_SOURCES, "") ?: ""
         val list = ArrayList<MusicSource>()
@@ -99,15 +121,21 @@ object NbMusicStore {
                             urlKey = item.optString("url_key", "url"),
                             durationKey = item.optString("duration_key", "duration"),
                             coverKey = item.optString("cover_key", "cover"),
+                            engine = item.optString("source"),
                         )
                     )
                 }
             }
         }
-        if (list.none { it.kind == KIND_KUWO }) list.add(0, builtin)
+        if (list.none { it.kind == KIND_KUWO }) list.add(builtin)
         if (list.none { it.id == KIND_WY }) list.add(builtinWy)
+        if (list.none { it.engine == "netease" && it.isGds }) list.add(0, builtinGdsWy)
+        if (list.none { it.engine == "joox" && it.isGds }) list.add(1, builtinGdsJoox)
         list.addAll(NbMusicOnline.extras(context, list))
-        return list
+        val ordered = ArrayList<MusicSource>()
+        for (item in list) if (item.isGds) ordered.add(item)
+        for (item in list) if (!item.isGds) ordered.add(item)
+        return ordered
     }
 
     fun save(context: Context, list: List<MusicSource>) {

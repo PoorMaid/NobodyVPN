@@ -28,6 +28,7 @@ object NbMusic {
     private const val WY_SONG = "https://music.163.com/song/media/outer/url?id=%s.mp3"
     private const val WY_LYRIC = "https://music.163.com/api/song/lyric?id=%s&lv=1&kv=1&tv=-1"
     private const val QQ_COVER = "https://y.qq.com/music/photo_new/T002R300x300M000%s.jpg"
+    const val GDS_API = "https://music-api.gdstudio.xyz/api.php"
     private const val ITUNES_SEARCH = "https://itunes.apple.com/search?term=%s&limit=3&media=music&entity=song"
 
     private const val UA =
@@ -43,6 +44,7 @@ object NbMusic {
         val cover: String = "",
         val directUrl: String = "",
         val localPath: String = "",
+        val picId: String = "",
     ) {
         val subtitle: String
             get() = when {
@@ -66,6 +68,7 @@ object NbMusic {
             .put("cover", cover)
             .put("url", directUrl)
             .put("path", localPath)
+            .put("pic", picId)
 
         companion object {
             fun fromJson(json: JSONObject): Song = Song(
@@ -78,6 +81,7 @@ object NbMusic {
                 cover = json.optString("cover"),
                 directUrl = json.optString("url"),
                 localPath = json.optString("path"),
+                picId = json.optString("pic"),
             )
         }
     }
@@ -87,6 +91,8 @@ object NbMusic {
     data class Line(val timeMs: Long, val text: String)
 
     data class SearchResult(val songs: List<Song>, val message: String, val costMs: Long)
+
+    data class Pick(val url: String, val error: String, val kbps: Int = 0, val bytes: Long = 0L)
 
     data class Play(val url: String, val path: String, val error: String) {
         val ok: Boolean get() = error.isBlank() && (url.isNotBlank() || path.isNotBlank())
@@ -211,6 +217,11 @@ object NbMusic {
                     .replace("%s", encoded).replace("%d", limit.toString())
                 parseWySearch(request(url), source.id).take(limit)
             }
+            NbMusicStore.KIND_GDS -> {
+                val url = GDS_API + "?types=search&source=" + engineOf(source) +
+                    "&name=" + encoded + "&count=" + limit + "&pages=1"
+                parseGdsSearch(gdsText(url), source, limit).take(limit)
+            }
             NbMusicStore.KIND_JSON -> {
                 val template = source.searchUrl
                 if (template.isBlank()) return emptyList()
@@ -246,13 +257,13 @@ object NbMusic {
             if (song.id.startsWith("content://")) return Play(song.id, "", "")
             if (song.id.startsWith("/")) return Play("", song.id, "")
         }
-        val pair = candidateUrl(song)
-        if (pair.first.isBlank()) {
-            return Play("", "", pair.second.ifBlank { "这首暂时拿不到可播放地址，可能已下架或有版权限制" })
+        val pick = candidateUrl(song)
+        if (pick.url.isBlank()) {
+            return Play("", "", pick.error.ifBlank { "这首暂时拿不到可播放地址，可能已下架或有版权限制" })
         }
-        val issue = qualityIssue(pair.first, song.durationSec)
+        val issue = qualityIssue(pick.url, song.durationSec, pick.kbps, pick.bytes)
         if (issue.isNotEmpty()) return Play("", "", issue)
-        return Play(pair.first, "", "")
+        return Play(pick.url, "", "")
     }
 
     fun resolveBest(song: Song): Play {
@@ -277,6 +288,7 @@ object NbMusic {
         if (song.isLocal) return localLyric(song)
         if (song.id.isBlank()) return emptyList<Line>() to "这首没有可用于取歌词的编号"
         if (song.sourceId == NbMusicStore.KIND_WY) return wyLyric(song)
+        if (isGdsId(song.sourceId)) return gdsLyric(song)
         val text = runCatching { request(String.format(KUWO_LYRIC, song.id), 12L) }.getOrElse {
             return emptyList<Line>() to ("歌词获取失败：" + (it.message ?: it.javaClass.simpleName))
         }
@@ -326,12 +338,72 @@ object NbMusic {
         return if (out.isEmpty()) emptyList<Line>() to "本地歌词文件里没有时间轴" else out to ""
     }
 
+    private fun parseLrc(text: String): List<Line> {
+        val out = ArrayList<Line>()
+        for (raw in text.split("\n")) {
+            val body = raw.trim()
+            if (body.isEmpty() || !body.startsWith("[")) continue
+            var rest = body
+            while (rest.startsWith("[")) {
+                val close = rest.indexOf("]")
+                if (close <= 0) break
+                val stamp = rest.substring(1, close)
+                rest = rest.substring(close + 1).trim()
+                val parts = stamp.split(":")
+                if (parts.size < 2) continue
+                val minute = parts[0].toLongOrNull() ?: continue
+                val secondText = parts[1]
+                val dot = secondText.indexOf('.')
+                val second = if (dot >= 0) secondText.substring(0, dot).toLongOrNull() ?: continue
+                else secondText.toLongOrNull() ?: continue
+                val fraction = if (dot >= 0) secondText.substring(dot + 1) else ""
+                val milli = when {
+                    fraction.isEmpty() -> 0L
+                    fraction.length == 1 -> fraction.toLong() * 100
+                    fraction.length == 2 -> fraction.toLong() * 10
+                    else -> fraction.take(3).toLong()
+                }
+                if (rest.isNotEmpty()) out.add(Line(minute * 60000 + second * 1000 + milli, rest))
+            }
+        }
+        out.sortBy { it.timeMs }
+        return out
+    }
+
+    private fun gdsLyric(song: Song): Pair<List<Line>, String> {
+        val engine = engineOfSong(song.sourceId)
+        val url = GDS_API + "?types=lyric&source=" + engine + "&id=" + song.id
+        val text = runCatching { gdsText(url) }.getOrElse {
+            return emptyList<Line>() to gdsReason(it)
+        }
+        val lrc = runCatching { JSONObject(text.trim()).optString("lyric") }.getOrDefault("")
+        if (lrc.isBlank()) return emptyList<Line>() to "这个源没有提供歌词，换一首试试"
+        val lines = parseLrc(lrc)
+        if (lines.isEmpty()) return emptyList<Line>() to "歌词没有时间轴，暂时无法滚动显示"
+        return lines to ""
+    }
+
+    private fun gdsCover(song: Song): String {
+        if (song.picId.isBlank()) return ""
+        val engine = engineOfSong(song.sourceId)
+        val url = GDS_API + "?types=pic&source=" + engine + "&id=" + song.picId + "&size=300"
+        val text = runCatching { gdsText(url, 10L) }.getOrElse { return "" }
+        return runCatching { JSONObject(text.trim()).optString("url").trim() }.getOrDefault("")
+    }
+
     private val coverCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun cover(song: Song): Pair<String, String> {
         if (song.cover.startsWith("http") || song.cover.startsWith("content://")) return song.cover to ""
         val cacheKey = song.name + "|" + song.artist
         coverCache[cacheKey]?.let { if (it.isNotBlank()) return it to "" else return "" to "没有找到这一首的专辑封面" }
+        if (isGdsId(song.sourceId) && song.picId.isNotBlank()) {
+            val direct = gdsCover(song)
+            if (direct.isNotBlank()) {
+                coverCache[cacheKey] = direct
+                return direct to ""
+            }
+        }
         val keyword = (song.name + " " + song.artist).trim()
         if (keyword.isEmpty()) return "" to "缺少歌名，无法查找封面"
         val text = runCatching { request(String.format(QQ_SEARCH, URLEncoder.encode(keyword, "UTF-8")), 10L) }
@@ -511,21 +583,115 @@ object NbMusic {
         return out
     }
 
-    private fun candidateUrl(song: Song): Pair<String, String> {
-        return if (song.sourceId == NbMusicStore.KIND_WY) {
-            val url = String.format(WY_SONG, song.id)
-            Pair(url, "")
-        } else {
-            val text = runCatching { request(String.format(KUWO_RESOLVE, song.id), 12L, "text/plain, */*") }.getOrElse {
-                return Pair("", "解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
-            }
-            val trimmed = text.trim()
-            if (trimmed.startsWith("http")) Pair(trimmed, "") else Pair("", "")
+    private fun candidateUrl(song: Song): Pick {
+        if (song.sourceId == NbMusicStore.KIND_WY) {
+            return Pick(String.format(WY_SONG, song.id), "")
+        }
+        if (isGdsId(song.sourceId)) {
+            return gdsPick(song)
+        }
+        val text = runCatching { request(String.format(KUWO_RESOLVE, song.id), 12L, "text/plain, */*") }.getOrElse {
+            return Pick("", "解析播放地址失败：" + (it.message ?: it.javaClass.simpleName))
+        }
+        val trimmed = text.trim()
+        return if (trimmed.startsWith("http")) Pick(trimmed, "") else Pick("", "")
+    }
+
+    private fun isGdsId(sourceId: String): Boolean = sourceId.startsWith("gds-")
+
+    private fun engineOf(source: MusicSource): String {
+        val declared = source.engine.trim()
+        if (declared.isNotEmpty()) return declared
+        val fromId = source.id.substringAfter("gds-", "").trim()
+        return if (fromId.isEmpty()) "netease" else fromId
+    }
+
+    private fun engineOfSong(sourceId: String): String {
+        val fromId = sourceId.substringAfter("gds-", "").trim()
+        return if (fromId.isEmpty()) "netease" else fromId
+    }
+
+    private fun gdsText(url: String, timeout: Long = 12L): String {
+        val first = runCatching { request(url, timeout) }
+        first.getOrNull()?.let { body ->
+            val trimmed = body.trim()
+            if (trimmed.isNotEmpty() && !trimmed.contains("error code")) return body
+        }
+        runCatching { Thread.sleep(900) }
+        return runCatching { request(url, timeout) }.getOrElse { error ->
+            throw IllegalStateException(gdsReason(error))
         }
     }
 
-    private fun qualityIssue(url: String, durationSec: Int): String {
+    private fun gdsReason(error: Throwable): String {
+        val text = error.message ?: error.javaClass.simpleName
+        return if (text.contains("1015") || text.contains("403")) {
+            "聚音接口限流，已自动退避，稍等几秒再搜"
+        } else {
+            "聚音接口读取失败：" + text.take(80)
+        }
+    }
+
+    private fun gdsPick(song: Song): Pick {
+        val engine = engineOfSong(song.sourceId)
+        val url = GDS_API + "?types=url&source=" + engine + "&id=" + song.id + "&br=320"
+        val text = runCatching { gdsText(url) }.getOrElse {
+            return Pick("", gdsReason(it))
+        }
+        val json = runCatching { JSONObject(text.trim()) }.getOrNull()
+            ?: return Pick("", "聚音接口返回的不是有效地址，换一首或换个源试试")
+        val direct = json.optString("url").trim()
+        if (direct.isEmpty()) return Pick("", "这首在聚音里没有可用地址，通常是有版权限制，换一首试试")
+        return Pick(direct, "", json.optInt("br"), json.optLong("size"))
+    }
+
+    private fun parseGdsSearch(text: String, source: MusicSource, limit: Int): List<Song> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("{")) return emptyList()
+        val array = runCatching { JSONArray(trimmed) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<Song>()
+        val seen = HashSet<String>()
+        for (index in 0 until array.length()) {
+            if (out.size >= limit) break
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optString("url_id").ifBlank { item.optString("id") }.trim()
+            if (id.isEmpty() || !seen.add(id)) continue
+            val name = item.optString("name").trim()
+            if (name.isEmpty()) continue
+            val artists = ArrayList<String>()
+            val arrayArtists = item.optJSONArray("artist")
+            if (arrayArtists != null) {
+                for (position in 0 until arrayArtists.length()) {
+                    val one = arrayArtists.optString(position).trim()
+                    if (one.isNotEmpty()) artists.add(one)
+                }
+            }
+            if (artists.isEmpty()) {
+                val single = item.optString("artist").trim()
+                if (single.isNotEmpty()) artists.add(single)
+            }
+            out.add(
+                Song(
+                    id = id,
+                    sourceId = source.id,
+                    name = name,
+                    artist = artists.joinToString("/"),
+                    album = item.optString("album").trim(),
+                    durationSec = 0,
+                    picId = item.optString("pic_id").trim(),
+                )
+            )
+        }
+        return out
+    }
+
+    private fun qualityIssue(url: String, durationSec: Int, kbps: Int = 0, bytes: Long = 0L): String {
         if (durationSec in 1..59) return "这首只有 " + durationSec + " 秒，是试听片段，不是完整歌曲"
+        if (bytes > 0L) {
+            if (bytes < 420000L) return "这个音源只给了 " + (bytes / 1024) + " KB 的试听片段，不是完整歌曲"
+            if (kbps > 0 && kbps < 96) return "这个音源给的是 " + kbps + " kbps 的低码率试听文件，不是完整歌曲"
+            return ""
+        }
         val length = runCatching {
             val builder = okhttp3.Request.Builder().url(url).head()
             if (url.contains("kuwo.cn")) builder.header("Referer", "https://www.kuwo.cn/")

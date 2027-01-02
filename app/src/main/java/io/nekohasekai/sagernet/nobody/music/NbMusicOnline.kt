@@ -51,6 +51,7 @@ object NbMusicOnline {
                     urlKey = item.optString("url_key", "url"),
                     durationKey = item.optString("duration_key", "duration"),
                     coverKey = item.optString("cover_key", "cover"),
+                    engine = item.optString("source"),
                 )
             )
         }

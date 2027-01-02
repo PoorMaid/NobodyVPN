@@ -1,8 +1,28 @@
 {
-  "version": 2,
+  "version": 3,
   "updated": "2027-01-02",
   "note": "NobodyVPN 在线音源清单：软件内「音乐 → 在线音源 → 更新在线音源」读取本文件，改这里不用重装",
   "sources": [
+    {
+      "id": "gds-netease",
+      "name": "聚音·网易云",
+      "kind": "gds",
+      "source": "netease",
+      "enabled": true,
+      "search": "https://music-api.gdstudio.xyz/api.php",
+      "list": "",
+      "note": "聚合接口，直接给 320k 完整歌曲与歌词、封面，不走 30 秒试听；请求过快会限流，软件内会自动退避重试"
+    },
+    {
+      "id": "gds-joox",
+      "name": "聚音·JOOX",
+      "kind": "gds",
+      "source": "joox",
+      "enabled": true,
+      "search": "https://music-api.gdstudio.xyz/api.php",
+      "list": "",
+      "note": "同一聚合接口的 JOOX 通道，覆盖网易云缺歌的曲目，同样是完整音源"
+    },
     {
       "id": "kuwo",
       "name": "默认曲库",
@@ -10,7 +30,7 @@
       "enabled": true,
       "search": "https://search.kuwo.cn/r.s?all={kw}&ft=music&itemset=web_2013&client=kt&pn=0&rn={limit}&rformat=json&encoding=utf8",
       "list": "",
-      "note": "完整曲目，解析直链后会校验是否只是试听片段"
+      "note": "曲目多，但多数曲目只给 30 秒试听占位，软件会自动跳过并换源"
     },
     {
       "id": "kuwo-plain",
@@ -28,7 +48,7 @@
       "enabled": true,
       "search": "https://music.163.com/api/search/get?s={kw}&type=1&limit={limit}&offset=0",
       "list": "",
-      "note": "另一套曲库，覆盖酷我缺歌的场景"
+      "note": "自带直链接口，受限曲目会返回占位试听，软件会识别并跳过"
     }
   ]
 }
