@@ -27,6 +27,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private lateinit var inputBox: EditText
     private lateinit var outputBox: TextView
     private var running = false
+    private var probeText = ""
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
     override fun onPageCreate() {
@@ -356,8 +357,28 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         }
         toast("正在探测…")
         BrowserAiAgent.probeProtocol { ok, text ->
-            NbUi.post { NbSheet.showConfirm(this, if (ok) "命令协议正常" else "命令协议异常", text) {} }
+            NbUi.post {
+                probeText = text
+                val actions = arrayListOf(
+                    NbSheet.Action("复制原始输出", detail = "贴给技术支持或存进记录", onClick = { copyProbe() }),
+                    NbSheet.Action("重新探测", onClick = { runProbe() }),
+                )
+                NbSheet.showMenu(this, if (ok) "命令协议正常" else "命令协议异常", text.ifBlank { "通道没有返回内容" }, actions)
+            }
         }
+    }
+
+    private fun copyProbe() {
+        val text = probeText
+        if (text.isBlank()) {
+            toast("还没有探测结果")
+            return
+        }
+        runCatching {
+            val board = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            board.setPrimaryClip(android.content.ClipData.newPlainText("命令协议自检", text))
+            toast("已复制原始输出")
+        }.onFailure { toast("复制失败：" + (it.message ?: "未知原因")) }
     }
 
     private fun testChannel() {

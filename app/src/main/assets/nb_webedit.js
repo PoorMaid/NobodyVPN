@@ -753,36 +753,84 @@
     try { r.holder[r.key] = value; return true; } catch (e) { return false; }
   }
 
+  function lockEntry(path) {
+    for (var i = 0; i < locked.length; i++) if (locked[i].path === path) return locked[i];
+    return null;
+  }
+
+  function applyLock(item) {
+    if (!item) return false;
+    if (item.store) return writePath(item.path, item.value);
+    try { item.holder[item.key] = item.value; item.hits = (item.hits || 0) + 1; return true; } catch (e) { return false; }
+  }
+
+  function startLockTimer() {
+    if (window.__nbLockTimer) return;
+    window.__nbLockTimer = setInterval(function () {
+      if (!locked.length) return;
+      for (var i = 0; i < locked.length; i++) applyLock(locked[i]);
+    }, 350);
+  }
+
   function lockPath(path, value) {
     var r = resolve(path);
-    if (!r || r.store) return false;
-    try {
-      Object.defineProperty(r.holder, r.key, {
-        configurable: true,
-        enumerable: true,
-        get: function () { return value; },
-        set: function () {}
-      });
-      lockedMap[path] = true;
-      locked.push({ path: path, holder: r.holder, key: r.key, value: value });
+    if (!r) return false;
+    var item = lockEntry(path);
+    if (item) {
+      item.value = value;
+      applyLock(item);
       return true;
-    } catch (e) { return false; }
+    }
+    item = { path: path, value: value, holder: r.store ? null : r.holder, key: r.key, store: !!r.store, deep: r.deep || '', hits: 0 };
+    locked.push(item);
+    lockedMap[path] = true;
+    applyLock(item);
+    if (!r.store) {
+      try {
+        Object.defineProperty(r.holder, r.key, {
+          configurable: true,
+          enumerable: true,
+          get: function () { return item.value; },
+          set: function (next) {
+            if (next === item.value) return;
+            item.lastWrite = next;
+          }
+        });
+        item.hook = true;
+      } catch (e) { item.hook = false; }
+    }
+    startLockTimer();
+    return true;
   }
 
   function unlockPath(path) {
-    for (var i = 0; i < locked.length; i++) {
-      if (locked[i].path !== path) continue;
-      var item = locked[i];
+    var item = lockEntry(path);
+    if (!item) return false;
+    if (item.hook && item.holder) {
       try {
         Object.defineProperty(item.holder, item.key, {
           configurable: true, enumerable: true, writable: true, value: item.value
         });
       } catch (e) {}
-      locked.splice(i, 1);
-      delete lockedMap[path];
-      return true;
     }
-    return false;
+    locked.splice(locked.indexOf(item), 1);
+    delete lockedMap[path];
+    if (!locked.length && window.__nbLockTimer) {
+      clearInterval(window.__nbLockTimer);
+      window.__nbLockTimer = null;
+    }
+    return true;
+  }
+
+  function lockList() {
+    var out = [];
+    for (var i = 0; i < locked.length; i++) {
+      var it = locked[i];
+      var now = null;
+      try { now = readPath(it.path); } catch (e) { now = null; }
+      out.push({ path: it.path, want: it.value, now: now, store: !!it.store, hook: !!it.hook, hits: it.hits || 0, ok: String(now) === String(it.value) });
+    }
+    return out;
   }
 
   function hookNet() {
@@ -981,9 +1029,11 @@
         return JSON.stringify({ ok: okSet, path: args.path, value: args.value });
       case 'lock':
         var okLock = lockPath(args.path || '', args.value);
-        return JSON.stringify({ ok: okLock, path: args.path, value: args.value });
+        return JSON.stringify({ ok: okLock, path: args.path, value: args.value, watch: true });
       case 'unlock':
         return JSON.stringify({ ok: unlockPath(args.path || '') });
+      case 'locks':
+        return JSON.stringify({ ok: true, list: lockList() });
       case 'replace':
         var n = replaceText(args.find || '', args.repl == null ? '' : args.repl, args.scope);
         return JSON.stringify({ ok: true, count: n });

@@ -522,6 +522,10 @@ object NbSheet {
             sub.visibility = View.GONE
         } else {
             sub.text = message
+            sub.visibility = View.VISIBLE
+            sub.setTextIsSelectable(true)
+            sub.maxLines = 18
+            sub.movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
         }
         root.findViewById<View>(R.id.board_search).visibility = View.GONE
         root.findViewById<View>(R.id.board_action).visibility = View.GONE

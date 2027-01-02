@@ -262,6 +262,7 @@ object BrowserAiAgent {
             "4. 用户要是在网页里输入某条命令（例如 help 之类），用 fill 写进输入框，再 press_enter 提交，然后 read_page 看返回。\n" +
             "5. 任务完成输出 {\"tool\":\"done\",\"args\":{\"answer\":\"一句话结果\"}}，答复用中文，短、直接、分点。\n" +
             "6. 不编造页面里没有的内容；改数值优先用 page_data 找到变量名，再用 set_number 改，需要锁值就带 lock=true。\n" +
+            "7. set_number 返回 verified=false 表示值仍被页面改写，不算锁成功：换 page_data 里真正的数值变量再试，仍失败就如实说明锁不住，不许宣称已锁定。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "示范：\n" +
             "任务：把金币改成 17 亿并锁值\n" +

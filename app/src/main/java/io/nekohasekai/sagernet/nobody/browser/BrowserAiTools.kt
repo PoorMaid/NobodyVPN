@@ -159,6 +159,16 @@ object BrowserAiTools {
         }
     }
 
+    private fun numeric(raw: Any?): Any {
+        val text = raw?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return ""
+        val asLong = text.toLongOrNull()
+        if (asLong != null) return asLong
+        val asDouble = text.toDoubleOrNull()
+        if (asDouble != null) return asDouble
+        return text
+    }
+
     private fun runEdit(
         view: WebView,
         op: String,
@@ -180,7 +190,7 @@ object BrowserAiTools {
             }
             "set_number" -> {
                 editArgs.put("path", args.optString("path"))
-                editArgs.put("value", args.opt("value") ?: "")
+                editArgs.put("value", numeric(args.opt("value")))
             }
             "edit_mode" -> editArgs.put("on", args.optBoolean("on", true))
             else -> Unit
@@ -194,13 +204,32 @@ object BrowserAiTools {
                 }
                 val lockArgs = JSONObject()
                 lockArgs.put("path", args.optString("path"))
-                lockArgs.put("value", args.opt("value") ?: "")
+                lockArgs.put("value", numeric(args.opt("value")))
                 io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "lock", lockArgs) { second ->
                     val merged = JSONObject()
                     merged.put("ok", second?.optBoolean("ok") == true)
                     merged.put("locked", args.optString("path"))
                     merged.put("set", first?.optBoolean("ok") == true)
-                    onResult(merged.toString())
+                    view.postDelayed({
+                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "locks", JSONObject()) { third ->
+                            val list = third?.optJSONArray("list")
+                            var verified = false
+                            if (list != null) {
+                                for (i in 0 until list.length()) {
+                                    val row = list.optJSONObject(i) ?: continue
+                                    if (row.optString("path") != args.optString("path")) continue
+                                    verified = row.optBoolean("ok", false)
+                                    merged.put("now", row.opt("now") ?: "")
+                                    merged.put("watch", row.optBoolean("hook", false))
+                                    merged.put("hits", row.optInt("hits", 0))
+                                    break
+                                }
+                            }
+                            merged.put("verified", verified)
+                            merged.put("note", if (verified) "已锁定并回读一致" else "锁定后回读不一致，值仍被页面改写")
+                            onResult(merged.toString())
+                        }
+                    }, 900L)
                 }
             }
         }
