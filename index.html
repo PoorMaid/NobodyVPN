@@ -48,10 +48,10 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
 
   <div class="card" id="latest">
     <span class="tag ok">当前版本</span>
-    <div class="ver"><b>1.99.19</b><span>2027-01-02 · arm64-v8a · 单包直装</span></div>
-    <div class="mono">NobodyVPN-1.99.19/NobodyVPN-1.99.19-arm64-v8a.apk · 22,172,906 字节</div>
+    <div class="ver"><b>1.99.20</b><span>2027-01-02 · arm64-v8a · 单包直装</span></div>
+    <div class="mono">NobodyVPN-1.99.20/NobodyVPN-1.99.20-arm64-v8a.apk · 22,181,287 字节</div>
     <div class="mono">zip SHA256 5ae84167d3cdc10d0e3f947f680b672b85ed1a51e536b812cfabbee9b7431802</div>
-    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.19-311/NobodyVPN-1.99.19-arm64-v8a.zip">下载 1.99.19 压缩包</a>
+    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.20-316/NobodyVPN-1.99.20-arm64-v8a.zip">下载 1.99.20 压缩包</a>
     <a class="btn ghost" href="https://github.com/PoorMaid/NobodyVPN/releases">全部版本</a>
   </div>
 
@@ -60,6 +60,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
     <table>
       <thead><tr><th>版本</th><th>内容</th><th>下载</th></tr></thead>
       <tbody>
+        <tr><td>1.99.20</td><td>AI 助手内置通道换成免密钥接口直连，不再依赖网页输入框：nokeep 自动解算服务端 PBKDF2 校验题后取 SSE 回答，chagpt.ai 走 Gemini 2.5 Flash-Lite，gpt.me 走 DeepSeek V4.1 Flash，Pollinations 兜底，四个引擎按顺序自动轮换并逐个记录失败原因；新增接口引擎逐个开关、接口自检（真发一句测耗时与回复）、执行记录一键复制</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.20-316/NobodyVPN-1.99.20-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.19</td><td>内置通道修复换站点后提示“没有待提交的问题”的缺陷，提问在多站点之间不再丢失；新增「优先站点」手动指定与「自动换站点」开关，手动与自动两种方式都可用；新增「打开通道页面」直接进入正在使用的那个网页做登录验证，新增「通道诊断」查看地址、输入框数量、回答容器与正文长度；站点地址支持 %s 占位，把问题直接带进网页，不必依赖输入框；回答读取增加正文回退，单站等待压到 45 秒以内</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.19-311/NobodyVPN-1.99.19-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.18</td><td>AI 助手内置通道改为多站点并存：内置站点失效时按顺序自动换下一个站点，每个站点分别记录失败原因；设置里新增备用站点多行编辑，一行一个地址；站点加载失败与长时间无回应都转入下一个站点，执行过程分段显示当前站点与轮换原因；新增运行状态看板，内存、线程、AI 通道、下载与存储一屏可见；浏览器视口改为按站点自适应宽度，网站比例恢复正常；备份导出新增校验清单，导入时逐项核对</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.18-310/NobodyVPN-1.99.18-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.14</td><td>页面工具恢复每个分组条目数为三的倍数、一行三个对齐；下拉刷新开关真正生效，关闭后任何位置下拉都不再触发刷新，设置页改动返回立即应用；编辑模式拖动改为选中元素后直接拖动，并新增按住 0.3 秒进入拖动，拖动过程不再被页面滚动抢占</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.14-309/NobodyVPN-1.99.14-arm64-v8a.zip">zip</a></td></tr>
