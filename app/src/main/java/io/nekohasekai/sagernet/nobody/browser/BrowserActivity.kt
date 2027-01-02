@@ -781,6 +781,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
+                if (request.isForMainFrame && guardAiNavigation(url.toString(), request)) return true
                 val target = url.host.orEmpty()
                 if (request.isForMainFrame && target.isNotBlank() && lastHost.isNotBlank() &&
                     target != lastHost && !SiteOptions.redirect(this@BrowserActivity, lastHost)
@@ -908,6 +909,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                BrowserAiLive.selfNav = false
                 super.onPageFinished(view, url)
                 if (url == "about:blank" && binding.startPage.visibility != View.VISIBLE) {
                     this@BrowserActivity.loadHome()
@@ -3041,6 +3043,8 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         override fun openUrl(url: String): String {
             val clean = url.trim()
             if (clean.isBlank()) return "{\"ok\":false,\"error\":\"网址为空\"}"
+            BrowserAiLive.selfNav = true
+            io.nekohasekai.sagernet.nobody.NbUi.handler().postDelayed({ BrowserAiLive.selfNav = false }, 10000L)
             openInput(clean)
             return "{\"ok\":true,\"target\":\"" + clean.replace("\"", "'").take(200) + "\"}"
         }
@@ -5337,7 +5341,54 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         return false
     }
 
+    private fun guardAiNavigation(target: String, request: WebResourceRequest): Boolean {
+        if (!BrowserAiLive.running || BrowserAiLive.selfNav) return false
+        if (android.os.Build.VERSION.SDK_INT < 24) return false
+        if (!request.hasGesture()) return false
+        val current = runCatching { binding.web.url.orEmpty() }.getOrDefault("")
+        if (current.isBlank() || target == current) return false
+        if (target.startsWith("about:") || target.startsWith("javascript:")) return false
+        val actions = arrayListOf(
+            NbSheet.Action("在新标签页打开", detail = "当前页留着，AI 继续在原页面工作") {
+                openInNewTab(target)
+            },
+            NbSheet.Action("就在当前页跳转", detail = "AI 会收到页面已切走的消息，必要时自己重新打开") {
+                BrowserAiLive.note("用户从 AI 正在工作的页面跳转到了 " + target)
+                openInput(target)
+            },
+            NbSheet.Action("取消这次跳转", detail = "留在当前页面") { },
+        )
+        NbSheet.showMenu(
+            this,
+            "AI 正在这个页面工作",
+            "离开当前页会打断 AI，建议在新标签页打开这条链接",
+            actions,
+        )
+        return true
+    }
+
     internal fun closeCurrentTab() {
+        if (tabs.isEmpty()) return
+        if (activeIndex !in tabs.indices) return
+        if (BrowserAiLive.running) {
+            NbSheet.showConfirm(
+                this,
+                "AI 正在工作",
+                "这个页面正是 AI 正在操作的页面，关闭后它就没有页面可动了。确认关闭？",
+                "关闭页面",
+                "保留",
+                true,
+                null,
+            ) {
+                BrowserAiLive.note("用户关闭了 AI 正在操作的页面")
+                closeCurrentTabNow()
+            }
+            return
+        }
+        closeCurrentTabNow()
+    }
+
+    private fun closeCurrentTabNow() {
         if (tabs.isEmpty()) return
         if (activeIndex !in tabs.indices) return
         val removed = tabs.removeAt(activeIndex)
@@ -5432,6 +5483,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         runCatching { binding.web.let { DevtoolsAgent.detach(it) } }
         if (BrowserAiTools.host === aiHost) BrowserAiTools.host = null
         BrowserAiLive.onState = null
+        if (BrowserAiLive.running) BrowserAiLive.note("浏览器页面被关闭，当前没有可操作的页面")
         if (!BrowserAiLive.running) {
             runCatching { BrowserAiAgent.cancel() }
             runCatching { BrowserAiWeb.detach() }

@@ -86,6 +86,15 @@ object BrowserAiAgent {
             var repeatHits = 0
             var stall = 0
             while (!stopped) {
+                val notes = BrowserAiLive.takeNotes()
+                if (notes.isNotEmpty()) {
+                    for (note in notes) {
+                        emit("！" + note)
+                        history.add(
+                            "user" to "【页面变化】" + note + "。据此调整：需要继续就用 open_url 重新打开目标地址再操作，不要假设旧页面还在。"
+                        )
+                    }
+                }
                 emit("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
                 val reply = try {
                     askResilient(trimHistory(history), emit)

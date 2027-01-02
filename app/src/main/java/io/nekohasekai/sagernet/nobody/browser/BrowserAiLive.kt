@@ -19,6 +19,21 @@ object BrowserAiLive {
 
     @Volatile var onState: (() -> Unit)? = null
 
+    @Volatile var selfNav = false
+
+    private val notes = ArrayList<String>()
+
+    fun note(text: String) {
+        if (text.isBlank()) return
+        synchronized(notes) { notes.add(text) }
+    }
+
+    fun takeNotes(): List<String> = synchronized(notes) {
+        val copy = notes.toList()
+        notes.clear()
+        copy
+    }
+
     fun start(newTask: String) {
         synchronized(lines) { lines.clear() }
         task = newTask
