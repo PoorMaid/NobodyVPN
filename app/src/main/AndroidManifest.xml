@@ -216,6 +216,11 @@
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name="io.nekohasekai.sagernet.nobody.browser.NbSiteDataActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboardHidden"
+            android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name="io.nekohasekai.sagernet.nobody.browser.BrowserStorageActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.nobody.browser.BrowserActivity" />

@@ -781,14 +781,6 @@ class BrowserSettingsActivity : ThemedActivity() {
             android.webkit.WebView.setWebContentsDebuggingEnabled(it)
         }
         switchRow(
-            "站外链接一律留在浏览器",
-            "关闭后站外链接会询问是否用其他应用打开",
-            BrowserStore.disableCustomTabs || BrowserStore.blockExternal,
-        ) { checked ->
-            BrowserStore.disableCustomTabs = checked
-            BrowserStore.blockExternal = checked
-        }
-        switchRow(
             "忽略 SSL 证书警告",
             "请小心，忽略证书警告可能让连接不安全",
             BrowserStore.ignoreSsl,

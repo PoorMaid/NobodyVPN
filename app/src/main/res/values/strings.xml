@@ -1304,7 +1304,7 @@
     <string name="nobody_browser_bg_video">后台播放视频</string>
     <string name="nobody_browser_bg_video_desc">切到后台不暂停网页音视频</string>
     <string name="nobody_browser_block_external">阻止网站打开外部应用</string>
-    <string name="nobody_browser_block_external_desc">点开应用商店/微信等链接时留在浏览器</string>
+    <string name="nobody_browser_block_external_desc">默认关闭：点开应用商店、微信等链接会先询问；打开后一律留在浏览器</string>
     <string name="nobody_browser_hide_toolbar">隐藏工具栏</string>
     <string name="nobody_browser_hide_toolbar_desc">向下滑动隐藏顶栏，向上滑动或点悬浮球恢复</string>
     <string name="nobody_browser_pull_refresh">下拉刷新网页</string>

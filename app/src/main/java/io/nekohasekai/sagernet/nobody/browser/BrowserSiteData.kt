@@ -112,6 +112,91 @@ object BrowserSiteData {
         return map.values.sortedBy { it.host }
     }
 
+    fun hostSet(): List<String> {
+        val known = LinkedHashSet<String>()
+        fun addUrl(url: String) {
+            runCatching { android.net.Uri.parse(url).host }.getOrNull()?.let { if (it.isNotBlank()) known.add(it) }
+        }
+        BrowserStore.history().forEach { addUrl(it.url) }
+        BrowserStore.bookmarks().forEach { addUrl(it.url) }
+        BrowserStore.quick().forEach { addUrl(it.url) }
+        runCatching { known.addAll(SiteOptions.hosts(io.nekohasekai.sagernet.ktx.app)) }
+        return known.toList()
+    }
+
+    fun details(): List<Site> {
+        val out = ArrayList<Site>()
+        runCatching {
+            val storage = WebStorage.getInstance()
+            for (host in hostSet()) {
+                val origin = "https://" + host
+                val cookies = countCookies(origin)
+                val size = runCatching { storage.getUsageForOrigin(origin) }.getOrDefault(0L)
+                if (cookies <= 0 && size <= 0L) continue
+                out.add(Site(host, cookies, size, true))
+            }
+        }
+        return out.sortedByDescending { it.cookies * 4096L + it.size }
+    }
+
+    fun cookiePairs(origin: String): List<Pair<String, String>> {
+        val raw = runCatching { CookieManager.getInstance().getCookie(origin) }.getOrNull()
+        if (raw.isNullOrBlank()) return emptyList()
+        val out = ArrayList<Pair<String, String>>()
+        for (part in raw.split(";")) {
+            val item = part.trim()
+            if (item.isEmpty()) continue
+            val name = item.substringBefore("=").trim()
+            if (name.isEmpty()) continue
+            out.add(name to item.substringAfter("=", ""))
+        }
+        return out
+    }
+
+    fun writeCookie(origin: String, name: String, value: String) {
+        runCatching {
+            val manager = CookieManager.getInstance()
+            manager.setCookie(origin, name + "=" + value + "; Path=/")
+            manager.flush()
+        }
+    }
+
+    fun dropCookie(origin: String, name: String) {
+        runCatching {
+            val manager = CookieManager.getInstance()
+            manager.setCookie(origin, name + "=; Max-Age=0; Path=/")
+            manager.flush()
+        }
+    }
+
+    fun clearStorage(host: String) {
+        runCatching {
+            val storage = WebStorage.getInstance()
+            storage.deleteOrigin("https://" + host)
+            storage.deleteOrigin("http://" + host)
+            storage.deleteOrigin("https://www." + host)
+            storage.deleteOrigin("http://www." + host)
+        }
+        runCatching {
+            android.webkit.WebViewDatabase.getInstance(io.nekohasekai.sagernet.SagerNet.application).clearFormData()
+        }
+    }
+
+    fun clearAllCookies() {
+        runCatching {
+            val manager = CookieManager.getInstance()
+            manager.removeAllCookies(null)
+            manager.flush()
+        }
+    }
+
+    fun clearAllStorage() {
+        runCatching { WebStorage.getInstance().deleteAllData() }
+        runCatching {
+            android.webkit.WebViewDatabase.getInstance(io.nekohasekai.sagernet.SagerNet.application).clearFormData()
+        }
+    }
+
     private fun countCookies(origin: String): Int {
         val raw = runCatching { CookieManager.getInstance().getCookie(origin) }.getOrNull()
         if (raw.isNullOrBlank()) return 0

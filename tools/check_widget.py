@@ -23,6 +23,30 @@ def call_at(text, after):
         i += 1
     return text[after:]
 
+
+def enclosing_body(text, idx):
+    head = text.rfind("\n    fun ", 0, idx)
+    if head < 0:
+        head = text.rfind("\nfun ", 0, idx)
+    if head < 0:
+        return text[idx:idx + 4000]
+    open_at = text.find("{", head)
+    if open_at < 0 or open_at > idx:
+        end_line = text.find("\n", idx)
+        return text[idx:end_line if end_line > 0 else len(text)]
+    depth = 0
+    i = open_at
+    while i < len(text):
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_at:i + 1]
+        i += 1
+    return text[open_at:]
+
 def check(path):
     text = path.read_text(encoding="utf-8")
     problems = []
@@ -41,10 +65,10 @@ def check(path):
         m2 = re.search(r"val\s+(\w+)\s*=\s*$", prefix)
         if m2:
             var = m2.group(1)
-            rest = text[m.end():]
+            rest = enclosing_body(text, m.start())[text.find("\n", 0):] if False else enclosing_body(text, m.start())
             used = False
             for c in CONTAINERS:
-                if re.search(re.escape(c) + r"[^)\n]*\b" + re.escape(var) + r"\b", rest):
+                if c in rest and re.search(r"\b" + re.escape(var) + r"\b", rest):
                     used = True
                     break
             if not used:

@@ -2863,6 +2863,16 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         )
         items.add(
             NbSheet.BoardItem(
+                "站点 Cookie 与缓存",
+                "按站点查看、修改、删除 Cookie，清缓存与站点权限",
+                R.drawable.ic_action_description,
+                "站点数据",
+            ) {
+                runCatching { startActivity(Intent(this, NbSiteDataActivity::class.java)) }
+            }
+        )
+        items.add(
+            NbSheet.BoardItem(
                 "清除浏览记录",
                 "清空历史列表，不影响书签与下载",
                 R.drawable.ic_action_description,

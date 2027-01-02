@@ -504,7 +504,7 @@ object BrowserStore {
         set(value) = prefs.edit().putBoolean(KEY_KEEP_INCOGNITO, value).apply()
 
     var blockExternal: Boolean
-        get() = prefs.getBoolean(KEY_BLOCK_EXTERNAL, true)
+        get() = prefs.getBoolean(KEY_BLOCK_EXTERNAL, false)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_EXTERNAL, value).apply()
 
     var bgVideo: Boolean
