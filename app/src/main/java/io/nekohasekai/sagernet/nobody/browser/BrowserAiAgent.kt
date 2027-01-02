@@ -342,7 +342,8 @@ object BrowserAiAgent {
             "11. 你有一个不会被清理的 AI 空间目录：fs_list/fs_read/fs_write/fs_append/fs_replace/fs_delete/fs_mkdir/fs_move/fs_grep 都能直接用，path 是相对 ai_space 的路径。\n" +
             "12. 不知道哪条命令怎么写、有什么工具，就发 {\"tool\":\"help\",\"args\":{}} 看索引，再 fs_read 读 help/ 下对应那一篇；不要凭猜测硬试。\n" +
             "13. 要跑系统命令用 sh，args 形如 {\"cmd\":\"id\"}，channel 可取 app/root/shizuku/dhizuku/auto，没有提权也能跑受限命令。\n" +
-            "14. 学到下次还用得上的事实（站点状态变量路径、存档键名、用户偏好、踩过的坑），用 fs_append 追加到 memory/ 下按主题命名的 md，一次一条。\n" +
+            "14. 只在用户当前这个页面操作：所有 click、fill、eval、set_number 都打在用户正在看的那个 WebView 上；不要用 new_tab 另开标签页，也不要把同一个网址再打开一遍，那会改到别处去。用户明确要求开新标签时才用 new_tab。\n" +
+            "15. 学到下次还用得上的事实（站点状态变量路径、存档键名、用户偏好、踩过的坑），用 fs_append 追加到 memory/ 下按主题命名的 md，一次一条。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "示范：\n" +
             "任务：把金币改成 17 亿并锁值\n" +
