@@ -381,11 +381,11 @@ class BrowserSettingsActivity : ThemedActivity() {
             render()
         }
         switchRow(
-            "隐藏悬浮入口",
-            "关闭悬浮球，仍可从工作台进入 AI 助手",
-            BrowserStore.aiFabHidden,
+            "显示 AI 悬浮球",
+            "默认关闭；打开后网页右下角出现悬浮球，不影响工作台里的 AI 助手",
+            BrowserStore.aiFabVisible,
         ) { checked ->
-            BrowserStore.aiFabHidden = checked
+            BrowserStore.aiFabVisible = checked
         }
 
         switchRow(

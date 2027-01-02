@@ -35,10 +35,10 @@ class BrowserAiActivity : BrowserPageActivity() {
         ) { pickProvider() }
         switchRow(
             "显示 AI 悬浮球",
-            "关掉后网页右下角不再出现悬浮球，功能本身仍然保留",
-            !BrowserStore.aiFabHidden,
+            "默认关闭；打开后网页右下角出现悬浮球，功能本身仍然保留",
+            BrowserStore.aiFabVisible,
         ) { checked ->
-            BrowserStore.aiFabHidden = !checked
+            BrowserStore.aiFabVisible = checked
             toast(if (checked) "已显示悬浮球，回到网页即可看到" else "已隐藏悬浮球")
         }
         row("打开 AI 助手", "完整对话页，能读当前网页、能改页面") {

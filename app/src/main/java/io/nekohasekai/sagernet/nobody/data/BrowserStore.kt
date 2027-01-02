@@ -989,8 +989,14 @@ object BrowserStore {
         set(value) = prefs.edit().putBoolean("ai_experimental", value).apply()
 
     var aiFabHidden: Boolean
-        get() = prefs.getBoolean("ai_fab_hidden", false)
-        set(value) = prefs.edit().putBoolean("ai_fab_hidden", value).apply()
+        get() = !aiFabVisible
+        set(value) {
+            aiFabVisible = !value
+        }
+
+    var aiFabVisible: Boolean
+        get() = prefs.getBoolean("ai_fab_visible_v2", false)
+        set(value) = prefs.edit().putBoolean("ai_fab_visible_v2", value).apply()
 
     var aiWebUrl: String
         get() = prefs.getString("ai_web_url", "")?.takeIf { it.isNotBlank() } ?: BrowserDefaults.AI_WEB_URL

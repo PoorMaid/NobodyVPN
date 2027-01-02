@@ -2470,10 +2470,12 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             .show()
     }
 
+    private val PAGE_LEVEL_SECTION = "书签、历史与下载"
+
     private val MENU_IDS = listOf(
         "workbench", "autofill", "password", "backup", "account", "bottombar", "home_custom",
-        "scripts", "about", "new_tab", "recent", "tabs", "a11y", "refresh", "home",
-        "add_bookmark", "bookmarks", "history", "downloads", "archive", "copy_link",
+        "scripts", "net_tap", "about", "new_tab", "recent", "tabs", "a11y", "refresh", "home",
+        "bookmarks", "history", "downloads", "archive", "copy_link",
         "download_page", "find", "zoom", "force_copy", "share", "save_page", "source", "reader",
         "translate", "quick", "immersive", "video_enhance", "window", "site", "shortcut",
         "devtools", "autorefresh", "adblock", "ai", "sniff", "speed", "videodl", "pip", "tap",
@@ -2555,26 +2557,6 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                 if (binding.startPage.visibility == View.VISIBLE) loadHome() else binding.web.reload()
             },
             NbSheet.Action(getString(R.string.nobody_browser_home), R.drawable.ic_baseline_home_24) { loadHome() },
-            NbSheet.Action(
-                runCatching {
-                    if (BrowserStore.bookmarks().any { it.url == binding.web.url }) "取消收藏本页" else getString(R.string.nobody_browser_bookmark_this)
-                }.getOrDefault(getString(R.string.nobody_browser_bookmark_this)),
-                R.drawable.ic_baseline_favorite_24,
-            ) {
-                val url = binding.web.url ?: return@Action
-                val hit = BrowserStore.bookmarks().firstOrNull { it.url == url }
-                if (hit != null) {
-                    BrowserStore.deleteBookmarks(setOf(hit.id))
-                    NbUi.toast(this, "已取消收藏")
-                } else {
-                    val ok = BrowserStore.addBookmark(currentTitle.ifBlank { url }, url)
-                    NbUi.toast(
-                        this,
-                        getString(if (ok) R.string.nobody_browser_bookmark_added else R.string.nobody_browser_bookmark_exists)
-                    )
-                }
-                syncFavIcon()
-            },
             NbSheet.Action(getString(R.string.nobody_browser_bookmarks), R.drawable.ic_nobody_star) {
                 startActivity(
                     Intent(this, BrowserLibraryActivity::class.java)
@@ -2744,9 +2726,9 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
     private fun menuById(): Map<String, NbSheet.Action> {
         val actions = menuActionList()
         val ids = MENU_IDS
-        if (ids.size != actions.size) return emptyMap()
         val map = LinkedHashMap<String, NbSheet.Action>()
-        ids.forEachIndexed { index, id -> map[id] = actions[index] }
+        val limit = minOf(ids.size, actions.size)
+        for (index in 0 until limit) map[ids[index]] = actions[index]
         return map
     }
 
@@ -2787,10 +2769,27 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
             return
         }
         val list = ArrayList<NbSheet.Action>()
-        for (id in BrowserMenuConfig.PAGE_LEVEL_ORDER) {
-            val action = byId[id] ?: continue
-            list.add(action.copy(section = "收藏与下载", emphasized = true))
-        }
+        list.add(
+            NbSheet.Action(getString(R.string.nobody_browser_bookmarks), R.drawable.ic_nobody_star) {
+                startActivity(
+                    Intent(this, BrowserLibraryActivity::class.java)
+                        .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_BOOKMARKS)
+                )
+            }.copy(section = PAGE_LEVEL_SECTION, emphasized = true)
+        )
+        list.add(
+            NbSheet.Action(getString(R.string.nobody_browser_history), R.drawable.ic_action_description) {
+                startActivity(
+                    Intent(this, BrowserLibraryActivity::class.java)
+                        .putExtra(BrowserLibraryActivity.EXTRA_MODE, BrowserLibraryActivity.MODE_HISTORY)
+                )
+            }.copy(section = PAGE_LEVEL_SECTION, emphasized = true)
+        )
+        list.add(
+            NbSheet.Action(getString(R.string.nobody_browser_downloads), R.drawable.ic_baseline_download_24) {
+                startActivity(Intent(this, BrowserDownloadsActivity::class.java))
+            }.copy(section = PAGE_LEVEL_SECTION, emphasized = true)
+        )
         val pinned = BrowserMenuConfig.mainSelected()
             .filter { it !in BrowserMenuConfig.PAGE_LEVEL }
             .mapNotNull { id -> byId[id] }
@@ -2826,7 +2825,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
         NbSheet.showMenu(
             this,
             getString(R.string.nobody_browser_menu),
-            "收藏、书签、历史、下载固定在最上面；下面按分组进入管理、隐私与设置",
+            "书签、历史与下载固定在最上面，收藏本页用右上角五角星；下面按分组进入管理、隐私与设置",
             list,
             searchable = true,
             headerIcon = R.drawable.ic_action_settings,
