@@ -1611,7 +1611,7 @@ class BrowserSettingsActivity : ThemedActivity() {
         }
         root.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.setOnClickListener { onClick() }
-        root.tag = rowTag(title, subtitle, value)
+        root.tag = rowTag(title, subtitle, null)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.topMargin = dp(8)
         binding.settingsContainer.addView(root, params)
