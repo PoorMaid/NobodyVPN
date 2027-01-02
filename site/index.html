@@ -48,10 +48,10 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
 
   <div class="card" id="latest">
     <span class="tag ok">当前版本</span>
-    <div class="ver"><b>1.99.25</b><span>2027-01-02 · arm64-v8a · 单包直装</span></div>
-    <div class="mono">NobodyVPN-1.99.25/NobodyVPN-1.99.25-arm64-v8a.apk · 22,229,556 字节</div>
+    <div class="ver"><b>1.99.26</b><span>2027-01-02 · arm64-v8a · 单包直装</span></div>
+    <div class="mono">NobodyVPN-1.99.26/NobodyVPN-1.99.26-arm64-v8a.apk · 22,245,527 字节</div>
     <div class="mono">zip SHA256 3b076237010738db0fd2b02e4279a2d47cbf849773a8297e751da7a1bbf4720f</div>
-    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.25-324/NobodyVPN-1.99.25-arm64-v8a.zip">下载 1.99.25 压缩包</a>
+    <a class="btn" href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.26-332/NobodyVPN-1.99.26-arm64-v8a.zip">下载 1.99.26 压缩包</a>
     <a class="btn ghost" href="https://github.com/PoorMaid/NobodyVPN/releases">全部版本</a>
   </div>
 
@@ -60,6 +60,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;margin-top:32px}
     <table>
       <thead><tr><th>版本</th><th>内容</th><th>下载</th></tr></thead>
       <tbody>
+<tr><td>1.99.26</td><td>AI 助手补上联网搜索与执行环境选择。搜索默认必应，可选 DuckDuckGo、Mojeek 或自填模板，结果按序号给出标题、网址、摘要，可用 search_open 打开某条再读正文，search_next 与 search_prev 翻页；内置站点改版失效时，超时会先刷新通道页面重试一次，还不行就自动换下一个站点，并把任务、要求与上一轮回答一起重新发送，新站点没有旧对话也能接着做。执行命令可选应用身份、Root、Shizuku、Linux 容器或自动选路，Dhizuku 不再当作 shell 通道，只作为系统接口权限，应用启停改走 api 工具，并新增 env 查看各通道真实状态。通道页面不再另开新窗口，直接在 AI 助手页展开同一个隐藏网页，登录、过验证、手动对话都在这一页完成。AI 助手返回键改为最小化，收起后回到网页右下角的悬浮球，任务继续在后台跑，球上显示运行状态，回到助手页自动接上进度与执行过程。执行过程不再强制滚到底部，手动上翻时不会被拽回去。原有每轮 60 次来回上限改为开关，默认关闭，不限次数，靠连续无进展自动停与停止按钮收尾。AI 工作期间离开或关闭当前页会先提示，可把链接开在新标签页保留原页面，确认关闭后 AI 会收到页面已变更的消息并自行重开。API 密钥通道新增对话记忆，自动记录每轮指令与结论并在下一轮注入，可在 AI 助手页查看与清空</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.26-332/NobodyVPN-1.99.26-arm64-v8a.zip">zip</a></td></tr>
 <tr><td>1.99.25</td><td>AI 有了自己的数据目录 AI 空间：可自建文件夹与文件、按行读写、按文本替换、搜索、移动删除，目录放在应用数据区不作为缓存，不会被自动清理；AI 可把记忆写在 memory/ 下，每次开任务自动注入，切换通道后新的 AI 照样接着干，session/last.md 记录上一轮进度，说「继续」即可衔接。新增脚本与命令能力：run_js 在当前页面执行 AI 空间 scripts/ 下的 js 脚本并取回 return 结果，run_sh 执行 scripts/ 下的 shell 脚本，sh 执行系统命令并按 Root、Shizuku、DHizuku、应用身份自动选通道，find_code 一次按正则返回内联脚本的命中与上下文，不再靠反复切片试错。help 改成分篇教程目录，发 help 看索引再按篇读。执行过程新增可整段复制的按钮并带任务、时间与版本抬头。修正缓存预览串页：缓存条目写入完整网址并在读取时严格比对，只对主框架生效，访问 B 网址不会再显示 A 网址的旧页面；顺带修正预览拦截挂错分支导致该功能实际不生效的问题</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.25-324/NobodyVPN-1.99.25-arm64-v8a.zip">zip</a></td></tr>
 <tr><td>1.99.24</td><td>AI 真的能推进网页：点击改成只点最内层真实按钮，点完回读页面判断有没有变化，没变化直接把「点错了」回给 AI 并要求改用 query 返回的选择器；query 每一项都给出可直接点中的 sel 与 index；滚动改为找页面真正的滚动容器，不再是滚外层没反应；连续两步完全相同的动作会自动停并给结论，单步等待从 200 秒收到 75 秒并每 6 秒报一次心跳，步骤上限从 20 提到 60。强锁升级为常驻强锁加刷新重放：每条锁记住站点与路径，页面每次加载完成自动重新写入并加锁，同时带 deep 改写本地存档，刷新后不再掉回原值，新增「强锁管理」逐条取消。通道体检改为五项真检：通道是否启动、页面是否加载、输入框与发送按钮命中、拦截判断，最后真问一句确认能拿到回答，并给可用或不可用的结论；命令协议自检显示通道名、两次原始输出全文与结论。执行过程区新增「复制全部执行过程」「继续上次任务」两个按钮</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.24-320/NobodyVPN-1.99.24-arm64-v8a.zip">zip</a></td></tr>
         <tr><td>1.99.23</td><td>锁值真正生效：改写为常驻回写机制，每 350 毫秒把目标路径重新写回一次，同时挂只读属性拦截页面自身的改写；本地存储里的数值也支持锁定；锁完 0.9 秒自动回读校验，返回 verified 与当前真实值，锁不住不再谎报成功。AI 侧增加硬性规则：verified=false 必须换路径重试或如实说明锁不住。修复命令协议自检只显示标题不显示内容的问题，弹层正文现在可见、可选、可滚动，并增加「复制原始输出」，异常原文可以贴出来。数值参数统一按数字类型写入，避免写成字符串导致游戏不认</td><td><a href="https://github.com/PoorMaid/NobodyVPN/releases/download/v1.99.23-319/NobodyVPN-1.99.23-arm64-v8a.zip">zip</a></td></tr>
