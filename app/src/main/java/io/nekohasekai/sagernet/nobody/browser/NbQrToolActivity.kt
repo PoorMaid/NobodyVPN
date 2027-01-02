@@ -161,6 +161,7 @@ class NbQrToolActivity : BrowserPageActivity() {
             }
         }
         pick.gravity = Gravity.CENTER
+        NbKit.attach(card, pick, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val holder = NbKit.card(body)
         val image = ImageView(this)
         image.adjustViewBounds = true

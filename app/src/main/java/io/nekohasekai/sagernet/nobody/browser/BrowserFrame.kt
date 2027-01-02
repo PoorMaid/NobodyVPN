@@ -79,6 +79,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
 
     protected lateinit var pageRoot: LinearLayout
     protected lateinit var pageBody: LinearLayout
+    protected lateinit var pageScroll: ScrollView
 
     open val pageTitle: String = ""
 
@@ -120,6 +121,7 @@ abstract class BrowserPageActivity : ThemedActivity() {
         pageBody.orientation = LinearLayout.VERTICAL
         pageBody.setPadding(dp(14), 0, dp(14), dp(28))
         val scroll = ScrollView(this)
+        pageScroll = scroll
         scroll.addView(pageBody)
         pageRoot.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         try {
@@ -176,6 +178,12 @@ abstract class BrowserPageActivity : ThemedActivity() {
     }
 
     fun dp(value: Int): Int = NbB.dp(this, value)
+
+    fun scrollToBottom() {
+        if (!::pageScroll.isInitialized) return
+        val target = pageScroll
+        target.post { runCatching { target.fullScroll(ScrollView.FOCUS_DOWN) } }
+    }
 
     fun section(title: String, desc: String? = null) = NbB.section(pageBody, title, desc)
 

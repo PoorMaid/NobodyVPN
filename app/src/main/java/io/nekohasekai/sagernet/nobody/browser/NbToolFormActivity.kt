@@ -72,6 +72,7 @@ class NbToolFormActivity : BrowserPageActivity() {
         }
         val run = NbB.solidButton(pageBody, if (current.net) "联网获取结果" else "执行") { submit() }
         run.gravity = Gravity.CENTER
+        NbKit.attach(pageBody, run, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (current.net) {
             section("网络说明", "该功能需要联网，结果来自第三方公开接口；失败时会把原因完整显示出来")
         }
@@ -81,11 +82,14 @@ class NbToolFormActivity : BrowserPageActivity() {
                 showResult("类别：" + group + "\n\n" + NbToolCalcNames.units(group).joinToString("、"))
             }
         }
+        if (current.id == "random") {
+            hint("用法：先选方式，再填参数一与参数二；随机整数填最小值与最大值，两个都留空就是 1 到 100。结果会出现在下方「结果」卡片里，可一键复制或分享")
+        }
         if (current.id == "expr") {
             hint("三角函数按角度计算，^ 表示乘方，% 表示取余，支持 sqrt abs sin cos tan ln log log2 exp floor ceil round min max pow 与常量 pi、e")
         }
         resultBox = null
-        renderResult()
+        refreshModeHints()
     }
 
     private fun buildField(field: NbToolkit.Field) {
@@ -115,6 +119,7 @@ class NbToolFormActivity : BrowserPageActivity() {
                         paintChips(field, row)
                         if (field.key == "mode" || field.key == "cat" || field.key == "op" || field.key == "algo") {
                             refreshHints(field)
+                            refreshModeHints()
                         }
                     }
                     val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -150,6 +155,35 @@ class NbToolFormActivity : BrowserPageActivity() {
             values["to"] = units.getOrElse(1) { units.first() }
             inputs["from"]?.setText(values["from"])
             inputs["to"]?.setText(values["to"])
+        }
+    }
+
+    private fun refreshModeHints() {
+        if (tool?.id != "random") return
+        val mode = values["mode"] ?: return
+        val a = inputs["a"] ?: return
+        val b = inputs["b"] ?: return
+        when (mode) {
+            "随机整数" -> {
+                a.hint = "最小值，留空按 1"
+                b.hint = "最大值，留空按 100"
+                b.isEnabled = true
+            }
+            "掷骰子" -> {
+                a.hint = "骰子面数，默认 6"
+                b.hint = "骰子个数，默认 1"
+                b.isEnabled = true
+            }
+            "抛硬币" -> {
+                a.hint = "抛几次，默认 1，最多 20"
+                b.hint = "抛硬币只看参数一"
+                b.isEnabled = false
+            }
+            "名单抽取" -> {
+                a.hint = "候选项，用逗号或空格分隔"
+                b.hint = "抽几个，默认 1"
+                b.isEnabled = true
+            }
         }
     }
 
@@ -200,12 +234,9 @@ class NbToolFormActivity : BrowserPageActivity() {
             NbUi.postAlive(this@NbToolFormActivity) {
                 busy = false
                 showResult(text)
+                scrollToBottom()
             }
         }
-    }
-
-    private fun renderResult() {
-        resultBox = null
     }
 
     private fun showResult(text: String) {

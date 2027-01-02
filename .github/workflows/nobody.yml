@@ -30,6 +30,8 @@ jobs:
 
       - name: AddView Sanity
         run: python3 tools/check_addview.py
+      - name: Widget Parent Sanity
+        run: python3 tools/check_widget.py
       - name: Golang Status
         run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
       - name: Libcore Status
@@ -64,6 +66,8 @@ jobs:
 
       - name: AddView Sanity
         run: python3 tools/check_addview.py
+      - name: Widget Parent Sanity
+        run: python3 tools/check_widget.py
       - name: Golang Status
         run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
       - name: Libcore Status

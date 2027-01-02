@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.EditText
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -12,6 +13,7 @@ import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
 import io.nekohasekai.sagernet.nobody.core.NbTask
+import io.nekohasekai.sagernet.nobody.ui.NbKit
 
 class BrowserScriptLibActivity : BrowserPageActivity() {
 
@@ -312,7 +314,8 @@ class BrowserScriptLibActivity : BrowserPageActivity() {
                 "脚本库暂无可显示内容",
                 if (error.isBlank()) "在线清单尚未拉取成功，可先载入内置清单再刷新" else error,
             )
-            NbB.solidButton(box, "载入内置清单") { useBundled() }
+            val bundled = NbB.solidButton(box, "载入内置清单") { useBundled() }
+            NbKit.attach(box, bundled, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             NbB.button(box, "重新拉取在线清单") { refresh(false) }
             NbB.button(box, "查看镜像状态") { showTried() }
             return

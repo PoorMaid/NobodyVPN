@@ -99,7 +99,9 @@ class NbVodDetailActivity : BrowserPageActivity() {
             emptyText.setPadding(dp(4), dp(12), dp(4), dp(4))
             host.addView(emptyText)
             val back = NbKit.solidButton(host, "换一个源再搜") { finish() }
-            (back.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10)
+            val backParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            backParams.topMargin = dp(10)
+            NbKit.attach(host, back, backParams)
             return
         }
         for (play in detail.plays) {

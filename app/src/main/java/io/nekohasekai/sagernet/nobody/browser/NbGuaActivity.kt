@@ -25,6 +25,7 @@ class NbGuaActivity : BrowserPageActivity() {
         val tools = NbKit.card(pageBody)
         val cast = NbKit.solidButton(tools, "摇卦（自动起六爻）") { randomCast() }
         cast.gravity = Gravity.CENTER
+        NbKit.attach(tools, cast, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val manual = NbKit.button(tools, "手动录入一爻（按铜钱正背）") { manualLine() }
         manual.gravity = Gravity.CENTER
         val row = LinearLayout(this)

@@ -108,6 +108,7 @@ class NbImageToolActivity : BrowserPageActivity() {
             }
         }
         load.gravity = Gravity.CENTER
+        NbKit.attach(pickCard, load, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val holder = NbKit.card(body)
         val image = ImageView(this)
         image.adjustViewBounds = true
@@ -158,6 +159,7 @@ class NbImageToolActivity : BrowserPageActivity() {
             watermark(text.text.toString(), position.text.toString(), alpha.text.toString(), size.text.toString())
         }
         go.gravity = Gravity.CENTER
+        NbKit.attach(form, go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hint("水印只写入导出的新文件，原图保持不变")
     }
 
