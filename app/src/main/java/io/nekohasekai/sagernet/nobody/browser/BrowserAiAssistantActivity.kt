@@ -97,9 +97,24 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row(
             "备用站点",
-            "内置站点失效时按顺序自动换下一个，一行一个地址",
+            "内置站点失效时按顺序自动换下一个，一行一个地址；地址里写 %s 表示把问题直接带进网页",
             BrowserAiWeb.sites().size.toString() + " 个",
         ) { editFallbacks() }
+
+        row("优先站点", "手动指定这一次先用哪个站点，不填则按列表顺序", BrowserAiWeb.currentUrl()) { pickSite() }
+
+        switchRow(
+            "自动换站点",
+            "关闭后只用优先站点提问，不再自动试后面的站点",
+            BrowserStore.aiWebAutoFallback,
+        ) { checked ->
+            BrowserStore.aiWebAutoFallback = checked
+            toast(if (checked) "已开启自动换站点" else "已关闭，只使用优先站点")
+        }
+
+        row("打开通道页面", "直接进入内置通道正在使用的那个网页，登录或验证都在这里做", "") { openChannelPage() }
+
+        row("通道诊断", "查看该站点的地址、输入框数量、回答容器、正文长度", "") { diagnoseChannel() }
 
         button("测试内置通道") { testChannel() }
 
@@ -159,7 +174,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         section("通道与能力", "执行前先确认通道可用，工具与权限一览")
         row("可用工具", "读页面、点按、输入、执行脚本、下载、改设置都在里面", BrowserAiTools.tools.size.toString() + " 个")
         row("当前通道", "密钥通道优先，没有密钥时用内置网页通道", BrowserAi.channelName())
-        row("步骤上限", "单轮任务的最多工具调用次数", "16 步 · 每步最长 140 秒")
+        row("步骤上限", "单轮任务的最多工具调用次数", "16 步 · 每步最长 200 秒")
 
         hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程会逐行列出，卡住时可以直接停止。")
     }
@@ -203,6 +218,43 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             BrowserAiWeb.detach(force = true)
             toast("已保存备用站点")
             recreate()
+        }
+    }
+
+    private fun pickSite() {
+        val all = BrowserAiWeb.sites()
+        if (all.isEmpty()) {
+            toast("先填写内置站点或备用站点")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        actions.add(
+            NbSheet.Action("按列表顺序（自动）", detail = BrowserStore.aiWebManual.ifBlank { "当前" }) {
+                BrowserAiWeb.resetManual()
+                toast("已恢复按列表顺序")
+                recreate()
+            },
+        )
+        for (item in all) {
+            actions.add(
+                NbSheet.Action(item, detail = BrowserAiWeb.currentUrl().let { cur -> if (cur == item) "使用中" else null }) {
+                    BrowserAiWeb.pickSite(item)
+                    toast("已切到该站点")
+                    recreate()
+                },
+            )
+        }
+        NbSheet.showMenu(this, "优先站点", "选一个站点，这次先用它提问", actions)
+    }
+
+    private fun openChannelPage() {
+        val url = BrowserAiWeb.currentUrl()
+        startActivity(Intent(this, BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL, url))
+    }
+
+    private fun diagnoseChannel() {
+        BrowserAiWeb.diagnose { text ->
+            NbSheet.showConfirm(this, "通道诊断", text) {}
         }
     }
 

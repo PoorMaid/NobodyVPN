@@ -1024,8 +1024,16 @@ object BrowserStore {
 
     var aiWebFallbacks: String
         get() = prefs.getString("ai_web_fallbacks", "")?.takeIf { it.isNotBlank() }
-            ?: "https://duck.ai\nhttps://huggingface.co/chat\nhttps://ai.com"
+            ?: "https://duckduckgo.com/?q=%s&ia=chat\nhttps://duck.ai\nhttps://ai.com"
         set(value) = prefs.edit().putString("ai_web_fallbacks", value.trim()).apply()
+
+    var aiWebManual: String
+        get() = prefs.getString("ai_web_manual", "").orEmpty()
+        set(value) = prefs.edit().putString("ai_web_manual", value.trim()).apply()
+
+    var aiWebAutoFallback: Boolean
+        get() = prefs.getBoolean("ai_web_auto_fallback", true)
+        set(value) = prefs.edit().putBoolean("ai_web_auto_fallback", value).apply()
 
     var aiAllowDom: Boolean
         get() = prefs.getBoolean("ai_allow_dom", true)

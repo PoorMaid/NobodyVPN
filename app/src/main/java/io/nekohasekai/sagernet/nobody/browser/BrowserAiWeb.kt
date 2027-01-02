@@ -17,6 +17,10 @@ object BrowserAiWeb {
     private var web: WebView? = null
     private var loadedUrl = ""
     private var pendingQuestion: String? = null
+
+    private var question = ""
+
+    private var autoMode = false
     private var callback: ((Boolean, String) -> Unit)? = null
 
     private var owners = 0
@@ -64,14 +68,51 @@ object BrowserAiWeb {
     fun currentUrl(): String = if (activeSite.isNotBlank()) activeSite else BrowserStore.aiWebUrl
 
     fun sites(): List<String> {
-        val list = LinkedHashSet<String>()
+        val base = LinkedHashSet<String>()
         val head = BrowserStore.aiWebUrl.trim()
-        if (head.isNotBlank()) list.add(normalize(head))
+        if (head.isNotBlank()) base.add(normalize(head))
         for (line in BrowserStore.aiWebFallbacks.split("\n")) {
             val clean = line.trim()
-            if (clean.isNotBlank()) list.add(normalize(clean))
+            if (clean.isNotBlank()) base.add(normalize(clean))
         }
+        val manual = BrowserStore.aiWebManual.trim()
+        if (manual.isBlank()) return base.toList()
+        val pin = normalize(manual)
+        val list = LinkedHashSet<String>()
+        list.add(pin)
+        for (item in base) if (item != pin) list.add(item)
         return list.toList()
+    }
+
+    private fun buildQueue(): List<String> {
+        val all = sites()
+        if (all.isEmpty()) return emptyList()
+        if (!BrowserStore.aiWebAutoFallback) return listOf(activeSite.ifBlank { all.first() }).filter { it.isNotBlank() }
+        return all
+    }
+
+    fun pickSite(url: String) {
+        val clean = normalize(url)
+        BrowserStore.aiWebManual = clean
+        activeSite = clean
+        activeSite = clean
+        val view = web ?: return
+        runCatching { view.loadUrl(clean) }
+    }
+
+    fun resetManual() {
+        BrowserStore.aiWebManual = ""
+        activeSite = ""
+    }
+
+    fun diagnose(done: (String) -> Unit) {
+        val view = web ?: run {
+            done("内置通道没有启动，先打开「内置免费通道」开关")
+            return
+        }
+        eval(view, DIAG_JS) { raw ->
+            done(plain(raw).ifBlank { "页面没有返回诊断信息" })
+        }
     }
 
     private fun normalize(raw: String): String {
@@ -105,7 +146,16 @@ object BrowserAiWeb {
                     submit(question)
                     return
                 }
-                if (!pollStopped) main().postDelayed(pollTask, 300)
+                if (autoMode) {
+                    autoMode = false
+                    captureAndPoll()
+                    return
+                }
+                if (!pollStopped) {
+                    stableText = ""
+                    stableHits = 0
+                    main().postDelayed(pollTask, 600)
+                }
             }
 
             override fun onRenderProcessGone(target: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
@@ -203,11 +253,11 @@ object BrowserAiWeb {
         main().removeCallbacks(timeoutTask)
         main().removeCallbacks(progressTask)
         waited = 0
-        main().postDelayed(timeoutTask, 130_000L)
+        main().postDelayed(timeoutTask, 190_000L)
+        question = clean
         queue.clear()
-        queue.addAll(sites())
+        queue.addAll(buildQueue())
         reasons.clear()
-        pendingQuestion = clean
         tryNext()
     }
 
@@ -216,7 +266,8 @@ object BrowserAiWeb {
             finish(false, "内置通道没启动")
             return
         }
-        val question = pendingQuestion ?: run {
+        val text = question
+        if (text.isBlank()) {
             finish(false, "没有待提交的问题")
             return
         }
@@ -230,7 +281,21 @@ object BrowserAiWeb {
         val index = sites().indexOf(site) + 1
         val total = sites().size.coerceAtLeast(1)
         onProgress?.invoke("内置站点 " + index + "/" + total + " · " + site)
-        armGuard(site, 30)
+        if (site.contains("%s")) {
+            autoMode = true
+            pendingQuestion = null
+            armGuard(site, 50)
+            val target = runCatching {
+                site.replace("%s", java.net.URLEncoder.encode(text, "UTF-8"))
+            }.getOrDefault(site)
+            runCatching { view.loadUrl(target) }.onFailure {
+                failSite(site + " 打不开：" + NbErr.text(it))
+            }
+            return
+        }
+        autoMode = false
+        pendingQuestion = text
+        armGuard(site, 26)
         runCatching { view.loadUrl(site) }.onFailure {
             failSite(site + " 打不开：" + NbErr.text(it))
         }
@@ -291,9 +356,24 @@ object BrowserAiWeb {
         }
     }
 
+    private fun captureAndPoll() {
+        val view = web ?: run {
+            finish(false, "内置通道没启动")
+            return
+        }
+        pollStopped = true
+        eval(view, READ_JS) { raw ->
+            parseRead(raw)?.let {
+                baselineCount = it.first
+                baselineText = it.second
+            }
+            startPoll()
+        }
+    }
+
     private fun startPoll() {
         pollStopped = false
-        armGuard(activeSite, 62)
+        armGuard(activeSite, 44)
         onProgress?.invoke("已提交问题，等待站点回答")
         main().removeCallbacks(progressTask)
         main().postDelayed(progressTask, 5000L)
@@ -315,8 +395,10 @@ object BrowserAiWeb {
             if (pair != null) {
                 val count = pair.first
                 val text = pair.second
-                val fresh = count > baselineCount || (text.isNotEmpty() && text != baselineText)
-                if (fresh && text.length >= 6) {
+                val bodyMode = pair.third
+                val minLen = if (bodyMode) 40 else 6
+                val fresh = count > baselineCount || (text.isNotEmpty() && text != baselineText) || (bodyMode && text != baselineText)
+                if (fresh && text.length >= minLen) {
                     if (text == stableText) {
                         stableHits++
                         if (stableHits >= 3) {
@@ -349,10 +431,10 @@ object BrowserAiWeb {
         return (raw ?: "").trim().trim('"')
     }
 
-    private fun parseRead(raw: String?): Pair<Int, String>? {
+    private fun parseRead(raw: String?): Triple<Int, String, Boolean>? {
         val inner = runCatching { JSONTokener(raw ?: "null").nextValue() as? String }.getOrNull() ?: return null
         val obj = runCatching { JSONObject(inner) }.getOrNull() ?: return null
-        return obj.optInt("c", 0) to obj.optString("t", "").trim()
+        return Triple(obj.optInt("c", 0), obj.optString("t", "").trim(), obj.optInt("b", 0) == 1)
     }
 
     fun test(onDone: (Boolean, String) -> Unit) {
@@ -386,7 +468,7 @@ object BrowserAiWeb {
                 latch.countDown()
             }
         }
-        if (!latch.await(135, java.util.concurrent.TimeUnit.SECONDS)) {
+        if (!latch.await(195, java.util.concurrent.TimeUnit.SECONDS)) {
             throw IllegalStateException("内置通道没有在限时内返回，换 API 密钥通道更稳")
         }
         if (!success) throw IllegalStateException(output.ifBlank { "内置通道没有返回内容" })
@@ -394,22 +476,41 @@ object BrowserAiWeb {
     }
 
     private const val READ_JS = """(function(){
- var sels=['.prose-chat','[class*="prose"]','[class*="markdown"]','article','main'];
- var nodes=[];var last='';
- for(var s=0;s<sels.length;s++){
+ var sels=['[data-message-author-role="assistant"]','.prose-chat','[class*="prose"]','[class*="markdown"]','[class*="answer"]','[class*="message"]','article','main'];
+ var nodes=[];var last='';var s=0;
+ for(;s<sels.length;s++){
   var found=document.querySelectorAll(sels[s]);
   if(found.length){
    nodes=found;
-   var picked='';
    for(var i=found.length-1;i>=0;i--){
     var txt=(found[i].innerText||'').replace(/\s+/g,' ').trim();
-    if(txt.length>8){ picked=txt; break; }
+    if(txt.length>8){ last=txt; break; }
    }
-   last=picked;
-   break;
+   if(last.length>8) break;
   }
  }
- return JSON.stringify({c:nodes.length,t:last.slice(0,4000)});
+ if(last.length>8) return JSON.stringify({c:nodes.length,t:last.slice(0,4000),b:0});
+ var body=((document.body&&document.body.innerText)||'').replace(/\s+/g,' ').trim();
+ return JSON.stringify({c:nodes.length,t:body.slice(-4000),b:1});
+})()"""
+
+    private const val DIAG_JS = """(function(){
+ function collect(root,out){
+  try{
+   var all=root.querySelectorAll('textarea,div[contenteditable],input[type="text"],input:not([type]),[role="textbox"]');
+   for(var i=0;i<all.length;i++) out.push(all[i]);
+   var hosts=root.querySelectorAll('*');
+   for(var j=0;j<hosts.length&&j<800;j++){ if(hosts[j].shadowRoot) collect(hosts[j].shadowRoot,out); }
+  }catch(e){}
+ }
+ var out=[];collect(document,out);
+ var vis=0;
+ for(var i=0;i<out.length;i++){ if(out[i].offsetParent!==null) vis++; }
+ var body=((document.body&&document.body.innerText)||'').replace(/\s+/g,' ').trim();
+ var ans='';
+ var sels=['[data-message-author-role="assistant"]','.prose-chat','[class*="prose"]','[class*="markdown"]','[class*="answer"]'];
+ for(var s=0;s<sels.length;s++){ var n=document.querySelectorAll(sels[s]); if(n.length){ ans=sels[s]+' x'+n.length; break; } }
+ return '地址 ' + location.href + '\n标题 ' + ((document.title||'').slice(0,60)) + '\n输入框 ' + out.length + ' 个，其中可见 ' + vis + ' 个\n回答容器 ' + (ans||'未匹配') + '\n正文 ' + body.length + ' 字\n正文开头 ' + body.slice(0,80);
 })()"""
 
     private const val ASK_JS = """(function(q){
