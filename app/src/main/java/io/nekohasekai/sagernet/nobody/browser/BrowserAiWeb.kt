@@ -39,8 +39,6 @@ object BrowserAiWeb {
 
     private var siteTask: Runnable? = null
 
-    private var siteSeconds = 34
-
     private var waited = 0
 
     private val timeoutTask = Runnable { finish(false, "内置通道超时，站点可能在排队、需要验证或改版") }
@@ -125,7 +123,7 @@ object BrowserAiWeb {
 
             override fun onReceivedError(target: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (!request.isForMainFrame) return
-                finish(false, "内置通道打不开站点，检查网络或换一个站点地址")
+                failSite((if (activeSite.isBlank()) "站点" else activeSite) + " 打不开网络")
             }
         }
         parent.addView(view, ViewGroup.LayoutParams(1, 1))
@@ -167,6 +165,7 @@ object BrowserAiWeb {
         stopPoll()
         siteTask?.let { main().removeCallbacks(it) }
         siteTask = null
+        queue.clear()
         handler?.removeCallbacks(timeoutTask)
         handler?.removeCallbacks(progressTask)
         val cb = callback
@@ -231,16 +230,17 @@ object BrowserAiWeb {
         val index = sites().indexOf(site) + 1
         val total = sites().size.coerceAtLeast(1)
         onProgress?.invoke("内置站点 " + index + "/" + total + " · " + site)
-        siteSeconds = 34
-        siteTask?.let { main().removeCallbacks(it) }
-        val guard = Runnable {
-            failSite(site + " 回答超时")
-        }
-        siteTask = guard
-        main().postDelayed(guard, siteSeconds * 1000L)
+        armGuard(site, 30)
         runCatching { view.loadUrl(site) }.onFailure {
             failSite(site + " 打不开：" + NbErr.text(it))
         }
+    }
+
+    private fun armGuard(site: String, seconds: Int) {
+        siteTask?.let { main().removeCallbacks(it) }
+        val guard = Runnable { failSite(site + " 超时没回应") }
+        siteTask = guard
+        main().postDelayed(guard, seconds * 1000L)
     }
 
     private fun failSite(reason: String) {
@@ -293,6 +293,7 @@ object BrowserAiWeb {
 
     private fun startPoll() {
         pollStopped = false
+        armGuard(activeSite, 62)
         onProgress?.invoke("已提交问题，等待站点回答")
         main().removeCallbacks(progressTask)
         main().postDelayed(progressTask, 5000L)
