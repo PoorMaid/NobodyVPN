@@ -16,6 +16,7 @@ import android.widget.TextView
 import io.nekohasekai.sagernet.nobody.NbPalette
 import io.nekohasekai.sagernet.nobody.NbSheet
 import io.nekohasekai.sagernet.nobody.NbUi
+import io.nekohasekai.sagernet.nobody.core.NbHttp
 import io.nekohasekai.sagernet.nobody.core.NbTask
 import io.nekohasekai.sagernet.nobody.core.NbWebHost
 import io.nekohasekai.sagernet.nobody.games.NbGameSites
@@ -111,6 +112,25 @@ class NbGameActivity : ThemedActivity() {
 
         @android.webkit.JavascriptInterface
         fun sites(): String = runCatching { NbGameSites.asJson(this@NbGameActivity) }.getOrElse { "{}" }
+
+        @android.webkit.JavascriptInterface
+        fun getB64(url: String): String {
+            val target = url.trim()
+            if (!target.startsWith("http://") && !target.startsWith("https://")) return ""
+            val builder = okhttp3.Request.Builder().url(target)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
+                .header("Accept", "audio/mpeg, audio/*;q=0.9, */*;q=0.8")
+            if (target.contains("music.126.net") || target.contains("163.com")) {
+                builder.header("Referer", "https://music.163.com/")
+            }
+            return runCatching {
+                NbHttp.of(9, 90L, 20L).newCall(builder.build()).execute().use { response ->
+                    if (!response.isSuccessful) return@use ""
+                    val bytes = response.body?.bytes() ?: return@use ""
+                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                }
+            }.getOrDefault("")
+        }
     }
 
     private fun onlineSites() {
@@ -229,7 +249,22 @@ class NbGameActivity : ThemedActivity() {
         var relative = path.removePrefix("/assets").trimStart('/')
         if (relative.isEmpty()) relative = "games/index.html"
         if (relative.endsWith("/")) relative += "index.html"
-        val bytes = runCatching { assets.open(relative).use { it.readBytes() } }.getOrNull()
+        var bytes = runCatching { assets.open(relative).use { it.readBytes() } }.getOrNull()
+        if (bytes == null) {
+            val alternate = if (relative.endsWith("/index.html")) {
+                relative.dropLast("index.html".length) + "hub.html"
+            } else {
+                ""
+            }
+            if (alternate.isNotEmpty()) {
+                bytes = runCatching { assets.open(alternate).use { it.readBytes() } }.getOrNull()
+                if (bytes != null) relative = alternate
+            }
+        }
+        if (bytes == null && relative.endsWith(".html") && !relative.startsWith("games/site/")) {
+            bytes = runCatching { assets.open("games/site/index.html").use { it.readBytes() } }.getOrNull()
+            if (bytes != null) relative = "games/site/index.html"
+        }
         if (bytes == null) {
             val hint = "<html><head><meta charset=charset></head><body style=\"background:#101114;color:#e9edf2;font:14px/1.7 sans-serif;padding:18px\">" +
                 "找不到内置文件：<br><code style=\"color:#e8c25a\">" + relative + "</code><br>这个地址没有打进安装包，换一个入口再试。</body></html>"

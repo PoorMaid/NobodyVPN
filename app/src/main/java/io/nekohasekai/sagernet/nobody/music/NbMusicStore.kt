@@ -24,6 +24,7 @@ data class MusicSource(
     val isWy: Boolean get() = kind == "wy"
     val isJson: Boolean get() = kind == "json"
     val isGds: Boolean get() = kind == "gds"
+    val isMeting: Boolean get() = kind == "meting"
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -47,6 +48,7 @@ object NbMusicStore {
     const val KIND_WY = "wy"
     const val KIND_GDS = "gds"
     const val KIND_AUDIUS = "audius"
+    const val KIND_METING = "meting"
     const val KIND_JSON = "json"
     const val KIND_LOCAL = "local"
 
@@ -83,7 +85,7 @@ object NbMusicStore {
         id = "gds-netease",
         name = "聚音·网易云",
         kind = KIND_GDS,
-        enabled = true,
+        enabled = false,
         searchUrl = NbMusic.GDS_API,
         engine = "netease",
     )
@@ -92,9 +94,36 @@ object NbMusicStore {
         id = "gds-joox",
         name = "聚音·JOOX",
         kind = KIND_GDS,
-        enabled = true,
+        enabled = false,
         searchUrl = NbMusic.GDS_API,
         engine = "joox",
+    )
+
+    val builtinMetingWy: MusicSource = MusicSource(
+        id = "meting-netease",
+        name = "云曲库·网易 320K",
+        kind = KIND_METING,
+        enabled = true,
+        searchUrl = NbMusic.METING,
+        engine = "netease",
+    )
+
+    val builtinMetingKugou: MusicSource = MusicSource(
+        id = "meting-kugou",
+        name = "云曲库·酷狗",
+        kind = KIND_METING,
+        enabled = false,
+        searchUrl = NbMusic.METING,
+        engine = "kugou",
+    )
+
+    val builtinMetingMigu: MusicSource = MusicSource(
+        id = "meting-migu",
+        name = "云曲库·咪咕",
+        kind = KIND_METING,
+        enabled = false,
+        searchUrl = NbMusic.METING,
+        engine = "migu",
     )
 
     val builtinAudius: MusicSource = MusicSource(
@@ -141,11 +170,34 @@ object NbMusicStore {
         if (list.none { it.engine == "netease" && it.isGds }) list.add(0, builtinGdsWy)
         if (list.none { it.engine == "joox" && it.isGds }) list.add(1, builtinGdsJoox)
         if (list.none { it.kind == KIND_AUDIUS }) list.add(builtinAudius)
+        if (list.none { it.isMeting && it.engine == "netease" }) list.add(builtinMetingWy)
+        if (list.none { it.isMeting && it.engine == "kugou" }) list.add(builtinMetingKugou)
+        if (list.none { it.isMeting && it.engine == "migu" }) list.add(builtinMetingMigu)
+        migrateDefaultsV8(context, list)
         list.addAll(NbMusicOnline.extras(context, list))
         val ordered = ArrayList<MusicSource>()
+        for (item in list) if (item.isMeting && item.enabled) ordered.add(item)
+        for (item in list) if (!item.isMeting && !item.isGds) ordered.add(item)
+        for (item in list) if (item.isMeting && !item.enabled) ordered.add(item)
         for (item in list) if (item.isGds) ordered.add(item)
-        for (item in list) if (!item.isGds) ordered.add(item)
         return ordered
+    }
+
+    private const val KEY_DEFAULTS_V8 = "defaults_v8_meting"
+
+    private fun migrateDefaultsV8(context: Context, list: ArrayList<MusicSource>) {
+        val store = prefs(context)
+        if (store.getBoolean(KEY_DEFAULTS_V8, false)) return
+        for (index in list.indices) {
+            val item = list[index]
+            if (item.isGds && item.enabled) list[index] = item.copy(enabled = false)
+        }
+        val array = JSONArray()
+        for (item in list) array.put(item.toJson())
+        store.edit()
+            .putString(KEY_SOURCES, JSONObject().put("sources", array).toString())
+            .putBoolean(KEY_DEFAULTS_V8, true)
+            .apply()
     }
 
     fun save(context: Context, list: List<MusicSource>) {

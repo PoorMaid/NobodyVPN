@@ -556,6 +556,7 @@ var AUDIUS='https://api.audius.co';
 function mmss(v){v=Math.max(0,Math.round(v||0));var m=Math.floor(v/60),x=v%60;return m+':'+(x<10?'0':'')+x}
 
 var MS_GD='https://music-api.gdstudio.xyz/api.php';
+var MS_MT='https://api.qijieya.cn/meting/';
 var msBusy=false,msSeq=0;
 function msState(pct,msg){
   var f=document.getElementById('msFill');
@@ -563,7 +564,11 @@ function msState(pct,msg){
   var n=document.getElementById('msNote');
   if(n&&msg)n.textContent=msg;
 }
-function msTag(src){return src==='ne'?'<span class="tag ne">网易</span>':'<span class="tag au">Audius</span>'}
+function msTag(src){
+  if(src==='ne')return '<span class="tag ne">网易</span>';
+  if(src==='mt')return '<span class="tag ne">网易320K</span>';
+  return '<span class="tag au">Audius</span>';
+}
 function msRender(rows){
   var box=document.getElementById('msList');
   if(!rows.length){box.innerHTML='<div class="tip">两个源都没有命中。换歌名或歌手再试，中文歌名建议连带歌手一起写。</div>';return}
@@ -580,7 +585,7 @@ function msRender(rows){
     txt.appendChild(b);txt.appendChild(sp);
     var tag=document.createElement('div');tag.innerHTML=msTag(r.src);
     var btn=document.createElement('button');btn.type='button';btn.textContent='载入';
-    btn.onclick=function(){r.src==='ne'?msLoadNE(r,btn):msLoadAU(r,btn)};
+    btn.onclick=function(){if(r.src==='ne')msLoadNE(r,btn);else if(r.src==='mt')msLoadMT(r,btn);else msLoadAU(r,btn)};
     row.appendChild(txt);row.appendChild(tag);row.appendChild(btn);
     box.appendChild(row);
   });
@@ -588,9 +593,9 @@ function msRender(rows){
 function msSearch(){
   var q=(document.getElementById('msQ').value||'').trim();
   if(!q){document.getElementById('msQ').focus();return}
-  var seq=++msSeq,got=[],done=0,total=2;
+  var seq=++msSeq,got=[],done=0,total=3;
   document.getElementById('msList').innerHTML='<div class="tip">并行搜索中…</div>';
-  msState(6,'正在并行搜索 网易云 + Audius …');
+  msState(6,'正在并行搜索 网易云 320K + 聚音网易 + Audius …');
   function fin(){
     done++;
     msState(done/total*100,'已完成 '+done+'/'+total+' 个源 · 命中 '+got.length+' 首');
@@ -603,6 +608,19 @@ function msSearch(){
        if(!x||!x.id)return;
        var ar=(x.artist&&x.artist.length)?x.artist.join(' / '):(x.album||'未知');
        got.push({src:'ne',id:String(x.id),name:x.name,artist:ar});
+     });
+   }).catch(function(){}).then(fin);
+  fetch(MS_MT+'?server=netease&type=search&id='+encodeURIComponent(q))
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})
+   .then(function(t){
+     var cut=t.indexOf('[');
+     if(cut<0)return;
+     var d=JSON.parse(t.substring(cut));
+     (Array.isArray(d)?d:[]).forEach(function(x){
+       if(!x||!x.url)return;
+       var m=/[?&]id=([^&]+)/.exec(x.url);
+       if(!m)return;
+       got.push({src:'mt',id:decodeURIComponent(m[1]),name:x.name,artist:(x.artist||'未知').replace(/&nbsp;/g,' ')});
      });
    }).catch(function(){}).then(fin);
   fetch(AUDIUS+'/v1/tracks/search?query='+encodeURIComponent(q)+'&app_name=KQBeatline&limit=40')
@@ -969,7 +987,7 @@ function msPipeline(url,label,row,btn,srcName){
 }
 function msDone(buf,ch,row,btn,srcName){
   msBusy=false;btn.disabled=false;btn.textContent='已就绪';
-  if(row&&row.id)msCache['ne:'+row.id]={buf:buf,ch:ch,src:srcName};
+  if(row&&row.id)msCache[(row.src||'ne')+':'+row.id]={buf:buf,ch:ch,src:srcName};
   localChart=ch;
   if(localURL&&localURL.indexOf('blob:')===0)URL.revokeObjectURL(localURL);
   localURL=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));
@@ -979,6 +997,59 @@ function msDone(buf,ch,row,btn,srcName){
   if(card)card.classList.add('sel');
   cur={key:'local',name:row.name||'在线曲目',artist:srcName+' · 全曲 '+mmss(ch.duration),color:'#6ee7ff'};
   msState(100,'已就绪 · '+ncount(ch)+' 音符 · 时长 '+mmss(ch.duration)+' · 点「开始」即可游玩');
+}
+function b64ToBytes(b64){
+  var bin=atob(b64),n=bin.length,out=new Uint8Array(n);
+  for(var i=0;i<n;i++)out[i]=bin.charCodeAt(i);
+  return out;
+}
+function msLoadMT(row,btn){
+  var hit=msCache['mt:'+row.id];
+  if(hit&&hit.ch&&hit.buf){
+    btn.textContent='已缓存';
+    msState(100,'这首已分析过，直接复用缓存谱面（不重新下载、不重新分析）');
+    msDone(hit.buf,hit.ch,row,btn,hit.src||'网易云 320K');
+    return;
+  }
+  if(msBusy)return;msBusy=true;btn.disabled=true;btn.textContent='解析';
+  msState(3,'解析播放地址 · 网易云 320K');
+  var url=MS_MT+'?server=netease&type=url&id='+encodeURIComponent(row.id)+'&br=320';
+  function use(buf){
+    btn.textContent='分析';msState(64,'解码并现场生成谱面…');
+    analyzeBuffer(buf,row.name,function(ok,ch){
+      if(!ok){msBusy=false;btn.disabled=false;btn.textContent='重试';msState(0,ch);return}
+      if(row.dur&&ch.duration<Math.max(45,row.dur*0.72)){
+        msBusy=false;btn.disabled=false;btn.textContent='换源';
+        msState(0,'网易320K 只给到 '+Math.round(ch.duration)+'s 片段，不算整首，自动换源…');
+        msFallback(row,btn);return;
+      }
+      msDone(buf,ch,row,btn,'网易云 320K');
+    });
+  }
+  if(window.NBApps&&NBApps.getB64){
+    msState(8,'通过应用内通道下载整首…');
+    setTimeout(function(){
+      var data='';
+      try{data=NBApps.getB64(url)}catch(e){data=''}
+      if(!data||data.length<8000){
+        msBusy=false;btn.disabled=false;btn.textContent='换源';
+        msState(0,'应用内通道没有取到音频，自动换源…');
+        msFallback(row,btn);
+        return;
+      }
+      var bytes=b64ToBytes(data);
+      var buf=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+      use(buf);
+    },40);
+    return;
+  }
+  dlAudio(url,function(pct,l,t){
+    btn.textContent=(pct===null)?'下载':Math.round(pct)+'%';
+    msState(pct===null?null:pct*0.6,'下载整首 '+pfBytes(l,t));
+  },function(err,buf){
+    if(err){msBusy=false;btn.disabled=false;btn.textContent='换源';msState(0,'下载失败（'+err.message+'），自动换源…');msFallback(row,btn);return}
+    use(buf);
+  },180000);
 }
 function msLoadNE(row,btn){
   var hit=msCache['ne:'+row.id];

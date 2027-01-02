@@ -34,6 +34,8 @@ class NbKqActivity : BrowserPageActivity() {
     private var loading = false
     private var pendingExport = ""
     private var storageStrip: LinearLayout? = null
+    private var selecting = false
+    private val picked = LinkedHashSet<String>()
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importFrom(uri)
@@ -118,7 +120,18 @@ class NbKqActivity : BrowserPageActivity() {
         val exportAll = NbKit.solidButton(row2, "导出备份") { exportAll() }
         NbKit.attachAt(row2, update, 1f, 8)
         NbKit.attachAt(row2, exportAll, 1f, 0)
-        head.addView(row2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val rowParams2 = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        rowParams2.bottomMargin = dp(8)
+        head.addView(row2, rowParams2)
+        val row3 = LinearLayout(this)
+        row3.orientation = LinearLayout.HORIZONTAL
+        val selectMode = NbKit.solidButton(row3, "多选") { toggleSelectMode() }
+        val installAll = NbKit.solidButton(row3, "一键安装全部") { installVisible() }
+        val uninstallAll = NbKit.solidButton(row3, "一键卸载全部") { uninstallVisible() }
+        NbKit.attachAt(row3, selectMode, 0.8f, 6)
+        NbKit.attachAt(row3, installAll, 1.2f, 6)
+        NbKit.attachAt(row3, uninstallAll, 1.2f, 0)
+        head.addView(row3, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val search = NbKit.input(this, "搜索程序名或用途", "")
         search.setSingleLine(true)
         val searchCard = NbKit.card(pageBody)
@@ -208,9 +221,190 @@ class NbKqActivity : BrowserPageActivity() {
         }
     }
 
+    private fun filteredCatalog(): List<NbKqStore.App> {
+        val key = query.lowercase()
+        return catalog.filter { item ->
+            val inCat = category == "全部" || item.category == category
+            val hit = key.isEmpty() || item.name.lowercase().contains(key) || item.desc.lowercase().contains(key) ||
+                item.pkg.contains(key) || item.category.contains(key)
+            inCat && hit
+        }
+    }
+
+    private fun toggleSelectMode() {
+        selecting = !selecting
+        if (!selecting) picked.clear()
+        setStatus(if (selecting) "多选已开启，点卡片勾选，用上方工具条批量安装或卸载" else "已退出多选")
+        renderList()
+    }
+
+    private fun renderSelectBar(host: LinearLayout) {
+        val items = filteredCatalog()
+        val bar = NbKit.card(host)
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val label = TextView(this)
+        label.text = "已选 " + picked.size + " 个 · 本列表 " + items.size + " 个"
+        label.textSize = 12.5f
+        label.setTextColor(NbPalette.textPrimary(this))
+        head.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val done = TextView(this)
+        done.text = "完成"
+        done.textSize = 12.5f
+        done.setTextColor(NbPalette.accent(this))
+        done.setPadding(dp(8), dp(2), 0, dp(2))
+        done.setOnClickListener { toggleSelectMode() }
+        head.addView(done)
+        bar.addView(head)
+        val row1 = LinearLayout(this)
+        row1.orientation = LinearLayout.HORIZONTAL
+        val all = NbKit.solidButton(row1, "全选本列表") {
+            for (item in items) picked.add(item.pkg)
+            renderList()
+        }
+        val none = NbKit.solidButton(row1, "清空选择") {
+            picked.clear()
+            renderList()
+        }
+        NbKit.attachAt(row1, all, 1f, 8)
+        NbKit.attachAt(row1, none, 1f, 0)
+        val params1 = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params1.topMargin = dp(8)
+        bar.addView(row1, params1)
+        val row2 = LinearLayout(this)
+        row2.orientation = LinearLayout.HORIZONTAL
+        val install = NbKit.solidButton(row2, "安装所选") { installPicked() }
+        val remove = NbKit.solidButton(row2, "卸载所选") { uninstallPicked() }
+        NbKit.attachAt(row2, install, 1f, 8)
+        NbKit.attachAt(row2, remove, 1f, 0)
+        val params2 = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params2.topMargin = dp(8)
+        bar.addView(row2, params2)
+    }
+
+    private fun pickedApps(): List<NbKqStore.App> {
+        val all = ArrayList<NbKqStore.App>()
+        all.addAll(catalog)
+        all.addAll(NbKqStore.installedApps())
+        val seen = HashSet<String>()
+        val out = ArrayList<NbKqStore.App>()
+        for (item in all) {
+            if (!picked.contains(item.pkg)) continue
+            if (!seen.add(item.pkg)) continue
+            out.add(item)
+        }
+        return out
+    }
+
+    private fun installPicked() {
+        if (picked.isEmpty()) {
+            NbUi.toast(this, "先勾选要安装的程序")
+            return
+        }
+        installBatch(pickedApps(), "所选程序")
+    }
+
+    private fun uninstallPicked() {
+        if (picked.isEmpty()) {
+            NbUi.toast(this, "先勾选要卸载的程序")
+            return
+        }
+        uninstallBatch(pickedApps(), "所选程序")
+    }
+
+    private fun installVisible() {
+        val items = filteredCatalog()
+        if (items.isEmpty()) {
+            NbUi.toast(this, "当前列表里没有可安装的程序")
+            return
+        }
+        installBatch(items, if (category == "全部") "全部程序" else category)
+    }
+
+    private fun uninstallVisible() {
+        val installed = NbKqStore.installedApps()
+        if (installed.isEmpty()) {
+            NbUi.toast(this, "本机还没有安装快程序")
+            return
+        }
+        uninstallBatch(installed, "本机已安装的全部程序")
+    }
+
+    private fun installBatch(items: List<NbKqStore.App>, label: String) {
+        if (busyPkg.isNotEmpty()) {
+            NbUi.toast(this, "正在处理 " + busyPkg + "，稍等")
+            return
+        }
+        val todo = items.filter { !NbKqStore.isInstalled(it.pkg) || it.vcode > NbKqStore.installedVcode(it.pkg) }
+        if (todo.isEmpty()) {
+            NbUi.toast(this, label + " 都是最新版本，不需要安装")
+            return
+        }
+        NbSheet.showConfirm(
+            this,
+            "一键安装",
+            "将依次下载并安装 " + label + " 里需要装的 " + todo.size + " 个程序，单个失败不会中断后面的",
+            "开始安装",
+            "取消",
+        ) {
+            NbTask.io { runBatch(todo, false) }
+        }
+    }
+
+    private fun uninstallBatch(items: List<NbKqStore.App>, label: String) {
+        if (busyPkg.isNotEmpty()) {
+            NbUi.toast(this, "正在处理 " + busyPkg + "，稍等")
+            return
+        }
+        val todo = items.filter { NbKqStore.isInstalled(it.pkg) }
+        if (todo.isEmpty()) {
+            NbUi.toast(this, label + " 没有已安装的程序")
+            return
+        }
+        NbSheet.showConfirm(
+            this,
+            "一键卸载",
+            "会卸载 " + label + " 里的 " + todo.size + " 个程序，并删除它们的全部数据",
+            "全部卸载",
+            "取消",
+            danger = true,
+        ) {
+            NbTask.io { runBatch(todo, true) }
+        }
+    }
+
+    private suspend fun runBatch(items: List<NbKqStore.App>, removing: Boolean) {
+        var ok = 0
+        var failed = 0
+        for (item in items) {
+            NbUi.postAlive(this) {
+                busyPkg = item.pkg
+                setStatus((if (removing) "正在卸载 " else "正在安装 ") + item.name + "（" + (ok + failed + 1) + "/" + items.size + "）")
+                renderList()
+            }
+            val result = if (removing) NbKqStore.uninstall(item.pkg) else NbKqStore.install(item)
+            if (result.ok) {
+                ok += 1
+            } else {
+                failed += 1
+                NbUi.postAlive(this) { NbUi.toast(this, item.name + "：" + result.message) }
+            }
+        }
+        NbUi.postAlive(this) {
+            busyPkg = ""
+            if (removing) {
+                for (item in items) picked.remove(item.pkg)
+            }
+            setStatus((if (removing) "已卸载 " else "已安装 ") + ok + " 个" + (if (failed > 0) "，失败 " + failed + " 个" else ""))
+            renderList()
+        }
+    }
+
     private fun renderList() {
         val host = listHost ?: return
         host.removeAllViews()
+        if (selecting) renderSelectBar(host)
         val installed = NbKqStore.installedApps()
         if (query.isBlank() && category == "全部") {
             NbB.section(host, "已安装", if (installed.isEmpty()) "还没有安装任何程序" else installed.size.toString() + " 个，点“打开”即可使用")
@@ -220,13 +414,7 @@ class NbKqActivity : BrowserPageActivity() {
                 for (item in installed) addRow(host, item)
             }
         }
-        val key = query.lowercase()
-        val items = catalog.filter { item ->
-            val inCat = category == "全部" || item.category == category
-            val hit = key.isEmpty() || item.name.lowercase().contains(key) || item.desc.lowercase().contains(key) ||
-                item.pkg.contains(key) || item.category.contains(key)
-            inCat && hit
-        }
+        val items = filteredCatalog()
         if (items.isEmpty() && catalog.isEmpty()) {
             NbB.empty(host, "还没有拿到云端目录", "用顶部“检查更新”重试；也可以直接用“导入安装包”安装本地文件")
             return
@@ -239,9 +427,50 @@ class NbKqActivity : BrowserPageActivity() {
         }
     }
 
+    private fun addSelectRow(host: LinearLayout, item: NbKqStore.App, has: Boolean, newer: Boolean) {
+        val on = picked.contains(item.pkg)
+        val card = NbKit.card(host)
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val mark = TextView(this)
+        mark.text = if (on) "☑" else "☐"
+        mark.textSize = 18f
+        mark.setTextColor(if (on) NbPalette.accent(this) else NbPalette.textSecondary(this))
+        mark.setPadding(0, 0, dp(10), 0)
+        row.addView(mark)
+        val name = TextView(this)
+        name.text = item.name
+        name.textSize = 14.5f
+        name.setTextColor(NbPalette.textPrimary(this))
+        row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val state = TextView(this)
+        state.text = when {
+            has && newer -> "可更新"
+            has -> "已安装"
+            else -> "未安装"
+        }
+        state.textSize = 11.5f
+        state.setTextColor(if (has) NbPalette.textSecondary(this) else NbPalette.accent(this))
+        row.addView(state)
+        card.addView(row)
+        card.setOnClickListener {
+            if (picked.contains(item.pkg)) picked.remove(item.pkg) else picked.add(item.pkg)
+            renderList()
+        }
+        card.setOnLongClickListener {
+            showItemMenu(item, has, newer)
+            true
+        }
+    }
+
     private fun addRow(host: LinearLayout, item: NbKqStore.App) {
         val has = NbKqStore.isInstalled(item.pkg)
         val newer = has && item.vcode > NbKqStore.installedVcode(item.pkg)
+        if (selecting) {
+            addSelectRow(host, item, has, newer)
+            return
+        }
         val state = when {
             busyPkg == item.pkg -> "处理中…"
             newer -> "可更新"

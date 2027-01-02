@@ -29,6 +29,7 @@ object NbMusic {
     private const val WY_LYRIC = "https://music.163.com/api/song/lyric?id=%s&lv=1&kv=1&tv=-1"
     private const val QQ_COVER = "https://y.qq.com/music/photo_new/T002R300x300M000%s.jpg"
     const val GDS_API = "https://music-api.gdstudio.xyz/api.php"
+    const val METING = "https://api.qijieya.cn/meting/"
     private const val ITUNES_SEARCH = "https://itunes.apple.com/search?term=%s&limit=3&media=music&entity=song"
 
     private const val UA =
@@ -155,11 +156,25 @@ object NbMusic {
         )
     }
 
+    private val coolUntil = HashMap<String, Long>()
+
     suspend fun search(context: Context, keyword: String, limit: Int = 30): SearchResult {
         val key = keyword.trim()
         if (key.isEmpty()) return SearchResult(emptyList(), "请输入歌名、歌手或专辑", 0L)
-        val sources = NbMusicStore.active(context).filter { it.kind != NbMusicStore.KIND_LOCAL }
-        if (sources.isEmpty()) return SearchResult(emptyList(), "没有启用的音乐源，去「音乐源管理」里打开或导入一个", 0L)
+        val all = NbMusicStore.active(context).filter { it.kind != NbMusicStore.KIND_LOCAL }
+        if (all.isEmpty()) return SearchResult(emptyList(), "没有启用的音乐源，去「音乐源管理」里打开或导入一个", 0L)
+        val now = System.currentTimeMillis()
+        val sources = ArrayList<MusicSource>()
+        var skipped = 0
+        for (item in all) {
+            val until = coolUntil[item.id] ?: 0L
+            if (until > now) skipped += 1 else sources.add(item)
+        }
+        if (sources.isEmpty()) {
+            coolUntil.clear()
+            sources.addAll(all)
+            skipped = 0
+        }
         val started = System.currentTimeMillis()
         val results = runCatching {
             coroutineScope {
@@ -178,8 +193,9 @@ object NbMusic {
             val outcome = results.getOrNull(index)
             val payload = outcome?.getOrNull()
             if (payload == null) {
-                val reason = outcome?.exceptionOrNull()?.message ?: "请求失败"
-                problems.add(source.name + "：" + reason)
+                val error = outcome?.exceptionOrNull()
+                problems.add(source.name + " " + shortProblem(error))
+                if (isHardFailure(error)) coolUntil[source.id] = System.currentTimeMillis() + 600000L
                 continue
             }
             var added = 0
@@ -199,8 +215,33 @@ object NbMusic {
         lastAlternates = alternates
         val cost = System.currentTimeMillis() - started
         val head = if (songs.isEmpty()) "没有搜到「" + key + "」" else "找到 " + songs.size + " 首"
-        val detail = (names + problems).joinToString("；")
+        val parts = ArrayList<String>()
+        parts.addAll(names)
+        parts.addAll(problems)
+        if (skipped > 0) parts.add("另有 " + skipped + " 个源暂时不可用，已自动跳过")
+        val detail = parts.joinToString("；")
         return SearchResult(songs, (head + "，来自 " + sources.size + " 个源：" + detail).trim(), cost)
+    }
+
+    private fun isHardFailure(error: Throwable?): Boolean {
+        if (error == null) return false
+        val text = error.message ?: return false
+        val code = Regex("HTTP\\s*(\\d{3})").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        if (code >= 500 || code == 429 || code == 403) return true
+        return text.contains("timeout", true) || text.contains("超时") || text.contains("无法连接")
+    }
+
+    private fun shortProblem(error: Throwable?): String {
+        val raw = error?.message ?: "请求失败"
+        val code = Regex("HTTP\\s*(\\d{3})").find(raw)?.groupValues?.get(1)
+        if (code != null) return "暂不可用（HTTP " + code + "）"
+        if (raw.contains("timeout", true) || raw.contains("超时")) return "暂时超时"
+        var text = raw
+        val cuts = arrayListOf("聚音接口读取失败：", "接口返回异常内容", "响应为空")
+        for (cut in cuts) text = text.replace(cut, "")
+        text = text.replace("\n", " ").trim()
+        if (text.isEmpty()) text = "暂不可用"
+        return text.take(32)
     }
 
     private fun searchOne(source: MusicSource, keyword: String, limit: Int): List<Song> {
@@ -250,9 +291,21 @@ object NbMusic {
                     .filter { song ->
                         val title = normalizeName(song.name)
                         val artist = normalizeName(song.artist)
-                        title.contains(target) || target.contains(title) || artist.contains(target)
+                        if (target.isEmpty()) return@filter true
+                        if (title.contains(target) || target.contains(title) || artist.contains(target)) return@filter true
+                        if (title.isBlank()) return@filter false
+                        var hit = 0
+                        for (index in target.indices) {
+                            if (index + 1 < target.length && title.contains(target.substring(index, index + 2))) hit += 1
+                        }
+                        hit * 6 >= target.length
                     }
                     .take(limit)
+            }
+            NbMusicStore.KIND_METING -> {
+                val server = engineOf(source)
+                val url = METING + "?server=" + server + "&type=search&id=" + encoded
+                parseMetingSearch(request(url, 15L), source.id, server).take(limit)
             }
             NbMusicStore.KIND_JSON -> {
                 val template = source.searchUrl
@@ -329,6 +382,7 @@ object NbMusic {
         if (song.id.isBlank()) return emptyList<Line>() to "这首没有可用于取歌词的编号"
         if (song.sourceId == NbMusicStore.KIND_AUDIUS) return emptyList<Line>() to "Audius 免费曲库本身不带歌词"
         if (song.sourceId == NbMusicStore.KIND_WY) return wyLyric(song)
+        if (song.sourceId.startsWith("meting-")) return metingLyric(song)
         if (isGdsId(song.sourceId)) return gdsLyric(song)
         val text = runCatching { request(String.format(KUWO_LYRIC, song.id), 12L) }.getOrElse {
             return emptyList<Line>() to ("歌词获取失败：" + (it.message ?: it.javaClass.simpleName))
@@ -627,6 +681,79 @@ object NbMusic {
         return out to ""
     }
 
+
+    private fun stripPhpNotice(text: String): String {
+        val start = text.indexOf('[')
+        val obj = text.indexOf('{')
+        return when {
+            start >= 0 && (obj < 0 || start < obj) -> text.substring(start)
+            obj >= 0 -> text.substring(obj)
+            else -> text.trim()
+        }
+    }
+
+    private fun queryValue(url: String, key: String): String {
+        val marker = key + "="
+        var index = url.indexOf(marker)
+        if (index < 0) {
+            val alt = url.indexOf("&" + marker)
+            if (alt < 0) {
+                val plain = url.indexOf("?" + marker)
+                if (plain < 0) return ""
+                index = plain + 1
+            } else {
+                index = alt + 1
+            }
+        }
+        val from = index + marker.length
+        var to = url.indexOf('&', from)
+        if (to < 0) to = url.length
+        return url.substring(from, to).trim()
+    }
+
+    private fun parseMetingSearch(text: String, sourceId: String, server: String): List<Song> {
+        val body = stripPhpNotice(text).trim()
+        if (!body.startsWith("[")) return emptyList()
+        val array = runCatching { JSONArray(body) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<Song>()
+        val seen = HashSet<String>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val name = item.optString("name").trim()
+            val id = queryValue(item.optString("url"), "id")
+            if (name.isEmpty() || id.isEmpty() || !seen.add(id)) continue
+            val pic = item.optString("pic").trim()
+            val direct = METING + "?server=" + server + "&type=url&id=" + id + "&br=320"
+            out.add(
+                Song(
+                    id = id,
+                    sourceId = sourceId,
+                    name = name,
+                    artist = item.optString("artist").trim().replace("&nbsp;", " "),
+                    album = "",
+                    durationSec = 0,
+                    cover = pic,
+                    directUrl = direct,
+                    picId = queryValue(pic, "id"),
+                )
+            )
+        }
+        return out
+    }
+
+    private fun metingLyric(song: Song): Pair<List<Line>, String> {
+        val server = song.sourceId.removePrefix("meting-").ifBlank { "netease" }
+        val url = METING + "?server=" + server + "&type=lrc&id=" + song.id
+        val text = runCatching { request(url, 12L, "text/plain, */*") }.getOrElse {
+            return emptyList<Line>() to ("歌词获取失败：" + shortProblem(it))
+        }
+        val lrc = stripPhpNotice(text).trim()
+        if (lrc.isEmpty()) return emptyList<Line>() to "这一首没有歌词，换一首试试"
+        val lines = parseLrc(lrc)
+        if (lines.isEmpty()) return emptyList<Line>() to "歌词没有时间轴，暂时无法滚动显示"
+        return lines to ""
+    }
+
     private fun parseWySearch(text: String, sourceId: String): List<Song> {
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
         val result = root.optJSONObject("result") ?: return emptyList()
@@ -662,6 +789,11 @@ object NbMusic {
     }
 
     private fun candidateUrl(song: Song): Pick {
+        if (song.sourceId.startsWith("meting-") && song.directUrl.isBlank()) {
+            val server = song.sourceId.removePrefix("meting-").ifBlank { "netease" }
+            if (song.id.isBlank()) return Pick("", "这首没有可用于解析的编号")
+            return Pick(METING + "?server=" + server + "&type=url&id=" + song.id + "&br=320", "")
+        }
         if (song.sourceId == NbMusicStore.KIND_WY) {
             return Pick(String.format(WY_SONG, song.id), "")
         }
@@ -727,8 +859,10 @@ object NbMusic {
         val text = error.message ?: error.javaClass.simpleName
         return if (text.contains("1015") || text.contains("403")) {
             "聚音接口限流，已自动退避，稍等几秒再搜"
+        } else if (text.contains("521") || text.contains("502") || text.contains("503")) {
+            "聚音接口暂时不可用（HTTP 5xx），已自动退避，稍后再试或换用其他源"
         } else {
-            "聚音接口读取失败：" + text.take(80)
+            "聚音接口读取失败：" + text.take(60)
         }
     }
 
