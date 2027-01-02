@@ -1,5 +1,5 @@
 (function () {
-  var V = '1.1.0';
+  var V = '1.2.0';
   if (window.NBEdit && window.NBEdit.v === V) { return; }
   if (window.NBEdit && window.NBEdit.destroy) { try { window.NBEdit.destroy(); } catch (e) {} }
 
@@ -753,6 +753,53 @@
     try { r.holder[r.key] = value; return true; } catch (e) { return false; }
   }
 
+  function swapNum(text, from, to) {
+    var f = String(from), t = String(to), out = '', i = 0;
+    if (!f) return text;
+    while (i < text.length) {
+      var k = text.indexOf(f, i);
+      if (k < 0) { out += text.slice(i); break; }
+      var before = k > 0 ? text.charAt(k - 1) : '';
+      var after = text.charAt(k + f.length);
+      if ((before === '' || !/[0-9.]/.test(before)) && (after === '' || !/[0-9.]/.test(after))) {
+        out += text.slice(i, k) + t;
+        i = k + f.length;
+      } else {
+        out += text.slice(i, k + 1);
+        i = k + 1;
+      }
+    }
+    return out;
+  }
+
+  function deepWrite(path, value) {
+    var old = null;
+    try { old = readPath(path); } catch (e) { old = null; }
+    if (old === null || old === undefined) return { ok: false, err: '先 set 一次让这个值存在，再深写存档', keys: [] };
+    if (String(old) === String(value)) return { ok: true, keys: [], old: old, value: value, note: '存档里已经是目标值' };
+    var keys = [];
+    var boxes = [window.localStorage, window.sessionStorage];
+    for (var b = 0; b < boxes.length; b++) {
+      var box = boxes[b];
+      if (!box) continue;
+      var total = 0;
+      try { total = box.length; } catch (e) { total = 0; }
+      for (var i = 0; i < total; i++) {
+        var k = null;
+        try { k = box.key(i); } catch (e) { k = null; }
+        if (!k || k.indexOf('__nbbak_') === 0) continue;
+        var v = null;
+        try { v = box.getItem(k); } catch (e) { v = null; }
+        if (v === null || v.length > 200000) continue;
+        var nv = swapNum(v, old, value);
+        if (nv === v) continue;
+        try { box.setItem('__nbbak_' + k, v); } catch (e) {}
+        try { box.setItem(k, nv); keys.push(k); } catch (e) {}
+      }
+    }
+    return { ok: keys.length > 0, keys: keys, old: old, value: value };
+  }
+
   function lockEntry(path) {
     for (var i = 0; i < locked.length; i++) if (locked[i].path === path) return locked[i];
     return null;
@@ -1034,6 +1081,8 @@
         return JSON.stringify({ ok: unlockPath(args.path || '') });
       case 'locks':
         return JSON.stringify({ ok: true, list: lockList() });
+      case 'deep':
+        return JSON.stringify(deepWrite(args.path || '', args.value));
       case 'replace':
         var n = replaceText(args.find || '', args.repl == null ? '' : args.repl, args.scope);
         return JSON.stringify({ ok: true, count: n });

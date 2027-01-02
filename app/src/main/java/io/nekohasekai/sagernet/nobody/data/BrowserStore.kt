@@ -1024,8 +1024,12 @@ object BrowserStore {
 
     var aiWebFallbacks: String
         get() = prefs.getString("ai_web_fallbacks", "")?.takeIf { it.isNotBlank() }
-            ?: "https://duckduckgo.com/?q=%s&ia=chat\nhttps://duck.ai\nhttps://ai.com"
+            ?: "https://gpt.me/zh/chat\nhttps://chagpt.ai/zh/chat\nhttps://nokeep.ai/chat?lang=zh"
         set(value) = prefs.edit().putString("ai_web_fallbacks", value.trim()).apply()
+
+    var aiLocks: String
+        get() = prefs.getString("ai_locks", "").orEmpty().ifBlank { "[]" }
+        set(value) = prefs.edit().putString("ai_locks", value).apply()
 
     var aiHttpEnabled: Boolean
         get() = prefs.getBoolean("ai_http_enabled", true)

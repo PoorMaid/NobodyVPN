@@ -25,18 +25,18 @@ object BrowserAiTools {
     var host: Host? = null
 
     val tools: List<Tool> = listOf(
-        Tool("read_page", "读取当前页面正文（最多 6000 字）", "{}"),
-        Tool("query", "用 CSS 选择器查元素，返回数量与前几个的标签和文字", "{\"selector\":\"a.download\"}"),
-        Tool("click", "按文字或选择器点击元素，会先滚动到可见处", "{\"text\":\"立即下载\"}"),
+        Tool("read_page", "读取当前页面正文，并列出页面上可点的元素与它们的 sel", "{}"),
+        Tool("query", "用 CSS 选择器查元素，返回每一项的文字、sel 与是否可点", "{\"selector\":\"button\"}"),
+        Tool("click", "点元素，可用 text 文字、selector 选择器或 query 返回的 index", "{\"selector\":\"[data-nb-ai=\\\"q0\\\"]\"}"),
         Tool("fill", "往输入框写内容并触发 input/change 事件", "{\"selector\":\"#q\",\"text\":\"关键词\"}"),
         Tool("press_enter", "在输入框或页面里按回车提交，可用 selector 或文字定位", "{\"selector\":\"#cmd\"}"),
-        Tool("scroll", "滚动页面，dir 取 down/up/top/bottom", "{\"dir\":\"down\"}"),
+        Tool("scroll", "滚动页面真实的滚动容器，dir 取 down/up/top/bottom", "{\"dir\":\"down\"}"),
         Tool("highlight", "把匹配元素描红加框，让用户看见位置", "{\"text\":\"价格\"}"),
         Tool("links", "列出页面前 40 条链接的标题与地址", "{}"),
         Tool("eval", "执行一段 JavaScript，仅在前面的工具做不到时用", "{\"js\":\"document.title\"}"),
         Tool("set_text", "改页面上元素的文字，selector 或 text 定位，value 是新文字", "{\"text\":\"下载\",\"value\":\"78\"}"),
         Tool("remove_element", "删除页面上的元素，广告、遮挡层、按钮都能删", "{\"selector\":\".ad-banner\"}"),
-        Tool("set_number", "改网页里的数值或字符串变量，lock=true 时锁定不让页面改回", "{\"path\":\"player.gold\",\"value\":99999,\"lock\":true}"),
+        Tool("set_number", "改网页里的数值变量，lock=true 常驻强锁，deep=true 同时改写本地存档", "{\"path\":\"player.gold\",\"value\":99999,\"lock\":true}"),
         Tool("page_data", "扫描网页里的数值与字符变量，用于 H5 游戏改数据", "{}"),
         Tool("edit_mode", "开启或关闭可视化编辑模式，on=false 关闭", "{\"on\":true}"),
         Tool("text_of", "取某个元素或选择器的完整文字，比 query 更详细", "{\"selector\":\"h1\"}"),
@@ -71,282 +71,176 @@ object BrowserAiTools {
 
     val needClipboard: Set<String> = setOf("copy_text", "download_page")
 
-    private const val ENTER_BODY =
-        "var el=null;if(sel){el=document.querySelector(sel);}" +
-            "if(!el&&t){var all=document.querySelectorAll('textarea,input,button,a,[contenteditable=\"true\"]');" +
-            "for(var i=0;i<all.length;i++){var s=(all[i].innerText||all[i].value||all[i].getAttribute('aria-label')||'');" +
-            "if(s.indexOf(t)>=0){el=all[i];break;}}}" +
-            "if(!el){return JSON.stringify({ok:false,error:'找不到要按回车的元素'});}" +
-            "try{el.focus();}catch(e){}" +
-            "['keydown','keypress','keyup'].forEach(function(tp){el.dispatchEvent(new KeyboardEvent(tp,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));});" +
-            "var f=el.form;if(f&&f.requestSubmit){try{f.requestSubmit();}catch(e){}}" +
-            "return JSON.stringify({ok:true,tag:el.tagName});"
-
-    private val hostTools: Set<String> = setOf(
-        "open_url", "back", "forward", "reload", "new_tab", "zoom", "desktop_mode",
-        "set_setting", "download_page", "copy_text", "cookies", "page_info",
-    )
-
-    private val editOps = mapOf(
-        "set_text" to "setText",
-        "remove_element" to "remove",
-        "set_number" to "set",
-        "page_data" to "nums",
-        "edit_mode" to "on",
-    )
-
-    fun spec(): String {
-        val builder = StringBuilder()
-        for (tool in tools) {
-            builder.append("- ").append(tool.name).append("：").append(tool.summary)
-            builder.append("，参数示例 ").append(tool.sample).append("\n")
-        }
-        return builder.toString()
-    }
-
-    fun run(view: WebView?, name: String, args: JSONObject, onResult: (String) -> Unit) {
-        if (view == null) {
-            onResult("{\"ok\":false,\"error\":\"没有可操作的页面\"}")
-            return
-        }
-        if (name in hostTools) {
-            val target = host
-            if (target == null) {
-                onResult("{\"ok\":false,\"error\":\"浏览器窗口没有就绪，先回到浏览器页面再试\"}")
-                return
-            }
-            onResult(runHost(target, name, args))
-            return
-        }
-        val editOp = editOps[name]
-        if (editOp != null) {
-            runEdit(view, editOp, name, args, onResult)
-            return
-        }
-        val script = when (name) {
-            "read_page" -> READ_JS
-            "query" -> "(function(sel){" + QUERY_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
-            "click" -> "(function(t,sel){" + CLICK_BODY + "})(" +
-                JSONObject.quote(args.optString("text")) + "," + JSONObject.quote(args.optString("selector")) + ")"
-            "fill" -> "(function(sel,t){" + FILL_BODY + "})(" +
-                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
-            "press_enter" -> "(function(sel,t){" + ENTER_BODY + "})(" +
-                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
-            "scroll" -> "(function(dir){" + SCROLL_BODY + "})(" + JSONObject.quote(args.optString("dir", "down")) + ")"
-            "highlight" -> "(function(t,sel){" + HIGHLIGHT_BODY + "})(" +
-                JSONObject.quote(args.optString("text")) + "," + JSONObject.quote(args.optString("selector")) + ")"
-            "links" -> LINKS_JS
-            "text_of" -> "(function(sel){" + TEXT_OF_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
-            "html_of" -> "(function(sel){" + HTML_OF_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
-            "select_option" -> "(function(sel,t){" + SELECT_BODY + "})(" +
-                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
-            "storage" -> "(function(area,action,key,value){" + STORAGE_BODY + "})(" +
-                JSONObject.quote(args.optString("area", "local")) + "," +
-                JSONObject.quote(args.optString("action", "list")) + "," +
-                JSONObject.quote(args.optString("key")) + "," +
-                JSONObject.quote(args.optString("value")) + ")"
-            "eval" -> "(function(){try{var v=eval(" + JSONObject.quote(args.optString("js")) +
-                ");return JSON.stringify({ok:true,value:String(v).slice(0,2000)});}catch(e){return JSON.stringify({ok:false,error:String(e)});}})()"
-            else -> {
-                onResult("{\"ok\":false,\"error\":\"未知工具\"}")
-                return
-            }
-        }
-        runCatching {
-            view.evaluateJavascript(script) { raw -> onResult(decode(raw)) }
-        }.onFailure {
-            onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
-        }
-    }
-
-    private fun numeric(raw: Any?): Any {
-        val text = raw?.toString()?.trim().orEmpty()
-        if (text.isEmpty()) return ""
-        val asLong = text.toLongOrNull()
-        if (asLong != null) return asLong
-        val asDouble = text.toDoubleOrNull()
-        if (asDouble != null) return asDouble
-        return text
-    }
-
-    private fun runEdit(
-        view: WebView,
-        op: String,
-        tool: String,
-        args: JSONObject,
-        onResult: (String) -> Unit,
-    ) {
-        val editArgs = JSONObject()
-        when (tool) {
-            "set_text" -> {
-                editArgs.put("sel", args.optString("selector"))
-                editArgs.put("text", args.optString("text"))
-                editArgs.put("value", args.optString("value"))
-                editArgs.put("html", args.optBoolean("html", false))
-            }
-            "remove_element" -> {
-                editArgs.put("sel", args.optString("selector"))
-                editArgs.put("text", args.optString("text"))
-            }
-            "set_number" -> {
-                editArgs.put("path", args.optString("path"))
-                editArgs.put("value", numeric(args.opt("value")))
-            }
-            "edit_mode" -> editArgs.put("on", args.optBoolean("on", true))
-            else -> Unit
-        }
-        val context = view.context
-        io.nekohasekai.sagernet.nobody.core.NbWebEdit.inject(view, context) {
-            io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, op, editArgs) { first ->
-                if (tool != "set_number" || !args.optBoolean("lock", false)) {
-                    onResult(first?.toString() ?: "{\"ok\":false,\"error\":\"没有返回内容\"}")
-                    return@call
-                }
-                val lockArgs = JSONObject()
-                lockArgs.put("path", args.optString("path"))
-                lockArgs.put("value", numeric(args.opt("value")))
-                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "lock", lockArgs) { second ->
-                    val merged = JSONObject()
-                    merged.put("ok", second?.optBoolean("ok") == true)
-                    merged.put("locked", args.optString("path"))
-                    merged.put("set", first?.optBoolean("ok") == true)
-                    view.postDelayed({
-                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "locks", JSONObject()) { third ->
-                            val list = third?.optJSONArray("list")
-                            var verified = false
-                            if (list != null) {
-                                for (i in 0 until list.length()) {
-                                    val row = list.optJSONObject(i) ?: continue
-                                    if (row.optString("path") != args.optString("path")) continue
-                                    verified = row.optBoolean("ok", false)
-                                    merged.put("now", row.opt("now") ?: "")
-                                    merged.put("watch", row.optBoolean("hook", false))
-                                    merged.put("hits", row.optInt("hits", 0))
-                                    break
-                                }
-                            }
-                            merged.put("verified", verified)
-                            merged.put("note", if (verified) "已锁定并回读一致" else "锁定后回读不一致，值仍被页面改写")
-                            onResult(merged.toString())
-                        }
-                    }, 900L)
-                }
-            }
-        }
-    }
-
-    private fun runHost(target: Host, name: String, args: JSONObject): String = runCatching {
-        when (name) {
-            "open_url" -> target.openUrl(args.optString("url"))
-            "back" -> target.back()
-            "forward" -> target.forward()
-            "reload" -> target.reload()
-            "new_tab" -> target.newTab(args.optString("url"))
-            "zoom" -> target.zoom(args.optInt("percent", 100))
-            "desktop_mode" -> target.desktop(args.optBoolean("on", true))
-            "set_setting" -> target.switchSetting(args.optString("key"), args.optBoolean("on", true))
-            "download_page" -> target.downloadPage()
-            "copy_text" -> target.copy(args.optString("text"))
-            "cookies" -> target.cookies()
-            "page_info" -> target.pageInfo()
-            else -> "{\"ok\":false,\"error\":\"未知工具\"}"
-        }
-    }.getOrElse {
-        "{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}"
-    }
-
-    private fun decode(raw: String?): String {
-        if (raw.isNullOrBlank() || raw == "null") return "{\"ok\":false,\"error\":\"页面没有返回结果\"}"
-        return runCatching { JSONObject("{\"v\":" + raw + "}").optString("v") }
-            .getOrElse { raw }
-            .ifBlank { "{\"ok\":false,\"error\":\"页面没有返回结果\"}" }
-    }
-
-    private const val PICK_JS = """
-function nbPick(text, sel){
-  if(sel){ try{ var one=document.querySelector(sel); if(one) return one; }catch(e){} }
-  var pool=document.querySelectorAll('a,button,[role=button],input[type=submit],input[type=button],label,li,div,span');
-  var hit=null;
-  if(text){
-    for(var i=0;i<pool.length;i++){
-      var el=pool[i];
-      var t=(el.innerText||el.value||el.getAttribute('aria-label')||'').trim();
-      if(t && t.indexOf(text)>=0){ hit=el; break; }
-    }
-  }
-  return hit;
-}
+    private const val SCAN = """
+function nbDepth(n){var d=0;while(n&&n.parentElement){d++;n=n.parentElement;}return d;}
+function nbVis(n){try{var cs=getComputedStyle(n);if(cs.visibility==='hidden'||cs.display==='none')return false;var r=n.getBoundingClientRect();if(r.width>1&&r.height>1)return true;return n.getClientRects().length>0;}catch(e){return false;}}
+function nbInt(n){try{var tag=String(n.tagName||'');if(/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|LABEL|OPTION)$/.test(tag))return true;var role=n.getAttribute('role');if(role&&/button|link|tab|menuitem|option|radio|checkbox|switch/.test(role))return true;if(n.hasAttribute('onclick'))return true;if(n.getAttribute('tabindex')==='0')return true;return getComputedStyle(n).cursor==='pointer';}catch(e){return false;}}
+function nbText(n){try{var t=(n.innerText||n.value||n.getAttribute('aria-label')||n.getAttribute('title')||'');return String(t).replace(/\s+/g,' ').trim();}catch(e){return '';}}
+function nbPool(){var out=[];function walk(root,d){if(!root||d>5||out.length>3000)return;var list;try{list=root.querySelectorAll('a,button,input,select,textarea,summary,label,[role],[onclick],[tabindex],li,div,span,p,td,th,h1,h2,h3,h4');}catch(e){return;}for(var i=0;i<list.length;i++)out.push(list[i]);var all;try{all=root.querySelectorAll('*');}catch(e){all=[];}for(var j=0;j<all.length;j++){if(all[j].shadowRoot)walk(all[j].shadowRoot,d+1);}var fr;try{fr=root.querySelectorAll('iframe');}catch(e){fr=[];}for(var k=0;k<fr.length;k++){try{var doc=fr[k].contentDocument;if(doc)walk(doc,d+1);}catch(e){}}}
+walk(document,0);return out;}
+function nbBest(t,sel){if(sel){try{var one=document.querySelector(sel);if(one)return one;}catch(e){}}if(!t)return null;var pool=nbPool();var best=null;var bs=-1;for(var i=0;i<pool.length;i++){var e=pool[i];var tx=nbText(e);if(!tx||tx.indexOf(t)<0)continue;if(!nbVis(e))continue;var hid=nbInt(e)?2:(tx===t?1:0);var ex=tx===t?2:1;var sc=hid*1000000+ex*100000+(1000-Math.min(tx.length,999))+Math.min(nbDepth(e),99)*10;if(sc>=bs){best=e;bs=sc;}}
+return best;}
+function nbSig(){var b=document.body;var t=b?(b.innerText||''):'';return location.href+'#'+t.length+'#'+t.slice(0,160)+'#'+t.slice(-160);}
+function nbMark(n,k){try{n.setAttribute('data-nb-ai',k);return '[data-nb-ai="'+k+'"]';}catch(e){return '';}}
+function nbCut(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
 """
 
-    private const val READ_JS = """
-(function(){
-  var a=document.querySelector('article,main,[role=main]')||document.body;
-  var t=a?(a.innerText||''):'';
-  t=t.replace(/\s+\n/g,'\n').trim().slice(0,6000);
-  return JSON.stringify({ok:true,title:document.title,url:location.href,text:t});
-})()
+    private val readJs: String get() = "(function(){" + SCAN + READ_BODY + "})()"
+
+    private fun scrollJs(dir: String): String = "(function(dir){" + SCROLL_BODY + "})(" + JSONObject.quote(dir) + ")"
+
+    private const val ENTER_BODY = """
+  var el=null;
+  if(sel){ el=document.querySelector(sel); }
+  if(!el&&t){ el=nbBest(t,''); }
+  if(!el){ return JSON.stringify({ok:false,error:'找不到要按回车的元素'}); }
+  try{ el.focus(); }catch(e){}
+  ['keydown','keypress','keyup'].forEach(function(tp){el.dispatchEvent(new KeyboardEvent(tp,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));});
+  var f=el.form;
+  if(f&&f.requestSubmit){ try{ f.requestSubmit(); }catch(e){} }
+  return JSON.stringify({ok:true,tag:String(el.tagName||'').toLowerCase()});
+"""
+
+    private const val CLICK_BODY = """
+  try{
+    var el=null;
+    if(ix>=0){ try{ el=document.querySelector('[data-nb-ai="q'+ix+'"]'); }catch(e){} }
+    if(!el&&sel){ try{ el=document.querySelector(sel); }catch(e){} }
+    if(!el){ el=nbBest(t,''); }
+    if(!el){ return JSON.stringify({ok:false,error:'没有找到可点的元素，先用 query 看候选再按 sel 点'}); }
+    if(!nbInt(el)){ var up=null; try{ up=el.closest('button,a,[role=button],[onclick],label,li'); }catch(e){ up=null; } if(up) el=up; }
+    try{ el.scrollIntoView({block:'center',inline:'center'}); }catch(e){}
+    var sig=nbSig();
+    var mark='';
+    try{ mark=nbMark(el,'hit'); }catch(e){}
+    var fired=false;
+    try{ if(el.click){ el.click(); fired=true; } }catch(e){ fired=false; }
+    if(!fired){
+      try{
+        el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:window}));
+        el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:window}));
+        el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
+      }catch(e){}
+    }
+    return JSON.stringify({ok:true,clicked:nbCut(nbText(el),40),tag:String(el.tagName||'').toLowerCase(),sel:mark,sig:sig});
+  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+"""
+
+    private const val SIG_BODY = """
+  try{ var b=document.body; var t=b?(b.innerText||''):''; return JSON.stringify({sig:location.href+'#'+t.length+'#'+t.slice(0,160)+'#'+t.slice(-160),len:t.length}); }catch(e){ return JSON.stringify({sig:'',len:0}); }
 """
 
     private const val QUERY_BODY = """
-  var out={ok:true,count:0,items:[]};
+  var out={ok:true,count:0,items:[],shown:0,inter:0};
   try{
     var els=document.querySelectorAll(sel);
     out.count=els.length;
-    for(var i=0;i<els.length&&i<6;i++){
+    var n=0;
+    for(var i=0;i<els.length&&n<8;i++){
       var e=els[i];
-      var t=(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().slice(0,60);
-      out.items.push({tag:e.tagName.toLowerCase(),text:t});
+      if(!nbVis(e))continue;
+      var t=nbText(e);
+      if(!t||t.length>140)continue;
+      var inner=0;
+      try{ inner=e.querySelectorAll('a,button,[role=button]').length; }catch(err){ inner=0; }
+      var inter=nbInt(e);
+      if(inner>3&&!inter)continue;
+      var s=nbMark(e,'q'+n);
+      var area='';
+      try{ var r=e.getBoundingClientRect(); area=Math.round(r.width)+'x'+Math.round(r.height); }catch(err){}
+      out.items.push({tag:String(e.tagName||'').toLowerCase(),text:nbCut(t,40),sel:s,inter:inter,area:area});
+      if(inter)out.inter++;
+      n++;
     }
+    out.shown=n;
   }catch(err){ out.ok=false; out.error=String(err); }
   return JSON.stringify(out);
 """
 
-    private const val CLICK_BODY = PICK_JS + """
+    private const val READ_BODY = """
+  var a=document.querySelector('article,main,[role=main]')||document.body;
+  var t=a?(a.innerText||''):'';
+  t=t.replace(/\s+\n/g,'\n').trim().slice(0,6000);
+  var cs=[];
   try{
-    var el=nbPick(t,sel);
-    if(!el){ return JSON.stringify({ok:false,error:'没有找到可点的元素'}); }
-    el.scrollIntoView({block:'center'});
-    var label=(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName||'').trim().slice(0,40);
-    el.click();
-    return JSON.stringify({ok:true,clicked:label});
-  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
-"""
-
-    private const val FILL_BODY = PICK_JS + """
-  try{
-    var el=nbPick('',sel);
-    if(!el){ return JSON.stringify({ok:false,error:'没有找到输入框'}); }
-    if(el.focus) el.focus();
-    var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;
-    var setter=Object.getOwnPropertyDescriptor(proto,'value').set;
-    if(setter){ setter.call(el,t); } else { el.value=t; }
-    el.dispatchEvent(new Event('input',{bubbles:true}));
-    el.dispatchEvent(new Event('change',{bubbles:true}));
-    return JSON.stringify({ok:true,filled:t.slice(0,60)});
-  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+    var pool=nbPool();
+    for(var i=0;i<pool.length&&cs.length<24;i++){
+      var e=pool[i];
+      if(!nbInt(e))continue;
+      if(!nbVis(e))continue;
+      var tx=nbText(e);
+      if(!tx||tx.length>30)continue;
+      var s=nbMark(e,'c'+cs.length);
+      cs.push({text:tx,sel:s,tag:String(e.tagName||'').toLowerCase()});
+    }
+  }catch(e){}
+  return JSON.stringify({ok:true,title:document.title,url:location.href,text:t,clickables:cs});
 """
 
     private const val SCROLL_BODY = """
   try{
-    var h=window.innerHeight||600;
-    if(dir==='top'){ window.scrollTo(0,0); }
-    else if(dir==='bottom'){ window.scrollTo(0,document.body.scrollHeight); }
-    else if(dir==='up'){ window.scrollBy(0,-h*0.8); }
-    else { window.scrollBy(0,h*0.8); }
-    return JSON.stringify({ok:true,y:Math.round(window.scrollY),height:document.body.scrollHeight});
+    var se=document.scrollingElement||document.documentElement;
+    var best=se;
+    var gain=Math.max(0,(se.scrollHeight||0)-(se.clientHeight||0));
+    var all=document.querySelectorAll('div,main,section,article,ul,ol,body');
+    for(var i=0;i<all.length;i++){
+      var e=all[i];
+      var cs=null;
+      try{ cs=getComputedStyle(e); }catch(err){ continue; }
+      if(!/(auto|scroll|overlay)/.test(cs.overflowY))continue;
+      var g=(e.scrollHeight||0)-(e.clientHeight||0);
+      if(g>gain+20){ gain=g; best=e; }
+    }
+    var box=best||window;
+    var useWin=(box===window);
+    var h=useWin?(window.innerHeight||600):(box.clientHeight||600);
+    var before=useWin?(window.scrollY||0):(box.scrollTop||0);
+    var max=(useWin)?((document.body&&document.body.scrollHeight)||0):(box.scrollHeight||0);
+    if(dir==='top'){ if(useWin)window.scrollTo(0,0); else box.scrollTop=0; }
+    else if(dir==='bottom'){ if(useWin)window.scrollTo(0,max); else box.scrollTop=max; }
+    else if(dir==='up'){ if(useWin)window.scrollBy(0,-h*0.8); else box.scrollTop=before-h*0.8; }
+    else { if(useWin)window.scrollBy(0,h*0.8); else box.scrollTop=before+h*0.8; }
+    var after=useWin?(window.scrollY||0):(box.scrollTop||0);
+    var tag=useWin?'window':(String(box.tagName||'').toLowerCase()+(box.id?('#'+box.id):'')+(box.className?('.'+String(box.className).split(' ')[0]):''));
+    return JSON.stringify({ok:true,where:tag,y:Math.round(after),moved:Math.round(after)!==Math.round(before),max:Math.round(max)});
   }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
 """
 
-    private const val HIGHLIGHT_BODY = PICK_JS + """
+    private const val HIGHLIGHT_BODY = """
   try{
-    var old=document.querySelectorAll('[data-nb-ai-mark]');
-    for(var i=0;i<old.length;i++){ old[i].removeAttribute('data-nb-ai-mark'); old[i].style.outline=''; }
-    var el=nbPick(t,sel);
+    var old=document.querySelectorAll('[data-nb-ai-hl]');
+    for(var i=0;i<old.length;i++){ old[i].removeAttribute('data-nb-ai-hl'); old[i].style.outline=''; }
+    var el=nbBest(t,sel);
     if(!el){ return JSON.stringify({ok:false,error:'没有找到要高亮的元素'}); }
-    el.setAttribute('data-nb-ai-mark','1');
+    el.setAttribute('data-nb-ai-hl','1');
     el.style.outline='2px solid #ff3b30';
-    el.scrollIntoView({block:'center'});
+    try{ el.scrollIntoView({block:'center'}); }catch(e){}
     return JSON.stringify({ok:true,marked:true});
+  }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
+"""
+
+    private const val FILL_BODY = """
+  try{
+    var el=null;
+    if(sel){ try{ el=document.querySelector(sel); }catch(e){ el=null; } }
+    if(!el){
+      var cand=document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"]');
+      for(var i=0;i<cand.length;i++){ if(nbVis(cand[i])){ el=cand[i]; break; } }
+    }
+    if(!el){ return JSON.stringify({ok:false,error:'没有找到输入框'}); }
+    if(el.focus) el.focus();
+    if(el.isContentEditable){
+      el.textContent=t;
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    } else {
+      var tag=String(el.tagName||'').toUpperCase();
+      var proto=tag==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;
+      var setter=Object.getOwnPropertyDescriptor(proto,'value').set;
+      if(setter){ setter.call(el,t); } else { el.value=t; }
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    return JSON.stringify({ok:true,filled:nbCut(t,60)});
   }catch(err){ return JSON.stringify({ok:false,error:String(err)}); }
 """
 
@@ -372,7 +266,7 @@ function nbPick(text, sel){
   try{
     var el=document.querySelector(sel);
     if(!el){ return JSON.stringify({ok:false,error:'没有找到下拉框'}); }
-    var tag=el.tagName.toLowerCase();
+    var tag=String(el.tagName||'').toLowerCase();
     if(tag!=='select'){ return JSON.stringify({ok:false,error:'这个元素不是下拉框'}); }
     var picked='';
     for(var i=0;i<el.options.length;i++){
@@ -427,4 +321,267 @@ function nbPick(text, sel){
   return JSON.stringify({ok:true,count:out.length,items:out});
 })()
 """
+
+    private val hostTools: Set<String> = setOf(
+        "open_url", "back", "forward", "reload", "new_tab", "zoom", "desktop_mode",
+        "set_setting", "download_page", "copy_text", "cookies", "page_info",
+    )
+
+    private val editOps = mapOf(
+        "set_text" to "setText",
+        "remove_element" to "remove",
+        "set_number" to "set",
+        "page_data" to "nums",
+        "edit_mode" to "on",
+    )
+
+    fun spec(): String {
+        val builder = StringBuilder()
+        for (tool in tools) {
+            builder.append("- ").append(tool.name).append("：").append(tool.summary)
+            builder.append("，参数示例 ").append(tool.sample).append("\n")
+        }
+        builder.append("- click 也可以写成 {\"text\":\"按钮文字\"} 或 {\"index\":0}，index 取 query 结果里第几项\n")
+        builder.append("- 点完如果返回 changed=false，说明页面没反应，元素不是真正的按钮：先 query 出候选再按它的 sel 点，不要用同一个写法反复点\n")
+        return builder.toString()
+    }
+
+    fun run(view: WebView?, name: String, args: JSONObject, onResult: (String) -> Unit) {
+        if (view == null) {
+            onResult("{\"ok\":false,\"error\":\"没有可操作的页面\"}")
+            return
+        }
+        if (name in hostTools) {
+            val target = host
+            if (target == null) {
+                onResult("{\"ok\":false,\"error\":\"浏览器窗口没有就绪，先回到浏览器页面再试\"}")
+                return
+            }
+            onResult(runHost(target, name, args))
+            return
+        }
+        val editOp = editOps[name]
+        if (editOp != null) {
+            runEdit(view, editOp, name, args, onResult)
+            return
+        }
+        if (name == "click") {
+            runClick(view, args, onResult)
+            return
+        }
+        val script = when (name) {
+            "read_page" -> readJs
+            "query" -> "(function(sel){" + SCAN + QUERY_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
+            "fill" -> "(function(sel,t){" + SCAN + FILL_BODY + "})(" +
+                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
+            "press_enter" -> "(function(sel,t){" + SCAN + ENTER_BODY + "})(" +
+                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
+            "scroll" -> scrollJs(args.optString("dir", "down"))
+            "highlight" -> "(function(t,sel){" + SCAN + HIGHLIGHT_BODY + "})(" +
+                JSONObject.quote(args.optString("text")) + "," + JSONObject.quote(args.optString("selector")) + ")"
+            "links" -> LINKS_JS
+            "text_of" -> "(function(sel){" + TEXT_OF_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
+            "html_of" -> "(function(sel){" + HTML_OF_BODY + "})(" + JSONObject.quote(args.optString("selector", "body")) + ")"
+            "select_option" -> "(function(sel,t){" + SELECT_BODY + "})(" +
+                JSONObject.quote(args.optString("selector")) + "," + JSONObject.quote(args.optString("text")) + ")"
+            "storage" -> "(function(area,action,key,value){" + STORAGE_BODY + "})(" +
+                JSONObject.quote(args.optString("area", "local")) + "," +
+                JSONObject.quote(args.optString("action", "list")) + "," +
+                JSONObject.quote(args.optString("key")) + "," +
+                JSONObject.quote(args.optString("value")) + ")"
+            "eval" -> "(function(){try{var v=eval(" + JSONObject.quote(args.optString("js")) +
+                ");return JSON.stringify({ok:true,value:String(v).slice(0,2000)});}catch(e){return JSON.stringify({ok:false,error:String(e)});}})()"
+            else -> {
+                onResult("{\"ok\":false,\"error\":\"未知工具\"}")
+                return
+            }
+        }
+        runCatching {
+            view.evaluateJavascript(script) { raw -> onResult(decode(raw)) }
+        }.onFailure {
+            onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
+        }
+    }
+
+    private fun runClick(view: WebView, args: JSONObject, onResult: (String) -> Unit) {
+        val script = "(function(t,sel,ix){" + SCAN + CLICK_BODY + "})(" +
+            JSONObject.quote(args.optString("text")) + "," +
+            JSONObject.quote(args.optString("selector")) + "," +
+            args.optInt("index", -1) + ")"
+        runCatching {
+            view.evaluateJavascript(script) { raw ->
+                val text = decode(raw)
+                val obj = runCatching { JSONObject(text) }.getOrNull()
+                if (obj == null || !obj.optBoolean("ok")) {
+                    onResult(text)
+                    return@evaluateJavascript
+                }
+                val sig = obj.optString("sig")
+                view.postDelayed({
+                    runCatching {
+                        view.evaluateJavascript("(function(){" + SIG_BODY + "})()") { raw2 ->
+                            val after = runCatching { JSONObject(decode(raw2)) }.getOrNull()
+                            val now = after?.optString("sig").orEmpty()
+                            val changed = now.isNotBlank() && now != sig
+                            obj.put("changed", changed)
+                            obj.put("len", after?.optInt("len", 0) ?: 0)
+                            if (!changed) obj.put("hint", "点击后页面没有变化，这个元素不是真正的按钮：用 query 列出候选，再按返回的 sel 点，不要重复同样的写法")
+                            onResult(obj.toString())
+                        }
+                    }.onFailure { onResult(obj.toString()) }
+                }, 320L)
+            }
+        }.onFailure {
+            onResult("{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}")
+        }
+    }
+
+    private fun numeric(raw: Any?): Any {
+        val text = raw?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return ""
+        val asLong = text.toLongOrNull()
+        if (asLong != null) return asLong
+        val asDouble = text.toDoubleOrNull()
+        if (asDouble != null) return asDouble
+        return text
+    }
+
+    private fun runEdit(
+        view: WebView,
+        op: String,
+        tool: String,
+        args: JSONObject,
+        onResult: (String) -> Unit,
+    ) {
+        val editArgs = JSONObject()
+        when (tool) {
+            "set_text" -> {
+                editArgs.put("sel", args.optString("selector"))
+                editArgs.put("text", args.optString("text"))
+                editArgs.put("value", args.optString("value"))
+                editArgs.put("html", args.optBoolean("html", false))
+            }
+            "remove_element" -> {
+                editArgs.put("sel", args.optString("selector"))
+                editArgs.put("text", args.optString("text"))
+            }
+            "set_number" -> {
+                editArgs.put("path", args.optString("path"))
+                editArgs.put("value", numeric(args.opt("value")))
+            }
+            "edit_mode" -> editArgs.put("on", args.optBoolean("on", true))
+            else -> Unit
+        }
+        val context = view.context
+        io.nekohasekai.sagernet.nobody.core.NbWebEdit.inject(view, context) {
+            io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, op, editArgs) { first ->
+                if (tool != "set_number" || !args.optBoolean("lock", false)) {
+                    onResult(first?.toString() ?: "{\"ok\":false,\"error\":\"没有返回内容\"}")
+                    return@call
+                }
+                val path = args.optString("path")
+                val value = numeric(args.opt("value"))
+                val lockArgs = JSONObject()
+                lockArgs.put("path", path)
+                lockArgs.put("value", value)
+                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "lock", lockArgs) { second ->
+                    val merged = JSONObject()
+                    merged.put("ok", second?.optBoolean("ok") == true)
+                    merged.put("locked", path)
+                    merged.put("set", first?.optBoolean("ok") == true)
+                    view.postDelayed({
+                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "locks", JSONObject()) { third ->
+                            val firstPass = readLockRow(third, path)
+                            if (firstPass?.optBoolean("ok", false) == true) {
+                                BrowserAiLocks.remember(view.url.orEmpty(), path, value)
+                                onResult(lockedOut(merged, firstPass, true, ""))
+                                return@call
+                            }
+                            if (args.optBoolean("deep", true)) {
+                                val deepArgs = JSONObject()
+                                deepArgs.put("path", path)
+                                deepArgs.put("value", value)
+                                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "deep", deepArgs) { deepRes ->
+                                    val keys = deepRes?.optJSONArray("keys")
+                                    val deepCount = keys?.length() ?: 0
+                                    io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "set", editArgs) {
+                                        io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "lock", lockArgs) {
+                                            view.postDelayed({
+                                                io.nekohasekai.sagernet.nobody.core.NbWebEdit.call(view, "locks", JSONObject()) { fourth ->
+                                                    val secondPass = readLockRow(fourth, path)
+                                                    val okSecond = secondPass?.optBoolean("ok", false) == true
+                                                    if (okSecond) BrowserAiLocks.remember(view.url.orEmpty(), path, value)
+                                                    val note = when {
+                                                        okSecond && deepCount > 0 -> "已强锁，并改写本地存档 " + deepCount + " 处"
+                                                        okSecond -> "已强锁，回读一致"
+                                                        else -> "锁不住：页面每帧重写这个值，换 page_data 里真正的数值变量再试"
+                                                    }
+                                                    onResult(lockedOut(merged, secondPass, okSecond, note, deepCount))
+                                                }
+                                            }, 500L)
+                                        }
+                                    }
+                                }
+                            } else {
+                                onResult(lockedOut(merged, firstPass, false, "锁定后回读不一致，值仍被页面改写"))
+                            }
+                        }
+                    }, 900L)
+                }
+            }
+        }
+    }
+
+    private fun readLockRow(payload: JSONObject?, path: String): JSONObject? {
+        val list = payload?.optJSONArray("list") ?: return null
+        for (i in 0 until list.length()) {
+            val row = list.optJSONObject(i) ?: continue
+            if (row.optString("path") == path) return row
+        }
+        return null
+    }
+
+    private fun lockedOut(
+        merged: JSONObject,
+        row: JSONObject?,
+        verified: Boolean,
+        note: String,
+        deepCount: Int = 0,
+    ): String {
+        merged.put("now", row?.opt("now") ?: "")
+        merged.put("watch", row?.optBoolean("hook", false) ?: false)
+        merged.put("hits", row?.optInt("hits", 0) ?: 0)
+        merged.put("verified", verified)
+        merged.put("strong", verified)
+        merged.put("deepKeys", deepCount)
+        merged.put("note", note)
+        return merged.toString()
+    }
+
+    private fun runHost(target: Host, name: String, args: JSONObject): String = runCatching {
+        when (name) {
+            "open_url" -> target.openUrl(args.optString("url"))
+            "back" -> target.back()
+            "forward" -> target.forward()
+            "reload" -> target.reload()
+            "new_tab" -> target.newTab(args.optString("url"))
+            "zoom" -> target.zoom(args.optInt("percent", 100))
+            "desktop_mode" -> target.desktop(args.optBoolean("on", true))
+            "set_setting" -> target.switchSetting(args.optString("key"), args.optBoolean("on", true))
+            "download_page" -> target.downloadPage()
+            "copy_text" -> target.copy(args.optString("text"))
+            "cookies" -> target.cookies()
+            "page_info" -> target.pageInfo()
+            else -> "{\"ok\":false,\"error\":\"未知工具\"}"
+        }
+    }.getOrElse {
+        "{\"ok\":false,\"error\":\"" + (it.message ?: "执行失败").replace("\"", "'") + "\"}"
+    }
+
+    private fun decode(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return "{\"ok\":false,\"error\":\"页面没有返回结果\"}"
+        return runCatching { JSONObject("{\"v\":" + raw + "}").optString("v") }
+            .getOrElse { raw }
+            .ifBlank { "{\"ok\":false,\"error\":\"页面没有返回结果\"}" }
+    }
 }

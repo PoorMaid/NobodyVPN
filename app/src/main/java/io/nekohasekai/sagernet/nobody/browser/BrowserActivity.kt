@@ -926,6 +926,7 @@ class BrowserActivity : ThemedActivity(), NbGestureHost {
                     }
                 }
                 injectPage(view, url)
+                if (url != null && url.startsWith("http")) BrowserAiLocks.replay(view, url)
                 applySiteMute(view, url)
                 if (url != null && url == pendingPreviewUrl) {
                     pendingPreviewUrl = ""

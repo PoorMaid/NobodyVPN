@@ -119,8 +119,78 @@ object BrowserAiWeb {
             done("内置通道没有启动，先打开「内置免费通道」开关")
             return
         }
+        if (loadedUrl.isBlank()) {
+            done("通道页面还没加载\n正在打开 " + currentUrl() + "\n等几秒再点一次「通道体检」")
+            runCatching { view.loadUrl(currentUrl()) }
+            return
+        }
         eval(view, diagJs()) { raw ->
-            done(plain(raw).ifBlank { "页面没有返回诊断信息" })
+            val text = plain(raw)
+            if (text.isBlank() || text == "null") {
+                done("页面没有返回诊断信息\n地址：" + runCatching { view.url.orEmpty() }.getOrDefault(loadedUrl) +
+                    "\n可能原因：页面还在加载、脚本被拦，或站点改版")
+            } else {
+                done(text)
+            }
+        }
+    }
+
+    fun checkup(onStep: (String) -> Unit, done: (String) -> Unit) {
+        val view = web
+        if (view == null) {
+            done("① 通道没启动\n在本页打开「内置免费通道」开关，再回来体检。通道没启动时，检测页面结构没有任何意义。")
+            return
+        }
+        if (callback != null) {
+            done("通道正忙：上一条提问还没结束，等它回答完再体检")
+            return
+        }
+        val url = activeSite.ifBlank { currentUrl() }
+        if (loadedUrl.isBlank()) {
+            onStep("① 通道页面还没加载，正在打开 " + url)
+            runCatching { view.loadUrl(url) }
+            done("① 通道页面没加载，已经让它打开：\n" + url + "\n\n等 5 秒再点一次「通道体检」，会跑完五项。")
+            return
+        }
+        val lines = ArrayList<String>()
+        lines.add("① 通道页面已加载：" + loadedUrl)
+        onStep("② 读取输入框与发送按钮")
+        eval(view, diagJs()) { raw ->
+            val text = plain(raw)
+            if (text.isBlank() || text == "null") {
+                lines.add("")
+                lines.add("② 引擎没有回话：页面拿不到诊断数据。")
+                lines.add("可能原因：站点改版、脚本被拦、页面还没加载完。")
+                lines.add("下一步：点「打开通道页面」看页面是否正常，再重试。")
+                done(lines.joinToString("\n"))
+                return@eval
+            }
+            lines.add("② 页面结构：")
+            for (line in text.split("\n")) if (line.isNotBlank()) lines.add("   " + line)
+            val inputOk = text.contains("命中 ") && !text.contains("命中 无")
+            if (!inputOk) {
+                lines.add("")
+                lines.add("结论：这个站点找不到输入框，不能当通道用。换站点，或打开通道页面看是不是要登录。")
+                done(lines.joinToString("\n"))
+                return@eval
+            }
+            if (text.contains("发送按钮 未匹配")) lines.add("   注意：没匹配到发送按钮，只能用回车提交")
+            if (text.contains("拦截 ") && !text.contains("拦截 无")) lines.add("   注意：页面有人机校验或登录拦截，要先手动过验证")
+            lines.add("")
+            lines.add("③ 上面只是页面长相，不代表能用。现在真发一句试问。")
+            onStep("③ 真实试问：让站点回答两个字")
+            val previous = onProgress
+            onProgress = { note -> onStep("   " + note) }
+            ask("[体检] 只回答两个字：可用") { ok, result ->
+                onProgress = previous
+                lines.add("④ 真实回答：" + if (ok) result.take(160) else "失败 · " + result.take(200))
+                lines.add("")
+                lines.add(
+                    if (ok) "结论：通道可用。输入框能定位，也能真提问并拿到回答。"
+                    else "结论：通道不可用。上面的失败原因就是真相，按它换站点或手动过验证。"
+                )
+                done(lines.joinToString("\n"))
+            }
         }
     }
 

@@ -11,12 +11,13 @@ import java.util.concurrent.atomic.AtomicReference
 
 object BrowserAiAgent {
 
-    private const val MAX_STEPS = 20
-    private const val STEP_TIMEOUT = 200L
+    private const val MAX_STEPS = 60
+    private const val STEP_TIMEOUT = 75L
     private const val MAX_HISTORY = 18
     private const val TOOL_RESULT_LIMIT = 1400
     private const val DIGEST_LIMIT = 1400
     private const val REPAIR_LIMIT = 3
+    private const val STALL_LIMIT = 8
 
     @Volatile private var stopped = false
 
@@ -62,10 +63,13 @@ object BrowserAiAgent {
             var answer = ""
             var answerOk = true
             var failure = ""
+            var lastKey = ""
+            var repeatHits = 0
+            var stall = 0
             while (!stopped) {
                 onEvent("② 第 " + (steps + 1) + " 轮 · 交给 AI 决策")
                 val reply = try {
-                    askWithTimeout(trimHistory(history))
+                    askWithTimeout(trimHistory(history), onEvent)
                 } catch (error: Throwable) {
                     failure = error.message ?: "AI 调用失败"
                     break
@@ -139,9 +143,24 @@ object BrowserAiAgent {
                 val result = runTool(name, args)
                 val brief = if (result.length > 240) result.take(240) + "…" else result
                 onEvent("← " + brief)
+                val key = name + "|" + args.toString()
+                if (key == lastKey) {
+                    repeatHits++
+                    onEvent("… 与上一步完全相同的动作，页面没有推进")
+                } else {
+                    repeatHits = 0
+                }
+                lastKey = key
+                val failed = result.contains("\"ok\":false")
+                val noChange = result.contains("\"changed\":false") || result.contains("\"moved\":false")
+                if (failed || noChange) stall++ else stall = 0
                 history.add("assistant" to "{\"tool\":\"" + name + "\",\"args\":" + args.toString() + "}")
-                history.add("user" to "工具结果（" + name + "）：" + result.take(TOOL_RESULT_LIMIT) + "\n" + REMIND)
+                history.add("user" to "工具结果（" + name + "）：" + result.take(TOOL_RESULT_LIMIT) + "\n" + reminderFor(repeatHits, failed, noChange))
                 steps++
+                if (repeatHits >= 2 || stall >= STALL_LIMIT) {
+                    answer = "连续多步没有推进，先停在这里。\n最近一次结果：" + brief
+                    break
+                }
             }
             BrowserAiWeb.onProgress = null
             BrowserAiHttp.onProgress = null
@@ -159,21 +178,50 @@ object BrowserAiAgent {
         }
     }
 
+    private fun reminderFor(repeatHits: Int, failed: Boolean, noChange: Boolean): String {
+        return when {
+            repeatHits >= 1 -> REMIND + "\n警告：刚才这一步与上一步完全相同，页面没有推进。禁止再用同样参数：先 query 列出候选，用返回的 sel 或 index 点，或者换文字、滚动后再找。"
+            failed -> REMIND + "\n警告：这一步失败了，原因见结果。不要重复同样的调用，换参数或换工具。"
+            noChange -> REMIND + "\n提示：这一步页面没有变化，通常是没有点中真正的按钮。用 query 返回的 sel 再点。"
+            else -> REMIND
+        }
+    }
+
     fun probeProtocol(onDone: (Boolean, String) -> Unit) {
         NbTask.io {
-            val probe = "这是一次格式自检。请只输出一条命令，内容是读取当前页面，不要任何解释。"
-            val history = ArrayList<Pair<String, String>>()
-            history.add("system" to "你只能输出一行 JSON 命令：{\"tool\":\"工具名\",\"args\":{...}}，不许输出解释文字。\n可用工具：\n" + BrowserAiTools.spec())
-            history.add("user" to probe)
-            val reply = runCatching { askWithTimeout(trimHistory(history)) }.getOrElse {
-                onDone(false, "调用失败：" + (it.message ?: "未知错误"))
-                return@io
+            val channel = BrowserAi.channelName()
+            val system = "你只能输出一行 JSON 命令：{\"tool\":\"工具名\",\"args\":{...}}，不许输出解释文字。\n可用工具：\n" + BrowserAiTools.spec()
+            val samples = StringBuilder()
+            var ok = false
+            var pass = 0
+            for (round in 1..2) {
+                val history = ArrayList<Pair<String, String>>()
+                history.add("system" to system)
+                history.add(
+                    "user" to if (round == 1) {
+                        "格式自检：只输出一行 JSON 命令，内容是读取当前页面。除这一行 JSON 外不要输出任何字符。"
+                    } else {
+                        "上一次输出不是 JSON 命令。现在只允许输出这一行：{\"tool\":\"read_page\",\"args\":{}}"
+                    },
+                )
+                val reply = runCatching { askWithTimeout(trimHistory(history)) }.getOrElse {
+                    onDone(false, "通道：" + channel + "\n第 " + round + " 次调用就失败了：" + (it.message ?: "未知错误"))
+                    return@io
+                }
+                val call = parseCall(reply)
+                samples.append("第 ").append(round).append(" 次原始输出（").append(reply.trim().length).append(" 字）：\n")
+                samples.append(reply.trim().take(800).ifBlank { "空" }).append("\n\n")
+                if (call != null) {
+                    ok = true
+                    pass = round
+                    break
+                }
             }
-            val call = parseCall(reply)
-            if (call == null) {
-                onDone(false, "没有按命令格式回答：" + reply.trim().take(200))
+            val head = "通道：" + channel + "\n"
+            if (ok) {
+                onDone(true, head + "结论：这个通道能按 {\"tool\":...} 的格式回命令，第 " + pass + " 次通过。\n\n" + samples.toString().trim())
             } else {
-                onDone(true, "命令解析正常：{\"tool\":\"" + call.first + "\",\"args\":" + call.second.toString().take(120) + "}")
+                onDone(false, head + "结论：两次都没回命令格式，它回的是闲聊或无关内容，不能当执行通道用。换站点，或改用接口通道。\n\n" + samples.toString().trim())
             }
         }
     }
@@ -193,7 +241,7 @@ object BrowserAiAgent {
         return out
     }
 
-    private fun askWithTimeout(history: List<Pair<String, String>>): String {
+    private fun askWithTimeout(history: List<Pair<String, String>>, onTick: ((String) -> Unit)? = null): String {
         val result = AtomicReference<String?>(null)
         val error = AtomicReference<Throwable?>(null)
         val finished = AtomicBoolean(false)
@@ -207,16 +255,25 @@ object BrowserAiAgent {
             }
         }, "nobody-ai-step")
         worker.isDaemon = true
+        val started = System.currentTimeMillis()
         worker.start()
-        val deadline = System.currentTimeMillis() + STEP_TIMEOUT * 1000
+        val deadline = started + STEP_TIMEOUT * 1000
+        var tick = 0
         while (System.currentTimeMillis() < deadline) {
             if (finished.get()) break
             if (stopped) throw IllegalStateException("已停止")
             Thread.sleep(120L)
+            if (onTick != null) {
+                val passed = ((System.currentTimeMillis() - started) / 1000L).toInt()
+                if (passed >= 6 && passed / 6 > tick) {
+                    tick = passed / 6
+                    onTick("仍在等 AI 回答 · 已 " + passed + " 秒")
+                }
+            }
         }
         if (!finished.get()) {
             worker.interrupt()
-            throw IllegalStateException("AI 在 " + STEP_TIMEOUT + " 秒内没有返回，检查网络或换一个通道")
+            throw IllegalStateException("AI 在 " + STEP_TIMEOUT + " 秒内没有返回，卡在这一步：换一个通道或站点再试")
         }
         error.get()?.let { throw it }
         return result.get().orEmpty()
@@ -263,6 +320,9 @@ object BrowserAiAgent {
             "5. 任务完成输出 {\"tool\":\"done\",\"args\":{\"answer\":\"一句话结果\"}}，答复用中文，短、直接、分点。\n" +
             "6. 不编造页面里没有的内容；改数值优先用 page_data 找到变量名，再用 set_number 改，需要锁值就带 lock=true。\n" +
             "7. set_number 返回 verified=false 表示值仍被页面改写，不算锁成功：换 page_data 里真正的数值变量再试，仍失败就如实说明锁不住，不许宣称已锁定。\n" +
+            "8. click 返回 changed=false 表示页面没反应，元素不是真正的按钮：先 query 列候选，用返回的 sel 或 index 再点，同一写法最多试两次。\n" +
+            "9. 不要连续重复同一个动作；连续两步完全一样就会被判定卡死。\n" +
+            "10. 游戏类页面改完数值，用户要刷新也不掉，就在 set_number 里保持 deep=true，它会连带改写本地存档。\n" +
             "可用工具：\n" + BrowserAiTools.spec() + "\n" +
             "示范：\n" +
             "任务：把金币改成 17 亿并锁值\n" +

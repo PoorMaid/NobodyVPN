@@ -29,6 +29,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     private var running = false
     private var probeText = ""
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+    private val MAX_STEPS_TEXT = "60 步 · 每步最长 75 秒 · 连续两步相同自动停"
 
     override fun onPageCreate() {
         if (BrowserStore.aiWebEnabled) BrowserAiWeb.attach(pageRoot)
@@ -130,7 +131,9 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
 
         row("打开通道页面", "直接进入内置通道正在使用的那个网页，登录或验证都在这里做", "") { openChannelPage() }
 
-        row("通道诊断", "查看该站点的地址、输入框数量、发送按钮、拦截与正文长度", "") { diagnoseChannel() }
+        row("通道体检", "启动、页面加载、输入框、发送按钮，最后真问一句，给可用或不可用的结论", "运行") { diagnoseChannel() }
+
+        row("强锁管理", "刷新后自动重放的强锁记录，可逐条取消", BrowserAiLocks.forUrl(currentPageUrl()).size.toString() + " 条") { manageLocks() }
 
         switchRow(
             "显示执行浏览器",
@@ -185,6 +188,8 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         button("历史记录") { showHistory() }
 
         section("执行过程", "每一行都是一步，工具调用与结果都会列出来")
+        button("复制全部执行过程") { copyLog() }
+        button("继续上次任务") { resumeTask() }
         outputBox = TextView(this)
         outputBox.setTextColor(NbPalette.textPrimary(this))
         outputBox.textSize = 13f
@@ -202,9 +207,9 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
         section("通道与能力", "执行前先确认通道可用，工具与权限一览")
         row("可用工具", "读页面、点按、输入、执行脚本、下载、改设置都在里面", BrowserAiTools.tools.size.toString() + " 个")
         row("当前通道", "密钥通道优先，没有密钥时用内置网页通道", BrowserAi.channelName())
-        row("步骤上限", "单轮任务的最多工具调用次数", "16 步 · 每步最长 200 秒")
+        row("步骤上限", "单轮任务的最多工具调用次数", MAX_STEPS_TEXT)
 
-        hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程会逐行列出，卡住时可以直接停止。")
+        hint("内置通道靠网页里的输入框与回答区域工作，站点改版会失效，这时换 API 密钥通道最稳；执行过程可一键复制，卡住时点停止，或先跑「通道体检」看是通道问题还是页面问题。")
     }
 
     override fun onDestroy() {
@@ -240,7 +245,7 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
             "备用站点",
             "一行一个地址，内置站点失效时按顺序自动换；留空则只用内置站点",
             BrowserStore.aiWebFallbacks,
-            "https://duck.ai",
+            "https://gpt.me/zh/chat",
         ) { text ->
             BrowserStore.aiWebFallbacks = text
             BrowserAiWeb.detach(force = true)
@@ -345,9 +350,81 @@ class BrowserAiAssistantActivity : BrowserPageActivity() {
     }
 
     private fun diagnoseChannel() {
-        BrowserAiWeb.diagnose { text ->
-            NbSheet.showConfirm(this, "通道诊断", text) {}
+        if (!BrowserStore.aiWebEnabled) {
+            toast("先打开「网页备用通道」，通道没启动时体检没有意义")
+            return
         }
+        BrowserAiWeb.attach(pageRoot)
+        outputBox.text = ""
+        append("通道体检开始，会真问一句，最多等两分钟")
+        toast("开始体检")
+        BrowserAiWeb.checkup({ step -> NbUi.post { append(step) } }) { text ->
+            NbUi.post {
+                append(text)
+                probeText = text
+                val actions = arrayListOf(
+                    NbSheet.Action("复制结果", detail = "整段结果复制到剪贴板", onClick = { copyProbe() }),
+                    NbSheet.Action("再测一次", onClick = { diagnoseChannel() }),
+                    NbSheet.Action("打开通道页面", onClick = { openChannelPage() }),
+                )
+                NbSheet.showMenu(this, "通道体检结果", text, actions)
+            }
+        }
+    }
+
+    private fun currentPageUrl(): String = runCatching { DevtoolsAgent.web()?.url.orEmpty() }.getOrDefault("")
+
+    private fun manageLocks() {
+        val url = currentPageUrl()
+        val host = BrowserAiLocks.hostOf(url)
+        val list = BrowserAiLocks.forUrl(url)
+        if (list.isEmpty()) {
+            toast("当前站点没有强锁记录")
+            return
+        }
+        val actions = ArrayList<NbSheet.Action>()
+        for (row in list) {
+            actions.add(
+                NbSheet.Action(
+                    "取消 " + row.optString("path"),
+                    detail = "锁定值 " + row.opt("value"),
+                    danger = true,
+                ) {
+                    BrowserAiLocks.forget(host, row.optString("path"))
+                    toast("已取消这条强锁")
+                    recreate()
+                },
+            )
+        }
+        actions.add(
+            NbSheet.Action("取消本页全部强锁", detail = host, danger = true) {
+                BrowserAiLocks.forgetHost(host)
+                toast("已取消本页强锁")
+                recreate()
+            },
+        )
+        actions.add(
+            NbSheet.Action("清空全部强锁", danger = true) {
+                BrowserAiLocks.clear()
+                toast("已清空全部强锁")
+                recreate()
+            },
+        )
+        NbSheet.showMenu(this, "强锁管理", BrowserAiLocks.summary(url), actions)
+    }
+
+    private fun resumeTask() {
+        if (running) {
+            toast("还在跑，等这一步结束")
+            return
+        }
+        val last = BrowserStore.aiHistory().firstOrNull()
+        if (last == null) {
+            toast("还没有上次任务")
+            return
+        }
+        inputBox.setText(last.task)
+        runTask()
     }
 
     private fun runProbe() {
